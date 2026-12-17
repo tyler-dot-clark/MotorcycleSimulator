@@ -133,7 +133,7 @@ void APracticeLot::PostInitializeComponents()
 		return Group;
 	};
 
-	FBatch* Asphalt = Batch(Cube, {0.065f, 0.078f, 0.094f}, true);
+	FBatch* Asphalt = Batch(Cube, {0.036f, 0.044f, 0.06f}, true);
 	FBatch* Barrier = Batch(Cube, {0.4f, 0.43f, 0.45f}, true);
 	Place(Asphalt, {0, 0, -20}, {12000, 8000, 40});
 	FBatch* White = Batch(Cube, {0.84f, 0.86f, 0.82f}, false, false);
@@ -209,7 +209,7 @@ void APracticeLot::PostInitializeComponents()
 	Place(Grass, {0, 0, -90}, {65000, 65000, 60});
 	FBatch* Pine = Batch(Cone, {0.035f, 0.125f, 0.091f});
 	FBatch* Crown = Batch(Cone, {0.067f, 0.22f, 0.14f});
-	FBatch* Ridge = Batch(Cone, {0.17f, 0.26f, 0.35f}, false, false);
+	FBatch* Ridge = Batch(Cone, {0.075f, 0.14f, 0.21f}, false, false);
 	FRandomStream Random(8451);
 	for (int32 Index = 0; Index < 160; ++Index)
 	{
@@ -222,7 +222,7 @@ void APracticeLot::PostInitializeComponents()
 		Place(Crown, {X, Y, H * 0.65 - 60}, {H * 0.38, H * 0.38, H * 0.7});
 		if (Index % 5 == 0)
 		{
-			const double Peak = Random.FRandRange(2800.0f, 8200.0f);
+			const double Peak = Random.FRandRange(2300.0f, 5300.0f);
 			Place(Ridge, {24000 * FMath::Cos(Angle), 24000 * FMath::Sin(Angle), Peak * 0.5 - 500},
 				{18500, 17000, Peak});
 		}

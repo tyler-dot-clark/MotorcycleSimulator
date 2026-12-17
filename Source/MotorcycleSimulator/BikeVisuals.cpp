@@ -180,7 +180,7 @@ namespace BikeArt
 			Add(Block, Rubber, {-6, 21, 18.6}, {6.4, 9.4, 1});
 		}
 
-		UTextRenderComponent* Dashboard(UMaterialInterface* TextMaterial)
+		UTextRenderComponent* Dashboard()
 		{
 			Tube(Graphite, {0, 0, 2}, {6, 0, 15}, 5);
 			const FVector Center(3, 0, 18);
@@ -198,7 +198,6 @@ namespace BikeArt
 				UTextRenderComponent* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
 				Text->SetupAttachment(Parent);
 				Text->SetRelativeLocationAndRotation(At(2.9, X, Y), Facing);
-				Text->SetTextMaterial(TextMaterial);
 				Text->SetTextRenderColor(Tint);
 				Text->SetWorldSize(Size);
 				Text->SetHorizontalAlignment(EHTA_Center);
@@ -220,12 +219,10 @@ UBikeVisuals::UBikeVisuals()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Rod(TEXT("/Engine/BasicShapes/Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Surface(TEXT("/Engine/BasicShapes/BasicShapeMaterial"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Text(TEXT("/Engine/EngineMaterials/UnlitText"));
 	Cube = Block.Object;
 	Cylinder = Rod.Object;
 	Sphere = Ball.Object;
 	Paint = Surface.Object;
-	DisplayMaterial = Text.Object;
 }
 
 void UBikeVisuals::BeginPlay()
@@ -241,7 +238,7 @@ void UBikeVisuals::BeginPlay()
 	Parts.Chassis();
 	Parts.Parent = Steering;
 	Parts.FrontEnd();
-	SpeedReadout = Parts.Dashboard(DisplayMaterial);
+	SpeedReadout = Parts.Dashboard();
 	Parts.Wheel(FrontWheel, 12);
 	Parts.Wheel(RearWheel, 16);
 	for (UInstancedStaticMeshComponent* Batch : Parts.Batches)

@@ -36,9 +36,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Paint;
 
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> DisplayMaterial;
-
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Steering;
 

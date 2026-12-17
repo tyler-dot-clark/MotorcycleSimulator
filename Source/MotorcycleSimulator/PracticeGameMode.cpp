@@ -37,7 +37,7 @@ void APracticeHUD::DrawHUD()
 
 	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
 	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
-	Label(FString::FromInt(FMath::RoundToInt(Ride.GetSpeedKmh())), 40, 28, White, 2.25f);
+	DrawText(FString::FromInt(FMath::RoundToInt(Ride.GetSpeedKmh())), White, 40*S, 28*S, GEngine->GetLargeFont(), 1.5f*S);
 	Label(TEXT("km/h"), 100, 49, White);
 	Label(TEXT("ASSIST ON"), 166, 48, Mint);
 	auto Meter = [&](const TCHAR* Name, float X, float Value, FLinearColor Ink)

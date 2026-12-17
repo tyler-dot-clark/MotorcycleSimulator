@@ -1,0 +1,16 @@
+@echo off
+setlocal
+set "UE_ROOT=%UE59_ROOT%"
+if not defined UE_ROOT set "UE_ROOT=%USERPROFILE%\Epic Games\UE_5.9"
+if not exist "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" set "UE_ROOT=%ProgramFiles%\Epic Games\UE_5.9"
+if not exist "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" (
+    echo Cannot locate UE 5.9. Set UE59_ROOT to its installation directory.
+    pause
+    exit /b 1
+)
+if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
+    echo Build MotorcycleSimulatorEditor first. See README.md.
+    pause
+    exit /b 1
+)
+start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0MotorcycleSimulator.uproject" -game -windowed -ResX=1600 -ResY=900 -NoLiveCoding -nosplash

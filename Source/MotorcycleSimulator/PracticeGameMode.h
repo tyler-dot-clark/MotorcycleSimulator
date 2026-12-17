@@ -12,6 +12,7 @@ class MOTORCYCLESIMULATOR_API APracticeGameMode : public AGameModeBase
 
 public:
 	APracticeGameMode();
+	virtual void StartPlay() override;
 };
 
 UCLASS()
