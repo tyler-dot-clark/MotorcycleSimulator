@@ -1,0 +1,84 @@
+#include "AssistedRide.h"
+
+#include "Components/BoxComponent.h"
+#include "Engine/World.h"
+
+void UAssistedRide::Reset(const FTransform& Start)
+{
+	Commands = {};
+	Speed = LeanDegrees = 0.f;
+	Remainder = 0.;
+	bBlocked = false;
+	GetOwner()->SetActorTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
+{
+	constexpr double Step = 1.0 / 120.0;
+	constexpr int32 MaxSteps = 8;
+	Commands = Input;
+	Commands.Throttle = FMath::Clamp(Input.Throttle, 0.f, 1.f);
+	Commands.FrontBrake = FMath::Clamp(Input.FrontBrake, 0.f, 1.f);
+	Commands.RearBrake = FMath::Clamp(Input.RearBrake, 0.f, 1.f);
+	Commands.Steer = FMath::Clamp(Input.Steer, -1.f, 1.f);
+	Remainder += DeltaSeconds;
+	const int32 Requested = FMath::FloorToInt(Remainder / Step);
+	Remainder -= Requested * Step;
+	if (Requested > MaxSteps && ++DroppedFrames == 1)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Ride catch-up capped at %d steps (frame %.3f s)"), MaxSteps, DeltaSeconds);
+	}
+
+	AActor* Bike = GetOwner();
+	const UBoxComponent* Body = CastChecked<UBoxComponent>(Bike->GetRootComponent());
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RideSupport), false, Bike);
+	const FVector Start = Bike->GetActorLocation();
+	const bool bSupported = GetWorld()->LineTraceTestByChannel(Start,
+		Start - FVector(0, 0, Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
+	const float Braking = Commands.FrontBrake * FrontDeceleration + Commands.RearBrake * RearDeceleration;
+	float TravelCm = 0.f;
+
+	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
+	{
+		if (!bSupported)
+		{
+			Speed = 0.f;
+		}
+		else if (Braking > 0.f || Commands.Throttle <= 0.f)
+		{
+			Speed = FMath::Max(0.f, Speed - float(Step) * (Braking > 0.f ? Braking : CoastDeceleration));
+		}
+		else
+		{
+			const float Taper = FMath::Clamp((CruiseSpeed - Speed) / (0.2f * CruiseSpeed), 0.f, 1.f);
+			Speed += float(Step) * Commands.Throttle * DriveAcceleration * Taper;
+		}
+
+		const double Curvature = Commands.Steer / TurnRadius;
+		const double Yaw = FMath::RadiansToDegrees(Speed * Step * Curvature);
+		if (Speed > 0.f)
+		{
+			const FVector From = Bike->GetActorLocation();
+			const FRotator Heading = Bike->GetActorRotation();
+			const FRotator Next(0., Heading.Yaw + Yaw, 0.);
+			const FVector Delta = FRotator(0., Heading.Yaw + Yaw * .5, 0.).Vector() * (Speed * Step * 100.);
+			// A sweep alone doesn't cover the final rotation at the corners of the box.
+			bBlocked = Yaw != 0. && GetWorld()->OverlapBlockingTestByProfile(From + Delta, Next.Quaternion(),
+				Body->GetCollisionProfileName(), Body->GetCollisionShape(), Query);
+			if (!bBlocked)
+			{
+				FHitResult Hit;
+				Bike->SetActorLocationAndRotation(From + Delta, Next, true, &Hit);
+				bBlocked = Hit.bBlockingHit;
+				TravelCm += FVector::Dist2D(From, Bike->GetActorLocation());
+			}
+			if (bBlocked)
+			{
+				Speed = 0.f;
+			}
+		}
+		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * Speed * Curvature / 9.81))), -MaxLean, MaxLean);
+		LeanDegrees = FMath::FInterpTo(LeanDegrees, Target, float(Step), LeanResponsePerSecond);
+	}
+	return TravelCm;
+}

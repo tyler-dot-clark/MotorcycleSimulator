@@ -1,0 +1,96 @@
+#include "MotorcyclePawn.h"
+
+#include "AssistedRide.h"
+#include "BikeVisuals.h"
+#include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
+#include "RiderController.h"
+
+namespace
+{
+	constexpr float OriginHeight = 96.f; // cm above flat pavement
+}
+
+AMotorcyclePawn::AMotorcyclePawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	auto* Body = CreateDefaultSubobject<UBoxComponent>(TEXT("UprightBody"));
+	SetRootComponent(Body);
+	Body->InitBoxExtent(FVector(101, 37, OriginHeight - 2));
+	Body->SetCollisionProfileName(TEXT("Pawn"));
+	Body->SetGenerateOverlapEvents(false);
+	Ride = CreateDefaultSubobject<UAssistedRide>(TEXT("AssistedRide"));
+	Bike = CreateDefaultSubobject<UBikeVisuals>(TEXT("Standard"));
+	Bike->SetupAttachment(Body);
+	Bike->SetRelativeLocation(FVector(0, 0, -OriginHeight));
+	Helmet = CreateDefaultSubobject<UCameraComponent>(TEXT("Helmet"));
+	Helmet->SetupAttachment(Body);
+	Helmet->bUsePawnControlRotation = false;
+}
+
+void AMotorcyclePawn::BeginPlay()
+{
+	Super::BeginPlay();
+	Start = GetActorTransform();
+	Helmet->SetFieldOfView(HorizontalFOV);
+	UpdateView(0.f, 0.f);
+	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
+		*Start.GetLocation().ToString(), EyeHeight, HorizontalFOV);
+}
+
+void AMotorcyclePawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	ARiderController* Rider = Cast<ARiderController>(GetController());
+	const FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
+	if (Input.bReset)
+	{
+		Rider->RequireNeutral();
+		Ride->Reset(Start);
+		HeadYaw = HeadPitch = StopTimer = 0.f;
+		Stage = ECourseStage::RightGate;
+		++ResetCount;
+		UpdateView(0.f, 0.f);
+		return;
+	}
+	const FVector Previous = GetActorLocation();
+	const float TravelCm = Ride->Advance(DeltaSeconds, Input);
+	UpdateCourse(Previous, DeltaSeconds);
+	UpdateView(DeltaSeconds, TravelCm);
+}
+
+void AMotorcyclePawn::UpdateCourse(const FVector& Previous, float DeltaSeconds)
+{
+	const FVector Here = GetActorLocation();
+	if (Stage == ECourseStage::RightGate && Previous.Y < 0 && Here.Y >= 0 && FMath::Abs(Here.X - 2200) <= 200)
+	{
+		Stage = ECourseStage::LeftGate;
+	}
+	else if (Stage == ECourseStage::LeftGate && Previous.X < 3400 && Here.X >= 3400 && FMath::Abs(Here.Y - 1200) <= 200)
+	{
+		Stage = ECourseStage::StopBox;
+	}
+	if (Stage == ECourseStage::StopBox)
+	{
+		StopTimer = Ride->GetSpeedKmh() < 0.72f ? StopTimer + DeltaSeconds : 0.f;
+		if (StopTimer >= 0.5f)
+		{
+			const bool bInside = FMath::Abs(Here.X - 4400) <= 300 && FMath::Abs(Here.Y - 1200) <= 200;
+			Stage = bInside ? ECourseStage::Hit : ECourseStage::Miss;
+		}
+	}
+}
+
+void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
+{
+	const auto& Controls = Ride->GetCommands();
+	const float Roll = Ride->GetLeanDegrees();
+	Bike->UpdatePose(Roll, Controls.Steer, TravelCm, Ride->GetSpeedKmh());
+	HeadYaw = FMath::FInterpTo(HeadYaw, 65.f * Controls.LookYaw, DeltaSeconds, 8.f);
+	HeadPitch = FMath::FInterpTo(HeadPitch, 20.f * Controls.LookPitch, DeltaSeconds, 8.f);
+	const double Angle = FMath::DegreesToRadians(double(Roll));
+	const double Offset = EyeHeight - 30.;
+	Helmet->SetRelativeLocationAndRotation(
+		FVector(EyeForward, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - OriginHeight),
+		FRotator(ViewPitch + HeadPitch, HeadYaw, Roll * RollFraction));
+}

@@ -1,0 +1,24 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/HUD.h"
+#include "PracticeGameMode.generated.h"
+
+UCLASS()
+class MOTORCYCLESIMULATOR_API APracticeGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	APracticeGameMode();
+};
+
+UCLASS()
+class MOTORCYCLESIMULATOR_API APracticeHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+};
