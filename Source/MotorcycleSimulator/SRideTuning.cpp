@@ -142,6 +142,12 @@ void SRideTuning::Construct(const FArguments& Args)
 							{
 								const float Limit = Model->Get(TEXT("YawLimitDegPerSec"));
 								const float Radius = Model->Get(TEXT("TurnRadiusM"));
+								if (Model->GetSchema() == ETuningSchema::MT07V2)
+								{
+									const float ParkingFt = Radius * RideUnits::FeetPerMetre / (1.f + Model->Get(TEXT("ParkingBoostPercent")) * .01f);
+									return FText::FromString(FString::Printf(TEXT("Parking radius %.1f ft    /    95%% turn-in %.2f s    /    95%% return %.2f s"),
+										ParkingFt, .8f / Model->Get(TEXT("SteeringPerSecond")), 1.f / Model->Get(TEXT("CenteringPerSecond"))));
+								}
 								return FText::FromString(FString::Printf(TEXT("Full steering    /    %.1f ft radius up to %.1f mph    /    %.2f s to full lock"),
 									Radius * RideUnits::FeetPerMetre, 3.6f * Radius * FMath::DegreesToRadians(Limit) * RideUnits::MphPerKmh, 1.f / Model->Get(TEXT("SteeringPerSecond"))));
 							}
@@ -211,7 +217,8 @@ TSharedRef<SWidget> SRideTuning::MakeRow(const FTuningField& Field)
 {
 	using namespace RidePanel;
 	const FString Key = Field.Key;
-	return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Tile).Padding(FMargin(10,7))
+	const float VerticalPadding = Field.Page == ETuningPage::Handling && Model->GetSchema() == ETuningSchema::MT07V2 ? 5.f : 7.f;
+	return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Tile).Padding(FMargin(10,VerticalPadding))
 	[
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)

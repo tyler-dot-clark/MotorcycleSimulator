@@ -37,7 +37,7 @@ namespace
 	// -TuningTest uses a fresh tuning directory. No writes to rider presets.
 	struct FTuningVerification
 	{
-		enum class EPhase { Settle, Launch, Open, Inspect, SliderClick, Edit, Resume, Neutral, Reset, Restart, Drive, Done };
+		enum class EPhase { Settle, Launch, Open, Handling, ReturnToDrive, Inspect, SliderClick, Edit, Resume, Neutral, Reset, Restart, Drive, Done };
 		EPhase Phase = EPhase::Settle;
 		double Time = 0.;
 		int32 Failures = 0;
@@ -48,6 +48,7 @@ namespace
 		float MeasuredAcceleration = 0.f;
 		float PreviousSpeed = 0.f;
 		FString Screenshot;
+		FString HandlingScreenshot;
 		FTuningPreset Expected;
 
 		void Check(bool bOk, const TCHAR* Message)
@@ -70,6 +71,15 @@ namespace
 			Next(EPhase::Done);
 			UE_LOG(LogTemp, Display, TEXT("TuningTest %s failures=%d"), Failures ? TEXT("FAILED") : TEXT("PASSED"), Failures);
 			FPlatformMisc::RequestExitWithStatus(false, Failures ? 1 : 0);
+		}
+
+		void SelectTab(ARiderController& PC, FName Tab)
+		{
+			auto Panel = PC.GetTuningPanel();
+			if (!Panel) { Check(false, TEXT("missing tuning panel")); return; }
+			auto Button = StaticCastSharedPtr<SButton>(FindControl(Panel.ToSharedRef(), Tab));
+			Check(Button.IsValid(), TEXT("missing tuning tab"));
+			if (Button) Button->SimulateClick();
 		}
 
 		void ClickAcceleration(ARiderController& PC)
@@ -120,6 +130,41 @@ namespace
 			Tune.Revert();
 		}
 
+		void CheckSteeringUpgrade(FRideTuning& Tune)
+		{
+			const FTuningStore Store(Tune.Directory(), Tune.GetSchema());
+			FTuningPreset Old = Tune.Current();
+			Old.Name = TEXT("Earlier MT07");
+			Old.Notes = TEXT("Steering at five");
+			Old.Values.Remove(TEXT("ParkingBoostPercent"));
+			Old.Values.Remove(TEXT("CenteringPerSecond"));
+			Old.Values.Remove(TEXT("SteeringFadeKmh"));
+			auto Defaults = Old.Values;
+			Defaults.FindChecked(TEXT("SteeringPerSecond")) = 10.f;
+			Old.Values.FindChecked(TEXT("SteeringPerSecond")) = 5.f;
+			Old.Values.FindChecked(TEXT("BarAngleDeg")) = 14.f;
+			FString Error;
+			Check(Old.Values.Num() == 22 && Store.Save(Old, false, Error) && Store.SaveSession(Old, Defaults, Error),
+				TEXT("old MT-07 fixtures"));
+			auto Upgraded = [&]()
+			{
+				return Tune.Get(TEXT("SteeringPerSecond")) == 5.f && Tune.Get(TEXT("BarAngleDeg")) == 14.f
+					&& Tune.Get(TEXT("CenteringPerSecond")) == 4.f && Tune.Get(TEXT("ParkingBoostPercent")) == 25.f
+					&& Tune.Get(TEXT("SteeringFadeKmh")) == 18.f && Tune.Current().Notes == Old.Notes;
+			};
+			Tune.Set(TEXT("CenteringPerSecond"), 9.f);
+			Check(Tune.Load(Old.Name) && Upgraded(), TEXT("old MT-07 named preset"));
+			Tune.Factory();
+			Tune.Set(TEXT("ParkingBoostPercent"), 40.f);
+			Check(Tune.RestoreSession() && Upgraded(), TEXT("old MT-07 session"));
+			const auto Previous = Tune.Current().Values;
+			Old.Name = TEXT("Partial upgrade");
+			Old.Values.Add(TEXT("SteeringFadeKmh"), 36.f);
+			Check(Store.Save(Old, false, Error) && !Tune.Load(Old.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Previous), TEXT("partial upgrade rejected"));
+			Tune.Revert();
+		}
+
 		void CheckUnits(FRideTuning& Tune)
 		{
 			auto Edit = [&](const TCHAR* Key, float Display, float Stored)
@@ -135,6 +180,9 @@ namespace
 				Check(Tune.Get(TEXT("RiderKg")) == 82.f && Tune.Get(TEXT("DrivePercent")) == 100.f, TEXT("MT-07 load defaults"));
 				Edit(TEXT("RiderKg"), 200.f, 90.718474f);
 				Edit(TEXT("DrivePercent"), 85.f, 85.f);
+				Edit(TEXT("CenteringPerSecond"), 3.25f, 3.25f);
+				Edit(TEXT("SteeringFadeKmh"), 12.f, 19.312128f);
+				Edit(TEXT("ParkingBoostPercent"), 35.f, 35.f);
 			}
 			Edit(TEXT("TopSpeedKmh"), 60.f, 96.56064f);
 			Edit(TEXT("TurnRadiusM"), 20.f, 6.096f);
@@ -162,6 +210,7 @@ namespace
 
 		void CheckPresets(FRideTuning& Tune)
 		{
+			if (bMT07) CheckSteeringUpgrade(Tune);
 			CheckUnits(Tune);
 			const FTuningPreset Factory = Tune.Current();
 			Tune.Set(TEXT("AccelerationMps2"), 2.f);
@@ -281,7 +330,33 @@ namespace
 				Check(PC->IsTuningOpen() && Speed > 0.f, TEXT("F2 open in motion"));
 				Frozen = Here;
 				FrozenSpeed = Speed;
-				Next(EPhase::Inspect);
+				if (FApp::CanEverRender())
+				{
+					SelectTab(*PC, TEXT("Handling"));
+					Next(EPhase::Handling);
+				}
+				else Next(EPhase::Inspect);
+				break;
+			case EPhase::Handling:
+				if (Time >= .25)
+				{
+					auto Panel = PC->GetTuningPanel();
+					for (const TCHAR* Field : {TEXT("CenteringPerSecond"), TEXT("ParkingBoostPercent"), TEXT("SteeringFadeKmh")})
+					{
+						Check(Panel && FindControl(Panel.ToSharedRef(), Field).IsValid() == bMT07, TEXT("steering fields for selected model"));
+					}
+					FScreenshotRequest::RequestScreenshot(TEXT("TuningHandling"), true, true);
+					HandlingScreenshot = FScreenshotRequest::GetFilename();
+					Next(EPhase::ReturnToDrive);
+				}
+				break;
+			case EPhase::ReturnToDrive:
+				if (Time >= .25)
+				{
+					Check(IFileManager::Get().FileSize(*HandlingScreenshot) > 0, TEXT("handling screenshot"));
+					SelectTab(*PC, TEXT("Drive & brakes"));
+					Next(EPhase::Inspect);
+				}
 				break;
 			case EPhase::Inspect:
 				if (Time >= .5)

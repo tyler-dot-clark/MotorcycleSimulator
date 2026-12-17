@@ -30,9 +30,19 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 
-	Bind(Handling, TEXT("TurnRadiusM"), TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, 10, 90, 1);
-	Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, .5f, 30, .5f);
+	if (Ride.IsMT07())
+	{
+		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher turns the bars in faster."), Ride.Steering.Response, .5f, 30, .5f);
+		Bind(Handling, TEXT("CenteringPerSecond"), TEXT("Return to center"), TEXT("/s"), TEXT("Lower for a slower return on release."), Ride.Steering.Centering, .5f, 30, .25f);
+		Bind(Handling, TEXT("ParkingBoostPercent"), TEXT("Parking boost"), TEXT("%"), TEXT("Higher tightens low-speed turns."), Ride.Steering.ParkingBoost, 0, 60, 1, 100);
+		Bind(Handling, TEXT("SteeringFadeKmh"), TEXT("Steering fade range"), TEXT("mph"), TEXT("Lower softens steering sooner above 8 mph."), Ride.Steering.FadeSpeedMps, 3.6f, 72, .5f, 3.6f, RideUnits::MphPerKmh);
+	}
+	else
+	{
+		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, .5f, 30, .5f);
+	}
 	Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, 0, 25, .5f);
 	Bind(Handling, TEXT("LeanResponsePerSec"), TEXT("Lean response"), TEXT("/s"), TEXT("Higher banks and straightens more quickly."), Ride.LeanResponsePerSecond, 1, 20, .5f);
 	Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, 0, 30, .5f);
@@ -134,20 +144,30 @@ int32 FRideTuning::Changes() const
 
 bool FRideTuning::Apply(const FTuningPreset& Preset)
 {
-	if (!IsBound() || Preset.Values.Num() != Options.Num())
+	// The original 22-field MT-07 v2 snapshot predates the steering assist controls.
+	// Upgrade only the complete old shape in memory. Validate every key and value below.
+	FTuningPreset Candidate = Preset;
+	if (GetSchema() == ETuningSchema::MT07V2 && Candidate.Values.Num() == 22)
+	{
+		for (const TCHAR* Key : {TEXT("CenteringPerSecond"), TEXT("ParkingBoostPercent"), TEXT("SteeringFadeKmh")})
+		{
+			if (!Candidate.Values.Contains(Key)) Candidate.Values.Add(Key, Default(Key));
+		}
+	}
+	if (!IsBound() || Candidate.Values.Num() != Options.Num())
 	{
 		return Report(false, TEXT("Incompatible preset. Settings unchanged."));
 	}
 	// Validate the entire snapshot before changing any live parameters.
 	for (const auto& Field : Options)
 	{
-		const float* Val = Preset.Values.Find(Field.Key);
+		const float* Val = Candidate.Values.Find(Field.Key);
 		if (!Val || !FMath::IsFinite(*Val) || *Val < Field.Min || *Val > Field.Max)
 		{
 			return Report(false, TEXT("Missing or out of range: ") + Field.Label);
 		}
 	}
-	Active = Preset;
+	Active = MoveTemp(Candidate);
 	for (const auto& Pair : Bindings)
 	{
 		*Pair.Value.Target = Get(Pair.Key) / Pair.Value.Scale;

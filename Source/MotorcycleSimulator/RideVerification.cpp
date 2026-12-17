@@ -46,10 +46,63 @@ namespace
 		return LockedMask == 63 && WorstError < .01 && Speed == 0.f && LastGear == 1 && Drive.GetRpm() == 1350.f;
 	}
 
+	// Compare the same input at fixed road speeds, independent of the lot and engine.
+	bool CheckAssistedSteering()
+	{
+		constexpr double Dt = FEngineModel::StepSeconds;
+		constexpr double Limit = 48. * UE_DOUBLE_PI / 180.;
+		double PreviousYaw = 0.;
+		int32 PreviousRise = 0;
+		for (const int32 Mph : {5, 30, 60})
+		{
+			const double Speed = Mph * .44704;
+			FAssistedSteering Right, Left;
+			double Yaw = 0.;
+			int32 Rise = 0, Return = 0;
+			double Samples[120];
+			for (int32 I = 0; I < 120; ++I)
+			{
+				Yaw = Right.Step(1., Speed, 6., Limit);
+				if (Left.Step(-1., Speed, 6., Limit) != -Yaw || Yaw < 0. || Yaw > Limit) return false;
+				Samples[I] = Right.GetTravel();
+			}
+			const double Lock = Right.GetTravel();
+			for (double Sample : Samples) if (Sample < Lock * .95) ++Rise;
+			++Rise;
+			double Last = Lock;
+			for (int32 I = 1; I <= 120; ++I)
+			{
+				Right.Step(0., Speed, 6., Limit);
+				const double Value = Right.GetTravel();
+				if (Value > Last || Value < 0. || (I == 1 && Value < .98 * Lock)) return false;
+				if (!Return && Value <= .050001 * Lock) Return = I;
+				Last = Value;
+			}
+			UE_LOG(LogTemp, Display, TEXT("RideTest steering mph=%d bars=%.4f yawDegSec=%.3f radiusM=%.3f rise95=%.4f return95=%.4f"),
+				Mph, Lock, FMath::RadiansToDegrees(Yaw), Speed / Yaw, Rise * Dt, Return * Dt);
+			if (Last != 0. || Return < 30 || Return > 32 || Rise <= PreviousRise
+				|| (Mph == 5 && FMath::Abs(Speed / Yaw - 4.8) > .01)
+				|| (Mph == 30 && (FMath::Abs(Lock - .4541) > .001 || FMath::Abs(Speed / Yaw - 35.26) > .05))
+				|| (Mph == 60 && (FMath::Abs(Lock - .2105) > .001 || FMath::Abs(Speed / Yaw - 152.11) > .05 || Yaw >= PreviousYaw))) return false;
+			PreviousRise = Rise;
+			PreviousYaw = Yaw;
+		}
+
+		FAssistedSteering Tap;
+		Tap.Step(1., 3., 6., Limit);
+		const float Start = Tap.GetTravel();
+		Tap.Step(0., 3., 6., Limit);
+		if (Start <= 0.f || Tap.GetTravel() >= Start) return false;
+		for (int32 I = 0; I < 120; ++I) Tap.Step(-.5, 3., 6., Limit);
+		if (Tap.GetTravel() != -.5f) return false;
+		Tap.Reset();
+		return Tap.GetTravel() == 0.f && Tap.Step(0., 3., 6., Limit) == 0.;
+	}
+
 	// Standalone, opt-in test. Observe after pawn movement, inject keys for the following tick.
 	struct FRideVerification
 	{
-		enum class EPhase { Settle, Views, Rest, Straight, BrakeLaunch, Brake, Reset, Course, Rolling, FullLock, FastStop, Flush };
+		enum class EPhase { Settle, Views, Rest, Straight, BrakeLaunch, Brake, Reset, Course, Rolling, FullLock, Center, FastStop, Flush };
 		EPhase Phase = EPhase::Settle;
 		bool bViews = false;
 		bool bDone = false;
@@ -77,6 +130,7 @@ namespace
 		double PreviousYaw = 0;
 		double PeakYawRate = 0;
 		double Radius = 0;
+		double LastTravel = 0.;
 		FVector PreviousPosition = FVector::ZeroVector;
 		bool bTurning = false;
 		bool bThrottle = false;
@@ -170,6 +224,7 @@ namespace
 					if (bMT07)
 					{
 						Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("launch state"));
+						Check(CheckAssistedSteering(), TEXT("speed scaling, centering and tap response"));
 						Check(CheckMT07Drive(), TEXT("six reductions, downshift and brake override"));
 						// Lost throttle before a simulation tick must never move the parked bike.
 						if (!bViews)
@@ -323,7 +378,7 @@ namespace
 					for (TActorIterator<AMotorcyclePawn> It(World); It; ++It) ++Count;
 					Check(Count == 1 && P.Equals(Start, .1) && Speed == 0 && Lean == 0 && !Ride.IsBlocked() &&
 						Bike->GetResetCount() == Resets && !PC->IsAwaitingNeutral() && Bike->GetStage() == ECourseStage::RightGate &&
-						Input.Throttle == 0 && Input.FrontBrake == 0 && Input.RearBrake == 0 && Input.Steer == 0, TEXT("reset"));
+						Input.Throttle == 0 && Input.FrontBrake == 0 && Input.RearBrake == 0 && Input.Steer == 0 && Ride.GetAppliedSteer() == 0, TEXT("reset"));
 					if (bMT07) Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("driveline reset"));
 					Key(EKeys::W, true);
 					bThrottle = true;
@@ -339,7 +394,11 @@ namespace
 						Next(EPhase::FullLock);
 					}
 					else if (Run == 18) Next(EPhase::FastStop);
-					else Next(EPhase::Flush);
+					else
+					{
+						if (bMT07) Key(EKeys::A, true);
+						Next(EPhase::Flush);
+					}
 				}
 				break;
 			case EPhase::BrakeLaunch:
@@ -441,12 +500,36 @@ namespace
 				if (Speed >= 40 || Ride.IsBlocked())
 				{
 					UE_LOG(LogTemp, Display, TEXT("RideTest fullLock radiusM=%.3f peakDegSec=%.2f speedKmh=%.2f"), Radius, PeakYawRate, Speed);
-					Check(Radius >= 5.95 && Radius <= 6.05 && PeakYawRate >= 47.9 && PeakYawRate <= 48.1 && !Ride.IsBlocked(), TEXT("steering response"));
+					const double ExpectedRadius = bMT07 ? 4.8 : 6.;
+					// MT-07 authority starts fading at 3.6 m/s, before the yaw limit at ~4.03 m/s.
+					// The 47.83 deg/s theoretical peak is averaged over up to four simulation steps.
+					const bool bPeakOk = bMT07 ? (PeakYawRate >= 47.4 && PeakYawRate <= 47.85)
+						: (PeakYawRate >= 47.9 && PeakYawRate <= 48.1);
+					Check(FMath::Abs(Radius - ExpectedRadius) <= .05 && bPeakOk && !Ride.IsBlocked(), TEXT("steering response"));
+					if (bMT07)
+					{
+						LastTravel = Ride.GetAppliedSteer();
+						Check(LastTravel > .5 && LastTravel < .6, TEXT("reduced bar travel at speed"));
+						Key(EKeys::D, false);
+						Next(EPhase::Center);
+						break;
+					}
 					++Run;
 					Reset();
 				}
 				break;
 			}
+			case EPhase::Center:
+				Check(Ride.GetAppliedSteer() >= 0. && Ride.GetAppliedSteer() <= LastTravel && Input.Steer == 0.,
+					TEXT("monotone D release"));
+				LastTravel = Ride.GetAppliedSteer();
+				if (Time >= .8)
+				{
+					Check(LastTravel == 0. && !Ride.IsBlocked(), TEXT("return to center"));
+					++Run;
+					Reset();
+				}
+				break;
 			case EPhase::FastStop:
 				if (!Turn && Speed >= 49)
 				{
@@ -469,9 +552,11 @@ namespace
 				if (!bRecovery && Time > .5)
 				{
 					FlushSpeed = Speed;
+					if (bMT07) Check(Ride.GetAppliedSteer() < -.8, TEXT("steer before flush"));
 					PC->FlushPressedKeys();
 					bRecovery = true;
 				}
+				if (bRecovery && Time > .55) Check(Ride.GetAppliedSteer() == 0., TEXT("steering cleared on input loss"));
 				if (Time > .8)
 				{
 					Check(Input.Throttle == 0 && !PC->IsAwaitingNeutral(), TEXT("flush recovery"));

@@ -223,7 +223,10 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	}
 
 	Throttle = FMath::FInterpConstantTo(Throttle, Drive, DeltaSeconds, ThrottleUnitsPerSecond);
-	Steer = FMath::FInterpConstantTo(Steer, Turn, DeltaSeconds, SteerUnitsPerSecond);
+	// Only the legacy ride uses a frame-based steering ramp. MT-07 assistance runs at 120 Hz.
+	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	Steer = Bike && Bike->GetRide().IsMT07() ? Turn : FMath::FInterpConstantTo(Steer, Turn, DeltaSeconds, SteerUnitsPerSecond);
+	Commands.bSteeringValid = true;
 	Commands.Throttle = Throttle;
 	Commands.FrontBrake = Front;
 	Commands.RearBrake = Rear;

@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "RiderCommands.h"
 #include "MT07Drive.h"
+#include "AssistedSteering.h"
 #include "RideUnits.h"
 #include "AssistedRide.generated.h"
 
@@ -24,6 +25,7 @@ public:
 	float GetSpeedKmh() const { return Speed * 3.6f; }
 	int32 GetDisplaySpeedMph() const { return FMath::RoundToInt(GetSpeedKmh() * RideUnits::MphPerKmh); }
 	float GetLeanDegrees() const { return LeanDegrees; }
+	float GetAppliedSteer() const { return bMT07 ? Steering.GetTravel() : Commands.Steer; }
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }
 	int32 GetDroppedFrames() const { return DroppedFrames; }
@@ -32,6 +34,7 @@ private:
 	friend class FRideTuning;
 	bool bMT07 = true;
 	FMT07Drive MT07;
+	FAssistedSteering Steering;
 
 	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="0.1", ClampMax="12", Units="m/s^2"))
 	float DriveAcceleration = 3.6f;

@@ -136,7 +136,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		Gear = 0;
 	}
 #endif
-	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
+	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
 	if (ViewIndex)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.

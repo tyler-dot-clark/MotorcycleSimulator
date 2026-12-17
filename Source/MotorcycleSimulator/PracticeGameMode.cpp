@@ -87,7 +87,7 @@ void APracticeHUD::DrawHUD()
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 136*S);
 			Label(TEXT("RIDE DATA"), 40, 207, Mint);
-			Label(FString::Printf(TEXT("Steer     %+.2f     Lean   %+.1f°"), Input.Steer, Ride.GetLeanDegrees()), 40, 231, White);
+			Label(FString::Printf(TEXT("Bars     %+.2f     Lean   %+.1f°"), Ride.GetAppliedSteer(), Ride.GetLeanDegrees()), 40, 231, White);
 			Label(FString::Printf(TEXT("Throttle   %.0f%%       FPS   %.0f"), 100.f * Input.Throttle, 1.f / FMath::Max(.0001f, GetWorld()->GetDeltaSeconds())), 40, 254, White);
 			Label(FString::Printf(TEXT("Front   %.0f%%       Rear   %.0f%%"), Input.FrontBrake * 100.f, Input.RearBrake * 100.f), 40, 277, White);
 			Label(FString::Printf(TEXT("Resets   %d       Hitches   %d"), Bike->GetResetCount(), Ride.GetDroppedFrames()), 40, 300, White);

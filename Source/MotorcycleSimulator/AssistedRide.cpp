@@ -20,6 +20,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 {
 	Commands = {};
 	MT07.Reset();
+	Steering.Reset();
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
 	bBlocked = false;
@@ -35,6 +36,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 	Commands.FrontBrake = FMath::Clamp(Input.FrontBrake, 0.f, 1.f);
 	Commands.RearBrake = FMath::Clamp(Input.RearBrake, 0.f, 1.f);
 	Commands.Steer = FMath::Clamp(Input.Steer, -1.f, 1.f);
+	if (!Input.bSteeringValid) Steering.Reset();
 	Remainder += DeltaSeconds;
 	const int32 Requested = FMath::FloorToInt(Remainder / Step);
 	Remainder -= Requested * Step;
@@ -81,8 +83,10 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 			Speed = FMath::Min(CruiseSpeed, Speed + float(Step) * Commands.Throttle * DriveAcceleration * Taper);
 		}
 
-		// Limit full-lock yaw before scaling by intent so partial steering stays proportional.
-		const double YawRate = Commands.Steer * FMath::Min(double(Speed) / TurnRadius, YawLimit);
+		// The cockpit and path use the same completed steering state.
+		const double YawRate = bMT07
+			? Steering.Step(Commands.bSteeringValid ? Commands.Steer : 0.f, Speed, TurnRadius, YawLimit)
+			: Commands.Steer * FMath::Min(double(Speed) / TurnRadius, YawLimit);
 		const double Yaw = FMath::RadiansToDegrees(Step * YawRate);
 		if (Speed > 0.f)
 		{
