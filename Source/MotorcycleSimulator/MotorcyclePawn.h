@@ -17,6 +17,8 @@ class MOTORCYCLESIMULATOR_API AMotorcyclePawn : public APawn
 
 public:
 	AMotorcyclePawn();
+	void CycleView();
+	bool IsInspecting() const { return ViewIndex != 0; }
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	const UAssistedRide& GetRide() const { return *Ride; }
@@ -71,6 +73,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Cockpit", meta=(ClampMin="0", ClampMax="30", Units="deg"))
 	float BarAngle = 12.f;
 
+	int32 ViewIndex = 0;
 	FTransform Start;
 	ECourseStage Stage = ECourseStage::RightGate;
 	float StopTimer = 0.f;

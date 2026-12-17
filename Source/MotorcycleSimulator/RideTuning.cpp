@@ -6,15 +6,27 @@
 #include "RideUnits.h"
 
 FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, const FString& Root)
-	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root)
+	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
 {
 	auto& Ride = *Bike.Ride;
 	using enum ETuningPage;
-	Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("ft/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, .1f, 8, .1f, 1.f, RideUnits::FeetPerMetre);
-	Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("mph"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, 3.6f, 108, .1f, 3.6f, RideUnits::MphPerKmh);
-	Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
-	Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, 5, 80, 1, 100);
-	Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+	if (Ride.IsMT07())
+	{
+		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration limit"), TEXT("ft/s²"), TEXT("Caps acceleration when power is available."), Ride.DriveAcceleration, .1f, 12, .1f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Speed limit"), TEXT("mph"), TEXT("Upper bound for practice runs."), Ride.CruiseSpeed, 3.6f, 230.4f, .1f, 3.6f, RideUnits::MphPerKmh);
+		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
+		Bind(Drive, TEXT("RiderKg"), TEXT("Rider weight"), TEXT("lb"), TEXT("Include riding gear and luggage."), Ride.MT07.RiderKg, 40, 160, 1, 1.f, 1.f / .45359237f);
+		Bind(Drive, TEXT("DrivePercent"), TEXT("Drive torque"), TEXT("%"), TEXT("100% uses the reference engine curve."), Ride.MT07.DriveScale, 50, 120, 1, 100);
+		Bind(Drive, TEXT("CoastMps2"), TEXT("Extra coast drag"), TEXT("ft/s²"), TEXT("Adds slowdown on a closed throttle."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+	}
+	else
+	{
+		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("ft/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, .1f, 8, .1f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("mph"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, 3.6f, 108, .1f, 3.6f, RideUnits::MphPerKmh);
+		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
+		Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, 5, 80, 1, 100);
+		Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+	}
 	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 
@@ -94,6 +106,8 @@ void FRideTuning::SetDisplay(const FTuningField& Field, float Value, bool bSnap)
 	auto Rounded = [](float V) { return FMath::RoundToFloat(V * 100.f) / 100.f; };
 	Value = Rounded(Value);
 	if (Value == Rounded(Field.ToDisplay(Get(Field.Key)))) return;
+	if (Value == Rounded(Field.DisplayMax())) return Set(Field.Key, Field.Max);
+	if (Value == Rounded(Field.DisplayMin())) return Set(Field.Key, Field.Min);
 	if (Value == Rounded(Field.ToDisplay(Default(Field.Key)))) return Reset(Field.Key);
 	Set(Field.Key, Value / Field.DisplayScale);
 }

@@ -4,6 +4,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineBench.h"
+#include "AssistedRide.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
@@ -36,11 +37,23 @@ void ARiderController::OnPossess(APawn* InPawn)
 	{
 		return; // Regression runs always use factory values and never touch rider files.
 	}
+	if (Bike->GetRide().IsMT07()) Directory /= TEXT("MT07");
 	Tuning = MakeShared<FRideTuning>(*Bike, *this, Directory);
 }
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Event == IE_Pressed && Params.Key == EKeys::V && !IsTuningOpen())
+	{
+		if (auto* Bike = Cast<AMotorcyclePawn>(GetPawn()))
+		{
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Bike->GetEngineBench()) return false;
+#endif
+			Bike->CycleView();
+			return true;
+		}
+	}
 	if (Params.Event == IE_Pressed && Tuning)
 	{
 		if (Params.Key == EKeys::F2)

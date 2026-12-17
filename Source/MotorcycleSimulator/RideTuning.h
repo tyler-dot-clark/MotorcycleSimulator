@@ -49,6 +49,7 @@ public:
 	bool SaveSession();
 	const FString& Message() const { return Status; }
 	bool HasError() const { return bError; }
+	ETuningSchema GetSchema() const { return Store.GetSchema(); }
 	bool HasSession() const { return Store.HasSession(); }
 	int32 Changes() const;
 	ETuningPage LastPage = ETuningPage::Drive;

@@ -41,6 +41,7 @@ namespace
 		EPhase Phase = EPhase::Settle;
 		double Time = 0.;
 		int32 Failures = 0;
+		bool bMT07 = false;
 		FVector Start = FVector::ZeroVector;
 		FVector Frozen = FVector::ZeroVector;
 		float FrozenSpeed = 0.f;
@@ -77,7 +78,7 @@ namespace
 			if (!Panel) { Check(false, TEXT("missing Slate panel")); return; }
 			auto Slider = StaticCastSharedPtr<SSlider>(FindControl(Panel.ToSharedRef(), TEXT("AccelerationMps2")));
 			if (!Slider) { Check(false, TEXT("missing acceleration slider")); return; }
-			Check(FMath::IsNearlyEqual(Slider->GetValue(), 11.811f, .001f), TEXT("factory acceleration in ft/s²"));
+			Check(FMath::IsNearlyEqual(Slider->GetValue(), bMT07 ? 29.52756f : 11.811f, .001f), TEXT("factory acceleration in ft/s²"));
 			const FGeometry Geometry = Slider->GetCachedGeometry();
 			const FVector2D Center = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5f);
 			const FPointerEvent Click(0, Center, Center, {EKeys::LeftMouseButton}, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
@@ -96,8 +97,10 @@ namespace
 			if (!Slider || !Name || !Note || !Save) { Check(false, TEXT("missing tuning fields")); return; }
 
 			const float Acceleration = Tune.Get(TEXT("AccelerationMps2"));
-			Check(FMath::IsNearlyEqual(Acceleration, 4.05384f, .0001f)
-				&& FMath::IsNearlyEqual(Slider->GetValue(), 13.3f, .001f), TEXT("slider midpoint in ft/s²"));
+			Check(FMath::IsNearlyEqual(Acceleration, bMT07 ? 6.03504f : 4.05384f, .0001f)
+				&& FMath::IsNearlyEqual(Slider->GetValue(), bMT07 ? 19.8f : 13.3f, .001f), TEXT("slider midpoint in ft/s²"));
+			Check(Find(TEXT("RiderKg")).IsValid() == bMT07 && Find(TEXT("DrivePercent")).IsValid() == bMT07
+				&& Find(TEXT("TaperPercent")).IsValid() != bMT07, TEXT("drive fields for selected bike"));
 			Name->SetText(FText::FromString(TEXT("Widget test")));
 			Note->SetText(FText::FromString(TEXT("Adjusted in panel")));
 			Save->SimulateClick();
@@ -127,6 +130,12 @@ namespace
 				Check(FMath::IsNearlyEqual(Tune.Get(Key), Stored, .0001f)
 					&& FMath::IsNearlyEqual(Field->ToDisplay(Tune.Get(Key)), Display, .005f), Key);
 			};
+			if (bMT07)
+			{
+				Check(Tune.Get(TEXT("RiderKg")) == 82.f && Tune.Get(TEXT("DrivePercent")) == 100.f, TEXT("MT-07 load defaults"));
+				Edit(TEXT("RiderKg"), 200.f, 90.718474f);
+				Edit(TEXT("DrivePercent"), 85.f, 85.f);
+			}
 			Edit(TEXT("TopSpeedKmh"), 60.f, 96.56064f);
 			Edit(TEXT("TurnRadiusM"), 20.f, 6.096f);
 			Edit(TEXT("EyeHeightCm"), 58.f, 147.32f);
@@ -142,10 +151,11 @@ namespace
 
 			Tune.Set(TEXT("AccelerationMps2"), 7.f);
 			Edit(TEXT("AccelerationMps2"), 22.97f, 7.f);
-			Edit(TEXT("TopSpeedKmh"), 67.11f, 108.f);
+			const float SpeedBound = bMT07 ? 230.4f : 108.f;
+			Edit(TEXT("TopSpeedKmh"), bMT07 ? 143.16f : 67.11f, SpeedBound);
 			Check(Tune.Save(TEXT("Upper bound")), TEXT("save speed limit"));
 			Tune.Factory();
-			Check(Tune.Load(TEXT("Upper bound")) && Tune.Get(TEXT("TopSpeedKmh")) == 108.f
+			Check(Tune.Load(TEXT("Upper bound")) && Tune.Get(TEXT("TopSpeedKmh")) == SpeedBound
 				&& Tune.Get(TEXT("AccelerationMps2")) == 7.f, TEXT("preset precision at speed limit"));
 			Tune.Revert();
 		}
@@ -187,8 +197,15 @@ namespace
 			Invalid.Name = TEXT("OutOfRange");
 			Invalid.Values.FindChecked(TEXT("AccelerationMps2")) = -100.f;
 			FString Error;
-			Check(FTuningStore(Tune.Directory()).Save(Invalid, false, Error) && !Tune.Load(Invalid.Name),
+			Check(FTuningStore(Tune.Directory(), Tune.GetSchema()).Save(Invalid, false, Error) && !Tune.Load(Invalid.Name),
 				TEXT("out-of-range preset rejection"));
+			// A matching key set with a foreign schema must be refused before applying any field.
+			Invalid = Expected;
+			Invalid.Name = TEXT("Wrong model");
+			Invalid.Values.FindChecked(TEXT("HorizontalFovDeg")) = 100.f;
+			const FTuningStore Other(Tune.Directory(), bMT07 ? ETuningSchema::LegacyV1 : ETuningSchema::MT07V2);
+			Check(Other.Save(Invalid, false, Error) && !Tune.Load(Invalid.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Expected.Values), TEXT("incompatible model rejection"));
 			const FString Broken = Tune.Directory() / TEXT("Presets/Broken.json");
 			Check(FFileHelper::SaveStringToFile(TEXT("{"), *Broken, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 				&IFileManager::Get(), FILEWRITE_NoReplaceExisting), TEXT("create malformed fixture"));
@@ -234,6 +251,10 @@ namespace
 			case EPhase::Settle:
 				if (Time >= 1.)
 				{
+					bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
+					Check(Bike->GetRide().IsMT07() == bMT07 && (Tune.GetSchema() == ETuningSchema::MT07V2) == bMT07,
+						TEXT("requested powertrain and tuning schema"));
+					UE_LOG(LogTemp, Display, TEXT("TuningTest schema=%d fields=%d"), int32(Tune.GetSchema()), Tune.Fields().Num());
 					Check(FPaths::IsUnderDirectory(Tune.Directory(), FPaths::ProjectSavedDir() / TEXT("Automation/Tuning"))
 						&& !Tune.HasSession() && Tune.List().IsEmpty(), TEXT("requires isolated test directory"));
 					Key(EKeys::F3, true);
@@ -306,12 +327,14 @@ namespace
 			case EPhase::Neutral:
 				if (Time >= .25)
 				{
-					Check(Bike->GetResetCount() == 0 && Speed < FrozenSpeed && Speed > FrozenSpeed - 1.f
+					Check(Bike->GetResetCount() == 0 && Speed < FrozenSpeed && Speed > FrozenSpeed - (bMT07 ? 1.8f : 1.f)
 						&& FMath::IsNearlyEqual(Camera->FieldOfView, 80.f) && FMath::IsNearlyZero(Bike->GetActorRotation().Yaw),
 						TEXT("expected unsteered coasting with new FOV"));
 					FTuningPreset Session;
 					FString Error;
-					Check(FTuningStore(Tune.Directory()).LoadSession(Session, Error)
+					const FTuningStore Other(Tune.Directory(), bMT07 ? ETuningSchema::LegacyV1 : ETuningSchema::MT07V2);
+					Check(!Other.LoadSession(Session, Error), TEXT("incompatible session rejection"));
+					Check(FTuningStore(Tune.Directory(), Tune.GetSchema()).LoadSession(Session, Error)
 						&& Session.Values.OrderIndependentCompareEqual(Expected.Values)
 						&& Session.Name == Expected.Name && Session.Notes == Expected.Notes, TEXT("last session roundtrip"));
 					Tune.Factory();

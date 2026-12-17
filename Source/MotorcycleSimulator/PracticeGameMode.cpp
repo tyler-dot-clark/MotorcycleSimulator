@@ -48,7 +48,13 @@ void APracticeHUD::DrawHUD()
 	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
 	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), 1.5f*S);
 	Label(TEXT("mph"), 100, 49, White);
-	Label(TEXT("ASSIST ON"), 166, 48, Mint);
+	if (Ride.IsMT07())
+	{
+		Label(TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
+		Label(FString::Printf(TEXT("G%d    %d RPM"), Ride.GetGear(), FMath::RoundToInt(Ride.GetRpm())),
+			145, 51, Ride.GetRpm() >= 8500.f ? Amber : White, .9f);
+	}
+	else Label(TEXT("ASSIST ON"), 166, 48, Mint);
 	auto Meter = [&](const TCHAR* Name, float X, float Value, FLinearColor Ink)
 	{
 		Label(Name, X, 77, White, .85f);
@@ -68,6 +74,7 @@ void APracticeHUD::DrawHUD()
 	case ECourseStage::Miss: Prompt = TEXT("Outside box   /   R to retry"); break;
 	default: break;
 	}
+	if (Bike->IsInspecting()) Prompt = TEXT("V   Next view     /     R   Reset");
 	if (Ride.IsBlocked()) Prompt = TEXT("Blocked   /   R to reset");
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
@@ -75,7 +82,7 @@ void APracticeHUD::DrawHUD()
 	if (const auto Tune = Rider->GetTuning())
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2   Tune      F3   Telemetry"), 40, 167, Mint);
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2  Tune     F3  Data     V  View"), 40, 167, Mint);
 		if (Rider->ShowTelemetry())
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 136*S);

@@ -2,6 +2,7 @@ param(
     [ValidateSet(30, 60, 120)][int]$Rate = 60,
     [switch]$Views,
     [switch]$Tuning,
+    [switch]$LegacyRide,
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
@@ -12,14 +13,16 @@ $project = Join-Path $root 'MotorcycleSimulator.uproject'
 if ($Views -and $Tuning) { throw 'Run -Views and -Tuning separately.' }
 $mode = if ($Tuning) { 'TuningTest' } elseif ($Views) { 'RideViews' } else { 'RideTest' }
 $marker = if ($Tuning) { 'TuningTest' } else { 'RideTest' }
-$log = Join-Path $root "Saved\Logs\$mode-$Rate.log"
+$prefix = if ($LegacyRide) { "$mode-Legacy" } else { $mode }
+$log = Join-Path $root "Saved\Logs\$prefix-$Rate.log"
 $options = if ($Tuning) {
     '-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900', '-seconds=30'
 } elseif ($Views) {
-    '-RenderOffscreen', '-windowed', '-ResX=1440', '-ResY=810', '-seconds=10'
+    '-RenderOffscreen', '-windowed', '-ResX=1920', '-ResY=1080', '-seconds=12'
 } else {
     '-nullrhi', '-seconds=450'
 }
+if ($LegacyRide) { $options += '-LegacyRide' }
 
 $started = Get-Date
 & $editor $project -game -unattended -NoLiveCoding -nop4 -nosound -nosplash "-abslog=$log" -benchmark "-fps=$Rate" "-$mode" @options
@@ -32,8 +35,8 @@ if ($status -ne 0 -or (Get-Item -LiteralPath $log).LastWriteTime -lt $started -o
 }
 if ($Views -or $Tuning) {
     $images = Get-ChildItem (Join-Path $root 'Saved\Screenshots') -Recurse -Filter '*.png' |
-        Where-Object { $_.LastWriteTime -ge $started }
-    $captures = if ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile' }
+        Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
+    $captures = if ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile', 'BikeFront', 'BikeRear' }
     foreach ($name in $captures) {
         if (!($images.Name -like "$name*.png")) { throw "Missing $name capture" }
     }

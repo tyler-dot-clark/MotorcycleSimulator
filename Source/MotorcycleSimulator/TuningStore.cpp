@@ -13,7 +13,7 @@
 
 namespace TuningStore
 {
-constexpr int32 Version = 1;
+constexpr const TCHAR* MT07Model = TEXT("mt07-us-2019");
 constexpr int32 MaxNotes = 4096;
 constexpr int64 MaxFileBytes = 256 * 1024;
 
@@ -91,7 +91,7 @@ void WriteValues(TJsonWriter<>& Writer, FStringView Field, const TMap<FString, f
 	Writer.WriteObjectEnd();
 }
 
-bool Write(const FString& Path, const FTuningPreset& Preset, const TMap<FString, float>* Defaults,
+bool Write(ETuningSchema Schema, const FString& Path, const FTuningPreset& Preset, const TMap<FString, float>* Defaults,
 	bool bOverwrite, FString& Error)
 {
 	Error.Reset();
@@ -118,7 +118,8 @@ bool Write(const FString& Path, const FTuningPreset& Preset, const TMap<FString,
 	FString Text;
 	const auto Writer = TJsonWriterFactory<>::Create(&Text);
 	Writer->WriteObjectStart();
-	Writer->WriteValue(TEXT("Version"), Version);
+	Writer->WriteValue(TEXT("Version"), static_cast<int32>(Schema));
+	if (Schema == ETuningSchema::MT07V2) Writer->WriteValue(TEXT("Model"), FString(MT07Model));
 	Writer->WriteValue(TEXT("SavedUtc"), FDateTime::UtcNow().ToIso8601());
 	Writer->WriteValue(TEXT("Name"), Preset.Name);
 	Writer->WriteValue(TEXT("Notes"), Preset.Notes);
@@ -157,7 +158,7 @@ bool ReadValues(const FJsonObject& Root, FStringView Field, TMap<FString, float>
 	return true;
 }
 
-bool Read(const FString& Path, const FString* ExpectedName, FTuningPreset& Out, FString& Error)
+bool Read(ETuningSchema Schema, const FString& Path, const FString* ExpectedName, FTuningPreset& Out, FString& Error)
 {
 	const int64 Size = IFileManager::Get().FileSize(*Path);
 	FString Text;
@@ -170,11 +171,12 @@ bool Read(const FString& Path, const FString* ExpectedName, FTuningPreset& Out, 
 	TSharedPtr<FJsonObject> Root;
 	FTuningPreset Candidate;
 	double FileVersion;
-	FString Timestamp;
+	FString Timestamp, Model;
 	FDateTime Saved;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root
 		|| !Root->HasTypedField<EJson::Number>(TEXT("Version"))
-		|| !Root->TryGetNumberField(TEXT("Version"), FileVersion) || FileVersion != Version
+		|| !Root->TryGetNumberField(TEXT("Version"), FileVersion) || FileVersion != static_cast<int32>(Schema)
+		|| (Schema == ETuningSchema::MT07V2 && (!Root->TryGetStringField(TEXT("Model"), Model) || Model != MT07Model))
 		|| !Root->HasTypedField<EJson::String>(TEXT("SavedUtc"))
 		|| !Root->TryGetStringField(TEXT("SavedUtc"), Timestamp) || !FDateTime::ParseIso8601(*Timestamp, Saved)
 		|| !Root->HasTypedField<EJson::String>(TEXT("Name")) || !Root->TryGetStringField(TEXT("Name"), Candidate.Name)
@@ -202,8 +204,8 @@ bool Read(const FString& Path, const FString* ExpectedName, FTuningPreset& Out, 
 }
 }
 
-FTuningStore::FTuningStore(const FString& InDirectory)
-	: PresetDirectory(InDirectory / TEXT("Presets")), SessionFile(InDirectory / TEXT("LastSession.json"))
+FTuningStore::FTuningStore(const FString& InDirectory, ETuningSchema InSchema)
+	: Schema(InSchema), PresetDirectory(InDirectory / TEXT("Presets")), SessionFile(InDirectory / TEXT("LastSession.json"))
 {
 }
 
@@ -227,7 +229,7 @@ bool FTuningStore::Save(const FTuningPreset& Preset, bool bOverwrite, FString& E
 		Error = TEXT("Use 1-48 letters, digits, spaces, - or _. Avoid reserved names and outer spaces.");
 		return false;
 	}
-	return TuningStore::Write(PresetDirectory / (Preset.Name + TEXT(".json")), Preset, nullptr, bOverwrite, Error);
+	return TuningStore::Write(Schema, PresetDirectory / (Preset.Name + TEXT(".json")), Preset, nullptr, bOverwrite, Error);
 }
 
 bool FTuningStore::Load(const FString& Name, FTuningPreset& Out, FString& Error) const
@@ -237,7 +239,7 @@ bool FTuningStore::Load(const FString& Name, FTuningPreset& Out, FString& Error)
 		Error = TEXT("Invalid preset name.");
 		return false;
 	}
-	return TuningStore::Read(PresetDirectory / (Name + TEXT(".json")), &Name, Out, Error);
+	return TuningStore::Read(Schema, PresetDirectory / (Name + TEXT(".json")), &Name, Out, Error);
 }
 
 bool FTuningStore::SaveSession(const FTuningPreset& Preset, const TMap<FString, float>& Defaults, FString& Error) const
@@ -247,12 +249,12 @@ bool FTuningStore::SaveSession(const FTuningPreset& Preset, const TMap<FString, 
 		Error = TEXT("Invalid active preset name.");
 		return false;
 	}
-	return TuningStore::Write(SessionFile, Preset, &Defaults, true, Error);
+	return TuningStore::Write(Schema, SessionFile, Preset, &Defaults, true, Error);
 }
 
 bool FTuningStore::LoadSession(FTuningPreset& Out, FString& Error) const
 {
-	return TuningStore::Read(SessionFile, nullptr, Out, Error);
+	return TuningStore::Read(Schema, SessionFile, nullptr, Out, Error);
 }
 
 bool FTuningStore::HasSession() const

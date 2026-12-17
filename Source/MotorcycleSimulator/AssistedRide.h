@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RiderCommands.h"
+#include "MT07Drive.h"
 #include "RideUnits.h"
 #include "AssistedRide.generated.h"
 
@@ -13,6 +14,10 @@ class MOTORCYCLESIMULATOR_API UAssistedRide : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	UAssistedRide();
+	bool IsMT07() const { return bMT07; }
+	int32 GetGear() const { return bMT07 ? MT07.GetGear() : -1; }
+	float GetRpm() const { return bMT07 ? MT07.GetRpm() : 0.f; }
 	void Reset(const FTransform& Start);
 	float Advance(float DeltaSeconds, const FRiderCommands& Input);
 
@@ -25,8 +30,10 @@ public:
 
 private:
 	friend class FRideTuning;
+	bool bMT07 = true;
+	FMT07Drive MT07;
 
-	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="0.1", ClampMax="8", Units="m/s^2"))
+	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="0.1", ClampMax="12", Units="m/s^2"))
 	float DriveAcceleration = 3.6f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="0.05", ClampMax="0.8"))
@@ -41,7 +48,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="0", ClampMax="3", Units="m/s^2"))
 	float CoastDeceleration = 0.45f;
 
-	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="1", ClampMax="30", Units="m/s"))
+	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="1", ClampMax="64", Units="m/s"))
 	float CruiseSpeed = 14.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Assistance", meta=(ClampMin="2", ClampMax="30", Units="m"))

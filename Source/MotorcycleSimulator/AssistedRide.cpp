@@ -3,9 +3,23 @@
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 
+UAssistedRide::UAssistedRide()
+{
+	bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
+	if (bMT07)
+	{
+		DriveAcceleration = 9.f;
+		CruiseSpeed = 63.f;
+		FrontDeceleration = 6.2f;
+		RearDeceleration = 3.2f;
+		CoastDeceleration = 0.f;
+	}
+}
+
 void UAssistedRide::Reset(const FTransform& Start)
 {
 	Commands = {};
+	MT07.Reset();
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
 	bBlocked = false;
@@ -14,7 +28,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 
 float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 {
-	constexpr double Step = 1.0 / 120.0;
+	constexpr double Step = FEngineModel::StepSeconds;
 	constexpr int32 MaxSteps = 8;
 	Commands = Input;
 	Commands.Throttle = FMath::Clamp(Input.Throttle, 0.f, 1.f);
@@ -41,9 +55,16 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 
 	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
 	{
-		if (!bSupported)
+		// A held throttle must not re-launch the bike in the small gap left by a blocking sweep.
+		// Keep the MT-07 parked at impact until the rider resets.
+		if (!bSupported || (bMT07 && bBlocked))
 		{
 			Speed = 0.f;
+			MT07.Reset();
+		}
+		else if (bMT07)
+		{
+			Speed = MT07.Step(Speed, Commands.Throttle, Braking, CoastDeceleration, DriveAcceleration, CruiseSpeed);
 		}
 		else if (Braking > 0.f || Commands.Throttle <= 0.f)
 		{
@@ -82,6 +103,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 			if (bBlocked)
 			{
 				Speed = 0.f;
+				MT07.Reset();
 			}
 		}
 		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * YawRate / 9.81))), -MaxLean, MaxLean);

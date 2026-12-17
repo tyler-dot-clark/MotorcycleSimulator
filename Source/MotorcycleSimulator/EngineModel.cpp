@@ -6,11 +6,11 @@ namespace EngineShaft
 {
 	constexpr double RadSecPerRpm = UE_DOUBLE_PI / 30.;
 	constexpr double MaxOmega = 20000. * RadSecPerRpm; // Numeric guard, separate from the fuel cut.
+}
 
-	double DragNm(double Rpm)
-	{
-		return 5. + 0.002 * Rpm;
-	}
+double FEngineParameters::DragNm(double Rpm)
+{
+	return 5. + 0.002 * Rpm;
 }
 
 bool FEngineParameters::IsValid() const
@@ -72,7 +72,7 @@ bool FEngineModel::Step(double Throttle, double LoadNm)
 	if (Settings.bControlsEnabled)
 	{
 		const double Rpm = Sample.Rpm;
-		Next.DragNm = EngineShaft::DragNm(Rpm);
+		Next.DragNm = FEngineParameters::DragNm(Rpm);
 		Next.bLimiter = Sample.bLimiter ? Rpm > Settings.ResumeRpm : Rpm >= Settings.CutRpm;
 		if (!Next.bLimiter)
 		{
@@ -80,7 +80,7 @@ bool FEngineModel::Step(double Throttle, double LoadNm)
 			Next.DriveNm = Next.Throttle * (Settings.FullThrottleNm(Rpm) + Next.DragNm);
 
 			// Balance losses at idle, correct speed error and fade the helper as the throttle opens.
-			const double IdleRequest = EngineShaft::DragNm(Settings.IdleRpm) + 0.02 * (Settings.IdleRpm - Rpm);
+			const double IdleRequest = FEngineParameters::DragNm(Settings.IdleRpm) + 0.02 * (Settings.IdleRpm - Rpm);
 			Next.IdleNm = (1. - Next.Throttle) * FMath::Clamp(IdleRequest, 0., 20.);
 		}
 	}

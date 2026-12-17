@@ -9,11 +9,14 @@ struct FTuningPreset
 	TMap<FString, float> Values;
 };
 
+enum class ETuningSchema : uint8 { LegacyV1 = 1, MT07V2 = 2 };
+
 // The tuning model owns setting names, units and bounds. This store only handles files.
 class FTuningStore
 {
 public:
-	explicit FTuningStore(const FString& InDirectory);
+	FTuningStore(const FString& InDirectory, ETuningSchema InSchema);
+	ETuningSchema GetSchema() const { return Schema; }
 	TArray<FString> List() const;
 	bool Save(const FTuningPreset& Preset, bool bOverwrite, FString& Error) const;
 	bool Load(const FString& Name, FTuningPreset& Out, FString& Error) const;
@@ -22,6 +25,7 @@ public:
 	bool HasSession() const;
 
 private:
+	ETuningSchema Schema;
 	FString PresetDirectory;
 	FString SessionFile;
 };

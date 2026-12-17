@@ -41,8 +41,8 @@ void AMotorcyclePawn::BeginPlay()
 	}
 #endif
 	PreviewTuning();
-	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
-		*Start.GetLocation().ToString(), EyeHeight, HorizontalFOV);
+	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
+		*Start.GetLocation().ToString(), Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"), EyeHeight, HorizontalFOV);
 }
 
 void AMotorcyclePawn::Tick(float DeltaSeconds)
@@ -61,6 +61,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		HeadYaw = HeadPitch = StopTimer = 0.f;
 		Stage = ECourseStage::RightGate;
 		++ResetCount;
+		ViewIndex = 0;
 		UpdateView(0.f, 0.f);
 		return;
 	}
@@ -78,6 +79,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 				break;
 			}
 		}
+		UpdateView(DeltaSeconds, 0.f);
 		return;
 	}
 #endif
@@ -115,11 +117,36 @@ void AMotorcyclePawn::PreviewTuning()
 	UpdateView(0.f, 0.f);
 }
 
+void AMotorcyclePawn::CycleView()
+{
+	ViewIndex = (ViewIndex + 1) % 4;
+	UpdateView(0.f, 0.f);
+}
+
 void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 {
 	const auto& Controls = Ride->GetCommands();
 	const float Roll = Ride->GetLeanDegrees();
-	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetDisplaySpeedMph());
+	int32 Rpm = FMath::RoundToInt(Ride->GetRpm());
+	int32 Gear = Ride->GetGear();
+#if WITH_DEV_AUTOMATION_TESTS
+	if (Bench)
+	{
+		Rpm = FMath::RoundToInt(Bench->Engine.Read().Rpm);
+		Gear = 0;
+	}
+#endif
+	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
+	if (ViewIndex)
+	{
+		// Cosmetic inspection angles, relative to the upright collision body.
+		static const FVector Eyes[] = {{125, 275, 18}, {265, -165, 17}, {-260, 195, 35}};
+		const FVector Eye = Eyes[ViewIndex - 1];
+		Helmet->SetFieldOfView(58.f);
+		Helmet->SetRelativeLocationAndRotation(Eye, (FVector(0, 0, -32) - Eye).Rotation());
+		return;
+	}
+	Helmet->SetFieldOfView(HorizontalFOV);
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
 	const double Angle = FMath::DegreesToRadians(double(Roll));

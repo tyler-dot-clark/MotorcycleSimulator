@@ -114,7 +114,7 @@ void SRideTuning::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Label(TEXT("Bike tuning"), 20, FLinearColor::White, true) ]
+							+ SVerticalBox::Slot().AutoHeight()[ Label(Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 							[
 								SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Mint)
@@ -287,7 +287,10 @@ void SRideTuning::ShowPresets()
 		List->AddSlot().Padding(0,0,0,6)
 		[ Button(Name, [this, Name] { if (Model->Load(Name)) RefreshText(); }) ];
 	}
-	List->AddSlot().Padding(0,12)[ Label(TEXT("Session file    /    Saved/Tuning/LastSession.json"), 10, Soft) ];
+	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::MT07V2
+		? TEXT("Session file    /    Saved/Tuning/MT07/LastSession.json")
+		: TEXT("Session file    /    Saved/Tuning/LastSession.json");
+	List->AddSlot().Padding(0,12)[ Label(SessionPath, 10, Soft) ];
 	Rows->SetContent(List);
 }
 

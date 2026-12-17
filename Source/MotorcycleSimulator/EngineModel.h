@@ -11,6 +11,7 @@ struct FEngineParameters
 	bool bControlsEnabled = true; // False isolates the shaft under external torque.
 
 	bool IsValid() const;
+	static double DragNm(double Rpm);
 	double FullThrottleNm(double Rpm) const; // Net at the crank, before external load or limiter
 };
 

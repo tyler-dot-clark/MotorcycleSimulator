@@ -3,21 +3,27 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "ProceduralMeshComponent.h"
+#include <initializer_list>
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace BikeArt
 {
-	constexpr float RadiusCm = 32.f;
+	constexpr float FrontRadius = 30.f;
+	constexpr float RearRadius = 31.5f;
 	const FVector Headstock(42, 0, 100);
-	const FVector FrontHub(70, 0, RadiusCm);
-	const FVector RearHub(-70, 0, RadiusCm);
+	const FVector FrontHub(70, 0, FrontRadius);
+	const FVector RearHub(-70, 0, RearRadius);
 	const FColor Rubber(23, 25, 29);
 	const FColor Graphite(50, 56, 65);
 	const FColor Alloy(168, 182, 194);
-	const FColor Copper(225, 146, 52);
-	const FColor Red(204, 39, 24);
+	const FColor Copper(135, 104, 78);
+	const FColor Brass(188, 144, 91);
+	const FColor Amber(254, 131, 28);
+	const FColor Frost(206, 211, 213);
+	const FColor Red(255, 42, 27);
 	const FColor Ice(115, 235, 238);
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Offset)
@@ -29,6 +35,39 @@ namespace BikeArt
 		return Joint;
 	}
 
+	// Sections have their own paint and no collision. All positions are in assembly-local cm.
+	struct FSurface
+	{
+		TArray<FVector> Points;
+		TArray<FVector> Normals;
+		TArray<int32> Triangles;
+
+		void Polygon(FVector A, FVector B, FVector C, FVector Out, const FVector* D = nullptr)
+		{
+			const FVector N = FVector::CrossProduct(B-A, C-A).GetSafeNormal();
+			const bool bFlip = FVector::DotProduct(N, Out) > 0.;
+			const int32 I = Points.Num();
+			Points.Append({A, B, C});
+			if (D) Points.Add(*D);
+			for (int32 J = I; J < Points.Num(); ++J) Normals.Add(bFlip ? N : -N);
+			if (bFlip) Triangles.Append({I, I+2, I+1});
+			else Triangles.Append({I, I+1, I+2});
+			if (D)
+			{
+				if (bFlip) Triangles.Append({I, I+3, I+2});
+				else Triangles.Append({I, I+2, I+3});
+			}
+		}
+
+		void Quad(FVector A, FVector B, FVector C, FVector D, FVector Out)
+		{
+			Polygon(A, B, C, Out, &D);
+		}
+	};
+
+	struct FStation { double X, Width, Bottom, Top; };
+	struct FSection { double Radius, Lateral; };
+
 	// Batch repeated detail by shape and finish within each moving assembly.
 	struct FParts
 	{
@@ -39,8 +78,9 @@ namespace BikeArt
 		UMaterialInterface* Surface;
 		TMap<FColor, UMaterialInstanceDynamic*> Finishes;
 		TArray<UInstancedStaticMeshComponent*> Batches;
+		TMap<FColor, FSurface> Sections;
 
-		void Add(UStaticMesh* Shape, FColor Tint, FVector Center, FVector Size, FRotator Angle = FRotator::ZeroRotator)
+		UMaterialInstanceDynamic* Material(FColor Tint)
 		{
 			UMaterialInstanceDynamic*& Finish = Finishes.FindOrAdd(Tint);
 			if (!Finish)
@@ -49,7 +89,100 @@ namespace BikeArt
 				Finish->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Tint));
 				Finish->SetScalarParameterValue(TEXT("Roughness"), Tint == Rubber ? 0.92f : 0.38f);
 			}
+			return Finish;
+		}
 
+		void Flush()
+		{
+			auto* Mesh = NewObject<UProceduralMeshComponent>(Parent->GetOwner());
+			Mesh->SetupAttachment(Parent);
+			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Mesh->SetGenerateOverlapEvents(false);
+			Mesh->SetCanEverAffectNavigation(false);
+			int32 I = 0;
+			for (const auto& Entry : Sections)
+			{
+				const auto& Geo = Entry.Value;
+				Mesh->CreateMeshSection(I, Geo.Points, Geo.Triangles, Geo.Normals, {}, {}, {}, false);
+				Mesh->SetMaterial(I++, Material(Entry.Key));
+			}
+			Mesh->RegisterComponent();
+			Sections.Reset();
+		}
+
+		// Loft a series of flattened tank or saddle cross sections along X.
+		void Shell(FColor Tint, std::initializer_list<FStation> Shape, double Squareness = .65)
+		{
+			auto& Mesh = Sections.FindOrAdd(Tint);
+			const auto Point = [Squareness](const FStation& P, int32 I)
+			{
+				const double Angle = I * UE_DOUBLE_PI / 16.;
+				const auto Curve = [Squareness](double T) { return FMath::Sign(T) * FMath::Pow(FMath::Abs(T), Squareness); };
+				return FVector(P.X, .5 * P.Width * Curve(FMath::Cos(Angle)),
+					.5 * (P.Top + P.Bottom + (P.Top - P.Bottom) * Curve(FMath::Sin(Angle))));
+			};
+			const auto Cap = [&](const FStation& P, double Sign)
+			{
+				const FVector Center(P.X, 0., .5*(P.Top+P.Bottom));
+				for (int32 I = 0; I < 32; ++I)
+					Mesh.Polygon(Point(P,I), Point(P,I+1), Center, {Sign,0,0});
+			};
+			Cap(*Shape.begin(), -1.);
+			Cap(*(Shape.end()-1), 1.);
+			const auto* A = Shape.begin();
+			for (const auto& B : Shape)
+			{
+				if (&B == A) continue;
+				for (int32 I = 0; I < 32; ++I)
+				{
+					const FVector N = Point(B,I) - FVector(B.X,0,.5*(B.Top+B.Bottom));
+					Mesh.Quad(Point(*A,I), Point(B,I), Point(B,I+1), Point(*A,I+1), N);
+				}
+				A = &B;
+			}
+		}
+
+		// Revolve a closed profile around the wheel axle.
+		void Ring(FColor Tint, std::initializer_list<FSection> Shape)
+		{
+			auto& Mesh = Sections.FindOrAdd(Tint);
+			const auto Point = [](FSection P, int32 I)
+			{
+				const double Angle = I * UE_DOUBLE_PI / 48.;
+				return FVector(P.Radius * FMath::Sin(Angle), P.Lateral, P.Radius * FMath::Cos(Angle));
+			};
+			FSection A = *(Shape.end()-1);
+			for (const auto& B : Shape)
+			{
+				for (int32 I = 0; I < 96; ++I)
+				{
+					const double T = (I+.5)*UE_DOUBLE_PI/48.;
+					const double N = B.Lateral-A.Lateral;
+					Mesh.Quad(Point(A,I),Point(B,I),Point(B,I+1),Point(A,I+1),
+						{N*FMath::Sin(T), A.Radius-B.Radius, N*FMath::Cos(T)});
+				}
+				A = B;
+			}
+		}
+
+		// Convex inset or applique in any local plane. Wind toward the visible side.
+		void Panel(FColor Tint, FVector Out, std::initializer_list<FVector> Boundary)
+		{
+			auto& Mesh = Sections.FindOrAdd(Tint);
+			FVector Center = FVector::ZeroVector;
+			for (const FVector& P : Boundary) Center += P;
+			Center /= double(Boundary.size());
+			FVector A = *(Boundary.end()-1);
+			for (const FVector& B : Boundary)
+			{
+				Mesh.Polygon(A, B, Center, Out);
+				A = B;
+			}
+		}
+
+		void Add(UStaticMesh* Shape, FColor Tint, FVector Center, FVector Size, FRotator Angle = FRotator::ZeroRotator)
+		{
+			auto* Finish = Material(Tint);
 			UInstancedStaticMeshComponent** Found = Batches.FindByPredicate([&](UInstancedStaticMeshComponent* Batch)
 			{
 				return Batch->GetAttachParent() == Parent && Batch->GetStaticMesh() == Shape && Batch->GetMaterial(0) == Finish;
@@ -75,129 +208,288 @@ namespace BikeArt
 			Add(Round, Tint, (A + B) * 0.5, {Diameter, Diameter, Axis.Size()}, FRotationMatrix::MakeFromZ(Axis).Rotator());
 		}
 
-		void Wheel(USceneComponent* Hub, double Width)
+		void Wheel(USceneComponent* Hub, bool bFront)
 		{
 			Parent = Hub;
-			// Rounded tire section and rim built along a circular centerline.
-			for (int32 I = 0; I < 32; ++I)
+			const double W = bFront ? 6. : 9.;
+			const double R = bFront ? FrontRadius : RearRadius;
+			Ring(Rubber, {{21,-W*.7},{23,-W*.92},{24.5,-W},{26,-W*.99},{R-2,-W*.78},
+				{R-.8,-W*.52},{R-.2,-W*.25},{R,0},{R-.2,W*.25},{R-.8,W*.52},{R-2,W*.78},
+				{26,W*.99},{24.5,W},{23,W*.92},{21,W*.7}});
+			const double Lip = W*.86;
+			Ring(Red, {{22.7,-Lip},{22.7,Lip},{21,Lip},{20.7,Lip-.3},{20,Lip*.6},{20,-Lip*.6},{21,-Lip}});
+			for (double S : {-1.,1.})
 			{
-				const FRotator Angle(I * 11.25, 0, 0);
-				const FVector Radial = Angle.RotateVector(FVector::UpVector);
-				Add(Ball, Rubber, Radial * (RadiusCm - 5), {15, Width, 10}, Angle);
-				Add(Block, Alloy, Radial * 22, {4.6, Width - 3, 2}, Angle);
+				const double Edge = S*Lip;
+				Ring(Red, {{22.9,Edge-.35},{22.9,Edge+.35},{21.7,Edge+.35},{21.7,Edge-.35}});
+				if (!bFront && S < 0.) continue;
+				const double D = bFront ? S*6.7 : 10.;
+				const double Outer = bFront ? 14.1 : 12.25;
+				Ring(Alloy, {{Outer,D-.28},{Outer,D+.28},{Outer-3.6,D+.28},{Outer-3.6,D-.28}});
+				Tube(Graphite,{0,D-.45,0},{0,D+.45,0},2*Outer-7);
+				for (int32 I=0; I<36; ++I)
+				{
+					const FRotator A(I*10.,0,0);
+					const double Radius = Outer - .8 - (I%3);
+					Tube(Rubber,A.RotateVector({0,D-.31,Radius}),A.RotateVector({0,D+.31,Radius}),.51);
+					if (I%6==0)
+					{
+						Tube(Alloy,A.RotateVector({0,D-.6,6}),A.RotateVector({0,D+.6,6}),1.5);
+					}
+				}
 			}
-			for (int32 I = 0; I < 6; ++I)
+			Tube(Red, {0,-5,0},{0,5,0},10);
+			Tube(Alloy, {0,-11,0},{0,11,0},5);
+			Tube(Graphite, {0,-11.5,0},{0,11.5,0},3);
+			for (int32 I=0; I<5; ++I)
 			{
-				const FRotator Angle(I * 60.0, 0, 0);
-				Add(Block, Graphite, Angle.RotateVector({0, 0, 12}), {3, 4, 21}, Angle);
-				Add(Round, Graphite, Angle.RotateVector({0, 7, 11}), {2, 2, 1.4}, FRotator(0, 0, 90));
+				const FRotator A(I*72.,0,0);
+				for (double S : {-1.,1.})
+				{
+					const FVector Root = A.RotateVector({0,0,3});
+					const FVector End = A.RotateVector({S*5.5,S*1.2,20});
+					Add(Block, Red, (Root+End)*.5, {1.6,3.2,(End-Root).Size()+1},
+						FRotationMatrix::MakeFromZ(End-Root).Rotator());
+				}
 			}
-			Tube(Alloy, {0, -10, 0}, {0, 10, 0}, 10);
-			Tube(Alloy, {0, 6.5, 0}, {0, 7.5, 0}, 27);
-			Tube(Graphite, {0, 6, 0}, {0, 8, 0}, 16);
+			Flush();
 		}
 
 		void Chassis()
 		{
-			// Sculpted fuel tank, cap, saddle and tail.
-			Add(Ball, Red, {11, 0, 83}, {63, 42, 38}, FRotator(9, 0, 0));
-			Tube(Alloy, {16, 0, 100}, {16, 0, 103}, 11);
-			Tube(Graphite, {16, 0, 103}, {16, 0, 103.3}, 8);
-			Add(Ball, Rubber, {-41, 0, 79}, {75, 34, 13}, FRotator(-6, 0, 0));
-			Add(Ball, Red, {-56, 0, 75}, {69, 29, 12}, FRotator(-9, 0, 0));
-			Add(Block, Red, {-87, 0, 79}, {6, 19, 5});
-
-			// Parallel cylinder block, cooling fins, crankcase and exhaust.
-			Add(Block, Graphite, {6, 0, 53}, {28, 29, 34}, FRotator(-15, 0, 0));
-			for (double Z = 50; Z < 66; Z += 3)
+			// Layered tank and knee pockets, stepped saddle and short tail.
+			Shell(Rubber,{{-25,1,72,73},{-19,24,67,82},{4,34,62,91},{30,34,64,93},{41,1,77,78}});
+			Shell(Frost,{{-19,1,79,80},{-15,18,75,85},{-6,28,74,94},{6,42,72,99},
+				{19,46,73,100},{29,43,75,99},{36,30,80,96},{40,2,86,88}});
+			Shell(Graphite,{{-13,1,85,86},{1,10,95,98.1},{13,13,98,100.6},{27,12,97,100.1},{37,1,93,94}});
+			Tube(Rubber,{15,0,98},{15,0,100.8},13);
+			Tube(Alloy,{15,0,100.8},{15,0,101.2},12.2);
+			Tube(Graphite,{15,0,101.2},{15,0,101.4},8.2);
+			Add(Block,Alloy,{15,0,101.6},{6,4,.5});
+			Add(Block,Rubber,{14,0,101.95},{.5,2,.3});
+			for (int32 I=0; I<7; ++I)
 			{
-				Add(Block, Alloy, {8, 0, Z}, {34, 32, 1.3});
+				const FVector Bolt = FRotator(0,I*360./7,0).RotateVector({5,0,0});
+				Tube(Graphite,FVector(15,0,101.2)+Bolt,FVector(15,0,101.4)+Bolt,.7);
 			}
-			Tube(Graphite, {-5, -19, 35}, {-5, 19, 35}, 32);
-			Tube(Alloy, {-5, -20, 35}, {-5, 20, 35}, 22);
-			Tube(Alloy, {20, 6, 52}, {31, 6, 21}, 6);
-			Tube(Alloy, {31, 6, 21}, {-38, 19, 22}, 6);
-			Tube(Graphite, {-38, 19, 22}, {-82, 19, 39}, 13);
-			Tube(Alloy, {-76, 19, 37}, {-83, 19, 39.6}, 13.5);
 
-			for (double S : {-1., 1.})
+			Shell(Graphite,{{-92,1,87,88},{-78,22,78,88},{-56,27,72,85},{-25,21,59,76},{-13,1,66,70}});
+			Shell(Frost,{{-91,2,87,89},{-79,25,82,89},{-60,29,76,85},{-37,22,69,74},{-29,1,72,73}});
+			Shell(Rubber,{{-61,2,83,85},{-54,31,77,87},{-46,32,75,82},{-31,29,74,80.5},
+				{-21,25,75,82},{-14,19,79,85},{-11,2,82,83}});
+			Shell(Rubber,{{-88,1,89,90},{-81,22,87,92},{-66,28,84,92},{-56,27,82,88},{-54,1,85,86}});
+			Add(Block, Red, {-90,0,87},{4,17,3},FRotator(-19,0,0));
+			Tube(Graphite,{-80,0,80},{-101,0,64},4);
+			Add(Block,Rubber,{-102,0,62},{1,18,10},FRotator(25,0,0));
+
+			// Water-cooled parallel twin, radiator, cases and twin downpipes.
+			Add(Block,Graphite,{7,0,49},{26,32,31},FRotator(-21,0,0));
+			Add(Block,Rubber,{12,0,61},{25,34,10},FRotator(-21,0,0));
+			Add(Block,Graphite,{35,0,60},{6,38,22},FRotator(14,0,0));
+			for (int32 I=0; I<12; ++I)
+				Add(Block,Rubber,{36+5.*I/11.,0,69.-I*1.6},{1,34,.7},FRotator(14,0,0));
+			Tube(Rubber,{-5,-18,36},{-5,18,36},33);
+			Tube(Graphite,{8,-18,32},{8,18,32},22);
+			Tube(Graphite,{-15,-16,37},{-15,16,37},25);
+			for (double S : {-1.,1.})
 			{
-				Tube(Red, {-19, S * 13, 40}, {40, S * 6, 90}, 4);
-				Tube(Red, {-19, S * 13, 40}, {-67, S * 11, 76}, 4);
-				Tube(Red, {-19, S * 13, 40}, {-7, S * 16, 75}, 4);
-				Tube(Graphite, {-19, S * 13, 40}, {-70, S * 11, 32}, 7);
-				Tube(Alloy, {-57, S * 11, 34}, {-44, S * 11, 73}, 4);
-				Tube(Copper, {-50, S * 11, 54}, {-44, S * 11, 73}, 7);
-				Tube(Rubber, {-20, S * 12, 34}, {-20, S * 28, 34}, 4);
+				const FVector Side(0,S,0);
+				// Forward air scoop, grille and diagonal Ice Fluo accent.
+				Panel(Graphite,Side,{{0,S*20,76},{16,S*23.6,91},{36,S*21,90},{42,S*19,78},{30,S*21,63},{15,S*22,67}});
+				Panel(Rubber,Side,{{10,S*23,76},{23,S*24,86},{35,S*22,85},{29,S*23,69},{19,S*23,69}});
+				for (int32 I=0; I<5; ++I)
+					Tube(Graphite,{19.+I*2.6,S*23.6,71},{23.+I*2.6,S*24,84},.75);
+				Panel(Red,Side,{{0,S*21,84},{14,S*23.7,95},{30,S*22.5,94},{14,S*24,92}});
+				Tube(Rubber,{19,S*22,89},{19,S*24,89},6.5);
+				Tube(Alloy,{19,S*24,89},{19,S*24.2,89},5.4);
+				Tube(Graphite,{19,S*24.2,89},{19,S*24.4,89},4.6);
+				for (int32 I=0; I<3; ++I)
+				{
+					const FVector V = FRotator(I*60.,0,0).RotateVector({0,0,2});
+					const FVector Origin(19,S*24.5,89);
+					Tube(Alloy,Origin-V,Origin+V,.3);
+				}
+				Tube(Copper,{-5,17*S,36},{-5,19*S,36},26);
+				Tube(Graphite,{-5,19*S,36},{-5,19.4*S,36},22);
+				Tube(Copper,{-5,19.4*S,36},{-5,19.8*S,36},21);
+				Tube(Rubber,{-5,19.8*S,36},{-5,20*S,36},9);
+				for (int32 I=0; I<10; ++I)
+				{
+					const FVector Bolt = FRotator(I*36.,0,0).RotateVector({0,0,12});
+					Tube(Alloy,FVector(-5,S*19,36)+Bolt,FVector(-5,S*19.5,36)+Bolt,1);
+				}
+				const FVector Pipe[] = {{18,S*6,52},{28,S*6,48},{31,S*6,43},{30,S*6,29},
+					{26,S*6,22},{18,S*6,18},{-12,S*5,18}};
+				for (int32 I=1; I<UE_ARRAY_COUNT(Pipe); ++I)
+				{
+					Tube(Brass,Pipe[I-1],Pipe[I],4.3);
+					Add(Ball,Brass,Pipe[I],{4.3,4.3,4.3});
+				}
+				// Structural tubes, footrest plates and braced swingarm.
+				Tube(Graphite,{-23,S*13,40},{-28,S*14,70},4);
+				Tube(Rubber,{-23,S*13,40},{-5,S*17,68},5);
+				Tube(Rubber,{-5,S*17,68},{39,S*6,85},5);
+				Tube(Graphite,{-28,S*14,70},{-64,S*9,82},4);
+				Tube(Graphite,{-23,S*13,40},{-70,S*12,RearRadius},7);
+				Tube(Graphite,{-31,S*13,50},{-64,S*12,33},4);
+				Tube(Graphite,{-25,S*13,39},{-31,S*13,50},6);
+				Tube(Alloy,{-23,S*12,38},{-23,S*18,38},8);
+				Tube(Rubber,{-26,S*13,34},{-26,S*26,34},3.5);
+				Tube(Alloy,{-47,S*14,53},{-60,S*12,77},2);
+				Tube(Alloy,{-47,S*14,53},{-41,S*12,71},2);
+				Tube(Alloy,{-47,S*14,53},{-47,S*21,53},2);
+				Tube(Rubber,{-99,0,68},{-99,S*15,68},1.6);
+				Add(Ball,Amber,{-99,S*15,68},{5,6,3});
 			}
+			Tube(Graphite,{-69,-10,RearRadius},{-69,-10.7,RearRadius},21);
+			Tube(Alloy,{-70,-11,42},{-20,-11,45},1.6);
+			Tube(Alloy,{-70,-11,21},{-20,-11,31},1.6);
+			Tube(Graphite,{-50,0,58},{-20,0,63},9);
+			for (int32 I=0; I<9; ++I)
+				Tube(Red,{-46.+2*I,0,59.+I*.33},{-45.+2*I,0,59.15+I*.33},10);
+			Tube(Graphite,{6,0,20},{-24,6,20},14);
+			Tube(Alloy,{-11,7,20},{-38,17,26},13);
+			Tube(Rubber,{-23,14,23},{-38,18,26},13.4);
+			Tube(Alloy,{-37,17,26},{-41,19,27},10);
+			Tube(Rubber,{-40,19,27},{-42,19.4,27.2},7);
+			Flush();
 		}
 
-		// Coordinates below are relative to the steering head.
+		// Coordinates relative to the steering head. The lamp tapers towards the chin.
 		void FrontEnd()
 		{
-			Add(Block, Graphite, {0, 0, 1}, {10, 26, 5});
-			Add(Block, Graphite, {8, 0, -18}, {10, 26, 5});
-			Add(Ball, Red, {24, 0, -33}, {44, 16, 6}, FRotator(7, 0, 0));
-			Tube(Graphite, {9, 0, -11}, {22, 0, -11}, 21);
-			Tube(Alloy, {21, 0, -11}, {24, 0, -11}, 21.5);
-			Tube(FColor::White, {24, 0, -11}, {25, 0, -11}, 19);
-
-			Tube(Alloy, {-9, -12, 8}, {-9, 12, 8}, 2.8);
-			for (double S : {-1., 1.})
+			const FVector Forward = FVector::ForwardVector;
+			Add(Block,Graphite,{0,0,1},{9,25,4});
+			Add(Block,Graphite,{9,0,-21},{9,25,4});
+			Shell(Frost,{{3,1,-42,-41},{9,15,-41,-38},{17,16,-38,-34},{28,16,-36,-33},
+				{40,16,-38,-35},{48,14,-41,-39},{51,2,-41,-40}});
+			// Lamp surround, light buckets and stacked reflector detail.
+			Add(Block,Rubber,{12,0,-10},{12,19,18},FRotator(-16,0,0));
+			Panel(Graphite,Forward,{{19,0,3},{18,13,1},{18,15,-7},{16,8,-21},{14,0,-25},{16,-8,-21},{18,-15,-7},{18,-13,1}});
+			Panel(Alloy,Forward,{{21,0,0},{21,11,-3},{20,10,-10},{17,5,-20},{16,0,-21},{17,-5,-20},{20,-10,-10},{21,-11,-3}});
+			Panel(FColor::White,Forward,{{21.5,0,-3},{21.5,10,-5},{20.5,9,-10},{17.8,4,-18},{17,0,-19},
+				{17.8,-4,-18},{20.5,-9,-10},{21.5,-10,-5}});
+			Tube(Graphite,{20.8,-9,-10},{20.8,9,-10},.9);
+			Tube(Alloy,{20.5,0,-8},{22,0,-8},7);
+			Tube(FColor::White,{22,0,-8},{22.2,0,-8},5.5);
+			Tube(Rubber,{-9,-12,8},{-9,12,8},2.8);
+			for (double S : {-1.,1.})
 			{
-				Tube(Alloy, {28, S * 10, -68}, {0, S * 10, 0}, 4.8);
-				Tube(Copper, {15, S * 10, -36}, {-2, S * 10, 5}, 6.4);
-				Tube(Alloy, {-2, S * 10, 5}, {-2.3, S * 10, 5.7}, 4.6);
-				Tube(Graphite, {0, S * 6, 0}, {-9, S * 6, 8}, 4);
-				Add(Block, Graphite, {-9, S * 6, 9}, {7, 4, 2.6});
-				for (double X : {-11., -7.})
+				Panel(Frost,Forward,{{19,S*4,1},{18,S*14,3},{19,S*15,-9},{17,S*8,-20},{20,S*12,-5}});
+				Panel(Rubber,{0,S,0},{{6,S*12,1},{18,S*14,3},{19,S*15,-9},{15,S*9,-20},{8,S*11,-16}});
+				Tube(Graphite,{15,S*10,-3},{12,S*21,-3},1.6);
+				Add(Ball,Amber,{12,S*21,-3},{5,7,3});
+				// Conventional forks with black lower sliders and twin front calipers.
+				const FVector Axle(28,S*10,FrontRadius-100.);
+				Tube(Alloy,Axle,{-2,S*10,5},4.1);
+				Tube(Graphite,Axle-FVector(-1,0,3),{15,S*10,-37},6.4);
+				Tube(Rubber,{15,S*10,-37},{14,S*10,-34},6.7);
+				Tube(Graphite,{16,S*10,-38},{8,S*9,-39},3);
+				Tube(Alloy,Axle-FVector(0,S*2,0),Axle+FVector(0,S*3.5,0),4);
+				Add(Block,Rubber,{17,S*8,-63},{7,5,12},FRotator(19,0,0));
+				for (double Z : {-65.,-60.})
+					Tube(Graphite,{17,S*8,Z},{17,S*11,Z},4);
+				Tube(Alloy,{-2,S*10,5},{-2.3,S*10,5.7},4.6);
+				Tube(Rubber,{-2.3,S*10,5.7},{-2.4,S*10,5.9},3.2);
+				Tube(Alloy,{-2.4,S*10,5.9},{-2.5,S*10,6.1},1.8);
+				Tube(Graphite,{0,S*6,0},{-9,S*6,8},4);
+				Add(Block,Graphite,{-9,S*6,9},{7,4,2.6});
+				for (double X : {-11.,-7.})
 				{
-					Tube(Alloy, {X, S * 6, 10}, {X, S * 6, 10.7}, 1.4);
+					Tube(Alloy,{X,S*6,10},{X,S*6,10.7},1.4);
+					Tube(Rubber,{X,S*6,10.7},{X,S*6,10.8},.75);
 				}
-
-				// Swept bars, ribbed rubber grips, switch housings and lever ends.
-				const FVector Bend(-12, S * 21, 13);
-				const FVector End(-20, S * 41, 11);
-				const FVector Direction = (End - Bend).GetSafeNormal();
-				Tube(Alloy, {-9, S * 11, 8}, Bend, 2.7);
-				Tube(Alloy, Bend, End, 2.7);
-				Tube(Rubber, End - Direction * 14, End, 3.9);
-				for (double D = 1; D < 14; D += 1.3)
+				// Tubular bar, rubber controls, switch housings and lever ends.
+				const FVector Bend(-12, S*20, 13);
+				const FVector End(-18, S*37, 11);
+				const FVector Direction = (End-Bend).GetSafeNormal();
+				Tube(Graphite,{-9,S*11,8},Bend,2.7);
+				Tube(Graphite,Bend,End,2.7);
+				Tube(Rubber,End-Direction*12.5,End,3.6);
+				for (double D=1; D<12; D+=.75)
+					Tube(Graphite,End-Direction*D,End-Direction*(D+.16),3.77);
+				Tube(Rubber,End-Direction*13,End-Direction*12,4.8);
+				Tube(Alloy,End,End+Direction*.65,3.8);
+				Tube(Graphite,End+Direction*.65,End+Direction*3,3.6);
+				Tube(Rubber,End-Direction*18,End-Direction*13,6.9);
+				const FRotator SwitchAngle(0,S*20,0);
+				Add(Block,S>0 ? Red : Graphite,{-15,S*22,14},{2.4,3.9,2.5},SwitchAngle);
+				Add(Block,Graphite,{-16,S*22,11.6},{2,3.3,1.7},SwitchAngle);
+				Add(Block,S>0 ? Alloy : Amber,{-17,S*22,11.6},{.14,1.7,.38},SwitchAngle);
+				Tube(Graphite,Bend,{-5,S*21,13},3.6);
+				Tube(Alloy,{-5,S*21,13},{-4,S*26,12.8},1.6);
+				Tube(Alloy,{-4,S*26,12.8},{-9,S*36,11},1.25);
+				Add(Ball,Alloy,{-9,S*36,11},{2.3,2.3,2.3});
+				Tube(Rubber,{-5,S*21,14},{-5,S*21,18},2.8);
+				Tube(Alloy,{-5,S*21,17.9},{-5,S*21,18.4},2.2);
+				// Mirror glass is decorative. Retain a clear view between the stems.
+				Tube(Graphite,{-5,S*21,17},{-3,S*25,27},1.25);
+				Tube(Graphite,{-3,S*25,27},{-3,S*38,33},1.1);
+				const FVector Face(-1,-S*.22,.12);
+				const FVector Center(-3,S*39,34);
+				Add(Ball,Rubber,Center,{4.6,16,9},FRotator(-7,S*13,-S*9));
+				auto Mirror = [&](FColor Color, double Depth, double Scale)
 				{
-					Tube(Graphite, End - Direction * D, End - Direction * (D + 0.24), 4.1);
-				}
-				Tube(Alloy, End, End + Direction * 1.2, 4.1);
-				Tube(Graphite, End + Direction, End + Direction * 3, 3.6);
-				Tube(Graphite, End - Direction * 20, End - Direction * 14, 6.7);
-				const FRotator SwitchAngle(0, S * 22, 0);
-				Add(Block, S > 0 ? Red : Alloy, {-16, S * 24, 14}, {2, 3.6, 2}, SwitchAngle);
-				Add(Block, Rubber, {-16.8, S * 24, 11.7}, {2, 2.8, 1.4}, SwitchAngle);
-				Tube(Graphite, Bend, {-6, S * 23, 13}, 3.6);
-				Tube(Alloy, {-6, S * 23, 13}, {-11, S * 40, 11}, 1.3);
-				Add(Ball, Alloy, {-11, S * 40, 11}, {2.3, 2.3, 2.3});
+					auto At = [&](double Y, double Z)
+					{
+						return Center + FVector(-Depth+(-.22*Y+.12*Z)*Scale,S*Y*Scale,Z*Scale);
+					};
+					Panel(Color,Face,{At(-8,-1),At(-6,3),At(4,5.4),At(8,4),At(7,-2),At(3,-4),At(-6,-4)});
+				};
+				Mirror(Rubber,2.7,1.);
+				Mirror(FColor(111,137,153),2.94,.86);
+				// Routed control cables.
+				Tube(Rubber,{-10,S*19,13},{1,S*17,10},.8);
+				Tube(Rubber,{1,S*17,10},{7,S*9,4},.8);
+				Tube(Graphite,{7,S*9,4},{12,S*8,-22},.8);
 			}
-			Add(Block, Graphite, {-6, 21, 16}, {6, 9, 5});
-			Add(Block, Rubber, {-6, 21, 18.6}, {6.4, 9.4, 1});
+			Add(Block,Graphite,{-6,17,16},{6,8,5});
+			Add(Block,Rubber,{-6,17,18.6},{6.4,8.4,1});
+			for (double S : {-1.,1.}) Tube(Alloy,{-6,17+S*3,19},{-6,17+S*3,19.2},.8);
+			Flush();
 		}
 
-		UTextRenderComponent* Dashboard()
+		void Dashboard(TObjectPtr<UTextRenderComponent>& Speed, TObjectPtr<UTextRenderComponent>& Gear,
+			TObjectPtr<USceneComponent>& Tach)
 		{
-			Tube(Graphite, {0, 0, 2}, {6, 0, 15}, 5);
-			const FVector Center(3, 0, 18);
-			const FRotator Facing(20, 180, 0);
+			Tube(Graphite,{0,0,2},{1,0,15},5);
+			const FVector Center(0,0,17);
+			const FRotator Facing(24,180,0);
 			const auto At = [&](double Depth, double Right, double Up)
 			{
-				return Center + Facing.RotateVector({Depth, -Right, Up});
+				return Center + Facing.RotateVector({Depth,-Right,Up});
 			};
-			Add(Block, Graphite, Center, {5, 24, 13}, Facing);
-			Add(Block, Rubber, At(2.5, 0, 0), {0.4, 22.8, 11.8}, Facing);
-			Add(Block, Ice, At(2.75, 0, 4.9), {0.2, 21, 0.3}, Facing);
+			// Faceted dark binnacle, recessed LCD and tactile buttons.
+			Add(Block,Graphite,Center,{4,22,12},Facing);
+			Add(Block,Rubber,At(2,0,0),{.8,21.3,11.3},Facing);
+			Add(Block,FColor(29,43,48),At(2.45,0,0),{.2,19.8,9.6},Facing);
+			for (double S : {-1.,1.})
+			{
+				Add(Block,Graphite,At(-.5,S*10.8,0),{2.5,3,9},Facing);
+				Add(Block,Rubber,At(1.6,S*10.8,-.5),{1.4,2.7,7.6},Facing);
+				Tube(Alloy,At(2.2,S*11,-.5),At(2.4,S*11,-.5),1.3);
+				Tube(Rubber,At(2.4,S*11,-.5),At(2.55,S*11,-.5),1.);
+			}
+			Add(Block,Graphite,At(2.6,-6.5,-1.1),{.06,5.1,5.8},Facing);
+			Add(Block,Ice,At(2.6,-3.3,-1.1),{.06,.12,5.8},Facing);
+			Add(Block,Graphite,At(2.6,0,3.4),{.08,18,1},Facing);
+			for (int32 I=0; I<=20; ++I)
+			{
+				const bool bMajor = I%5 == 0;
+				Add(Block,I>=18 ? Red : Alloy, At(2.7,-9+I*.9,4.3),{.1,.14,bMajor ? .75 : .35}, Facing);
+			}
+			Tach = Pivot(Parent,At(2.8,-9,3.4));
+			Tach->SetRelativeRotation(Facing);
+			auto* Support = Parent;
+			Parent = Tach;
+			Add(Block,Ice,{0,-9,0},{.1,18,1});
+			Parent = Support;
 
 			const auto Label = [&](double X, double Y, float Size, FColor Tint, const TCHAR* Value)
 			{
-				UTextRenderComponent* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
+				auto* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
 				Text->SetupAttachment(Parent);
-				Text->SetRelativeLocationAndRotation(At(2.9, X, Y), Facing);
+				Text->SetRelativeLocationAndRotation(At(2.9,X,Y),Facing);
 				Text->SetTextRenderColor(Tint);
 				Text->SetWorldSize(Size);
 				Text->SetHorizontalAlignment(EHTA_Center);
@@ -206,9 +498,10 @@ namespace BikeArt
 				Text->RegisterComponent();
 				return Text;
 			};
-			Label(5.7, -2.3, 2.5f, FColor::White, TEXT("mph"));
-			Label(5.7, 1.6, 2.4f, Ice, TEXT("ASST"));
-			return Label(-4, 0, 8.6f, FColor::White, TEXT("0"));
+			Label(7.1,-2.4,1.9f, Ice, TEXT("mph"));
+			Label(7.1,.4,1.3f, Alloy, TEXT("MT-07"));
+			Gear = Label(-6.5,-.95,4.8f,Ice,TEXT("N"));
+			Speed = Label(1,-.9,6.1f,FColor::White,TEXT("0"));
 		}
 	};
 }
@@ -234,20 +527,20 @@ void UBikeVisuals::BeginPlay()
 	FrontWheel = Pivot(Steering, FrontHub - Headstock);
 	RearWheel = Pivot(this, RearHub);
 
-	FParts Parts{this, Cube, Cylinder, Sphere, Paint, {}, {}};
+	FParts Parts{this, Cube, Cylinder, Sphere, Paint, {}, {}, {}};
 	Parts.Chassis();
 	Parts.Parent = Steering;
 	Parts.FrontEnd();
-	SpeedReadout = Parts.Dashboard();
-	Parts.Wheel(FrontWheel, 12);
-	Parts.Wheel(RearWheel, 16);
+	Parts.Dashboard(SpeedReadout, GearReadout, TachFill);
+	Parts.Wheel(FrontWheel, true);
+	Parts.Wheel(RearWheel, false);
 	for (UInstancedStaticMeshComponent* Batch : Parts.Batches)
 	{
 		Batch->RegisterComponent();
 	}
 }
 
-void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph)
+void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear)
 {
 	if (!Steering)
 	{
@@ -257,10 +550,19 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	const FVector Axis = (BikeArt::Headstock - BikeArt::FrontHub).GetSafeNormal();
 	Steering->SetRelativeRotation(FQuat(Axis, FMath::DegreesToRadians(BarDegrees)));
 
-	WheelDegrees = FMath::UnwindDegrees(WheelDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::RadiusCm));
-	const FRotator Spin(WheelDegrees, 0, 0);
-	FrontWheel->SetRelativeRotation(Spin);
-	RearWheel->SetRelativeRotation(Spin);
+	FrontDegrees = FMath::UnwindDegrees(FrontDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::FrontRadius));
+	RearDegrees = FMath::UnwindDegrees(RearDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::RearRadius));
+	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
+	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
+
+	TachFill->SetRelativeScale3D({1, FMath::Clamp(Rpm / 10000., .001, 1.), 1});
+	if (DisplayedGear != Gear)
+	{
+		DisplayedGear = Gear;
+		if (Gear < 0) GearReadout->SetText(FText::AsCultureInvariant(TEXT("A")));
+		else if (Gear == 0) GearReadout->SetText(FText::AsCultureInvariant(TEXT("N")));
+		else GearReadout->SetText(FText::AsNumber(Gear));
+	}
 
 	if (DisplayedMph != Mph)
 	{

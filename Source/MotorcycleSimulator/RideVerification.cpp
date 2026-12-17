@@ -2,7 +2,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
-#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineBench.h"
@@ -15,6 +14,38 @@
 
 namespace
 {
+	// Exercise all reductions beyond the length of the lot, independent of rendering and input sampling.
+	bool CheckMT07Drive()
+	{
+		FMT07Drive Drive;
+		constexpr double Ratios[] = {2.846154, 2.125, 1.631579, 1.3, 1.090909, .964286};
+		int32 LockedMask = 0;
+		float Speed = 0.f;
+		double WorstError = 0.;
+		float Top = 0.f;
+		int32 LastGear = 1;
+		for (int32 Step = 0; Step < 90 * 120; ++Step)
+		{
+			const bool bBrake = Step >= 60 * 120;
+			const float Before = Speed;
+			Speed = Drive.Step(Speed, 1.f, bBrake ? 9.4f : 0.f, 0.f, 9.f, 63.f);
+			const int32 Gear = Drive.GetGear();
+			Top = FMath::Max(Speed, Top);
+			if (Gear < 1 || Gear > 6 || FMath::Abs(Gear - LastGear) > 1 || !FMath::IsFinite(Speed)
+				|| Speed < 0.f || (bBrake && Speed > Before) || FMath::Abs(Speed - Before) > .2f) return false;
+			LastGear = Gear;
+			if (!Drive.IsShifting() && Drive.GetRpm() > 3000.f)
+			{
+				const double Expected = Speed * 60. / (2. * UE_DOUBLE_PI * .31) * 1.925 * 2.6875 * Ratios[Gear-1];
+				WorstError = FMath::Max(WorstError, FMath::Abs(Drive.GetRpm() / Expected - 1.));
+				LockedMask |= 1 << (Gear - 1);
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("RideTest model lockedMask=%d worstRatioError=%.8f maxMph=%.2f stoppedMps=%.3f gear=%d"),
+			LockedMask, WorstError, Top * 3.6 * RideUnits::MphPerKmh, Speed, LastGear);
+		return LockedMask == 63 && WorstError < .01 && Speed == 0.f && LastGear == 1 && Drive.GetRpm() == 1350.f;
+	}
+
 	// Standalone, opt-in test. Observe after pawn movement, inject keys for the following tick.
 	struct FRideVerification
 	{
@@ -30,6 +61,11 @@ namespace
 		double Peak = 0;
 		double Distance = 0;
 		double First15 = 0;
+		double First60Mph = 0;
+		double PeakRpm = 0;
+		int32 HighestGear = 1;
+		bool bHitWall = false;
+		double FlushSpeed = 0;
 		double BrakeAt = 0;
 		double StopAt = 0;
 		double MinSpeed = 0;
@@ -99,6 +135,9 @@ namespace
 
 			const auto& Ride = Bike->GetRide();
 			const auto& Input = Ride.GetCommands();
+			const bool bMT07 = Ride.IsMT07();
+			const int32 Gear = Ride.GetGear();
+			const double Rpm = Ride.GetRpm();
 			const double Speed = Ride.GetSpeedKmh();
 			const FVector P = Bike->GetActorLocation();
 			const double Lean = Ride.GetLeanDegrees();
@@ -108,6 +147,10 @@ namespace
 			MaxRoll = FMath::Max(MaxRoll, FMath::Abs(Bike->GetActorRotation().Roll));
 			MaxOffset = FMath::Max(MaxOffset, FMath::Abs(P.Y - Start.Y));
 			Check(!P.ContainsNaN() && FMath::IsFinite(Speed) && Speed >= 0 && FMath::Abs(Lean) <= 18.01, TEXT("invalid motion"));
+			if (bMT07)
+			{
+				Check(Gear >= 1 && Gear <= 6 && FMath::IsFinite(Rpm) && Rpm >= 0. && Rpm <= 10100., TEXT("invalid driveline"));
+			}
 
 			switch (Phase)
 			{
@@ -122,6 +165,19 @@ namespace
 						*World->GetMapName(), Bikes, Lots, *Bike->GetName(), *P.ToString(), Dt);
 					Check(World->GetMapName() == TEXT("PracticeLot") && Bikes == 1 && Lots == 1 && P.Equals(Start, 1), TEXT("map, actors or spawn"));
 					Check(Camera && Camera->IsActive() && PC->GetViewTarget() == Bike && !PC->IsAwaitingNeutral(), TEXT("camera or input unavailable"));
+					Check(bMT07 == !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide")), TEXT("wrong ride model"));
+					UE_LOG(LogTemp, Display, TEXT("RideTest mt07=%d idleRpm=%.1f gear=%d"), bMT07, Rpm, Gear);
+					if (bMT07)
+					{
+						Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("launch state"));
+						Check(CheckMT07Drive(), TEXT("six reductions, downshift and brake override"));
+						// Lost throttle before a simulation tick must never move the parked bike.
+						if (!bViews)
+						{
+							Key(EKeys::W, true);
+							PC->FlushPressedKeys();
+						}
+					}
 					if (bViews) FScreenshotRequest::RequestScreenshot(TEXT("HelmetCenter"), false, true);
 					Next(bViews ? EPhase::Views : EPhase::Rest);
 				}
@@ -154,8 +210,9 @@ namespace
 				}
 				else if (Run == 4 && Time > 5.6)
 				{
-					Check(Speed > 36 && Speed < 40, TEXT("rendered throttle"));
-					UE_LOG(LogTemp, Display, TEXT("RideTest moving screenshot speedKmh=%.2f"), Speed);
+					Check(bMT07 ? Speed > 55 && Speed < 100 && Rpm > 4000 : Speed > 36 && Speed < 40, TEXT("rendered throttle"));
+					UE_LOG(LogTemp, Display, TEXT("RideTest moving screenshot speedKmh=%.2f mph=%d gear=%d rpm=%.1f"),
+						Speed, Ride.GetDisplaySpeedMph(), Gear, Rpm);
 					FScreenshotRequest::RequestScreenshot(TEXT("HelmetMoving"), false, true);
 					++Run;
 				}
@@ -163,22 +220,57 @@ namespace
 				{
 					Key(EKeys::W, false);
 					Key(EKeys::R, true);
-					const FVector Aim = Start - FVector(0, 0, 34);
-					const FVector Eye = Aim + FVector(125, 270, 60);
-					auto* Camera = World->SpawnActor<ACameraActor>(Eye, (Aim - Eye).Rotation());
-					Camera->GetCameraComponent()->SetFieldOfView(52);
-					PC->SetViewTarget(Camera);
 					PC->GetHUD()->bShowHUD = false;
 					++Run;
 				}
-				else if (Run == 6 && Time > 6.5)
+				else if (Run == 6 && Time > 6.1)
 				{
+					Key(EKeys::R, false);
+					Key(EKeys::V, true);
+					Key(EKeys::V, false);
+					++Run;
+				}
+				else if (Run == 7 && Time > 6.7)
+				{
+					Check(Bike->IsInspecting() && Speed == 0., TEXT("side view"));
 					FScreenshotRequest::RequestScreenshot(TEXT("BikeProfile"), false, true);
 					++Run;
 				}
-				else if (Time > 6.9) Finish();
+				else if (Run == 8 && Time > 7.)
+				{
+					Key(EKeys::V, true);
+					Key(EKeys::V, false);
+					++Run;
+				}
+				else if (Run == 9 && Time > 7.6)
+				{
+					FScreenshotRequest::RequestScreenshot(TEXT("BikeFront"), false, true);
+					++Run;
+				}
+				else if (Run == 10 && Time > 7.9)
+				{
+					Key(EKeys::V, true);
+					Key(EKeys::V, false);
+					++Run;
+				}
+				else if (Run == 11 && Time > 8.5)
+				{
+					FScreenshotRequest::RequestScreenshot(TEXT("BikeRear"), false, true);
+					++Run;
+				}
+				else if (Time > 8.9)
+				{
+					Key(EKeys::V, true);
+					Key(EKeys::V, false);
+					Check(!Bike->IsInspecting(), TEXT("return to helmet"));
+					Finish();
+				}
 				break;
 			case EPhase::Rest:
+				// A key held across an input flush must be released before the next intentional press.
+				if (bMT07 && Time >= .25 && Time - Dt < .25) Key(EKeys::W, false);
+				if (Time >= 1.) Check(!PC->IsAwaitingNeutral(), TEXT("rearm after release"));
+				if (bMT07) Check(Input.Throttle == 0.f && Speed == 0. && Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("parked idle"));
 				Distance = FMath::Max(Distance, FVector::Dist(P, Start));
 				if (Time >= 30.)
 				{
@@ -190,11 +282,35 @@ namespace
 				break;
 			case EPhase::Straight:
 				if (Time > .5) Check(Input.Throttle > .95f, TEXT("W throttle"));
+				if (bMT07)
+				{
+					bHitWall |= Ride.IsBlocked();
+					if (bHitWall) Check(Ride.IsBlocked() && Speed == 0. && Gear == 1 && Rpm == 1350.,
+						TEXT("held throttle after wall impact"));
+				}
 				if (!First15 && Speed >= 15) First15 = Time;
+				if (bMT07 && !Ride.IsBlocked())
+				{
+					if (!First60Mph && Speed >= 60. * 1.609344) First60Mph = Time;
+					PeakRpm = FMath::Max(PeakRpm, Rpm);
+					if (Gear != HighestGear)
+					{
+						Check(Gear == HighestGear + 1, TEXT("upshift sequence"));
+						UE_LOG(LogTemp, Display, TEXT("RideTest shift gear=%d t=%.3f speedKmh=%.2f rpm=%.1f"), Gear, Time, Speed, Rpm);
+						HighestGear = Gear;
+					}
+				}
 				if (Time > 11.)
 				{
 					UE_LOG(LogTemp, Display, TEXT("RideTest straight to15=%.3fs peakKmh=%.3f lateralCm=%.3f wallX=%.2f blocked=%d"), First15, Peak, MaxOffset, P.X, Ride.IsBlocked());
-					Check(First15 > 0 && First15 <= 1.35 && Peak >= 49 && Peak <= 50.5 && MaxOffset < 200, TEXT("straight"));
+					if (bMT07)
+					{
+						UE_LOG(LogTemp, Display, TEXT("RideTest to60Mph=%.3fs peakRpm=%.1f highestGear=%d"), First60Mph, PeakRpm, HighestGear);
+						Check(First15 > 0. && First15 <= 1. && First60Mph > First15 && First60Mph <= 6.
+							&& Peak >= 100. && Peak <= 160. && MaxOffset < 200., TEXT("MT-07 straight"));
+						Check(PeakRpm >= 8500. && HighestGear >= 3, TEXT("MT-07 upshifts"));
+					}
+					else Check(First15 > 0 && First15 <= 1.35 && Peak >= 49 && Peak <= 50.5 && MaxOffset < 200, TEXT("straight"));
 					Check(Ride.IsBlocked() && Speed == 0 && P.X > 5800 && P.X < 6000, TEXT("wall collision"));
 					Reset();
 				}
@@ -208,6 +324,7 @@ namespace
 					Check(Count == 1 && P.Equals(Start, .1) && Speed == 0 && Lean == 0 && !Ride.IsBlocked() &&
 						Bike->GetResetCount() == Resets && !PC->IsAwaitingNeutral() && Bike->GetStage() == ECourseStage::RightGate &&
 						Input.Throttle == 0 && Input.FrontBrake == 0 && Input.RearBrake == 0 && Input.Steer == 0, TEXT("reset"));
+					if (bMT07) Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("driveline reset"));
 					Key(EKeys::W, true);
 					bThrottle = true;
 					Turn = 0;
@@ -226,7 +343,7 @@ namespace
 				}
 				break;
 			case EPhase::BrakeLaunch:
-				if (Speed >= 15.)
+				if (Speed >= (bMT07 ? 14.5 : 15.))
 				{
 					MinSpeed = Speed;
 					BrakeAt = P.X;
@@ -259,7 +376,7 @@ namespace
 				break;
 			case EPhase::Course:
 				// Pulse W and tap the direction keys to follow the painted 12 m arcs.
-				if (Turn < 3 && ((Speed > 13 && bThrottle) || (Speed < 11 && !bThrottle)))
+				if (Turn < 3 && ((Speed > (bMT07 ? 12. : 13.) && bThrottle) || (Speed < 11 && !bThrottle)))
 				{
 					bThrottle = !bThrottle;
 					Key(EKeys::W, bThrottle);
@@ -351,12 +468,15 @@ namespace
 			case EPhase::Flush:
 				if (!bRecovery && Time > .5)
 				{
+					FlushSpeed = Speed;
 					PC->FlushPressedKeys();
 					bRecovery = true;
 				}
 				if (Time > .8)
 				{
 					Check(Input.Throttle == 0 && !PC->IsAwaitingNeutral(), TEXT("flush recovery"));
+					UE_LOG(LogTemp, Display, TEXT("RideTest flush initialKmh=%.3f coastKmh=%.3f"), FlushSpeed, Speed);
+					Check(Speed > 0 && Speed < FlushSpeed, TEXT("coasting after input loss"));
 					Check(Ride.GetDroppedFrames() == 0, TEXT("lost simulation time"));
 					Finish();
 				}
