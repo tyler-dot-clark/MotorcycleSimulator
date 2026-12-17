@@ -49,7 +49,8 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
-	if (Rider && Rider->IsTuningOpen()) return;
+	if (Rider) Rider->TickControls();
+	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen())) return;
 	const FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
 	if (Input.bReset)
 	{
@@ -70,6 +71,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	{
 		// Reuse the normalized rear brake as a bench load. Never feed throttle into assisted motion.
 		const int32 Count = Bench->Clock.Consume(DeltaSeconds);
+		if (Count && Rider) Rider->Events.Consume(FPlatformTime::Seconds());
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
 			if (!Bench->Engine.Step(Input.Throttle, 2. * Input.RearBrake))
@@ -84,7 +86,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	}
 #endif
 	const FVector Previous = GetActorLocation();
-	const float TravelCm = Ride->Advance(DeltaSeconds, Input);
+	const float TravelCm = Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr);
 	UpdateCourse(Previous, DeltaSeconds);
 	UpdateView(DeltaSeconds, TravelCm);
 }

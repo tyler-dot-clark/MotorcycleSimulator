@@ -16,4 +16,5 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
 set "MODE="
 if /I "%~1"=="neutral" set "MODE=-EngineBench"
 if /I "%~1"=="legacy" set "MODE=-LegacyRide"
+if /I "%~1"=="controls" set "MODE=-ControllerBench"
 start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0MotorcycleSimulator.uproject" -game -windowed -ResX=1600 -ResY=900 -NoLiveCoding -nosplash %MODE%

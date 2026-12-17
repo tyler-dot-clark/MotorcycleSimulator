@@ -324,6 +324,12 @@ namespace
 			case EPhase::Rest:
 				// A key held across an input flush must be released before the next intentional press.
 				if (bMT07 && Time >= .25 && Time - Dt < .25) Key(EKeys::W, false);
+				if (bMT07 && Time >= .5 && Time - Dt < .5)
+				{
+					Check(PC->Events.NeedsArm(), TEXT("flush inhibits until explicit start"));
+					Key(EKeys::I, true);
+					Key(EKeys::I, false);
+				}
 				if (Time >= 1.) Check(!PC->IsAwaitingNeutral(), TEXT("rearm after release"));
 				if (bMT07) Check(Input.Throttle == 0.f && Speed == 0. && Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("parked idle"));
 				Distance = FMath::Max(Distance, FVector::Dist(P, Start));
@@ -557,6 +563,16 @@ namespace
 					bRecovery = true;
 				}
 				if (bRecovery && Time > .55) Check(Ride.GetAppliedSteer() == 0., TEXT("steering cleared on input loss"));
+				if (bRecovery && Time >= .6 && Time - Dt < .6)
+				{
+					Key(EKeys::W, false);
+					Key(EKeys::A, false);
+				}
+				if (bRecovery && Time >= .7 && Time - Dt < .7)
+				{
+					Key(EKeys::I, true);
+					Key(EKeys::I, false);
+				}
 				if (Time > .8)
 				{
 					Check(Input.Throttle == 0 && !PC->IsAwaitingNeutral(), TEXT("flush recovery"));
@@ -576,6 +592,12 @@ void APracticeGameMode::StartPlay()
 {
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("InputTest")))
+	{
+		extern void StartInputVerification(APracticeGameMode* Mode);
+		StartInputVerification(this);
+		return;
+	}
 	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("EngineTest")))
 	{
 		StartEngineVerification(this);

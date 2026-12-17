@@ -30,7 +30,7 @@ void FMT07Drive::Reset()
 }
 
 float FMT07Drive::Step(float SpeedMps, float Throttle, float BrakeMps2, float ExtraCoastMps2,
-	float AccelerationLimit, float SpeedLimitMps)
+	float AccelerationLimit, float SpeedLimitMps, bool bInhibit)
 {
 	using namespace MT07;
 	constexpr double Dt = FEngineModel::StepSeconds;
@@ -54,11 +54,11 @@ float FMT07Drive::Step(float SpeedMps, float Throttle, float BrakeMps2, float Ex
 	const double Reduction = RadPerMetre(Gear);
 	const double WheelDrivenRpm = Speed * Reduction * 30. / UE_DOUBLE_PI;
 	bCut = bCut ? WheelDrivenRpm > Engine.ResumeRpm : WheelDrivenRpm >= Engine.CutRpm;
-	const double Request = BrakeMps2 > 0.f || bCut || ShiftSteps ? 0. : Throttle;
+	const double Request = bInhibit || BrakeMps2 > 0.f || bCut || ShiftSteps ? 0. : Throttle;
 	const double LaunchRpm = Engine.IdleRpm + Request * 1450.;
 	const double CrankRpm = FMath::Max(LaunchRpm, WheelDrivenRpm);
 	// Fade out overrun braking near idle as the launch assist opens the clutch.
-	const double Coupling = FMath::Clamp((WheelDrivenRpm - Engine.IdleRpm) / 1000., 0., 1.);
+	const double Coupling = bInhibit ? 0. : FMath::Clamp((WheelDrivenRpm - Engine.IdleRpm) / 1000., 0., 1.);
 	const double NetNm = Request * DriveScale * Engine.FullThrottleNm(CrankRpm)
 		- (1. - Request) * Coupling * Engine.DragNm(CrankRpm);
 	const double ForceN = ShiftSteps ? 0. : NetNm * Reduction * (NetNm >= 0. ? Efficiency : 1. / Efficiency);

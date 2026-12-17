@@ -9,6 +9,8 @@ class UInputAction;
 class UInputMappingContext;
 class FRideTuning;
 class SRideTuning;
+class SRiderBench;
+struct FRiderRig;
 
 UCLASS()
 class MOTORCYCLESIMULATOR_API ARiderController : public APlayerController
@@ -19,7 +21,14 @@ public:
 	// Called once per pawn tick, after the controller has processed input.
 	FRiderCommands SampleCommands(float DeltaSeconds);
 	void RequireNeutral();
-	bool IsAwaitingNeutral() const { return bAwaitingNeutral; }
+	bool IsAwaitingNeutral() const { return Events.Awaiting(); }
+	FRiderBuffer Events;
+	TSharedPtr<FRiderRig> Rig;
+	bool IsBenchOpen() const { return Controls.IsValid(); }
+	void CloseControls(bool bUseDevice);
+	void TickControls();
+	bool UsingUsb() const;
+	bool UsbLost() const;
 	virtual void FlushPressedKeys() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	bool IsTuningOpen() const { return Panel.IsValid(); }
@@ -27,6 +36,7 @@ public:
 	TSharedPtr<FRideTuning> GetTuning() const { return Tuning; }
 #if WITH_DEV_AUTOMATION_TESTS
 	TSharedPtr<SRideTuning> GetTuningPanel() const { return Panel; }
+	TSharedPtr<SRiderBench> GetControls() const { return Controls; }
 #endif
 	void CloseTuning();
 
@@ -40,6 +50,13 @@ private:
 	friend class FRideTuning;
 	void OpenTuning();
 	void FinishTuning();
+	void OpenControls();
+	TSharedPtr<SRiderBench> Controls;
+	uint64 SampleNumber = 0;
+	uint8 KeyMask = 0;
+	uint8 PadMask = 0;
+	bool bSeenFocus = false;
+	bool bAutoOpen = false;
 	TSharedPtr<FRideTuning> Tuning;
 	TSharedPtr<SRideTuning> Panel;
 	bool bTelemetry = false;
@@ -55,6 +72,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ThrottleAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ClutchAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> FrontBrakeAction;
@@ -77,5 +97,4 @@ private:
 	float Throttle = 0.f;
 	float Steer = 0.f;
 	bool bResetHeld = false;
-	bool bAwaitingNeutral = true;
 };

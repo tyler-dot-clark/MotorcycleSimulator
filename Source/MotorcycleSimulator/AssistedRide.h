@@ -20,7 +20,7 @@ public:
 	int32 GetGear() const { return bMT07 ? MT07.GetGear() : -1; }
 	float GetRpm() const { return bMT07 ? MT07.GetRpm() : 0.f; }
 	void Reset(const FTransform& Start);
-	float Advance(float DeltaSeconds, const FRiderCommands& Input);
+	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events);
 
 	float GetSpeedKmh() const { return Speed * 3.6f; }
 	int32 GetDisplaySpeedMph() const { return FMath::RoundToInt(GetSpeedKmh() * RideUnits::MphPerKmh); }

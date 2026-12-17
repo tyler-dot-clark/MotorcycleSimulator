@@ -62,7 +62,7 @@ void APracticeHUD::DrawEngineBench(const FEngineSample& Sample, bool bAwaitingNe
 	Box(44, 225, 316, 1, Track);
 	if (bAwaitingNeutral)
 	{
-		Label(44, 237, TEXT("Release all controls to begin"), Amber);
+		Label(44, 237, TEXT("Release controls, tap I if locked. F4 inputs"), Amber);
 	}
 	else
 	{

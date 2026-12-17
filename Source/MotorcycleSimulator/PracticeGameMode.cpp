@@ -24,6 +24,7 @@ void APracticeHUD::DrawHUD()
 	{
 		return;
 	}
+	if (Rider->IsBenchOpen()) return;
 
 #if WITH_DEV_AUTOMATION_TESTS
 	if (const FNeutralBench* Bench = Bike->GetEngineBench())
@@ -77,25 +78,33 @@ void APracticeHUD::DrawHUD()
 	if (Bike->IsInspecting()) Prompt = TEXT("V   Next view     /     R   Reset");
 	if (Ride.IsBlocked()) Prompt = TEXT("Blocked   /   R to reset");
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
+	if (Rider->Events.NeedsArm()) Prompt = TEXT("Release controls, then tap I");
+	if (Rider->UsbLost()) Prompt = TEXT("USB lost   /   F4 to reconnect");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
 	Label(Prompt, 40, 127, Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);
 	if (const auto Tune = Rider->GetTuning())
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2  Tune     F3  Data     V  View"), 40, 167, Mint);
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2 Tune    F3 Data    F4 Inputs    V View"), 35, 167, Mint, .85f);
 		if (Rider->ShowTelemetry())
 		{
-			DrawRect(Dark, 24*S, 197*S, 244*S, 136*S);
+			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);
 			Label(TEXT("RIDE DATA"), 40, 207, Mint);
 			Label(FString::Printf(TEXT("Bars     %+.2f     Lean   %+.1f°"), Ride.GetAppliedSteer(), Ride.GetLeanDegrees()), 40, 231, White);
 			Label(FString::Printf(TEXT("Throttle   %.0f%%       FPS   %.0f"), 100.f * Input.Throttle, 1.f / FMath::Max(.0001f, GetWorld()->GetDeltaSeconds())), 40, 254, White);
 			Label(FString::Printf(TEXT("Front   %.0f%%       Rear   %.0f%%"), Input.FrontBrake * 100.f, Input.RearBrake * 100.f), 40, 277, White);
 			Label(FString::Printf(TEXT("Resets   %d       Hitches   %d"), Bike->GetResetCount(), Ride.GetDroppedFrames()), 40, 300, White);
+			Label(FString::Printf(TEXT("%s   Clutch %.0f%%   %s"), Rider->UsingUsb() ? TEXT("USB") : TEXT("Keys / pad"),
+				Input.Clutch * 100, Input.bValid ? TEXT("READY") : TEXT("LOCK")), 40, 325, Mint, .9f);
+			const uint32* D = Rider->Events.Delivered;
+			Label(FString::Printf(TEXT("Up %u    Down %u    Start %u    Cut %u"), D[0], D[1], D[2], D[3]), 40, 346, White, .82f);
+			Label(Input.bMeasuredBars ? FString::Printf(TEXT("Bar input   %+.1f deg"), Input.BarDegrees) :
+				TEXT("Requests only   /   auto shifts"), 40, 367, Mint, .9f);
 		}
 		if (Tune->HasError() && !Rider->IsTuningOpen())
 		{
-			DrawRect(Dark, 24*S, 338*S, 244*S, 34*S);
-			Label(TEXT("F2   Check preset error"), 40, 346, Amber);
+			DrawRect(Dark, 24*S, 402*S, 244*S, 34*S);
+			Label(TEXT("F2   Check preset error"), 40, 410, Amber);
 		}
 	}
 }

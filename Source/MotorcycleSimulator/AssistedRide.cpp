@@ -27,12 +27,12 @@ void UAssistedRide::Reset(const FTransform& Start)
 	GetOwner()->SetActorTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
+float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events)
 {
 	constexpr double Step = FEngineModel::StepSeconds;
 	constexpr int32 MaxSteps = 8;
 	Commands = Input;
-	Commands.Throttle = FMath::Clamp(Input.Throttle, 0.f, 1.f);
+	Commands.Throttle = Input.bValid ? FMath::Clamp(Input.Throttle, 0.f, 1.f) : 0.f;
 	Commands.FrontBrake = FMath::Clamp(Input.FrontBrake, 0.f, 1.f);
 	Commands.RearBrake = FMath::Clamp(Input.RearBrake, 0.f, 1.f);
 	Commands.Steer = FMath::Clamp(Input.Steer, -1.f, 1.f);
@@ -57,6 +57,15 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 
 	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
 	{
+		if (Index == 0 && Events)
+		{
+			Events->Consume(FPlatformTime::Seconds());
+			if (Events->Awaiting() && Commands.bValid)
+			{
+				Commands = {};
+				Steering.Reset();
+			}
+		}
 		// A held throttle must not re-launch the bike in the small gap left by a blocking sweep.
 		// Keep the MT-07 parked at impact until the rider resets.
 		if (!bSupported || (bMT07 && bBlocked))
@@ -66,7 +75,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 		}
 		else if (bMT07)
 		{
-			Speed = MT07.Step(Speed, Commands.Throttle, Braking, CoastDeceleration, DriveAcceleration, CruiseSpeed);
+			Speed = MT07.Step(Speed, Commands.Throttle, Braking, CoastDeceleration, DriveAcceleration, CruiseSpeed, !Commands.bValid);
 		}
 		else if (Braking > 0.f || Commands.Throttle <= 0.f)
 		{

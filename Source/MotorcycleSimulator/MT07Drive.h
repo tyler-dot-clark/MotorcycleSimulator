@@ -12,7 +12,7 @@ struct FMT07Drive
 
 	void Reset();
 	float Step(float SpeedMps, float Throttle, float BrakeMps2, float ExtraCoastMps2,
-		float AccelerationLimit, float SpeedLimitMps);
+		float AccelerationLimit, float SpeedLimitMps, bool bInhibit = false);
 	int32 GetGear() const { return Gear; }
 	float GetRpm() const { return float(Rpm); }
 	bool IsShifting() const { return ShiftSteps > 0; }

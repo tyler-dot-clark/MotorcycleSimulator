@@ -2,6 +2,7 @@ param(
     [ValidateSet(30, 60, 120)][int]$Rate = 60,
     [switch]$Views,
     [switch]$Tuning,
+    [switch]$Inputs,
     [switch]$LegacyRide,
     [string]$Engine = $env:UE59_ROOT
 )
@@ -10,12 +11,12 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine = Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $editor = Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = Join-Path $root 'MotorcycleSimulator.uproject'
-if ($Views -and $Tuning) { throw 'Run -Views and -Tuning separately.' }
-$mode = if ($Tuning) { 'TuningTest' } elseif ($Views) { 'RideViews' } else { 'RideTest' }
-$marker = if ($Tuning) { 'TuningTest' } else { 'RideTest' }
+if (($Views -and $Tuning) -or ($Inputs -and $Tuning)) { throw 'Run tuning separately.' }
+$mode = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } elseif ($Views) { 'RideViews' } else { 'RideTest' }
+$marker = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } else { 'RideTest' }
 $prefix = if ($LegacyRide) { "$mode-Legacy" } else { $mode }
 $log = Join-Path $root "Saved\Logs\$prefix-$Rate.log"
-$options = if ($Tuning) {
+$options = if ($Tuning -or ($Inputs -and $Views)) {
     '-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900', '-seconds=30'
 } elseif ($Views) {
     '-RenderOffscreen', '-windowed', '-ResX=1920', '-ResY=1080', '-seconds=12'
@@ -23,6 +24,7 @@ $options = if ($Tuning) {
     '-nullrhi', '-seconds=450'
 }
 if ($LegacyRide) { $options += '-LegacyRide' }
+if ($Inputs -and $Views) { $options += '-ControllerBench' }
 
 $started = Get-Date
 & $editor $project -game -unattended -NoLiveCoding -nop4 -nosound -nosplash "-abslog=$log" -benchmark "-fps=$Rate" "-$mode" @options
@@ -36,7 +38,7 @@ if ($status -ne 0 -or (Get-Item -LiteralPath $log).LastWriteTime -lt $started -o
 if ($Views -or $Tuning) {
     $images = Get-ChildItem (Join-Path $root 'Saved\Screenshots') -Recurse -Filter '*.png' |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
-    $captures = if ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile', 'BikeFront', 'BikeRear' }
+    $captures = if ($Inputs) { 'ControllerBench' } elseif ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile', 'BikeFront', 'BikeRear' }
     foreach ($name in $captures) {
         if (!($images.Name -like "$name*.png")) { throw "Missing $name capture" }
     }

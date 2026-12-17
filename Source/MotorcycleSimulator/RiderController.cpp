@@ -15,6 +15,8 @@
 #include "Misc/App.h"
 #include "MotorcyclePawn.h"
 #include "RideTuning.h"
+#include "RiderRig.h"
+#include "SRiderBench.h"
 #include "SRideTuning.h"
 #include "UnrealClient.h"
 
@@ -23,6 +25,9 @@ void ARiderController::OnPossess(APawn* InPawn)
 	Super::OnPossess(InPawn);
 	auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	if (!Bike || !IsLocalPlayerController()) return;
+	RequireNeutral();
+	if (!Rig) Rig = MakeShared<FRiderRig>();
+	bAutoOpen = FParse::Param(FCommandLine::Get(), TEXT("ControllerBench"));
 #if WITH_DEV_AUTOMATION_TESTS
 	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested()) return;
 #endif
@@ -33,7 +38,7 @@ void ARiderController::OnPossess(APawn* InPawn)
 	{
 		Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Tuning") / FGuid::NewGuid().ToString();
 	}
-	else if (FApp::IsUnattended() || FParse::Param(Args, TEXT("RideTest")) || FParse::Param(Args, TEXT("RideViews")))
+	else if (FApp::IsUnattended() || FParse::Param(Args, TEXT("RideTest")) || FParse::Param(Args, TEXT("RideViews")) || FParse::Param(Args, TEXT("InputTest")))
 	{
 		return; // Regression runs always use factory values and never touch rider files.
 	}
@@ -43,6 +48,30 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Event == IE_Pressed && Params.Key == EKeys::F4 && !IsTuningOpen() && Rig && !IsInputKeyDown(EKeys::LeftAlt) && !IsInputKeyDown(EKeys::RightAlt))
+	{
+		if (Controls) CloseControls(false);
+		else OpenControls();
+		return true;
+	}
+	if (Controls) return true;
+	if (!IsTuningOpen() && (Params.Event == IE_Pressed || Params.Event == IE_Released))
+	{
+		const FKey& Key = Params.Key;
+		const int32 Bit = (Key == EKeys::E || Key == EKeys::Gamepad_DPad_Up) ? 1 :
+			(Key == EKeys::Q || Key == EKeys::Gamepad_DPad_Down) ? 2 :
+			(Key == EKeys::I || Key == EKeys::Gamepad_Special_Right) ? 4 :
+			(Key == EKeys::K || Key == EKeys::Gamepad_Special_Left) ? 8 : 0;
+		if (Bit)
+		{
+			uint8& Held = Key.IsGamepadKey() ? PadMask : KeyMask;
+			if (Params.Event == IE_Pressed) Held |= Bit;
+			else Held &= ~Bit;
+			const uint8 Hardware = UsingUsb() ? Rig->MapButtons(Rig->Raw.Buttons) : 0;
+			Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds());
+			return true;
+		}
+	}
 	if (Params.Event == IE_Pressed && Params.Key == EKeys::V && !IsTuningOpen())
 	{
 		if (auto* Bike = Cast<AMotorcyclePawn>(GetPawn()))
@@ -75,7 +104,8 @@ void ARiderController::OpenTuning()
 {
 	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
 	if (!Viewport) return;
-	FlushPressedKeys();
+	Super::FlushPressedKeys();
+	RequireNeutral();
 	Tuning->BeginEdit();
 	Panel = SNew(SRideTuning).Model(Tuning).Rider(this);
 	Viewport->AddViewportWidgetContent(Panel.ToSharedRef(), 100);
@@ -88,7 +118,8 @@ void ARiderController::CloseTuning()
 	if (!Panel) return;
 	SetShowMouseCursor(false);
 	SetInputMode(FInputModeGameOnly());
-	FlushPressedKeys();
+	Super::FlushPressedKeys();
+	RequireNeutral();
 	if (auto* Viewport = GetWorld()->GetGameViewport())
 	{
 		Viewport->RemoveViewportWidgetContent(Panel.ToSharedRef());
@@ -113,6 +144,9 @@ void ARiderController::FinishTuning()
 
 void ARiderController::OnUnPossess()
 {
+	if (Controls) CloseControls(false);
+	Rig.Reset();
+	RequireNeutral();
 	FinishTuning();
 	Super::OnUnPossess();
 }
@@ -151,6 +185,7 @@ void ARiderController::SetupInputComponent()
 	};
 
 	ThrottleAction = MapAxis(TEXT("Throttle"), EKeys::W, EKeys::Gamepad_RightTriggerAxis, .05f);
+	ClutchAction = MapAxis(TEXT("Clutch"), EKeys::C, EKeys::Gamepad_LeftShoulder, 0.f);
 	FrontBrakeAction = MapAxis(TEXT("FrontBrake"), EKeys::SpaceBar, EKeys::Gamepad_LeftTriggerAxis, .05f);
 	RearBrakeAction = MapAxis(TEXT("RearBrake"), EKeys::S, EKeys::Gamepad_FaceButton_Bottom, 0.f);
 	SteerAction = MapAxis(TEXT("Steer"), EKeys::D, EKeys::Gamepad_LeftX, .2f, EKeys::A);
@@ -168,6 +203,8 @@ void ARiderController::SetupInputComponent()
 
 void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (Controls) CloseControls(false);
+	Rig.Reset();
 	FinishTuning();
 	if (RiderContext)
 	{
@@ -183,12 +220,14 @@ void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ARiderController::FlushPressedKeys()
 {
 	Super::FlushPressedKeys();
+	if (bSeenFocus && !IsTuningOpen() && !Controls) Events.Clear(true);
 	RequireNeutral();
 }
 
 void ARiderController::RequireNeutral()
 {
-	bAwaitingNeutral = true;
+	Events.Clear(false);
+	KeyMask = PadMask = 0;
 	bResetHeld = false;
 	Throttle = 0.f;
 	Steer = 0.f;
@@ -197,16 +236,20 @@ void ARiderController::RequireNeutral()
 FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 {
 	FRiderCommands Commands;
-	Commands.SampleTimeSeconds = GetWorld()->GetTimeSeconds();
+	Commands.Sequence = ++SampleNumber;
 	const auto* Input = Cast<UEnhancedPlayerInput>(PlayerInput);
 	const UGameViewportClient* Client = GetWorld()->GetGameViewport();
 	const bool bNeedFocus = FApp::CanEverRender() && !FApp::IsUnattended();
 	const bool bCanSample = !bNeedFocus || (FApp::HasFocus() && Client && Client->Viewport && Client->Viewport->HasFocus());
 	if (!Input || !RiderContext || !bCanSample)
 	{
+		if (bSeenFocus) Events.Clear(true);
 		RequireNeutral();
 		return Commands;
 	}
+	bSeenFocus = true;
+	Commands.bValid = true;
+	Commands.SampleTimeSeconds = FPlatformTime::Seconds();
 
 	const float Drive = FMath::Clamp(Input->GetActionValue(ThrottleAction).Get<float>(), 0.f, 1.f);
 	const float Front = FMath::Clamp(Input->GetActionValue(FrontBrakeAction).Get<float>(), 0.f, 1.f);
@@ -216,13 +259,8 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	const float Pitch = FMath::Clamp(Input->GetActionValue(LookPitchAction).Get<float>(), -1.f, 1.f);
 	const bool bResetDown = Input->GetActionValue(ResetAction).Get<bool>();
 
-	if (bAwaitingNeutral)
-	{
-		bAwaitingNeutral = Drive > 0.f || Front > 0.f || Rear > 0.f || Turn != 0.f || Yaw != 0.f || Pitch != 0.f || bResetDown;
-		return Commands;
-	}
-
-	Throttle = FMath::FInterpConstantTo(Throttle, Drive, DeltaSeconds, ThrottleUnitsPerSecond);
+	Commands.Clutch = FMath::Clamp(Input->GetActionValue(ClutchAction).Get<float>(), 0.f, 1.f);
+	Throttle = Events.Awaiting() ? 0.f : FMath::FInterpConstantTo(Throttle, Drive, DeltaSeconds, ThrottleUnitsPerSecond);
 	// Only the legacy ride uses a frame-based steering ramp. MT-07 assistance runs at 120 Hz.
 	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	Steer = Bike && Bike->GetRide().IsMT07() ? Turn : FMath::FInterpConstantTo(Steer, Turn, DeltaSeconds, SteerUnitsPerSecond);
@@ -235,5 +273,59 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	Commands.LookPitch = Pitch;
 	Commands.bReset = bResetDown && !bResetHeld;
 	bResetHeld = bResetDown;
-	return Commands;
+	if (UsingUsb())
+	{
+		Rig->Poll();
+		Commands.bValid = Rig->Apply(Commands, Events, KeyMask | PadMask, FPlatformTime::Seconds());
+	}
+	const bool bNeutral = Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
+		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
+		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
+	return Events.Accept(Commands, FPlatformTime::Seconds(), bNeutral);
+}
+
+bool ARiderController::UsingUsb() const { return Rig && Rig->bDrive; }
+bool ARiderController::UsbLost() const { return UsingUsb() && !Rig->bLive; }
+
+void ARiderController::TickControls()
+{
+	if (bAutoOpen && Rig && !IsTuningOpen())
+	{
+		bAutoOpen = false;
+		OpenControls();
+	}
+	if (Controls || (IsTuningOpen() && UsingUsb())) Rig->Poll();
+}
+
+void ARiderController::OpenControls()
+{
+	auto* Viewport = GetWorld()->GetGameViewport();
+	if (!Viewport || !Rig || Controls) return;
+	Super::FlushPressedKeys();
+	RequireNeutral();
+	Controls = SNew(SRiderBench).Rig(Rig).Rider(this);
+	Viewport->AddViewportWidgetContent(Controls.ToSharedRef(), 110);
+	SetShowMouseCursor(true);
+	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Controls).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void ARiderController::CloseControls(bool bUseDevice)
+{
+	if (!Controls || !Rig) return;
+	FString Error;
+	if (bUseDevice && !Rig->CanUse(Error)) return;
+	if (!bUseDevice && !Rig->bDemo)
+	{
+		Rig->Usb.Close();
+		Rig->bLive = false;
+	}
+	Rig->bDrive = bUseDevice;
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
+	Super::FlushPressedKeys();
+	RequireNeutral();
+	Events.Clear(true);
+	if (auto* Viewport = GetWorld()->GetGameViewport())
+		Viewport->RemoveViewportWidgetContent(Controls.ToSharedRef());
+	Controls.Reset();
 }
