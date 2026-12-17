@@ -11,7 +11,7 @@ The game and Editor targets use build settings V8 and Unreal5_9 include order. O
 | ARiderController | Installs a local Enhanced Input context. Converts [bindings](../README.md) into FRiderCommands on the game thread. Ramps throttle at 9 units/s and steering at 10 units/s. Brakes respond immediately. Analog mappings use dead zones of 0.05 for triggers and 0.20 for sticks. |
 | AMotorcyclePawn | Samples once per frame, handles reset and sends the snapshot to UAssistedRide. Tests ordered forward gate crossings and the stop box with ground-projected pawn center. Updates the camera and UBikeVisuals after motion. |
 | UAssistedRide | Sole writer of speed and motion. Integrates bounded fixed steps synchronously. Uses Chaos scene queries for support, sweeps and blocking overlaps. The box is kinematic. See [current assumptions](PHYSICS_SPEC.md). |
-| UBikeVisuals and APracticeHUD | Nonblocking, banked standard bike with articulated steering, wheel spin and numeric speed. Overlay shows km/h, assist, command bars, route prompts, reset and neutral cues. |
+| UBikeVisuals and APracticeHUD | Nonblocking, banked standard bike with articulated steering, wheel spin and numeric speed. Overlay shows mph, assist, command bars, route prompts, reset and neutral cues. |
 | RideVerification.cpp | Development-only opt-in standalone tests from StartPlay. Controller key events are injected after actor ticks. Measurements use completed pawn state. See [test plan](TEST_PLAN.md). |
 
 ### Ride tuning and session review
@@ -19,6 +19,8 @@ The game and Editor targets use build settings V8 and Unreal5_9 include order. O
 ARiderController owns one FRideTuning per local possession. It captures the factory values on the pawn, UAssistedRide and input adapter. Each field has a stable name, page, unit, display conversion, bounds and slider step. Values bind to these actors only for their possession lifetime. The model guards edits with weak actor references. The controller removes the panel and releases the model on unpossess or end play.
 
 F2 adds SRideTuning to the viewport, flushes driving inputs and switches to UI focus. The pawn skips motion and course updates while the panel is open. The display shows the last completed sample. Numeric edits bind immediately and refresh the helmet. Closing restores game focus, clears keys and requires neutral before resuming. Camera roll, look and steering effects depend on the current pose. F3 toggles the extra HUD during riding.
+
+RideUnits defines the display factors. Both speedometers read UAssistedRide::GetDisplaySpeedMph. FRideTuning keeps version 1 keys, bounds and values in preset units. SRideTuning converts fields to US units and sends edits back through SetDisplay. Slider steps and two-decimal input precision apply before conversion to stored values. Opening the panel leaves precision intact.
 
 FTuningStore writes version 1 UTF-8 JSON under the ignored project Saved/Tuning folder. Named files live under Presets. A complete compatible LastSession.json restores on possession and saves again on resume and normal exit. Windows saves use a temporary file and same-directory rename. A named overwrite requires confirmation. Missing, nonfinite, unknown or out-of-range fields reject the entire preset. Invalid existing session data blocks autosave to preserve the original. The [rider guide](../README.md) covers recovery.
 

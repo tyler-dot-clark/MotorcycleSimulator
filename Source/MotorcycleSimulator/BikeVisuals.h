@@ -18,7 +18,7 @@ public:
 	UBikeVisuals();
 
 	/** Travel since last frame in cm. Positive roll and steering move the rider right. */
-	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, float SpeedKmh);
+	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph);
 
 protected:
 	virtual void BeginPlay() override;
@@ -49,5 +49,5 @@ private:
 	TObjectPtr<UTextRenderComponent> SpeedReadout;
 
 	float WheelDegrees = 0.f;
-	int32 DisplayedKmh = INDEX_NONE;
+	int32 DisplayedMph = INDEX_NONE;
 };

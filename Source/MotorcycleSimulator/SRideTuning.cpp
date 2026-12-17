@@ -1,6 +1,7 @@
 #include "SRideTuning.h"
 
 #include "RiderController.h"
+#include "RideUnits.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -141,11 +142,13 @@ void SRideTuning::Construct(const FArguments& Args)
 							{
 								const float Limit = Model->Get(TEXT("YawLimitDegPerSec"));
 								const float Radius = Model->Get(TEXT("TurnRadiusM"));
-								return FText::FromString(FString::Printf(TEXT("Full steering    /    %.1f m radius up to %.1f km/h    /    %.2f s to full lock"),
-									Radius, 3.6f * Radius * FMath::DegreesToRadians(Limit), 1.f / Model->Get(TEXT("SteeringPerSecond"))));
+								return FText::FromString(FString::Printf(TEXT("Full steering    /    %.1f ft radius up to %.1f mph    /    %.2f s to full lock"),
+									Radius * RideUnits::FeetPerMetre, 3.6f * Radius * FMath::DegreesToRadians(Limit) * RideUnits::MphPerKmh, 1.f / Model->Get(TEXT("SteeringPerSecond"))));
 							}
-							return FText::FromString(FString::Printf(TEXT("Full throttle in %.2f s    /    Both brakes %.2f m/s²    /    Speed limit %.1f km/h"),
-								1.f / Model->Get(TEXT("ThrottlePerSecond")), Model->Get(TEXT("FrontBrakeMps2")) + Model->Get(TEXT("RearBrakeMps2")), Model->Get(TEXT("TopSpeedKmh"))));
+							return FText::FromString(FString::Printf(TEXT("Full throttle in %.2f s    /    Both brakes %.2f ft/s²    /    Speed limit %.1f mph"),
+								1.f / Model->Get(TEXT("ThrottlePerSecond")),
+								(Model->Get(TEXT("FrontBrakeMps2")) + Model->Get(TEXT("RearBrakeMps2"))) * RideUnits::FeetPerMetre,
+								Model->Get(TEXT("TopSpeedKmh")) * RideUnits::MphPerKmh));
 						})
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,10,0,6)
@@ -225,21 +228,22 @@ TSharedRef<SWidget> SRideTuning::MakeRow(const FTuningField& Field)
 		[
 			SNew(SBox).WidthOverride(135)
 			[
-				SNew(SSlider).Tag(FName(*Key)).Style(SliderStyle()).MinValue(Field.Min).MaxValue(Field.Max).StepSize(Field.Step)
-				.Value_Lambda([this, Key] { return Model->Get(Key); })
-				.OnValueChanged_Lambda([this, Key, Step = Field.Step](float V) { Model->Set(Key, FMath::GridSnap(V, Step)); })
+				SNew(SSlider).Tag(FName(*Key)).Style(SliderStyle()).MinValue(Field.DisplayMin()).MaxValue(Field.DisplayMax()).StepSize(Field.DisplayStep)
+				.Value_Lambda([this, &Field] { return Field.ToDisplay(Model->Get(Field.Key)); })
+				.OnValueChanged_Lambda([this, &Field](float V) { Model->SetDisplay(Field, V, true); })
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,6,0)
 		[
 			SNew(SBox).WidthOverride(76).HeightOverride(29)
 			[
-				SNew(SSpinBox<float>).MinValue(Field.Min).MaxValue(Field.Max).Delta(Field.Step)
+				SNew(SSpinBox<float>).MinValue(Field.DisplayMin()).MaxValue(Field.DisplayMax()).Delta(Field.DisplayStep)
 				.MaxFractionalDigits(2).Font(Font(11,true)).EnableWheel(false).Justification(ETextJustify::Center)
-				.ToolTipText(FText::FromString(FString::Printf(TEXT("Range %g to %g  /  Factory %g"), Field.Min, Field.Max, Model->Default(Key))))
-				.Value_Lambda([this, Key] { return Model->Get(Key); })
-				.OnValueChanged_Lambda([this, Key](float V) { Model->Set(Key, V); })
-				.OnValueCommitted_Lambda([this, Key](float V, ETextCommit::Type) { Model->Set(Key, V); })
+				.ToolTipText(FText::FromString(FString::Printf(TEXT("Range %.2f to %.2f %s  /  Factory %.2f %s"),
+					Field.DisplayMin(), Field.DisplayMax(), *Field.Unit, Field.ToDisplay(Model->Default(Key)), *Field.Unit)))
+				.Value_Lambda([this, &Field] { return Field.ToDisplay(Model->Get(Field.Key)); })
+				.OnValueChanged_Lambda([this, &Field](float V) { Model->SetDisplay(Field, V); })
+				.OnValueCommitted_Lambda([this, &Field](float V, ETextCommit::Type) { Model->SetDisplay(Field, V); })
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)

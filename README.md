@@ -2,7 +2,7 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**First playable, Win64 Development Editor.** A single assisted motorcycle on a closed 120 × 80 m course. The provisional drive and brake gains serve this exercise only. Full sprint acceptance and physical validation are open.
+**First playable, Win64 Development Editor.** A single assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). The provisional drive and brake gains serve this exercise only. Full sprint acceptance and physical validation are open.
 
 ## Ride
 
@@ -19,11 +19,13 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
 
-Follow the mint arrows. Tap W to keep the display near 12 km/h for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter 6 m turn at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below 0.72 km/h for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
+Follow the mint arrows. Tap W to keep the display around 7–8 mph for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter turn with a 20 ft radius on the factory tune at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below about 0.45 mph for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
 
-For a faster straight run, hold W from spawn. The bike approaches 50 km/h. Press Space and S together at the end of the straight markings to try a full stop before the far wall.
+For a faster straight run, hold W from spawn. With factory settings the bike approaches 31 mph. Press Space and S together at the end of the straight markings to try a full stop before the far wall.
 
 ## Tune while riding
+
+The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coast drag and braking in **ft/s²**, turning radius in **feet**, and helmet height and offset in **inches**. Existing presets load automatically in these units. The files retain their original metric values for compatibility.
 
 1. Press **F2** anywhere on the course. Movement and scoring freeze at the current pose. The display holds your last inputs. Drag a slider or click its number, type a value and press Enter. Hover over the number for the range and factory value. Changed rows turn mint.
 2. Use **Drive & brakes** for acceleration, top speed, throttle response, power taper, coast drag and both brakes. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.

@@ -91,7 +91,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 {
 	const auto& Controls = Ride->GetCommands();
 	const float Roll = Ride->GetLeanDegrees();
-	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetSpeedKmh());
+	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetDisplaySpeedMph());
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
 	const double Angle = FMath::DegreesToRadians(double(Roll));

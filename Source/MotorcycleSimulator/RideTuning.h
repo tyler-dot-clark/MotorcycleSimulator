@@ -17,10 +17,15 @@ struct FTuningField
 	FString Help;
 	float Min;
 	float Max;
-	float Step;
+	float DisplayStep;
+	float DisplayScale;
+
+	float ToDisplay(float Stored) const { return Stored * DisplayScale; }
+	float DisplayMin() const { return ToDisplay(Min); }
+	float DisplayMax() const { return ToDisplay(Max); }
 };
 
-/** Game-thread settings for one possessed bike. All public values use the displayed units. */
+/** Game-thread settings for one possessed bike. Get, Set and bounds use preset units. */
 class FRideTuning
 {
 public:
@@ -30,6 +35,7 @@ public:
 	void Factory();
 	void Reset(const FString& Key);
 	void Set(const FString& Key, float Value);
+	void SetDisplay(const FTuningField& Field, float Value, bool bSnap = false);
 	float Get(const FString& Key) const { return Active.Values.FindChecked(Key); }
 	float Default(const FString& Key) const { return Baseline.Values.FindChecked(Key); }
 	void SetNotes(const FString& Text);
@@ -49,7 +55,7 @@ public:
 
 private:
 	void Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, const TCHAR* Unit, const TCHAR* Help,
-		float& Target, float Min, float Max, float Step, float Scale = 1.f);
+		float& Target, float Min, float Max, float DisplayStep, float Scale = 1.f, float DisplayScale = 1.f);
 	bool Apply(const FTuningPreset& Preset);
 	bool Report(bool bOk, const FString& Text);
 	bool IsBound() const;

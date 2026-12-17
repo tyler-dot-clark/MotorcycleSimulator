@@ -3,21 +3,22 @@
 #include "AssistedRide.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
+#include "RideUnits.h"
 
 FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, const FString& Root)
 	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root)
 {
 	auto& Ride = *Bike.Ride;
 	using enum ETuningPage;
-	Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("m/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, .1f, 8, .1f);
-	Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("km/h"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, 3.6f, 108, .1f, 3.6f);
+	Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("ft/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, .1f, 8, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("mph"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, 3.6f, 108, .1f, 3.6f, RideUnits::MphPerKmh);
 	Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
 	Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, 5, 80, 1, 100);
-	Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("m/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, 0, 3, .05f);
-	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("m/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, .1f, 10, .1f);
-	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("m/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, .1f, 10, .1f);
+	Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 
-	Bind(Handling, TEXT("TurnRadiusM"), TEXT("Turning radius"), TEXT("m"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, 2, 30, .1f);
+	Bind(Handling, TEXT("TurnRadiusM"), TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, 10, 90, 1);
 	Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, .5f, 30, .5f);
 	Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, 0, 25, .5f);
@@ -25,8 +26,8 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 	Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, 0, 30, .5f);
 
 	Bind(Helmet, TEXT("HorizontalFovDeg"), TEXT("Field of view"), TEXT("°"), TEXT("Higher shows more of the cockpit."), Bike.HorizontalFOV, 65, 115, 1);
-	Bind(Helmet, TEXT("EyeHeightCm"), TEXT("Eye height"), TEXT("cm"), TEXT("Height above the pavement."), Bike.EyeHeight, 115, 185, 1);
-	Bind(Helmet, TEXT("EyeForwardCm"), TEXT("Fore / aft position"), TEXT("cm"), TEXT("More negative moves your head back."), Bike.EyeForward, -65, 0, 1);
+	Bind(Helmet, TEXT("EyeHeightCm"), TEXT("Eye height"), TEXT("in"), TEXT("Height above the pavement."), Bike.EyeHeight, 115, 185, .25f, 1.f, RideUnits::InchesPerCm);
+	Bind(Helmet, TEXT("EyeForwardCm"), TEXT("Fore / aft position"), TEXT("in"), TEXT("More negative moves your head back."), Bike.EyeForward, -65, 0, .25f, 1.f, RideUnits::InchesPerCm);
 	Bind(Helmet, TEXT("CameraPitchDeg"), TEXT("Resting pitch"), TEXT("°"), TEXT("More negative looks down at the tank."), Bike.ViewPitch, -30, 0, .5f);
 	Bind(Helmet, TEXT("CameraRollPercent"), TEXT("Follow lean"), TEXT("%"), TEXT("Zero keeps the horizon level."), Bike.RollFraction, 0, 100, 1, 100);
 	Bind(Helmet, TEXT("LookYawDeg"), TEXT("Side look range"), TEXT("°"), TEXT("How far you can look left and right."), Bike.LookYawLimit, 0, 110, 1);
@@ -44,9 +45,9 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 }
 
 void FRideTuning::Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, const TCHAR* Unit, const TCHAR* Help,
-	float& Target, float Min, float Max, float Step, float Scale)
+	float& Target, float Min, float Max, float DisplayStep, float Scale, float DisplayScale)
 {
-	Options.Add(FTuningField{Page, Key, Label, Unit, Help, Min, Max, Step});
+	Options.Add(FTuningField{Page, Key, Label, Unit, Help, Min, Max, DisplayStep, DisplayScale});
 	Bindings.Add(Key, FBinding{&Target, Scale});
 	Baseline.Values.Add(Key, FMath::Clamp(FMath::RoundToFloat(Target * Scale * 100.f) / 100.f, Min, Max));
 }
@@ -74,11 +75,27 @@ void FRideTuning::Set(const FString& Key, float Value)
 	const auto* Field = Options.FindByPredicate([&](const FTuningField& Item) { return Item.Key == Key; });
 	if (!Field || !FMath::IsFinite(Value) || !IsBound()) return;
 	const auto& Binding = Bindings.FindChecked(Key);
-	Value = FMath::RoundToFloat(FMath::Clamp(Value, Field->Min, Field->Max) * 100.f) / 100.f;
+	Value = FMath::Clamp(Value, Field->Min, Field->Max);
 	Active.Values.FindChecked(Key) = Value;
 	*Binding.Target = Value / Binding.Scale;
 	Owner->PreviewTuning();
 	Report(true, TEXT(""));
+}
+
+void FRideTuning::SetDisplay(const FTuningField& Field, float Value, bool bSnap)
+{
+	if (!FMath::IsFinite(Value)) return;
+	// Use the exact preset bounds at the ends of the slider, even off the display grid.
+	if (Value <= Field.DisplayMin()) return Set(Field.Key, Field.Min);
+	if (Value >= Field.DisplayMax()) return Set(Field.Key, Field.Max);
+	if (bSnap) Value = FMath::GridSnap(Value, Field.DisplayStep);
+
+	// Round the displayed number only. Recommitting it must not perturb a loaded preset.
+	auto Rounded = [](float V) { return FMath::RoundToFloat(V * 100.f) / 100.f; };
+	Value = Rounded(Value);
+	if (Value == Rounded(Field.ToDisplay(Get(Field.Key)))) return;
+	if (Value == Rounded(Field.ToDisplay(Default(Field.Key)))) return Reset(Field.Key);
+	Set(Field.Key, Value / Field.DisplayScale);
 }
 
 void FRideTuning::Reset(const FString& Key)

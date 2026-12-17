@@ -20,9 +20,11 @@ This deliberately replaces the proposed 260 kg dynamic chassis with a kinematic 
 
 ## In-game adjustment limits
 
+The HUD and cockpit round km/h divided by 1.609344 to the nearest whole mph. The tuning panel also shows mph. Divide metres and m/s² by 0.3048 to get feet and ft/s². Divide centimetres by 2.54 for inches. These conversions leave the solver, scoring and stored preset units unchanged.
+
 These are software bounds for experiments. Extreme combinations can leave too little room to stop or turn within this lot. Use R to return to spawn and F2 to revert. The PL thresholds apply to the factory bike only.
 
-| Page | Editable ranges in display units |
+| Page | Editable ranges in stored units |
 | --- | --- |
 | Drive & brakes | Acceleration 0.1–8 m/s², top speed 3.6–108 km/h, throttle response 0.5–30 units/s, power taper 5–80% of maximum speed, coast drag 0–3 m/s², front and rear brakes each 0.1–10 m/s². |
 | Handling | Radius 2–30 m, maximum turn rate 10–90°/s, steering response 0.5–30 units/s, visual lean 0–25°, lean response 1–20/s and visual bar travel 0–30°. |

@@ -206,7 +206,7 @@ namespace BikeArt
 				Text->RegisterComponent();
 				return Text;
 			};
-			Label(5.7, -2.3, 2.5f, FColor::White, TEXT("km/h"));
+			Label(5.7, -2.3, 2.5f, FColor::White, TEXT("mph"));
 			Label(5.7, 1.6, 2.4f, Ice, TEXT("ASST"));
 			return Label(-4, 0, 8.6f, FColor::White, TEXT("0"));
 		}
@@ -247,7 +247,7 @@ void UBikeVisuals::BeginPlay()
 	}
 }
 
-void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, float SpeedKmh)
+void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph)
 {
 	if (!Steering)
 	{
@@ -262,10 +262,9 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	FrontWheel->SetRelativeRotation(Spin);
 	RearWheel->SetRelativeRotation(Spin);
 
-	const int32 Kmh = FMath::RoundToInt(SpeedKmh);
-	if (DisplayedKmh != Kmh)
+	if (DisplayedMph != Mph)
 	{
-		DisplayedKmh = Kmh;
-		SpeedReadout->SetText(FText::AsNumber(Kmh));
+		DisplayedMph = Mph;
+		SpeedReadout->SetText(FText::AsNumber(Mph));
 	}
 }

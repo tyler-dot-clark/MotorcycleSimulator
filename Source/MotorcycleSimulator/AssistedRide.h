@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RiderCommands.h"
+#include "RideUnits.h"
 #include "AssistedRide.generated.h"
 
 /** Flat-course kinematic model. Only this component moves the upright collision box. */
@@ -16,6 +17,7 @@ public:
 	float Advance(float DeltaSeconds, const FRiderCommands& Input);
 
 	float GetSpeedKmh() const { return Speed * 3.6f; }
+	int32 GetDisplaySpeedMph() const { return FMath::RoundToInt(GetSpeedKmh() * RideUnits::MphPerKmh); }
 	float GetLeanDegrees() const { return LeanDegrees; }
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }

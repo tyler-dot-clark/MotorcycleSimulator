@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-16 — US units for the rider
+
+RideUnits and UAssistedRide supply mph to the cockpit and HUD. FRideTuning and SRideTuning convert numeric fields, sliders, tooltips and summaries to mph, ft/s², feet and inches. The simulation and version 1 preset format retain their units. The rider's preset and session matched on all 21 settings. Their SHA-256 hashes were unchanged after verification.
+
+**Build.** Ran the [README build](../README.md) with `-MaxParallelActions=4` for UE 5.9 MotorcycleSimulatorEditor Win64 Development. The first 13 actions and four after the test fix each compiled and linked successfully. Existing MSVC 14.52.37032 preference and Fab dependency warnings remained.
+
+**Tuning.** Ran `.\Tools\VerifyRide.ps1 -Rate 30 -Tuning` twice offscreen. The first check read the cached slider value in the click frame. The saved value was already correct. Moved the read to a later frame and verified the slider at 13.3 ft/s² and stored acceleration at 4.05384 m/s². The rerun passed all checks including US edits, exact preset reload, the speed ceiling and session restoration. Measured 0.000 cm drift while paused and 21.585 km/h against a 21.6 km/h test setting. Inspected the Drive panel, both brake values and summary. Both displays read 5 mph at 8.12 km/h.
+
+**Ride.** `.\Tools\VerifyRide.ps1 -Rate 30 -Views` passed. HelmetMoving00005.png showed 24 mph on both displays at 38.36 km/h. `.\Tools\VerifyRide.ps1 -Rate 60` passed on PracticeLot with one pawn, 20 resets, 50.398 km/h factory peak, 6.000 m turning radius and a 1.194 m combined stop from 15.152 km/h. Logs in Saved/Logs. Existing non-Windows SDK messages and TextureGraph, ModelContextProtocol and EditorDataStorageUI warnings remained. Tests used isolated files. No manual keyboard entry, live rider session, packaged build or physical validation was run.
+
 ## 2026-12-16 — In-game tuning and local presets
 
 Implemented at b8c9476 on top of 2f32bc3. F2 opens SRideTuning. ARiderController manages possession, focus, neutral recovery and F3 telemetry. AMotorcyclePawn suspends motion and scoring during edits. FRideTuning binds 21 bounded values on the input adapter, camera, visual controls and UAssistedRide. FTuningStore saves versioned named presets, session notes and a rolling Saved/Tuning/LastSession.json with the full working setup and changes from factory. No existing rider files were created or changed by testing. The [rider guide](../README.md) explains how to save and reload.

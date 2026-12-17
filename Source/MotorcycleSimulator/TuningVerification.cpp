@@ -37,7 +37,7 @@ namespace
 	// -TuningTest uses a fresh tuning directory. No writes to rider presets.
 	struct FTuningVerification
 	{
-		enum class EPhase { Settle, Launch, Open, Inspect, Edit, Resume, Neutral, Reset, Restart, Drive, Done };
+		enum class EPhase { Settle, Launch, Open, Inspect, SliderClick, Edit, Resume, Neutral, Reset, Restart, Drive, Done };
 		EPhase Phase = EPhase::Settle;
 		double Time = 0.;
 		int32 Failures = 0;
@@ -71,6 +71,19 @@ namespace
 			FPlatformMisc::RequestExitWithStatus(false, Failures ? 1 : 0);
 		}
 
+		void ClickAcceleration(ARiderController& PC)
+		{
+			auto Panel = PC.GetTuningPanel();
+			if (!Panel) { Check(false, TEXT("missing Slate panel")); return; }
+			auto Slider = StaticCastSharedPtr<SSlider>(FindControl(Panel.ToSharedRef(), TEXT("AccelerationMps2")));
+			if (!Slider) { Check(false, TEXT("missing acceleration slider")); return; }
+			Check(FMath::IsNearlyEqual(Slider->GetValue(), 11.811f, .001f), TEXT("factory acceleration in ft/s²"));
+			const FGeometry Geometry = Slider->GetCachedGeometry();
+			const FVector2D Center = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5f);
+			const FPointerEvent Click(0, Center, Center, {EKeys::LeftMouseButton}, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
+			Slider->OnMouseButtonDown(Geometry, Click);
+		}
+
 		void CheckWidgets(ARiderController& PC, FRideTuning& Tune)
 		{
 			auto Panel = PC.GetTuningPanel();
@@ -82,12 +95,9 @@ namespace
 			auto Save = StaticCastSharedPtr<SButton>(Find(TEXT("SavePreset")));
 			if (!Slider || !Name || !Note || !Save) { Check(false, TEXT("missing tuning fields")); return; }
 
-			const FGeometry Geometry = Slider->GetCachedGeometry();
-			const FVector2D Center = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5f);
-			const FPointerEvent Click(0, Center, Center, {EKeys::LeftMouseButton}, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
-			Slider->OnMouseButtonDown(Geometry, Click);
 			const float Acceleration = Tune.Get(TEXT("AccelerationMps2"));
-			Check(Acceleration >= 4.f && Acceleration <= 4.1f, TEXT("slider midpoint"));
+			Check(FMath::IsNearlyEqual(Acceleration, 4.05384f, .0001f)
+				&& FMath::IsNearlyEqual(Slider->GetValue(), 13.3f, .001f), TEXT("slider midpoint in ft/s²"));
 			Name->SetText(FText::FromString(TEXT("Widget test")));
 			Note->SetText(FText::FromString(TEXT("Adjusted in panel")));
 			Save->SimulateClick();
@@ -107,8 +117,42 @@ namespace
 			Tune.Revert();
 		}
 
+		void CheckUnits(FRideTuning& Tune)
+		{
+			auto Edit = [&](const TCHAR* Key, float Display, float Stored)
+			{
+				const auto* Field = Tune.Fields().FindByPredicate([&](const FTuningField& F) { return F.Key == Key; });
+				if (!Field) { Check(false, Key); return; }
+				Tune.SetDisplay(*Field, Display);
+				Check(FMath::IsNearlyEqual(Tune.Get(Key), Stored, .0001f)
+					&& FMath::IsNearlyEqual(Field->ToDisplay(Tune.Get(Key)), Display, .005f), Key);
+			};
+			Edit(TEXT("TopSpeedKmh"), 60.f, 96.56064f);
+			Edit(TEXT("TurnRadiusM"), 20.f, 6.096f);
+			Edit(TEXT("EyeHeightCm"), 58.f, 147.32f);
+			Edit(TEXT("EyeForwardCm"), -12.25f, -31.115f);
+			Edit(TEXT("FrontBrakeMps2"), 15.f, 4.572f);
+			Edit(TEXT("RearBrakeMps2"), 10.f, 3.048f);
+			Edit(TEXT("CoastMps2"), 1.f, .3048f);
+			const auto Edited = Tune.Current().Values;
+			Check(Tune.Save(TEXT("US units")), TEXT("save converted edits"));
+			Tune.Factory();
+			Check(Tune.Load(TEXT("US units")) && Tune.Current().Values.OrderIndependentCompareEqual(Edited),
+				TEXT("converted settings round trip"));
+
+			Tune.Set(TEXT("AccelerationMps2"), 7.f);
+			Edit(TEXT("AccelerationMps2"), 22.97f, 7.f);
+			Edit(TEXT("TopSpeedKmh"), 67.11f, 108.f);
+			Check(Tune.Save(TEXT("Upper bound")), TEXT("save speed limit"));
+			Tune.Factory();
+			Check(Tune.Load(TEXT("Upper bound")) && Tune.Get(TEXT("TopSpeedKmh")) == 108.f
+				&& Tune.Get(TEXT("AccelerationMps2")) == 7.f, TEXT("preset precision at speed limit"));
+			Tune.Revert();
+		}
+
 		void CheckPresets(FRideTuning& Tune)
 		{
+			CheckUnits(Tune);
 			const FTuningPreset Factory = Tune.Current();
 			Tune.Set(TEXT("AccelerationMps2"), 2.f);
 			Tune.SetNotes(TEXT("Discard"));
@@ -227,11 +271,19 @@ namespace
 						Screenshot = FScreenshotRequest::GetFilename();
 					}
 					MenuKeys(true);
+					Next(EPhase::SliderClick);
+				}
+				break;
+			case EPhase::SliderClick:
+				if (Time >= .25)
+				{
+					if (FApp::CanEverRender()) ClickAcceleration(*PC);
+					// Give Slate a frame to refresh the slider's bound value before reading it.
 					Next(EPhase::Edit);
 				}
 				break;
 			case EPhase::Edit:
-				if (Time >= .5)
+				if (Time >= .25)
 				{
 					UE_LOG(LogTemp, Display, TEXT("TuningTest frozenSpeedKmh=%.2f driftCm=%.3f capture=%s"),
 						FrozenSpeed, FVector::Dist(Here, Frozen), *Screenshot);
