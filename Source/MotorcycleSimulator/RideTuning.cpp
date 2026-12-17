@@ -9,69 +9,73 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
 {
 	auto& Ride = *Bike.Ride;
+	// Actors can survive reassignment. Read EditDefaultsOnly data from the class templates,
+	// including the pawn's authored component defaults, never the outgoing rider's tune.
+	const auto& DefaultBike = *Bike.GetClass()->GetDefaultObject<AMotorcyclePawn>();
+	const auto& DefaultRide = *DefaultBike.Ride;
+	const auto& DefaultController = *Controller.GetClass()->GetDefaultObject<ARiderController>();
 	using enum ETuningPage;
 	if (Ride.IsMT07())
 	{
-		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration limit"), TEXT("ft/s²"), TEXT("Caps acceleration when power is available."), Ride.DriveAcceleration, .1f, 12, .1f, 1.f, RideUnits::FeetPerMetre);
-		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Speed limit"), TEXT("mph"), TEXT("Upper bound for practice runs."), Ride.CruiseSpeed, 3.6f, 230.4f, .1f, 3.6f, RideUnits::MphPerKmh);
-		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
-		Bind(Drive, TEXT("RiderKg"), TEXT("Rider weight"), TEXT("lb"), TEXT("Include riding gear and luggage."), Ride.MT07.RiderKg, 40, 160, 1, 1.f, 1.f / .45359237f);
-		Bind(Drive, TEXT("DrivePercent"), TEXT("Drive torque"), TEXT("%"), TEXT("100% uses the reference engine curve."), Ride.MT07.DriveScale, 50, 120, 1, 100);
-		Bind(Drive, TEXT("CoastMps2"), TEXT("Extra coast drag"), TEXT("ft/s²"), TEXT("Adds slowdown on a closed throttle."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration limit"), TEXT("ft/s²"), TEXT("Caps acceleration when power is available."), Ride.DriveAcceleration, DefaultRide.DriveAcceleration, .1f, 12, .1f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Speed limit"), TEXT("mph"), TEXT("Upper bound for practice runs."), Ride.CruiseSpeed, DefaultRide.CruiseSpeed, 3.6f, 230.4f, .1f, 3.6f, RideUnits::MphPerKmh);
+		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, DefaultController.ThrottleUnitsPerSecond, .5f, 30, .5f);
+		Bind(Drive, TEXT("RiderKg"), TEXT("Rider weight"), TEXT("lb"), TEXT("Include riding gear and luggage."), Ride.MT07.RiderKg, DefaultRide.MT07.RiderKg, 40, 160, 1, 1.f, 1.f / .45359237f);
+		Bind(Drive, TEXT("DrivePercent"), TEXT("Drive torque"), TEXT("%"), TEXT("100% uses the reference engine curve."), Ride.MT07.DriveScale, DefaultRide.MT07.DriveScale, 50, 120, 1, 100);
+		Bind(Drive, TEXT("CoastMps2"), TEXT("Extra coast drag"), TEXT("ft/s²"), TEXT("Adds slowdown on a closed throttle."), Ride.CoastDeceleration, DefaultRide.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
 	}
 	else
 	{
-		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("ft/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, .1f, 8, .1f, 1.f, RideUnits::FeetPerMetre);
-		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("mph"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, 3.6f, 108, .1f, 3.6f, RideUnits::MphPerKmh);
-		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, .5f, 30, .5f);
-		Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, 5, 80, 1, 100);
-		Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("AccelerationMps2"), TEXT("Acceleration"), TEXT("ft/s²"), TEXT("Higher gives a stronger launch."), Ride.DriveAcceleration, DefaultRide.DriveAcceleration, .1f, 8, .1f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Drive, TEXT("TopSpeedKmh"), TEXT("Top speed"), TEXT("mph"), TEXT("Speed the drive approaches at full throttle."), Ride.CruiseSpeed, DefaultRide.CruiseSpeed, 3.6f, 108, .1f, 3.6f, RideUnits::MphPerKmh);
+		Bind(Drive, TEXT("ThrottlePerSecond"), TEXT("Throttle response"), TEXT("/s"), TEXT("Higher makes W engage and release faster."), Controller.ThrottleUnitsPerSecond, DefaultController.ThrottleUnitsPerSecond, .5f, 30, .5f);
+		Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, DefaultRide.TaperFraction, 5, 80, 1, 100);
+		Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, DefaultRide.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
 	}
-	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
-	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, DefaultRide.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, DefaultRide.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 
-	Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
-	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, 10, 90, 1);
+	Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, DefaultRide.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, DefaultRide.MaxYawRate, 10, 90, 1);
 	if (Ride.IsMT07())
 	{
-		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher turns the bars in faster."), Ride.Steering.Response, .5f, 30, .5f);
-		Bind(Handling, TEXT("CenteringPerSecond"), TEXT("Return to center"), TEXT("/s"), TEXT("Lower for a slower return on release."), Ride.Steering.Centering, .5f, 30, .25f);
-		Bind(Handling, TEXT("ParkingBoostPercent"), TEXT("Parking boost"), TEXT("%"), TEXT("Higher tightens low-speed turns."), Ride.Steering.ParkingBoost, 0, 60, 1, 100);
-		Bind(Handling, TEXT("SteeringFadeKmh"), TEXT("Steering fade range"), TEXT("mph"), TEXT("Lower softens steering sooner above 8 mph."), Ride.Steering.FadeSpeedMps, 3.6f, 72, .5f, 3.6f, RideUnits::MphPerKmh);
+		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher turns the bars in faster."), Ride.Steering.Response, DefaultRide.Steering.Response, .5f, 30, .5f);
+		Bind(Handling, TEXT("CenteringPerSecond"), TEXT("Return to center"), TEXT("/s"), TEXT("Lower for a slower return on release."), Ride.Steering.Centering, DefaultRide.Steering.Centering, .5f, 30, .25f);
+		Bind(Handling, TEXT("ParkingBoostPercent"), TEXT("Parking boost"), TEXT("%"), TEXT("Higher tightens low-speed turns."), Ride.Steering.ParkingBoost, DefaultRide.Steering.ParkingBoost, 0, 60, 1, 100);
+		Bind(Handling, TEXT("SteeringFadeKmh"), TEXT("Steering fade range"), TEXT("mph"), TEXT("Lower softens steering sooner above 8 mph."), Ride.Steering.FadeSpeedMps, DefaultRide.Steering.FadeSpeedMps, 3.6f, 72, .5f, 3.6f, RideUnits::MphPerKmh);
 	}
 	else
 	{
-		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, .5f, 30, .5f);
+		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, DefaultController.SteerUnitsPerSecond, .5f, 30, .5f);
 	}
-	Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, 0, 25, .5f);
-	Bind(Handling, TEXT("LeanResponsePerSec"), TEXT("Lean response"), TEXT("/s"), TEXT("Higher banks and straightens more quickly."), Ride.LeanResponsePerSecond, 1, 20, .5f);
-	Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, 0, 30, .5f);
+	Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, DefaultRide.MaxLean, 0, 25, .5f);
+	Bind(Handling, TEXT("LeanResponsePerSec"), TEXT("Lean response"), TEXT("/s"), TEXT("Higher banks and straightens more quickly."), Ride.LeanResponsePerSecond, DefaultRide.LeanResponsePerSecond, 1, 20, .5f);
+	Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, DefaultBike.BarAngle, 0, 30, .5f);
 
-	Bind(Helmet, TEXT("HorizontalFovDeg"), TEXT("Field of view"), TEXT("°"), TEXT("Higher shows more of the cockpit."), Bike.HorizontalFOV, 65, 115, 1);
-	Bind(Helmet, TEXT("EyeHeightCm"), TEXT("Eye height"), TEXT("in"), TEXT("Height above the pavement."), Bike.EyeHeight, 115, 185, .25f, 1.f, RideUnits::InchesPerCm);
-	Bind(Helmet, TEXT("EyeForwardCm"), TEXT("Fore / aft position"), TEXT("in"), TEXT("More negative moves your head back."), Bike.EyeForward, -65, 0, .25f, 1.f, RideUnits::InchesPerCm);
-	Bind(Helmet, TEXT("CameraPitchDeg"), TEXT("Resting pitch"), TEXT("°"), TEXT("More negative looks down at the tank."), Bike.ViewPitch, -30, 0, .5f);
-	Bind(Helmet, TEXT("CameraRollPercent"), TEXT("Follow lean"), TEXT("%"), TEXT("Zero keeps the horizon level."), Bike.RollFraction, 0, 100, 1, 100);
-	Bind(Helmet, TEXT("LookYawDeg"), TEXT("Side look range"), TEXT("°"), TEXT("How far you can look left and right."), Bike.LookYawLimit, 0, 110, 1);
-	Bind(Helmet, TEXT("LookPitchDeg"), TEXT("Vertical look range"), TEXT("°"), TEXT("Up and down range from resting pitch."), Bike.LookPitchLimit, 0, 45, 1);
-	Bind(Helmet, TEXT("LookResponsePerSec"), TEXT("Look response"), TEXT("/s"), TEXT("Higher centers your view faster."), Bike.LookResponse, 1, 20, .5f);
+	Bind(Helmet, TEXT("HorizontalFovDeg"), TEXT("Field of view"), TEXT("°"), TEXT("Higher shows more of the cockpit."), Bike.HorizontalFOV, DefaultBike.HorizontalFOV, 65, 115, 1);
+	Bind(Helmet, TEXT("EyeHeightCm"), TEXT("Eye height"), TEXT("in"), TEXT("Height above the pavement."), Bike.EyeHeight, DefaultBike.EyeHeight, 115, 185, .25f, 1.f, RideUnits::InchesPerCm);
+	Bind(Helmet, TEXT("EyeForwardCm"), TEXT("Fore / aft position"), TEXT("in"), TEXT("More negative moves your head back."), Bike.EyeForward, DefaultBike.EyeForward, -65, 0, .25f, 1.f, RideUnits::InchesPerCm);
+	Bind(Helmet, TEXT("CameraPitchDeg"), TEXT("Resting pitch"), TEXT("°"), TEXT("More negative looks down at the tank."), Bike.ViewPitch, DefaultBike.ViewPitch, -30, 0, .5f);
+	Bind(Helmet, TEXT("CameraRollPercent"), TEXT("Follow lean"), TEXT("%"), TEXT("Zero keeps the horizon level."), Bike.RollFraction, DefaultBike.RollFraction, 0, 100, 1, 100);
+	Bind(Helmet, TEXT("LookYawDeg"), TEXT("Side look range"), TEXT("°"), TEXT("How far you can look left and right."), Bike.LookYawLimit, DefaultBike.LookYawLimit, 0, 110, 1);
+	Bind(Helmet, TEXT("LookPitchDeg"), TEXT("Vertical look range"), TEXT("°"), TEXT("Up and down range from resting pitch."), Bike.LookPitchLimit, DefaultBike.LookPitchLimit, 0, 45, 1);
+	Bind(Helmet, TEXT("LookResponsePerSec"), TEXT("Look response"), TEXT("/s"), TEXT("Higher centers your view faster."), Bike.LookResponse, DefaultBike.LookResponse, 1, 20, .5f);
 
 	Baseline.Name = TEXT("Factory");
-	Active = Baseline;
+	Apply(Baseline);
 	if (Store.HasSession() && !RestoreSession())
 	{
-		bProtectSession = true;
 		UE_LOG(LogTemp, Warning, TEXT("Tuning session preserved: %s"), *Status);
 	}
 	AtOpen = Active;
 }
 
 void FRideTuning::Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, const TCHAR* Unit, const TCHAR* Help,
-	float& Target, float Min, float Max, float DisplayStep, float Scale, float DisplayScale)
+	float& Target, float FactoryValue, float Min, float Max, float DisplayStep, float Scale, float DisplayScale)
 {
 	Options.Add(FTuningField{Page, Key, Label, Unit, Help, Min, Max, DisplayStep, DisplayScale});
 	Bindings.Add(Key, FBinding{&Target, Scale});
-	Baseline.Values.Add(Key, FMath::Clamp(FMath::RoundToFloat(Target * Scale * 100.f) / 100.f, Min, Max));
+	Baseline.Values.Add(Key, FMath::Clamp(FMath::RoundToFloat(FactoryValue * Scale * 100.f) / 100.f, Min, Max));
 }
 
 bool FRideTuning::IsBound() const
@@ -208,6 +212,8 @@ bool FRideTuning::RestoreSession()
 {
 	FTuningPreset Preset;
 	FString Error;
+	// A file can change after startup. A failed explicit restore must also inhibit autosave.
+	bProtectSession = Store.HasSession();
 	if (!Store.LoadSession(Preset, Error)) return Report(false, Error);
 	if (!Apply(Preset)) return false;
 	bProtectSession = false;

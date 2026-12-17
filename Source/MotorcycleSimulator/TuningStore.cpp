@@ -1,5 +1,6 @@
 #include "TuningStore.h"
 
+#include "Algo/AllOf.h"
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -192,7 +193,9 @@ bool Read(ETuningSchema Schema, const FString& Path, const FString* ExpectedName
 	{
 		TMap<FString, float> Defaults, Changed;
 		if (!ReadValues(*Root, TEXT("Defaults"), Defaults) || Defaults.Num() != Candidate.Values.Num()
-			|| !ReadValues(*Root, TEXT("Changed"), Changed))
+			|| !ReadValues(*Root, TEXT("Changed"), Changed)
+			|| !Algo::AllOf(Defaults, [&Candidate](const auto& Pair) { return Candidate.Values.Contains(Pair.Key); })
+			|| !Algo::AllOf(Changed, [&Candidate](const auto& Pair) { return Candidate.Values.Contains(Pair.Key); }))
 		{
 			Error = TEXT("Invalid session summary.");
 			return false;

@@ -56,7 +56,7 @@ public:
 
 private:
 	void Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, const TCHAR* Unit, const TCHAR* Help,
-		float& Target, float Min, float Max, float DisplayStep, float Scale = 1.f, float DisplayScale = 1.f);
+		float& Target, float FactoryValue, float Min, float Max, float DisplayStep, float Scale = 1.f, float DisplayScale = 1.f);
 	bool Apply(const FTuningPreset& Preset);
 	bool Report(bool bOk, const FString& Text);
 	bool IsBound() const;

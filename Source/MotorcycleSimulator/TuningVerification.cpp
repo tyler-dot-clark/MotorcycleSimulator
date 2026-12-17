@@ -50,6 +50,7 @@ namespace
 		FString Screenshot;
 		FString HandlingScreenshot;
 		FTuningPreset Expected;
+		FTuningPreset InitialFactory;
 
 		void Check(bool bOk, const TCHAR* Message)
 		{
@@ -262,6 +263,97 @@ namespace
 				&& Tune.Current().Notes == Expected.Notes && Tune.Current().Name == Name, TEXT("malformed load changed tune"));
 		}
 
+		void CheckLegacyFiles(AMotorcyclePawn& Bike, ARiderController& PC, const FString& Directory)
+		{
+			// A fixed v1 document, independent of today's writer and defaults. Only the rolling
+			// snapshot carries a later edit to the throttle and its own notes.
+			const FString Folder = Directory / TEXT("V1 fixtures");
+			const FString NamedPath = Folder / TEXT("Presets/Old ride.json");
+			const FString SessionPath = Folder / TEXT("LastSession.json");
+			const FString Values = TEXT(R"({"AccelerationMps2":7,"TopSpeedKmh":108,"ThrottlePerSecond":9,)")
+				TEXT(R"("TaperPercent":20,"CoastMps2":0.45,"FrontBrakeMps2":4.5,"RearBrakeMps2":2.8,)")
+				TEXT(R"("TurnRadiusM":6,"YawLimitDegPerSec":48,"SteeringPerSecond":10,"LeanLimitDeg":18,)")
+				TEXT(R"("LeanResponsePerSec":9,"BarAngleDeg":12,"HorizontalFovDeg":90,"EyeHeightCm":145,)")
+				TEXT(R"("EyeForwardCm":-32,"CameraPitchDeg":-13,"CameraRollPercent":35,"LookYawDeg":65,)")
+				TEXT(R"("LookPitchDeg":20,"LookResponsePerSec":8})");
+			const FString Header = TEXT(R"({"Version":1,"SavedUtc":"2026-01-01T00:00:00Z","Name":"Old ride",)");
+			const FString Named = Header + TEXT(R"("Notes":"Named v1","Values":)") + Values + TEXT("}");
+			const FString Session = Header + TEXT(R"("Notes":"Later v1","Values":)")
+				+ Values.Replace(TEXT("\"ThrottlePerSecond\":9"), TEXT("\"ThrottlePerSecond\":3"))
+				+ TEXT(",\"Defaults\":") + Values.Replace(TEXT("\"AccelerationMps2\":7"), TEXT("\"AccelerationMps2\":3.6"))
+					.Replace(TEXT("\"TopSpeedKmh\":108"), TEXT("\"TopSpeedKmh\":50.4"))
+				+ TEXT(R"(,"Changed":{"AccelerationMps2":7,"TopSpeedKmh":108,"ThrottlePerSecond":3}})");
+			auto Write = [](const FString& Path, const FString& Text)
+			{
+				return IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true)
+					&& FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+						&IFileManager::Get(), FILEWRITE_NoReplaceExisting);
+			};
+			auto Intact = [](const FString& Path, const FString& Text)
+			{
+				TArray<uint8> Bytes;
+				const FTCHARToUTF8 Original(*Text);
+				return FFileHelper::LoadFileToArray(Bytes, *Path) && Bytes.Num() == Original.Length()
+					&& FMemory::Memcmp(Bytes.GetData(), Original.Get(), Bytes.Num()) == 0;
+			};
+			Check(Write(NamedPath, Named) && Write(SessionPath, Session), TEXT("independent v1 fixtures"));
+			if (Failures) return;
+			FRideTuning Loaded(Bike, PC, Folder);
+			auto Matches = [&](float Throttle, const TCHAR* Notes)
+			{
+				auto ExpectedValues = InitialFactory.Values;
+				ExpectedValues.Add(TEXT("AccelerationMps2"), 7.f);
+				ExpectedValues.Add(TEXT("TopSpeedKmh"), 108.f);
+				ExpectedValues.Add(TEXT("ThrottlePerSecond"), Throttle);
+				return Loaded.Current().Name == TEXT("Old ride") && Loaded.Current().Notes == Notes
+					&& Loaded.Current().Values.OrderIndependentCompareEqual(ExpectedValues);
+			};
+			Check(!Loaded.HasError() && Matches(3.f, TEXT("Later v1")), TEXT("v1 session restore"));
+			Check(Loaded.Load(TEXT("Old ride")) && Matches(9.f, TEXT("Named v1")), TEXT("v1 named restore"));
+			Check(Loaded.RestoreSession() && Matches(3.f, TEXT("Later v1")), TEXT("v1 reload after named"));
+			Check(Intact(NamedPath, Named) && Intact(SessionPath, Session), TEXT("v1 source bytes changed"));
+
+			for (const FString& Unsafe : {FString(TEXT("{")), Session.Replace(TEXT("\"Version\":1"), TEXT("\"Version\":99")),
+				Session.Replace(TEXT("\"TopSpeedKmh\":50.4"), TEXT("\"UnknownField\":50.4"))})
+			{
+				const FString BadFolder = Folder / FGuid::NewGuid().ToString();
+				const FString BadPath = BadFolder / TEXT("LastSession.json");
+				Check(Write(BadPath, Unsafe), TEXT("invalid session fixture"));
+				FRideTuning Protected(Bike, PC, BadFolder);
+				Check(Protected.HasError() && Protected.Current().Values.OrderIndependentCompareEqual(InitialFactory.Values)
+					&& !Protected.SaveSession() && Intact(BadPath, Unsafe), TEXT("invalid session protected"));
+			}
+			UE_LOG(LogTemp, Display, TEXT("TuningTest v1 named and rolling checks, malformed, future and mismatched sessions, failures=%d"), Failures);
+		}
+
+		void CheckRepossess(AMotorcyclePawn& Bike, ARiderController& PC)
+		{
+			const auto Outgoing = PC.GetTuning();
+			Outgoing->Set(TEXT("ThrottlePerSecond"), 2.f);
+			Outgoing->Set(TEXT("SteeringPerSecond"), 3.f);
+			Outgoing->Set(TEXT("EyeHeightCm"), 130.f);
+			Check(Outgoing->Changes() >= 3, TEXT("repossess setup"));
+			PC.UnPossess();
+			PC.Possess(&Bike);
+			const auto Fresh = PC.GetTuning();
+			// Each test possession gets a new empty directory, without an autosave to mask stale fields.
+			if (!Fresh || PC.GetPawn() != &Bike || Outgoing->Directory() == Fresh->Directory())
+			{
+				Check(false, TEXT("new isolated possession"));
+				return;
+			}
+			Check(Fresh->Current().Values.OrderIndependentCompareEqual(InitialFactory.Values), TEXT("factory after repossession"));
+			Fresh->Set(TEXT("ThrottlePerSecond"), 1.f);
+			Fresh->Factory();
+			Check(Fresh->Current().Values.OrderIndependentCompareEqual(InitialFactory.Values)
+				&& FMath::IsNearlyEqual(Bike.FindComponentByClass<UCameraComponent>()->FieldOfView, InitialFactory.Values.FindChecked(TEXT("HorizontalFovDeg"))),
+				TEXT("factory command after repossession"));
+			UE_LOG(LogTemp, Display, TEXT("TuningTest repossessed throttle=%.2f steering=%.2f unchanged=%d"),
+				Fresh->Default(TEXT("ThrottlePerSecond")), Fresh->Default(TEXT("SteeringPerSecond")),
+				int32(Fresh->Current().Values.OrderIndependentCompareEqual(InitialFactory.Values)));
+			if (!bMT07 && !Failures) CheckLegacyFiles(Bike, PC, Fresh->Directory());
+		}
+
 		void Tick(UWorld* World, float Dt)
 		{
 			if (Phase == EPhase::Done) return;
@@ -301,6 +393,7 @@ namespace
 				if (Time >= 1.)
 				{
 					bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
+					InitialFactory = Tune.Current();
 					Check(Bike->GetRide().IsMT07() == bMT07 && (Tune.GetSchema() == ETuningSchema::MT07V2) == bMT07,
 						TEXT("requested powertrain and tuning schema"));
 					UE_LOG(LogTemp, Display, TEXT("TuningTest schema=%d fields=%d"), int32(Tune.GetSchema()), Tune.Fields().Num());
@@ -456,6 +549,7 @@ namespace
 					Check(Bike->GetResetCount() == 1 && FMath::IsNearlyEqual(MeasuredAcceleration, 2.f, .05f)
 						&& FMath::IsNearlyEqual(Speed, 21.6f, .1f) && FMath::IsNearlyEqual(Camera->FieldOfView, 80.f),
 						TEXT("measured tuned run"));
+					if (!Failures) CheckRepossess(*Bike, *PC);
 					Finish();
 				}
 				break;
