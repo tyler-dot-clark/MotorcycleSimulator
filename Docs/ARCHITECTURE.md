@@ -2,7 +2,7 @@
 
 ## v0.1 implementation
 
-The game and Editor targets use build settings V8 and Unreal5_9 include order. One runtime module registers FDefaultGameModuleImpl and depends on Core, CoreUObject, Engine, InputCore, EnhancedInput and privately ApplicationCore for device notifications, Slate and SlateCore for runtime UI and Json for presets.
+The game and Editor targets use build settings V8 and Unreal5_9 include order. One runtime module registers FDefaultGameModuleImpl and depends on Core, CoreUObject, Engine, InputCore, EnhancedInput and privately ApplicationCore for device notifications, Slate and SlateCore for runtime UI, Json for presets and the engine's bundled ProceduralMeshComponent for custom bike geometry.
 
 | Owner | Live behavior |
 | --- | --- |
@@ -38,6 +38,20 @@ For tuning follow-up, read Saved/Tuning/LastSession.json if available. Check Sav
 
 Map devices before the simulation boundary. The solver must never poll a key, gamepad ID or hardware driver. On input loss clear continuous commands and pending edges, require a neutral sample before restoring drive and show the device state. Future pedals, bars and levers reuse the contract with calibrated ranges. Do not require a hardware SDK to build the keyboard path.
 
+### Physical controller
+
+The target is a custom rig built around actual motorcycle handlebars. Keep these input channels independent.
+
+| Physical control | Adapter output |
+| --- | --- |
+| Steering assembly | Signed measured bar angle or torque with explicit units, center and end stops. Map to assisted intent only in the assist adapter. Preserve the measured signal for future countersteering dynamics. |
+| Right twist grip and right front brake lever | Separate 0–1 throttle and front brake. Allow simultaneous readings. |
+| Left clutch lever | 0 released through 1 fully pulled. Support continuous travel through the friction zone. |
+| Right pedal and left foot shifter | Independent rear brake travel and ordered up/down shift edges. |
+| Switchgear | Separate starter, run/stop, signal, horn and lighting events as subsystems become available. |
+
+M03 must preserve timestamp, sample age, source validity and edge ordering. Keep per-device calibration, inversion, filtering and dead zones separate from motorcycle tuning. A physical axis must be able to bypass keyboard slew. On stale data or disconnect, suppress transmitted drive, clear edges and require deliberate rearm. Avoid interpreting a missing clutch sample as engagement. H01 acceptance includes swept and simultaneous axes, event counts, latency, reconnect with controls held and replay parity. No device or SDK is required today.
+
 ### Timing and reset
 
 A game-thread snapshot carries world time, normalized intent and the reset rising edge. Focus loss, key flushing or a device connection change clears command ramps. While unfocused the drive request is zero and the bike coasts. Startup, reconnection and reset require neutral before reactivation. The focus check is skipped for unattended and headless tests. Physical device recovery is still a manual test.
@@ -50,9 +64,15 @@ Helmet defaults are -32 cm forward offset, 145 cm height, -13° pitch, 90° hori
 
 [EngineModel.h](../Source/MotorcycleSimulator/EngineModel.h) and EngineModel.cpp hold the shaft parameters, state and update. FEngineModel owns angular speed and limiter state. Step accepts throttle and signed external load at 120 Hz. Read returns the completed sample. The model has no actor, file, device or wheel dependency. FEngineParameters::FullThrottleNm returns net crank torque for the [MT-07 reference](MT07_REFERENCE.md). FEngineModel::Step accounts for drag, idle, throttle and limiter once. Downstream coupling should supply signed load without deducting internal drag again. The verification trace identifies the reference defaults separately from assisted rider presets.
 
-In a standalone development game, `-EngineBench` or `-EngineTest` selects FNeutralBench at BeginPlay. ARiderController bypasses the tuning store. The pawn samples the normal adapter and sends throttle and a rear-brake-derived test load only to the bench. It skips assisted movement and scoring. Lost focus produces zero input and normal neutral gating. R resets both the bench and the stationary pawn. EngineBenchHUD.cpp draws the sample and the bench clock's dropped-step count since reset. The ordinary ride retains its own motion clock and has no live engine.
+In a standalone development game, `-EngineBench` or `-EngineTest` selects FNeutralBench at BeginPlay. ARiderController bypasses the tuning store. The pawn samples the normal adapter and sends throttle and a rear-brake-derived test load only to the bench. It skips assisted movement and scoring. Lost focus produces zero input and normal neutral gating. R resets both the bench and the stationary pawn. EngineBenchHUD.cpp draws the sample and the bench clock's dropped-step count since reset. The ordinary ride uses its own motion clock. In the MT-07 preview it evaluates the same engine map at road-derived RPM. No free-running second shaft writes to the ride.
 
 EngineVerification.cpp records the test script once, replays commands in different frame groupings and exports the bounded reference trace after simulation. A separate standalone check injects keys, reads completed samples, checks stationary pose and captures the panel. Scripted inputs have no device timing jitter. Their repeatability does not imply identical device samples across frame rates.
+
+## Assisted MT-07 preview
+
+UAssistedRide selects the default FMT07Drive or the original scalar integrator via `-LegacyRide` at construction. Both return only one speed for the common sweep, steering, visual lean and collision path. Blocking or missing support resets the derived gear and RPM. The shift and launch helpers are provisional, with no stored clutch energy, stall or manual input. The neutral bench remains separate. V selects three exterior cameras on the same pawn and returns to the helmet. R restores the helmet.
+
+The MT-07 uses version 2 JSON with Model `mt07-us-2019` and its own Saved/Tuning/MT07 directory. The original version 1 files remain under Saved/Tuning. Check the active model's LastSession.json for rider feedback. Each schema rejects the other before applying values. This avoids importing legacy speed and acceleration as mechanical parameters. Cross-model import and repossession tests remain open.
 
 ## Remaining v0.2 boundaries
 

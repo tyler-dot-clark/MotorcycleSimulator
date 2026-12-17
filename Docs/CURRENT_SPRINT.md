@@ -1,5 +1,13 @@
 # Sprint 02 · Engine in neutral
 
+## Follow-up · MT-07 assisted ride
+
+**Implemented and tested at 7db732a.** See the [run log](DEVELOPMENT_LOG.md) and [ride guide](../README.md#ride). Next address M03 input validity and edge delivery, followed by remaining M04 compatibility work.
+
+The requested default ride uses the reference torque curve and stock gearing with explicit launch and shift assistance. Pass criteria include all six ratios within 1% when locked, a repeatable standalone acceleration and coast test, a stationary idle with zero creep, independent stops, steering, reset, collision and the marked course at 30, 60 and 120 Hz. Verify a legacy ride, both tuning formats and neutral separately. Inspect helmet and exterior captures for the 2019 silhouette, controls, mph, gear and RPM. Keep device calibration outside the model for the planned full handlebar rig. Manual coupling and validation remain open.
+
+## Original sprint
+
 - **Milestone** — v0.2 mechanical simulation
 - **Status** — Completed at d6bdfe4. Follow-up 4067a97 adopts the [2019 US MT-07 reference](MT07_REFERENCE.md). See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](../README.md#try-the-engine-in-neutral).
 - **Reference** — [v0.1 audit](PROTOTYPE_AUDIT.md) at 0f31990. The playable bike stays available.

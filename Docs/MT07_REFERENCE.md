@@ -1,6 +1,6 @@
 # Reference motorcycle · 2019 Yamaha MT-07
 
-Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The first configuration, `mt07-us-2019-v1`, powers [the neutral test](../README.md#try-the-engine-in-neutral). The assisted parking-lot ride keeps its existing controls and tune. Its acceleration, speed cap and cosmetic wheels supply no calibration data.
+Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The first configuration, `mt07-us-2019-v1`, powers [the neutral test](../README.md#try-the-engine-in-neutral). The assisted MT-07 ride uses this map and the stock reductions below. LegacyRide.cmd preserves the former acceleration model.
 
 ## Engine evidence
 
@@ -12,11 +12,13 @@ Use the director's **stock, full-power, US-market six-speed manual** as the perf
 
 [EngineModel.cpp](../Source/MotorcycleSimulator/EngineModel.cpp) interpolates a provisional torque curve. All other knots, part-throttle response, drag and effective inertia are estimates. The [physics specification](PHYSICS_SPEC.md) defines loss accounting. The [software tests](TEST_PLAN.md#mechanical-simulation) guard both peaks and measure response separately for a recorded roll-on and a simulated W press. The W result includes the keyboard ramp. Neither time is a measured Yamaha specification.
 
-## When drive reaches the wheel
+## Road model inputs
 
-- **M05** — Start with 183 kg (403 lb) curb mass from the [US owner's manual, specifications](https://library.ymcapps.net/library/om/contents/pdf/10/B4C-28199-11_02.pdf#page=93). Track rider, gear and payload separately. Record effective rolling circumference, wheel inertia, driveline losses, grade, aerodynamic drag and rolling resistance before comparing acceleration.
+- **M05** — Use 183 kg (403 lb) curb mass from the [US owner's manual, specifications](https://library.ymcapps.net/library/om/contents/pdf/10/B4C-28199-11_02.pdf#page=93). Track rider, gear and payload separately. Record effective rolling circumference, wheel inertia, driveline losses, grade, aerodynamic drag and rolling resistance before comparing acceleration.
 - **M06** — Use the six US gear reductions in order, 37/13, 34/16, 31/19, 26/20, 24/22 and 27/28. See the [US manual mirror, specifications](https://www.notice-facile.com/en/manual/2342797/yamaha%2Bmt07k). Use primary 77/40 and final 43/16 from the [service transmission data](https://www.scribd.com/document/776549316/MT07-18-20). With locked clutch and no tire slip, wheel RPM equals engine RPM divided by the product of all three reductions. Check each gear before comparing road speed.
 - **M08** — Compare steady RPM versus mph first, then in-gear roll-on and coast times under matched conditions. Keep rear-wheel measurements separate from engine ratings. [Rider's 2018 test](https://ridermagazine.com/2018-yamaha-mt-07-road-test-review/) reports about 69 hp and 48 lb-ft at the rear wheel. Use this adjacent model year only as a plausibility check.
+
+The [2019 Yamaha specification](https://cdn2.yamaha-motor.eu/prod/product-assets/2019/MT07/Factsheets/2019-MT07_en.pdf#page=4) lists 1,400 mm wheelbase and 120/70 ZR17 front and 180/55 ZR17 rear tires. Nominal unloaded rear radius is 0.315 m from the sidewall and rim dimensions. Use 0.31 m for estimated rolling radius until measured. The [assisted preview](PHYSICS_SPEC.md#assisted-mt-07-ride) does not validate road performance.
 
 ## Evidence needed to improve feel
 

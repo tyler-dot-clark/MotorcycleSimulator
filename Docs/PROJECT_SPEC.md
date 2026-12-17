@@ -2,13 +2,13 @@
 
 ## Product goal
 
-Build a personal, single-rider simulator for practicing control coordination, situational awareness and hazard recognition. Use the [stock full-power 2019 US Yamaha MT-07 manual](MT07_REFERENCE.md) as the performance reference and keep a first-person helmet view. Retain the generic standard motorcycle as a visual placeholder. The simulator cannot replace real-world training. No claim of road readiness, training effectiveness or physical fidelity is supported by the baseline.
+Build a personal, single-rider simulator for practicing control coordination, situational awareness and hazard recognition. Use the [stock full-power 2019 US Yamaha MT-07 manual](MT07_REFERENCE.md) as the performance reference and keep a first-person helmet view. Use the same model year as the visual reference for the provisional geometry. The simulator cannot replace real-world training. No claim of road readiness, training effectiveness or physical fidelity is supported by the baseline.
 
 **Target machine** per project brief — Windows x64, Ryzen 7 5700G, RTX 3070 8 GB, 32 GB RAM, single monitor at 1920 x 1080 and 60 FPS. Develop with UE 5.9, Visual Studio Community 2026, VS Code and Codex.
 
 ## Product direction
 
-The goal is a first-person simulation of control coordination, motorcycle dynamics and rider decisions. The [roadmap](ROADMAP.md) covers manual mechanics, traction and balance, a convincing visual and audio experience, physical controls, exercises and evaluation, and roads with traffic, hazards and crash consequences. Keep the keyboard path usable throughout. Document which assists affect each result. Treat model behavior as provisional until independently measured under comparable conditions.
+The goal is a first-person simulation of control coordination, motorcycle dynamics and rider decisions. The [roadmap](ROADMAP.md) covers manual mechanics, traction and balance, a convincing visual and audio experience, physical controls, exercises and evaluation, and roads with traffic, hazards and crash consequences. The planned physical controller is a real motorcycle handlebar assembly with steering, twist throttle, clutch lever, front brake and switchgear, complemented by a separate rear brake pedal and foot shifter. Support simultaneous independent controls and calibrated analog travel. Keep the keyboard path usable throughout. Document which assists affect each result. Treat model behavior as provisional until independently measured under comparable conditions.
 
 The director owns product intent and major creative choices. The lead developer owns design, implementation, testing, documentation and local checkpoints. Capture requests in the [backlog](BACKLOG.md), set a testable [sprint goal](CURRENT_SPRINT.md) and record [known issues](KNOWN_ISSUES.md) separately from planned features.
 

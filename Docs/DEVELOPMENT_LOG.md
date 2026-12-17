@@ -1,5 +1,29 @@
 # Development log
 
+## 2026-12-16 — 2019 MT-07 assisted ride and visual model
+
+**Scope.** 7db732a on cbb302b. Ride.cmd now runs the [assisted MT-07 preview](PHYSICS_SPEC.md#assisted-mt-07-ride). FMT07Drive uses the reference curve, six gear reductions, rider load and estimated resistance. The single movement component still sweeps the upright box. BikeVisuals builds original Ice Fluo style bodywork using the bundled ProceduralMeshComponent and instanced primitives. V cycles helmet and three exterior views. The [real handlebar controller](ARCHITECTURE.md#physical-controller) is a product requirement for H01.
+
+**Build.** UE 5.9 MotorcycleSimulatorEditor Win64 Development using the [README command](../README.md) with `-MaxParallelActions=4`, MSVC 14.52.37032 and SDK 10.0.26100.0. Initial 21 actions and incremental builds of six and five actions each compiled and linked successfully. Existing MSVC preference and Fab dependency warnings persisted.
+
+**Failures and corrections.** The initial 60 Hz script pressed W, flushed and never released the key before trying to launch. Added a release and verified rearm. The rendered pass showed cropped wheels and mirror housing overlap. Widened exterior FOV and corrected housing orientation. At 30, 60 and 120 Hz the straight test then caught a brief first-gear relaunch under held throttle after hitting the wall. A sweep leaves a small gap. Latched the impact stop until reset and added a check for zero speed, idle and first gear throughout the remaining hold.
+
+**Final ride checks.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` in serial at the rates below. Each standalone run loaded PracticeLot with one possessed MotorcyclePawn and passed the [ride criteria](TEST_PLAN.md#mt-07-ride-preview). No rest drift, two hits and a deliberate miss, 6.000 m full-lock radius, 48.00°/s peak yaw, 20 resets and no lost frames in each. Timings include the input adapter.
+
+| Hz | 0–60 mph | Peak before wall | Highest gear | Combined stop from about 30 mph |
+| --- | --- | --- | --- | --- |
+| 30 | 4.533 s | 117.637 km/h | 3 | 8.251 m |
+| 60 | 4.517 s | 117.756 km/h | 3 | 8.322 m |
+| 120 | 4.517 s | 117.699 km/h | 3 | 8.290 m |
+
+At 60 Hz, from 14.667 km/h, front only stopped in 1.258 m, rear only in 2.351 m, combined in 0.837 m. The separate 120 Hz straight-line calculation reached all six gears with maximum fractional ratio error 0.00000039. It reached 121.80 mph in the 60 s full-throttle simulation, then downshifted to first and stopped with both brakes overriding throttle. These are synthetic results. The short lot cannot measure terminal speed.
+
+**Compatibility.** `-Rate 60 -LegacyRide` passed including the 12.646 m fast stop. Ran `-Rate 30 -Tuning` with and without `-LegacyRide`. Both passed with 0.000 cm pause drift, 2.000 m/s² tuned acceleration and 80° field of view. Legacy v1 retained 21 fields and reached 21.585 km/h. MT-07 v2 used 22 fields and reached 21.600 km/h. Both rejected foreign profiles and sessions. Automated tuning used isolated directories.
+
+**Rendered checks.** `.\Tools\VerifyRide.ps1 -Rate 30 -Views` passed. Reviewed the corrected moving and profile captures and front and rear views. At 44 mph in second the speed and gear readouts agreed and the HUD displayed 8239 RPM against 8238.8 logged. The full bike fit in the exterior views. `.\Tools\VerifyEngine.ps1 -Views` passed with 2,880 matching steps across frame groups, 0.8167 s to 9,000 RPM on W, neutral indicated at 0 mph and no wheel torque. Rider file hashes were unchanged.
+
+**Limits.** Existing non-Windows SDK notices and TextureGraph, ModelContextProtocol and EditorDataStorageUI warnings remain. Test evidence is under Saved/Logs, Saved/Automation and Saved/Screenshots/WindowsEditor. No interactive device, packaged build, manual drivetrain, performance profiling or physical validation run. The geometry is approximate, mirrors are decorative and glare can obscure the panel from the rear inspection angle.
+
 ## 2026-12-16 — Sprint 02 follow-up · 2019 US MT-07
 
 **Request and change.** The director reported slow revs and selected a stock full-power US manual. Checkpoint 4067a97 on ce8ac14 changes the neutral model, HUD and verification. See the [reference and evidence limits](MT07_REFERENCE.md) and [equations](PHYSICS_SPEC.md). The old curve specified gross torque before losses. The new map targets net crank torque. Reduced estimated inertia from 0.080 to 0.055 kg·m². Preserved the input adapter, preset format and assisted ride.

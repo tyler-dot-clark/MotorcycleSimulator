@@ -1,8 +1,19 @@
 # Physics specification
 
-**Status — provisional.** The assisted ride uses a generic placeholder. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). Neither model has independent physical validation.
+**Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). Neither model has independent physical validation.
 
-## Implemented approximation
+## Assisted MT-07 ride
+
+[FMT07Drive](../Source/MotorcycleSimulator/MT07Drive.cpp) computes one forward speed per 1/120 s step for the common assisted sweep. This is a provisional locked-ratio approximation of the [reference motorcycle](MT07_REFERENCE.md). The neutral engine shares its torque and drag functions. Its free shaft integrator runs only on the bench.
+
+- **Load.** Use curb mass 183 kg plus 82 kg rider including gear by default. Estimate 12 kg equivalent rotating wheel mass, 0.31 m rear rolling radius, 92% drive efficiency, 0.015 rolling resistance, 1.225 kg/m³ air density and 0.48 m² drag area. Level surface, no wind. No tire slip, pitch or wheelies.
+- **Launch.** Select first at rest. With throttle u, use the larger of road-derived RPM and 1350 + 1450u. This artificial slipping launch prevents stalling and creep. Fade closed-throttle drag and reflected inertia from zero to full as wheel-driven crank RPM rises from 1350 to 2350. The idle helper on the neutral bench does not propel the bike.
+- **Drive.** Let k equal primary × selected gear × final divided by rear radius. Locked crank speed is k × road speed in rad/s. Drive force equals k times net crank torque, multiplied by efficiency for drive or divided by it for overrun. Blend between negative drag and the scaled full-load curve. Subtract rolling and aerodynamic forces, then divide by total mass including wheels and coupled shaft inertia J × k². Extra coast deceleration fades with throttle. Clamp speed at zero.
+- **Shift assist.** Select the next gear at 9000 RPM and the previous below 3500. Remove drive and reflected shaft inertia for 12 steps while interpolating displayed RPM to the new ratio. Keep road speed continuous. Apply the provisional 10000/9700 cut and recovery rule. On contact stop or missing support restore first gear and idle. Block drive after impact until R resets the bike. No rider clutch, shift request, stall or energy accounting across gear changes yet.
+- **Braking and practice limits.** Both brake requests suppress throttle. Front and rear add 6.2 and 3.2 m/s² respectively at full application, before resistance and engine drag. These values are estimates. Limit net acceleration to 9 m/s² and speed to 63 m/s. Reducing a speed ceiling while moving caps the next speed at the larger of that ceiling and previous speed minus acceleration limit × step. The ceiling is a software guard, not a prediction of top speed.
+- **Tuning.** MT-07 ranges replace the legacy acceleration and speed settings with limits of 0.1–12 m/s² and 1–64 m/s. Replace taper with rider load 40–160 kg displayed in pounds and drive scale 50–120%. Extra coast defaults to zero. Brake, steering, balance, camera and throttle ramp ranges are shared.
+
+## Legacy ride and shared movement
 
 UAssistedRide integrates forward-only scalar speed in m/s and heading on the game thread. It converts distance to cm at the Unreal movement boundary and speed to km/h by multiplying by 3.6. +X is forward, +Y is right and positive steering turns right. All angular rates are in radians/s before conversion to Unreal degrees. The default dynamics live in AssistedRide.h. [F2 tuning](../README.md) overrides instance values without changing the factory tune.
 
@@ -14,11 +25,11 @@ UAssistedRide integrates forward-only scalar speed in m/s and heading on the gam
 | Braking | Front and rear request up to 4.5 and 2.8 m/s² independently. Any braking overrides drive and coast. Sum the two decelerations and stop at zero without reversing. No axle load transfer, slip, tire forces, engine, clutch or transmission. |
 | Steering | Full steering gives a 6 m radius until the yaw rate reaches 48°/s at about 18.1 km/h. Above that, the radius grows to about 16.7 m at top speed. Scale that bounded yaw rate by signed steer. Integrate distance using midpoint heading. No pivoting at rest or lateral slip. Bars rotate visually up to 12°. |
 | Balance | Lock collision roll and pitch upright. Visual lean target is atan(speed × signed yaw rate in rad/s / 9.81), in degrees, limited to ±18°. Interpolate toward it at 9/s. The helmet follows the lean with 35% roll. No balance torques, countersteering, falls or rider mass. |
-| Contact | An upright 202 × 74 × 188 cm box with 2 cm floor clearance sweeps through the Chaos scene. Check final rotated overlap when steering. A blocking hit stops drive motion, with no bounce, sliding, damage or automatic recovery. Reset if stuck. Wheel rotation uses 32 cm cosmetic radius. |
+| Contact | An upright 202 × 74 × 188 cm box with 2 cm floor clearance sweeps through the Chaos scene. Check final rotated overlap when steering. A blocking hit stops drive motion, with no bounce, sliding, damage or automatic recovery. Reset if stuck. The procedural wheels spin according to travel and their nominal radii. |
 
 This deliberately replaces the proposed 260 kg dynamic chassis with a kinematic collision shape. The movement component owns motion exclusively. The box never simulates a second motion path. Assist is always enabled and shown on the display. The [development log](DEVELOPMENT_LOG.md) records software tests.
 
-## In-game adjustment limits
+## Legacy in-game adjustment limits
 
 The HUD and cockpit round km/h divided by 1.609344 to the nearest whole mph. The tuning panel also shows mph. Divide metres and m/s² by 0.3048 to get feet and ft/s². Divide centimetres by 2.54 for inches. These conversions leave the solver, scoring and stored preset units unchanged.
 

@@ -2,7 +2,7 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the v0.1 assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. Both models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
+**Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
 ## Try the engine in neutral
 
@@ -12,7 +12,7 @@ Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click 
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
 3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
 
-This mode has no engine sound or wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for normal riding and the original brakes. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
+This mode has no engine sound or wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for the MT-07 ride. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
 
 ## Ride
 
@@ -25,28 +25,31 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Rear brake | S | Bottom face button |
 | Steer left / right | A / D | Left stick X |
 | Look, release to center | Arrow keys | Right stick |
-| Return to start | R | Top face button |
+| Cycle helmet, side, front and rear views | V | Keyboard |
+| Return to start and helmet | R | Top face button |
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
 
+The MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
+
 Follow the mint arrows. Tap W to keep the display around 7–8 mph for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter turn with a 20 ft radius on the factory tune at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below about 0.45 mph for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
 
-For a faster straight run, hold W from spawn. With factory settings the bike approaches 31 mph. Press Space and S together at the end of the straight markings to try a full stop before the far wall.
+The updated bike can cross the short lot quickly. For a first straight run, release W around 25 mph and try both brakes. Use F2 to set a low practice speed limit for the turns. The closed course cannot demonstrate top speed.
 
 ## Tune while riding
 
-The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coast drag and braking in **ft/s²**, turning radius in **feet**, and helmet height and offset in **inches**. Existing presets load automatically in these units. The files retain their original metric values for compatibility.
+The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coast drag and braking in **ft/s²**, turning radius in **feet**, and helmet height and offset in **inches**. The MT-07 starts with a separate factory tune. Its rider weight includes riding gear and starts at about **181 lb**. The original v1 presets and session remain accessible through LegacyRide.cmd. Each ride restores its own last session.
 
 1. Press **F2** anywhere on the course. Movement and scoring freeze at the current pose. The display holds your last inputs. Drag a slider or click its number, type a value and press Enter. Hover over the number for the range and factory value. Changed rows turn mint.
-2. Use **Drive & brakes** for acceleration, top speed, throttle response, power taper, coast drag and both brakes. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.
+2. Use **Drive & brakes** for acceleration and speed limits, throttle response, rider weight, drive torque, extra coast drag and both brakes. The MT-07 uses 100% drive torque by default. Legacy mode includes the old power taper instead of rider weight and torque. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.
 3. Add **Session notes** about what worked or felt wrong. To keep a separate copy, type a name and click **Save preset**. Choose **Presets** and click a saved name to load it. Existing names require a second click to overwrite. Names allow 1–48 English letters, digits, spaces, hyphens and underscores.
 4. Release the riding controls and press **F2**, **Esc** or **Resume**. The bike continues from its previous speed. **R** returns to spawn without losing your tune. Use **F3** during a ride to see steering, lean, brake and throttle requests, frame rate, resets and simulation hitches.
 
 **Reset** on a row restores that setting. **Revert edits** restores settings and notes from when the panel opened. **Factory defaults** restores the built-in bike and clears the working notes. Loading or reverting never edits a named file.
 
-The game saves **Last session** on resume and normal exit, then restores it at the next launch. It holds one rolling snapshot. Keep named presets for comparisons. For later engineering review, the local file `Saved/Tuning/LastSession.json` includes your notes, active preset name, timestamp, settings, factory values and changes. Ask Codex to review your last session when you want a change made permanent. Nothing is uploaded or applied to source automatically.
+The game saves **Last session** on resume and normal exit, then restores it at the next launch. It holds one rolling snapshot. Keep named presets for comparisons. For later engineering review, the local file `Saved/Tuning/MT07/LastSession.json` includes your notes, active preset name, timestamp, settings, factory values and changes. Ask Codex to review your last session when you want a change made permanent. Nothing is uploaded or applied to source automatically.
 
-Named files live in `Saved/Tuning/Presets/`. Back up `Saved/Tuning/` before cleaning Unreal's Saved folder. An incompatible session is preserved and autosave is blocked. Save a named preset, close the game and move the incompatible file aside before restarting.
+Named MT-07 files live in `Saved/Tuning/MT07/Presets/`. Legacy files remain in `Saved/Tuning/Presets/` and `Saved/Tuning/LastSession.json`. Back up `Saved/Tuning/` before cleaning Unreal's Saved folder. An incompatible session is preserved and autosave is blocked. Save a named preset, close the game and move the incompatible file aside before restarting.
 
 ## Build the Editor target on Windows x64
 
