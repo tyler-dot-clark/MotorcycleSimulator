@@ -1,0 +1,31 @@
+# Project specification
+
+## Product goal
+
+Build a personal, single-rider simulator for practicing control coordination, situational awareness and hazard recognition. Use a generic 450 cc standard motorcycle and a first-person helmet view. The simulator cannot replace real-world training. No claim of road readiness, training effectiveness or physical fidelity is supported by the baseline.
+
+**Target machine** per project brief — Windows x64, Ryzen 7 5700G, RTX 3070 8 GB, 32 GB RAM, single monitor at 1920 x 1080 and 60 FPS. Develop with UE 5.9, Visual Studio Community 2026, VS Code and Codex.
+
+## First playable milestone
+
+Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with automatic clutch and balance assistance, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. Use a bounded low-speed drive request until the manual powertrain is ready.
+
+All numerical limits below are **proposed software acceptance thresholds**. They do not describe measured motorcycle behavior. No criterion has been exercised. Every row must pass to label this milestone accepted. Record unavailable hardware as blocked.
+
+| ID | Observable requirement |
+| --- | --- |
+| PL-01 | In three consecutive Standalone Game starts the lot loads, one bike is possessed and the helmet view shows the lane and a cockpit reference. No camera intersection at center or both look limits. |
+| PL-02 | Each device independently controls throttle, steering, front brake, rear brake, look and reset. Each analog command reaches within 0.05 of both specified endpoints. Releasing a control returns its command to within 0.05 of neutral in 0.5 s. |
+| PL-03 | After settling, hands-off displacement stays below 0.25 m over 30 s, speed below 0.2 m/s and absolute chassis roll below 3 degrees. No fall or numerical fault. |
+| PL-04 | From rest reach 15 km/h within 10 s inside a 4 m wide straight lane with centered steering. Under sustained drive stay at or below 25 km/h on level ground for the next 10 s. |
+| PL-05 | From 15 +/- 1 km/h on level ground, each brake alone stops the bike within 20 m, both together within 12 m. The inactive channel remains zero. No reversal or fall. |
+| PL-06 | Complete a marked left and right turn through both gates at 5 to 15 km/h without crossing the lot boundary, hitting a cone or falling. |
+| PL-07 | Show speed, assistance state and both brake requests. Report box hit or miss within 1 s of a confirmed stop. Score a deliberate miss correctly. Reset from motion or rest within 2 s, ten times without stale inputs or duplicate actors. |
+| PL-08 | With each device separately, complete two consecutive launch, turn, box stop and reset runs without intervention. No crash, hang or unhandled error in a 10-minute mixed session. |
+| PL-09 | On the target machine, each of three warmed 120 s Standalone Game samples at 1080p averages at least 60 FPS with p95 frame time at most 20 ms. Record settings and frame data. |
+
+Use the [test plan](TEST_PLAN.md) for measurement definitions and evidence. A working demonstrator can be reported with open criteria explicitly listed.
+
+## Later scope
+
+The [roadmap](ROADMAP.md) sequences engine torque and RPM, clutch engagement, six gears and stalls, chassis dynamics, physical controls, beginner exercises, free roam, traffic and hazardous scenarios. Defer purchased assets, detailed crash consequences and performance scoring beyond simple box feedback until repeatable riding tests exist.

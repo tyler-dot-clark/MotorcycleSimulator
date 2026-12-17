@@ -1,0 +1,41 @@
+# Test plan
+
+## Baseline checks
+
+From the project root run the [Editor build](../README.md). Record engine version, target, compiler, SDK, action count, exit code and warnings. Preserve failed attempts separately. If the build is current, an explicit source check can use the same PowerShell variables.
+
+```powershell
+$file = (Resolve-Path .\Source\MotorcycleSimulator\MotorcycleSimulator.cpp).Path
+& $build MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex "-SingleFile=$file"
+$LASTEXITCODE
+& $build MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex
+$LASTEXITCODE
+```
+
+Check `git status --short --branch --untracked-files=all` and `git remote -v`. Use `git check-ignore -v --no-index` with representative paths under Binaries, Intermediate, DerivedDataCache, Saved, Backup and Plugins. Verify that the descriptor, module rules, defaults, authored maps, assets and documentation remain visible. [Actual results](DEVELOPMENT_LOG.md) belong in the log.
+
+## Parking lot protocol
+
+**Planned, not run.** Use the [PL thresholds](PROJECT_SPEC.md). Record pass, fail, blocked or not run per check and input device. Use a Development build in Standalone Game on the target PC with default assist settings. Record build identifier or working tree state, map revision, device model, mapping, tuning, frame cap and scalability. A missing gamepad blocks the gamepad checks.
+
+Use a level 120 m by 80 m dry lot. Mark a 60 m straight lane 4 m wide, opposing 90-degree arcs of 12 m centerline radius with 4 m gates at the exits, and a 4 m wide by 6 m long stop box after the turns. Leave clear runoff. Test straight-line braking independently of the turn course.
+
+Log simulation time, step duration, commands, speed, pose, roll, assist mode, contacts, gate events, reset and scoring. Use ground-projected pawn origin for lane and box checks. A confirmed stop requires ground speed below 0.2 m/s for 0.5 s. Measure stopping distance along the ground path from first positive brake request to the start of that interval.
+
+| ID | Procedure and evidence |
+| --- | --- |
+| PL-01 | Start three independent sessions. Count possessed motorcycles and inspect the lane, cockpit and near clipping at the center and both look limits. Save a view and actor count for each run. |
+| PL-02 | With only the device under test active, sweep each axis both ways where applicable. Test released and held keys, simultaneous braking, look, reset, focus loss and reconnection. Record min, max and time to neutral. Confirm no drive resumes on a held control after reconnect. |
+| PL-03 | After a 2 s settle on flat ground collect 30 s of untouched samples. Record maximum displacement from settled pose, speed and absolute roll. Repeat three times. |
+| PL-04 | Start centered and apply full drive for 20 s. Record time to 15 km/h, lateral excursion during acceleration and peak speed over the next 10 s. Use clear runoff beyond the marked lane. Repeat three times. |
+| PL-05 | Release throttle at brake onset. Apply full front, full rear and both from the specified entry speed, three trials each. Record every distance, inactive channel, minimum signed speed and any fall. Repeat out-of-range entries and flag them. |
+| PL-06 | Traverse both turns at the required speed for three runs. Record ordered gate crossings, speed range on each arc, cone touches, falls and boundary events. |
+| PL-07 | Compare the HUD with the trace. Stop once inside and once clearly outside the box after both gates. Check result and latency. Alternate five rolling and five stationary resets. Verify one pawn within 0.25 m of spawn, speed below 0.2 m/s, cleared input and a fresh score after each reset. |
+| PL-08 | Run the whole course twice consecutively on keyboard and twice on gamepad. Each run must cross both gates in order and stop inside the box before reset. Include a continuous 10-minute session with repeated starts, turns, stops and resets. Review logs for errors. |
+| PL-09 | Use 1920 x 1080, 100% render scale, dynamic resolution off, no frame generation, VSync off and no FPS cap. Record the graphics preset and DX12 settings. Warm up for 60 s and capture three 120 s runs of the same route with Unreal frame timing tools. Retain CPU, GPU and total frame times. Compute FPS as frames divided by elapsed seconds and p95 from the sorted total frame times at rank ceil(0.95 x count). Evaluate every run separately. |
+
+For PL-03 through PL-06 require all valid repetitions to pass. When command replay becomes available, run the same timed acceleration and braking sequence at 30, 60 and 120 render FPS. Investigate differences above 5% in stop distance or time to speed versus 60 FPS, and any non-finite state or dropped step. Keep this engineering comparison separate from PL-09.
+
+## Evidence record
+
+For each run record date, revision, test ID, setup, expected result, observation, measured values, disposition, trace location and next action. Save local captures under `Saved/` and summarize measurements in the development log. Recheck affected cases after changes. Compare physical claims separately using the [validation requirements](PHYSICS_SPEC.md).
