@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-16 — In-game tuning and local presets
+
+Implemented at b8c9476 on top of 2f32bc3. F2 opens SRideTuning. ARiderController manages possession, focus, neutral recovery and F3 telemetry. AMotorcyclePawn suspends motion and scoring during edits. FRideTuning binds 21 bounded values on the input adapter, camera, visual controls and UAssistedRide. FTuningStore saves versioned named presets, session notes and a rolling Saved/Tuning/LastSession.json with the full working setup and changes from factory. No existing rider files were created or changed by testing. The [rider guide](../README.md) explains how to save and reload.
+
+**Compiled.** Ran the [README build](../README.md) with `-MaxParallelActions=4` for MotorcycleSimulatorEditor Win64 Development on UE 5.9.0, MSVC 14.52.37032 and SDK 10.0.26100.0. First build ran 17 actions. Panel and widget test revisions ran 11 actions. Final telemetry and restore test additions ran four actions. Each compiled C++ and linked the Editor DLL, exit 0. Existing newer compiler and Fab dependency warnings persisted.
+
+**Runtime checks.** Ran `.\Tools\VerifyRide.ps1 -Rate 30 -Tuning` three times while iterating. Each 1600 × 900 offscreen game passed. Final run in Saved/Logs/TuningTest-30.log used simulated controller events and Slate controls. The bike froze at 8.12 km/h with 0.000 cm drift and no reset or drive leakage. Exercised F2, F3, slider movement, tab buttons, name and notes fields, save, explicit overwrite, loading, revert, factory defaults and rejection of invalid names, broken JSON and out-of-range settings. Last-session readback and reconstruction of the tuning model restored all three changed values and notes. R preserved the tune. Requested 2 m/s², 21.6 km/h and 80° FOV. Measured 2.000 m/s², 21.585 km/h and 80°. Inspected rendered controls and the test JSON under Saved/Automation/Tuning. Final capture is Saved/Screenshots/WindowsEditor/TuningMenu00002.png.
+
+**Regression and limitations.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` at 60, 30 and 120 Hz. All factory runs exited 0 with 20 resets each, 50.398 km/h peak and no dropped-step frames. Braking, full-lock steering, gates and scoring passed. Logs in Saved/Logs/RideTest-*.log. The same three engine warning categories and non-Windows SDK messages as the handling revision appeared. No runtime errors or ensures. Manual mouse and keyboard focus, actual quit and relaunch with rider data, gamepad, packaging, endurance, performance and physical validation were not run. Test files and future rider presets are ignored by Git.
+
 ## 2026-12-16 — Handling revision after first ride
 
 The director reported sluggish acceleration, wide turns, weak braking and a low top speed on the first playable. Starting from eb9b535, revised UAssistedRide and ARiderController defaults and updated PL-04 through PL-06 for the new tuning. Selected 50.4 km/h as a provisional target for the existing lot. Full low-speed steering now follows a 6 m radius. A 48°/s yaw limit widens faster turns. Lean follows the limited yaw rate. Keyboard and gamepad bindings, 12 m painted curves, collision and reset logic are unchanged.

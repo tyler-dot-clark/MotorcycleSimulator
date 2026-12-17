@@ -4,7 +4,7 @@
 
 ## Implemented approximation
 
-UAssistedRide integrates forward-only scalar speed in m/s and heading on the game thread. It converts distance to cm at the Unreal movement boundary and speed to km/h by multiplying by 3.6. +X is forward, +Y is right and positive steering turns right. All angular rates are in radians/s before conversion to Unreal degrees. The editable defaults are in AssistedRide.h.
+UAssistedRide integrates forward-only scalar speed in m/s and heading on the game thread. It converts distance to cm at the Unreal movement boundary and speed to km/h by multiplying by 3.6. +X is forward, +Y is right and positive steering turns right. All angular rates are in radians/s before conversion to Unreal degrees. The default dynamics live in AssistedRide.h. [F2 tuning](../README.md) overrides instance values without changing the factory tune.
 
 | Operation | Default and assumptions |
 | --- | --- |
@@ -17,6 +17,18 @@ UAssistedRide integrates forward-only scalar speed in m/s and heading on the gam
 | Contact | An upright 202 × 74 × 188 cm box with 2 cm floor clearance sweeps through the Chaos scene. Check final rotated overlap when steering. A blocking hit stops drive motion, with no bounce, sliding, damage or automatic recovery. Reset if stuck. Wheel rotation uses 32 cm cosmetic radius. |
 
 This deliberately replaces the proposed 260 kg dynamic chassis with a kinematic collision shape. The movement component owns motion exclusively. The box never simulates a second motion path. Assist is always enabled and shown on the display. The [development log](DEVELOPMENT_LOG.md) records software tests.
+
+## In-game adjustment limits
+
+These are software bounds for experiments. Extreme combinations can leave too little room to stop or turn within this lot. Use R to return to spawn and F2 to revert. The PL thresholds apply to the factory bike only.
+
+| Page | Editable ranges in display units |
+| --- | --- |
+| Drive & brakes | Acceleration 0.1–8 m/s², top speed 3.6–108 km/h, throttle response 0.5–30 units/s, power taper 5–80% of maximum speed, coast drag 0–3 m/s², front and rear brakes each 0.1–10 m/s². |
+| Handling | Radius 2–30 m, maximum turn rate 10–90°/s, steering response 0.5–30 units/s, visual lean 0–25°, lean response 1–20/s and visual bar travel 0–30°. |
+| Helmet | Horizontal field 65–115°, height 115–185 cm, forward offset −65–0 cm, pitch −30–0°, roll coupling 0–100%, side look 0–110°, vertical look 0–45° and look response 1–20/s. |
+
+Lowering the speed setting during a ride preserves current speed while paused. On resume the brakes or coast act normally. With drive requested above the new limit the solver reduces speed at the configured acceleration magnitude until it reaches the limit. The last drive step is bounded to prevent overshoot when using a short taper. Balance stays active for every preset.
 
 ## Later models and evidence
 

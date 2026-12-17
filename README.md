@@ -16,10 +16,25 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Steer left / right | A / D | Left stick X |
 | Look, release to center | Arrow keys | Right stick |
 | Return to start | R | Top face button |
+| Tune the bike or resume | F2 | Keyboard and mouse |
+| Toggle ride telemetry | F3 | Keyboard |
 
 Follow the mint arrows. Tap W to keep the display near 12 km/h for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter 6 m turn at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below 0.72 km/h for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
 
 For a faster straight run, hold W from spawn. The bike approaches 50 km/h. Press Space and S together at the end of the straight markings to try a full stop before the far wall.
+
+## Tune while riding
+
+1. Press **F2** anywhere on the course. Movement and scoring freeze at the current pose. The display holds your last inputs. Drag a slider or click its number, type a value and press Enter. Hover over the number for the range and factory value. Changed rows turn mint.
+2. Use **Drive & brakes** for acceleration, top speed, throttle response, power taper, coast drag and both brakes. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.
+3. Add **Session notes** about what worked or felt wrong. To keep a separate copy, type a name and click **Save preset**. Choose **Presets** and click a saved name to load it. Existing names require a second click to overwrite. Names allow 1–48 English letters, digits, spaces, hyphens and underscores.
+4. Release the riding controls and press **F2**, **Esc** or **Resume**. The bike continues from its previous speed. **R** returns to spawn without losing your tune. Use **F3** during a ride to see steering, lean, brake and throttle requests, frame rate, resets and simulation hitches.
+
+**Reset** on a row restores that setting. **Revert edits** restores settings and notes from when the panel opened. **Factory defaults** restores the built-in bike and clears the working notes. Loading or reverting never edits a named file.
+
+The game saves **Last session** on resume and normal exit, then restores it at the next launch. It holds one rolling snapshot. Keep named presets for comparisons. For later engineering review, the local file `Saved/Tuning/LastSession.json` includes your notes, active preset name, timestamp, settings, factory values and changes. Ask Codex to review your last session when you want a change made permanent. Nothing is uploaded or applied to source automatically.
+
+Named files live in `Saved/Tuning/Presets/`. Back up `Saved/Tuning/` before cleaning Unreal's Saved folder. An incompatible session is preserved and autosave is blocked. Save a named preset, close the game and move the incompatible file aside before restarting.
 
 ## Build the Editor target on Windows x64
 

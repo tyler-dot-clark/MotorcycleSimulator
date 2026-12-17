@@ -23,12 +23,16 @@ foreach ($rate in 30, 60, 120) {
     .\Tools\VerifyRide.ps1 -Rate $rate
 }
 .\Tools\VerifyRide.ps1 -Rate 30 -Views
+.\Tools\VerifyRide.ps1 -Rate 30 -Tuning
 ```
 
 The script uses UnrealEditor-Cmd.exe with the project path, `-game -unattended -NoLiveCoding -nop4 -nosound -nosplash -benchmark -fps=<rate>` and an absolute log under Saved/Logs. Supply `-Engine` for another UE 5.9 root. Only one process runs at a time.
 
 - `-nullrhi -seconds=450 -RideTest` runs without rendering. RideVerification.cpp injects simulated press/release events through the local player controller. It checks the default map, actor counts, view target, rest, sustained drive into the perimeter wall, three stops per brake combination, two ordered gate runs ending inside the box, a deliberate miss, repeated resets and a key flush. Stage 3 is a hit and 4 a miss. The log must contain `RideTest PASSED failures=0`. Inspect the measured summaries in RideTest-*.log.
 - `-RenderOffscreen -windowed -ResX=1440 -ResY=810 -seconds=10 -RideViews` saves center, left, right, moving and exterior PNGs under Saved/Screenshots. Inspect for lane visibility, clipping and display agreement with the logged speed rounded to km/h. The exterior camera is only used in this test. The wrapper also checks for fresh captures and errors.
+- `-RenderOffscreen -windowed -ResX=1600 -ResY=900 -seconds=30 -TuningTest` exercises the Slate panel, telemetry, motion freeze, key isolation, preset save and overwrite, notes, invalid loads, session restore and reset. Check for TuningTest PASSED, a new TuningMenu PNG and the measured tuned ride near 2 m/s², 21.6 km/h and 80° FOV. Files stay in a fresh Saved/Automation/Tuning subdirectory. Other automated runs bypass Saved/Tuning entirely.
+
+For an interactive check, open F2 during a turn and verify the bike holds still. Change the field of view, type a speed, add a note and save a new named preset. Resume, reset, relaunch and compare the values with LastSession.json. Try Factory defaults and load the named preset again. Check window focus and mouse capture after closing with F2, Esc and the Resume button.
 
 These switches require development automation support. Both runs use fixed game-frame deltas and bypass physical window focus. Render performance, OS keyboard behavior, hardware reconnection and manual handling require separate checks. Never infer rendered FPS from a simulation step.
 
