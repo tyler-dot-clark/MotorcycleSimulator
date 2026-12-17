@@ -1,6 +1,6 @@
 # First controller bench
 
-**Proposal · December 16, 2026 · US pricing.** Start with one USB joystick board, one knob and two switches. The knob stands in for any continuous control. Each switch stands in for a direction on the shifter. Prove the electrical path before spending money on a frame. No purchases, physical compatibility tests or delivery arrangements have been made.
+**First order placed by the director · December 16, 2026.** Start with one USB joystick board, one knob and two switches. The knob stands in for any continuous control. Each switch stands in for a direction on the shifter. The prices below are planning estimates. Physical testing is pending. See the [F4 walkthrough](../README.md#controller-bench).
 
 ## First order
 
@@ -45,11 +45,11 @@ Second order electronics total about $117.23. Both orders together come to **$21
 
 ## Software work before delivery
 
-The [current input adapter](ARCHITECTURE.md#rider-commands) has throttle, brake and steering inputs. Generic joystick support, a manual clutch and shift events are pending. No hardware is needed for the first three checks.
+The [current input adapter](ARCHITECTURE.md#rider-commands) supports the bench and monitors requests. The manual drivetrain follows separately. No hardware is needed for the first three checks.
 
 1. **M03 command tests.** Use scripted inputs for five axes and ordered shift and starter presses. Check fast taps, holds, simultaneous brakes and a partially pulled clutch at 30, 60 and 120 Hz. Require one event per press even on frames with zero or many simulation steps. Receiving a shift request is separate from executing a gear change.
 2. **Calibration and diagnostics.** Build an isolated input monitor for raw readings, calibrated values, event counts, source age and device state. Check offset, inversion, noisy center, clipping and invalid ranges. Preserve steering degrees separately from assisted intent. Store calibration independently of bike presets.
 3. **Loss and recovery.** Inject stale data, unplug, focus loss, pause and reset. Require drive inhibition, no queued shift and deliberate rearm after released controls. A missing clutch must never be interpreted as engaging the drivetrain.
-4. **Windows integration.** Evaluate the bundled GameInput Windows plugin using [Epic's controller settings](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/GameInputBase/UGameInputDeveloperSettings). The local UE 5.9 install flags this backend as beta and the older RawInput plugin as deprecated. Keep the adapter replaceable. Verify the board's identity, axis order, event delivery, latency and disconnect behavior on actual hardware before connecting the ride. Keyboard and gamepad must remain usable.
+4. **Windows integration.** The local UE 5.9 install marks GameInput Windows beta and the older RawInput plugin deprecated. The replaceable Win64 adapter uses system DirectInput 8 and buffered button changes. Verify the board's identity, axis order, event delivery, latency and disconnect behavior on actual hardware before using it to drive. Keyboard and gamepad remain available.
 
 The first working hardware milestone is watching all five independent readings and both shift events in the monitor. The later [H01 checks](BACKLOG.md#later-work) still require a mounted rig and recorded tests.

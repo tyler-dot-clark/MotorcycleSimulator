@@ -1,5 +1,29 @@
 # Development log
 
+## 2026-12-16 — Sprint 03 inputs, presets and controller bench
+
+**Scope.** 4ab5c9e addresses M04. 5874504 adds [M03 and the F4 bench](../README.md#controller-bench). FRiderBuffer delivers ordered requests at the first fixed step. FRiderRig maps five levels and four switches from the demo or an explicitly selected Windows joystick. SRiderBench and FRiderProfile keep calibration independent of F2. The Win64 adapter uses the existing Windows SDK DirectInput 8 libraries with foreground, nonexclusive access. It avoids a new installation and a dependency on a beta or deprecated UE plugin. Clutch, starter and shifts are requests only. Kill and deliberate rearm control a provisional drive inhibit.
+
+**Build.** UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex -MaxParallelActions=4` per [README](../README.md). The first 22-action build succeeded. A 12-action incremental build linked but UBT also flagged the wrong first include in RiderCommands.cpp. Moved CoreMinimal into its header. The subsequent 18-action build compiled and linked without that diagnostic. Non-preferred MSVC 14.52.37032, Fab ToolsetRegistry warnings and notices for unused SDKs persisted. Win64 SDK 10.0.26100.0 was valid.
+
+**Input runs.** Ran `.\Tools\VerifyRide.ps1 -Inputs -Rate <rate>` with `-Views` for 30 Hz and headless for 60 and 120 Hz. All three standalone runs passed, including 24 profile checks and 43 buffer, calibration response, device and adapter checks each. No attached joysticks were enumerated. A synthetic poll replaced hardware for the last segment. It supplied a knob at 62.5%, both shift taps and a lost connection under held W. Commands were invalid with throttle zero after loss. Explicit keyboard fallback and rearm recovered. Different frame durations give different entry speeds in this frame-indexed script.
+
+| Hz | F4 entry km/h | Paused drift | Synthetic disconnect km/h | Up / down / starter / kill delivered |
+| --- | --- | --- | --- | --- |
+| 30 | 10.259 | 0.000 cm | 7.320 to 7.268 | 3 / 2 / 1 / 1 |
+| 60 | 3.338 | 0.000 cm | 3.661 to 3.635 | 3 / 2 / 1 / 1 |
+| 120 | 0.721 | 0.000 cm | 1.831 to 1.818 | 3 / 2 / 1 / 1 |
+
+The rendered run exercised `-ControllerBench`, the F4 pause, a slider midpoint, demo-only drive rejection, button clicks, overwrite confirmation and profile reload. The inverted clutch at 0.720 raw displayed 26.5%. Inspected the 1600 × 900 capture with all controls and first connection instructions visible. Queued presses across zero and eight steps, mixed axis input, kill precedence, stale samples, invalid source, reset and recovery passed. A 50 ms filter stepped to 0.6321 at one time constant in the isolated check.
+
+**Ride and bench regressions.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` at 30, 60 and 120 Hz and `-Rate 60 -LegacyRide`. All passed with 20 resets each, explicit recovery after flush and full-lock radii of 4.800 m MT-07 and 6.000 m legacy. Combined MT-07 stops from about 30 mph measured 8.251, 8.322 and 8.290 m. `.\Tools\VerifyEngine.ps1` and `.\Tools\VerifyEngine.ps1 -Views` each verified 2880 steps with a 10035.1 RPM peak, 1261.0 loaded minimum and 1350.0 final RPM.
+
+**Tuning and views.** The same ride script passed with `-Rate 30 -Views` and with `-Rate 30 -Tuning` in default and `-LegacyRide` modes. Both modes restored throttle 9/s and steering 5/s or 10/s after repossession. Legacy named and rolling fixtures were preserved byte for byte. Three expected warnings covered malformed, future and mismatched sessions. Local tuning and controller profile hashes were unchanged across the tests. The twelve final standalone runs completed with zero failures.
+
+**Checkpoint check.** After the source commit, the same Editor command rebuilt the module in unity mode and linked successfully in four actions. Repeated `.\Tools\VerifyRide.ps1 -Inputs -Rate 60 -Views` on that binary. The rendered run passed with all 24 profile cases, 43 buffer and adapter checks, zero drift and the same disconnect result. Checked 178 local links across 15 documents and verified backlog and known issue IDs.
+
+**Limitations.** No real BU0836X, physical switches, OS focus transitions, measured latency, gamepad hardware, hot plug or wiring tests. The adapter sees the time of a successful poll. A sensor stuck at a plausible reading is undetectable from that alone. H01 remains open. The automatic drivetrain has no manually coupled clutch or selectable gear. No physical validation is implied.
+
 ## 2026-12-16 — Physical controller planning
 
 Reviewed existing rider commands, bindings, installed Win64 input plugins and supplier specifications. Added a [shopping and bench guide](CONTROLLER_BUILD.md) and proposed M03 checks using synthetic controls before hardware arrives. H01 still requires measured device and mounted rig tests. Documentation only. No purchases, installs, build, runtime tests or hardware validation.

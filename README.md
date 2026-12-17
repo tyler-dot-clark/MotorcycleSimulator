@@ -4,6 +4,20 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
+## Controller bench
+
+Open [Controller.cmd](Controller.cmd) or press **F4** during a ride. The bike and scoring pause. The demo works without hardware. Drag A1 through A5 for steering, throttle, clutch, front brake and rear brake. Try several at once and click **Tap** on the shift rows. Counts in this panel are separate from requests delivered during riding.
+
+**Back to riding.** Choose **Keys / pad** or press F4. Release all controls, tap **I**, then use W. After a kill, focus loss or device change, wait for neutral controls before tapping I. A held starter cannot unlock the bike. **F3** shows clutch pull and delivered switch counts on the assisted ride. Shifting and clutch engagement remain automatic.
+
+**With the first order.** Follow the [bench wiring and power-up checks](Docs/CONTROLLER_BUILD.md#first-power-up). When Windows sees the controller, open F4 and choose **Scan USB**. Use **Next device** to find the BU0836X if needed. The game never selects hardware for driving on startup.
+
+1. Move the knob and match its changing A-number to the **Clutch** row. Set all unused assignments to 0. Use the number fields to type or drag. The monitor shows fractions of full scale.
+2. At the lowest raw reading click **Set** under Low. At the highest click **Set** under High. For steering also capture the straight-ahead Center. Use **Flip** when released and full pull are backwards. Start with filter 0 ms and dead zone 2%. Increase them only if the lever jitters. The filter adds delay.
+3. Press each switch and enter its **Last button** number under Shift up or Shift down. Test each several times. A held button should count once. Conflicts mean overlapping shift directions.
+4. Enter a name such as **First bench**, then **Save**. Use **Next saved** and **Load** after selecting that device next time. Hardware profiles are separate from F2 bike tunes. Keep the first setup stationary until the readings are predictable.
+5. Choose **Ride with USB**, return the knob and keys to their released positions and tap I. Assigned axes replace their keyboard equivalents. Unassigned axes still work on keys or gamepad. F3 should show the knob and switch requests. To recover a lost device, open F4 and scan again or explicitly return to keys. Demo cannot take over a ride.
+
 ## Try the engine in neutral
 
 Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
@@ -23,12 +37,17 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Accelerate | W | Right trigger |
 | Front brake | Space | Left trigger |
 | Rear brake | S | Bottom face button |
+| Clutch pull request | C | Left shoulder |
+| Shift up / down requests | E / Q | D-pad up / down |
+| Starter request or rearm after lockout | I | Right special button |
+| Kill drive until rearmed | K | Left special button |
 | Steer left / right | A / D | Left stick X |
 | Look, release to center | Arrow keys | Right stick |
 | Cycle helmet, side, front and rear views | V | Keyboard |
 | Return to start and helmet | R | Top face button |
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
+| Controller bench | F4 | Keyboard and mouse |
 
 The MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
 

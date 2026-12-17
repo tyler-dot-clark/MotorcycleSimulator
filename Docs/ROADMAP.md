@@ -1,6 +1,6 @@
 # Product roadmap
 
-**In progress — v0.2 mechanical simulation.** [Sprint 02](CURRENT_SPRINT.md) delivered the neutral engine and repeatable trace. Use the [2019 US MT-07](MT07_REFERENCE.md) for performance targets throughout the manual drivetrain. The assisted MT-07 preview brings the reference curve, gearing and visual model into the lot. Next, address command validity and manual input before physical clutch coupling. Preserve the legacy ride and separate tuning profiles for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
+**In progress — v0.2 mechanical simulation.** Sprint 02 delivered the neutral engine and repeatable trace. [Sprint 03](CURRENT_SPRINT.md) covers rider commands, calibration, profile protection and early v0.5 controller software. The physical bench can proceed alongside M05 once the first order arrives. Next model the [2019 US MT-07](MT07_REFERENCE.md) clutch under straight-line load. Preserve the automatic and legacy rides for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
 
 ## Seven development milestones and the v1.0 release
 

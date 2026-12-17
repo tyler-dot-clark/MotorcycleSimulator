@@ -71,9 +71,27 @@ At each test rate check the MT-07 full-lock chord radius at 12 km/h against 4.8 
 
 The isolated fixed-step check compares both directions at 5, 30 and 60 mph, measures time to 95% travel and requires progressively slower turn-in. Verify 95% return within 30–32 steps without overshoot, a short tap, partial opposite input and reset. With `-Tuning`, check that original MT-07 named and session fixtures keep 5/s and existing settings, acquire all three defaults, reject partial additions and round-trip edits. Inspect TuningHandling and verify the legacy tab omits the new fields.
 
+## Controller bench and input loss
+
+Run serially with the Development Editor target. The rendered run starts in the same bench mode as [Controller.cmd](../Controller.cmd). Scripts use isolated folders under Saved/Automation and bypass OS focus.
+
+```powershell
+.\Tools\VerifyRide.ps1 -Inputs -Rate 30 -Views
+.\Tools\VerifyRide.ps1 -Inputs -Rate 60
+.\Tools\VerifyRide.ps1 -Inputs -Rate 120
+.\Tools\VerifyRide.ps1 -Tuning -Rate 30
+.\Tools\VerifyRide.ps1 -Tuning -LegacyRide -Rate 30
+```
+
+- Require InputTest PASSED with zero failures. Verify a zero-step frame preserves the queue, a single step drains it and eight steps deliver each request once. A simultaneous opposite pair produces a conflict and no shifts. A sequential overlap preserves the first press. Test held and released edges, duplicate samples, time reversal, bad axis values, stale data, overflow, focus flush, loss and rearm.
+- Check five simultaneous axes, raw angle separate from steering intent, asymmetric endpoints, inversion, dead zones, filter response, missing or duplicate channels, profile save/reload and rejection of malformed or newer input. Inject C with both brakes, taps and K. Verify queued requests are cleared on pause, reset and kill. On the rendered pass, click the demo slider midpoint and inspect ControllerBench in Saved/Screenshots/WindowsEditor. Check no movement during F4 and no demo drive.
+- At the controller poll boundary substitute a single knob and two switches. Send 62.5% throttle with keyboard clutch and two switch taps. Require no ramp on the knob and one request per tap. Simulate disconnect while holding W. Require zero throttle, invalid commands, decreasing speed, no fallback and a separate release plus I to resume after returning to keyboard.
+- Both tuning runs must reproduce factory values after changing the tune and repossessing. The legacy pass includes original v1 named and session fixtures and intentionally warns about invalid, newer and mismatched files. Check byte preservation. Never run these fixtures against rider files.
+- Physical H01 checks require the board. Follow the [wiring guide](CONTROLLER_BUILD.md#first-power-up) and [F4 procedure](../README.md#controller-bench). Record the exposed axis and switch numbers, stable center, noise, usable range, repeats, simultaneous actions, session reload, task switching, actual disconnect and reconnect with controls held. Measure input latency independently of poll age. Keep failures open until the actual device passes.
+
 ## Mechanical simulation
 
-Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use the [mt07-us-2019-v1 reference](MT07_REFERENCE.md) at 120 Hz. M03–M08 are future software gates for [v0.2](BACKLOG.md).
+Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use the [mt07-us-2019-v1 reference](MT07_REFERENCE.md) at 120 Hz. M03–M08 define the remaining software gates for [v0.2](BACKLOG.md).
 
 Scan the net crank curve every RPM from 0 through 10,000. Require maximum torque 68.00 ±0.01 N·m at 6,500 RPM, maximum power 55.00 ±0.01 kW at 9,000 RPM and full-throttle shaft torque equal to the curve within 1e-8 N·m before cut with zero load. Use 0.055 kg·m², 1350 RPM idle, 10000 RPM cut and 9700 RPM resume.
 
