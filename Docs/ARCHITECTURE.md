@@ -8,7 +8,7 @@ The game and Editor targets use build settings V8 and Unreal5_9 include order. O
 | --- | --- |
 | PracticeLot.umap | Default map with one PlayerStart at (-5000, -1200, 96) cm facing +X, one APracticeLot and a level override for APracticeGameMode. The mode selects the controller, HUD and default pawn. Engine restart and possession spawn the single bike. |
 | APracticeLot | Builds the pavement, barriers, cones, paint and surroundings from instanced engine meshes during game initialization. Sun and sky are components on the actor. The editor viewport alone does not show the complete course. |
-| ARiderController | Installs a local Enhanced Input context. Converts [bindings](../README.md) into FRiderCommands on the game thread. Ramps throttle at 9 units/s and steering at 10 units/s. Brakes respond immediately. Analog mappings use dead zones of 0.05 for triggers and 0.20 for sticks. |
+| ARiderController | Installs a local Enhanced Input context. Converts [bindings](../README.md) into FRiderCommands on the game thread. Ramps throttle at 9 units/s. Only the legacy ride ramps steering in the controller at 10 units/s. Brakes respond immediately. Analog mappings use dead zones of 0.05 for triggers and 0.20 for sticks. |
 | AMotorcyclePawn | Samples once per frame, handles reset and sends the snapshot to UAssistedRide. Tests ordered forward gate crossings and the stop box with ground-projected pawn center. Updates the camera and UBikeVisuals after motion. |
 | UAssistedRide | Sole writer of speed and motion. Integrates bounded fixed steps synchronously. Uses Chaos scene queries for support, sweeps and blocking overlaps. The box is kinematic. See [current assumptions](PHYSICS_SPEC.md). |
 | UBikeVisuals and APracticeHUD | Nonblocking, banked standard bike with articulated steering, wheel spin and numeric speed. Overlay shows mph, assist, command bars, route prompts, reset and neutral cues. |
@@ -24,7 +24,7 @@ RideUnits defines the display factors. Both speedometers read UAssistedRide::Get
 
 FTuningStore writes version 1 UTF-8 JSON under the ignored project Saved/Tuning folder. Named files live under Presets. A complete compatible LastSession.json restores on possession and saves again on resume and normal exit. Windows saves use a temporary file and same-directory rename. A named overwrite requires confirmation. Missing, nonfinite, unknown or out-of-range fields reject the entire preset. Invalid existing session data blocks autosave to preserve the original. The [rider guide](../README.md) covers recovery.
 
-For tuning follow-up, read Saved/Tuning/LastSession.json if available. Check SavedUtc, Name, Notes and Changed alongside Defaults and Values. These are local rider preferences. A saved tune replaces the full set of parameters, so use Factory defaults in the panel to try newly compiled defaults. Automated riding tests bypass the rider store. Tuning tests have a unique temporary directory under Saved/Automation/Tuning.
+For tuning follow-up, read Saved/Tuning/MT07/LastSession.json or the legacy Saved/Tuning/LastSession.json if available. Check SavedUtc, Name, Notes and Changed alongside Defaults and Values. These are local rider preferences. A saved tune replaces the full set of parameters, so use Factory defaults in the panel to try newly compiled defaults. Automated riding tests bypass the rider store. Tuning tests have a unique temporary directory under Saved/Automation/Tuning.
 
 ### Rider commands
 
@@ -72,7 +72,9 @@ EngineVerification.cpp records the test script once, replays commands in differe
 
 UAssistedRide selects the default FMT07Drive or the original scalar integrator via `-LegacyRide` at construction. Both return only one speed for the common sweep, steering, visual lean and collision path. Blocking or missing support resets the derived gear and RPM. The shift and launch helpers are provisional, with no stored clutch energy, stall or manual input. The neutral bench remains separate. V selects three exterior cameras on the same pawn and returns to the helmet. R restores the helmet.
 
-The MT-07 uses version 2 JSON with Model `mt07-us-2019` and its own Saved/Tuning/MT07 directory. The original version 1 files remain under Saved/Tuning. Check the active model's LastSession.json for rider feedback. Each schema rejects the other before applying values. This avoids importing legacy speed and acceleration as mechanical parameters. Cross-model import and repossession tests remain open.
+FRiderCommands carries normalized MT-07 steering intent and bSteeringValid. FAssistedSteering inside UAssistedRide filters once per motion step. Its applied travel drives heading, visual bars and F3. A normal release eases to zero. Invalid samples from focus loss, flushing, neutral gating or absent control clear steering state before the next motion step. F2 freezes the pose until resume. This flag covers steering only. M03 still needs command freshness and event ordering. Keep the speed curve outside any future physical bar calibration.
+
+The MT-07 uses version 2 JSON with Model `mt07-us-2019` and its own Saved/Tuning/MT07 directory. The original version 1 files remain under Saved/Tuning. Check the active model's LastSession.json for rider feedback. Each schema rejects the other before applying values. For a complete early 22-field MT-07 snapshot, add the three missing steering options from factory defaults in memory, validate all 25 fields, then apply. Partial additions fail. Named files change only on explicit save. This avoids importing legacy speed and acceleration as mechanical parameters. Cross-model import and repossession tests remain open.
 
 ## Remaining v0.2 boundaries
 

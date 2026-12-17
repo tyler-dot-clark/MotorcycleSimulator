@@ -65,6 +65,12 @@ Use VerifyRide.ps1 at 30, 60 and 120 Hz for the default MT-07. Add `-LegacyRide`
 - At rest and after reset expect first gear, 1350 ±1 RPM and no creep. Require 15 km/h within one second, 60 mph within six seconds, at least third gear before the wall and 100–160 km/h peak on the lot. These are software regression limits. Keep the independent brake, course, steering, input loss and reset checks.
 - Independently run 60 simulated seconds at full request and 30 seconds with both brakes overriding held throttle on an unbounded straight. Require all six locked reductions within 1%, adjacent gear changes, no reversal, continuous speed changes below 0.2 m/s per step and first gear at rest.
 
+### Speed-sensitive steering checks
+
+At each test rate check the MT-07 full-lock chord radius at 12 km/h against 4.8 ±0.05 m. The peak while accelerating through 40 km/h is bounded to 47.4–47.85°/s because the fade begins before the yaw cap, and the game samples frame averages. Check that D release centers monotonically, A followed by an input flush clears steering and reset clears bar position. Keep PL-06's original 6 m and 48°/s limits for legacy mode.
+
+The isolated fixed-step check compares both directions at 5, 30 and 60 mph, measures time to 95% travel and requires progressively slower turn-in. Verify 95% return within 30–32 steps without overshoot, a short tap, partial opposite input and reset. With `-Tuning`, check that original MT-07 named and session fixtures keep 5/s and existing settings, acquire all three defaults, reject partial additions and round-trip edits. Inspect TuningHandling and verify the legacy tab omits the new fields.
+
 ## Mechanical simulation
 
 Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use the [mt07-us-2019-v1 reference](MT07_REFERENCE.md) at 120 Hz. M03–M08 are future software gates for [v0.2](BACKLOG.md).

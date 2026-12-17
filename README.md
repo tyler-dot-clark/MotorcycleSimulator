@@ -32,7 +32,7 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 
 The MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
 
-Follow the mint arrows. Tap W to keep the display around 7–8 mph for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter turn with a 20 ft radius on the factory tune at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below about 0.45 mph for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
+Follow the mint arrows. Tap W to keep the display around 7–8 mph for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a 15.7 ft turn radius on the MT-07 factory tune at parking speeds. Steering becomes more gradual above 8 mph. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below about 0.45 mph for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
 
 The updated bike can cross the short lot quickly. For a first straight run, release W around 25 mph and try both brakes. Use F2 to set a low practice speed limit for the turns. The closed course cannot demonstrate top speed.
 
@@ -44,6 +44,19 @@ The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coa
 2. Use **Drive & brakes** for acceleration and speed limits, throttle response, rider weight, drive torque, extra coast drag and both brakes. The MT-07 uses 100% drive torque by default. Legacy mode includes the old power taper instead of rider weight and torque. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.
 3. Add **Session notes** about what worked or felt wrong. To keep a separate copy, type a name and click **Save preset**. Choose **Presets** and click a saved name to load it. Existing names require a second click to overwrite. Names allow 1–48 English letters, digits, spaces, hyphens and underscores.
 4. Release the riding controls and press **F2**, **Esc** or **Resume**. The bike continues from its previous speed. **R** returns to spawn without losing your tune. Use **F3** during a ride to see steering, lean, brake and throttle requests, frame rate, resets and simulation hitches.
+
+### Adjust steering feel
+
+In **F2 → Handling**, start with Steering response at 5.0/s. Try a short A or D tap at walking speed, then a brief press on the straight at 25–30 mph. F3 shows signed bar travel after assistance, where 1.00 means full right.
+
+| If you want… | Adjust |
+| --- | --- |
+| Slower movement back to center | Lower **Return to center** from 4.0/s. It controls release independently of turn-in. |
+| Tighter parking turns | Raise **Parking boost** from 25%. The summary shows the resulting low-speed radius. |
+| Gentler steering at speed | Reduce **Steering fade range** from 11.18 mph. This sets how quickly steering softens above about 8 mph. |
+| Faster turn-in across speeds | Raise **Steering response**. **Handlebar travel** only changes the visible angle. |
+
+Previously saved MT-07 sessions keep their existing values and receive the new steering defaults when loaded. Legacy handling stays separate.
 
 **Reset** on a row restores that setting. **Revert edits** restores settings and notes from when the panel opened. **Factory defaults** restores the built-in bike and clears the working notes. Loading or reverting never edits a named file.
 

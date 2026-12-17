@@ -16,7 +16,7 @@ The director owns product intent and major creative choices. The lead developer 
 
 Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with direct assisted drive and upright stabilization, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. The assisted bike uses direct drive. A separate [neutral engine bench](../README.md#try-the-engine-in-neutral) runs without a clutch or wheel connection. Preserve this assisted setup as a regression reference as manual operation develops.
 
-The [prototype audit](PROTOTYPE_AUDIT.md) records the evidence by requirement. PL-03 through PL-06 refer to the **factory assisted bike**. Custom presets and subsequent mechanical modes need their own recorded configuration and targets.
+The [prototype audit](PROTOTYPE_AUDIT.md) records the evidence by requirement. PL-03 through PL-06 refer to the **legacy factory assisted bike**. The [MT-07 checks](TEST_PLAN.md#speed-sensitive-steering-checks) specify its separate steering targets. Custom presets and subsequent mechanical modes need their own recorded configuration and targets.
 
 All numerical limits below are **proposed software acceptance thresholds**. They do not describe measured motorcycle behavior. The first playable demonstrator uses a direct speed model in place of a powertrain. See the [development log](DEVELOPMENT_LOG.md) for the keyboard replay and rendered checks. Every row must pass to label this milestone accepted. Record unavailable hardware as blocked.
 

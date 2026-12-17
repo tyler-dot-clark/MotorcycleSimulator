@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-16 — MT-07 steering and return to center
+
+**Scope.** 9f53814 on 5d6fa8b. The previous constant-rate ramp stopped abruptly at center. That could explain the reported jerk. [FAssistedSteering](PHYSICS_SPEC.md#mt-07-steering-assist) now eases into and out of turns at 120 Hz. The bars and path use the same filtered input. A normal release eases back while invalid input and reset clear steering immediately. Adopted 5.0/s as the MT-07 default and added independent centering, parking boost and speed sensitivity in [F2 Handling](../README.md#adjust-steering-feel).
+
+**Build and correction.** Ran UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex -MaxParallelActions=4` per [README](../README.md). First build compiled and linked in 14 actions. The first 60 Hz ride measured 47.76°/s peak yaw and failed the legacy 47.9–48.1°/s assertion. Speed sensitivity starts before the yaw cap, making the new theoretical peak about 47.83°/s. Updated only the check for the MT-07 to 47.4–47.85°/s and checked the curve at higher speeds. Retained the legacy threshold. Rebuilt and linked in four actions. Both builds exited 0. Existing warnings included non-preferred MSVC 14.52.37032 and Fab ToolsetRegistry. Windows SDK 10.0.26100.0 was used.
+
+**Ride checks.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` serially at 30, 60 and 120 Hz. All passed the marked course, steering release, invalid input, collision and 20 resets per run. At 12 km/h full lock measured 4.800 m in all three runs, down from 6.000 m. Peak yaw measured 47.70, 47.76 and 47.81°/s respectively. The isolated steering checks agreed across runs and covered both directions, taps, reversals and return without overshoot.
+
+| Fixed speed | Full input bar travel | Radius | Time to 95% of available travel | Time back to 5% |
+| --- | --- | --- | --- | --- |
+| 5 mph | 100% | 4.800 m | 0.167 s | 0.250 s |
+| 30 mph | 45.41% | 35.256 m | 0.242 s | 0.250 s |
+| 60 mph | 21.05% | 152.109 m | 0.308 s | 0.250 s |
+
+**Compatibility.** The same script passed with `-Rate 60 -LegacyRide` at 6.000 m and 48.00°/s. Both `-Rate 30 -Tuning` and `-Rate 30 -LegacyRide -Tuning` passed with 25 and 21 fields respectively. A synthetic 22-field MT-07 preset and session retained previous settings and gained the three defaults. Inspected the rendered Handling panel. Hashes of local tuning files matched before and after. No manual ride, physical controller, OS focus test or neutral bench rerun in this change. These are provisional steering assists. The rider's perception of the return and real motorcycle dynamics remain unverified.
+
 ## 2026-12-16 — 2019 MT-07 assisted ride and visual model
 
 **Scope.** 7db732a on cbb302b. Ride.cmd now runs the [assisted MT-07 preview](PHYSICS_SPEC.md#assisted-mt-07-ride). FMT07Drive uses the reference curve, six gear reductions, rider load and estimated resistance. The single movement component still sweeps the upright box. BikeVisuals builds original Ice Fluo style bodywork using the bundled ProceduralMeshComponent and instanced primitives. V cycles helmet and three exterior views. The [real handlebar controller](ARCHITECTURE.md#physical-controller) is a product requirement for H01.

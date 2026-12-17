@@ -13,6 +13,14 @@
 - **Braking and practice limits.** Both brake requests suppress throttle. Front and rear add 6.2 and 3.2 m/s² respectively at full application, before resistance and engine drag. These values are estimates. Limit net acceleration to 9 m/s² and speed to 63 m/s. Reducing a speed ceiling while moving caps the next speed at the larger of that ceiling and previous speed minus acceleration limit × step. The ceiling is a software guard, not a prediction of top speed.
 - **Tuning.** MT-07 ranges replace the legacy acceleration and speed settings with limits of 0.1–12 m/s² and 1–64 m/s. Replace taper with rider load 40–160 kg displayed in pounds and drive scale 50–120%. Extra coast defaults to zero. Brake, steering, balance, camera and throttle ramp ranges are shared.
 
+### MT-07 steering assist
+
+[AssistedSteering.cpp](../Source/MotorcycleSimulator/AssistedSteering.cpp) treats keyboard and gamepad steering as signed intent. This provisional controller models no steering torque, self-aligning tire forces or countersteering.
+
+- At speed v in m/s, set x = max(0, v − 3.6) / fade range and travel factor g = 1 / √(1 + x²). The fade range defaults to 5 m/s, adjustable from 1 to 20. This keeps full travel up to about 8 mph and softens it progressively above that.
+- Use a critically damped second-order response at 120 Hz. Turn-in rate is response × (0.5 + 0.75g), return rate is independent. Response defaults to 5/s and return to 4/s, both bounded to 0.5–30/s. Angular frequency is 4.743864518 times the selected rate so a step from rest covers 95% of the distance in the reciprocal of that rate. Limit velocity to approach the target without crossing it, and settle residuals below 0.00001. Low-speed 95% times are about 0.16 s in and 0.25 s back.
+- Multiply the filtered position by g for visible bar travel and steering effort. Multiply that effort by min(v × (1 + boost × g) / base radius, yaw limit in rad/s) for heading rate. Parking boost defaults to 25%, adjustable from 0 to 60%. With a 6 m base radius, the factory low-speed radius becomes 4.8 m. The lean target uses the resulting yaw rate. Changing the visual handlebar angle has no effect on heading.
+
 ## Legacy ride and shared movement
 
 UAssistedRide integrates forward-only scalar speed in m/s and heading on the game thread. It converts distance to cm at the Unreal movement boundary and speed to km/h by multiplying by 3.6. +X is forward, +Y is right and positive steering turns right. All angular rates are in radians/s before conversion to Unreal degrees. The default dynamics live in AssistedRide.h. [F2 tuning](../README.md) overrides instance values without changing the factory tune.
@@ -23,7 +31,7 @@ UAssistedRide integrates forward-only scalar speed in m/s and heading on the gam
 | Support | A center visibility trace each frame reaches 5 cm below the box. Missing support sets speed to zero. Height is fixed on this flat course. No slope, suspension or airborne motion. |
 | Drive | Full request gives 3.6 m/s². Acceleration tapers linearly over the final 20% toward 14 m/s (50.4 km/h). Releasing drive coasts at 0.45 m/s² after the throttle ramp ends. |
 | Braking | Front and rear request up to 4.5 and 2.8 m/s² independently. Any braking overrides drive and coast. Sum the two decelerations and stop at zero without reversing. No axle load transfer, slip, tire forces, engine, clutch or transmission. |
-| Steering | Full steering gives a 6 m radius until the yaw rate reaches 48°/s at about 18.1 km/h. Above that, the radius grows to about 16.7 m at top speed. Scale that bounded yaw rate by signed steer. Integrate distance using midpoint heading. No pivoting at rest or lateral slip. Bars rotate visually up to 12°. |
+| Legacy steering | Full steering gives a 6 m radius until the yaw rate reaches 48°/s at about 18.1 km/h. Above that, the radius grows to about 16.7 m at top speed. Scale that bounded yaw rate by signed steer. Integrate distance using midpoint heading. No pivoting at rest or lateral slip. Bars rotate visually up to 12°. |
 | Balance | Lock collision roll and pitch upright. Visual lean target is atan(speed × signed yaw rate in rad/s / 9.81), in degrees, limited to ±18°. Interpolate toward it at 9/s. The helmet follows the lean with 35% roll. No balance torques, countersteering, falls or rider mass. |
 | Contact | An upright 202 × 74 × 188 cm box with 2 cm floor clearance sweeps through the Chaos scene. Check final rotated overlap when steering. A blocking hit stops drive motion, with no bounce, sliding, damage or automatic recovery. Reset if stuck. The procedural wheels spin according to travel and their nominal radii. |
 

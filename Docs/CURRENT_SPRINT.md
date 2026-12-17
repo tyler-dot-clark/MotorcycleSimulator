@@ -1,5 +1,11 @@
 # Sprint 02 · Engine in neutral
 
+## Follow-up · Steering feel
+
+**Implemented and tested at 9f53814.** [Measured results](DEVELOPMENT_LOG.md) cover the MT-07 and legacy ride. Rider feedback on [centering and speed sensitivity](../README.md#adjust-steering-feel) remains open. M03 still comes next.
+
+Use the saved 5.0/s as the MT-07 factory response. Keep the old session readable. At full input target a 4.8 m radius at parking speed, progressively smaller bar travel and slower turn-in at 30 and 60 mph, and a smooth release to within 5% of center in 0.25–0.27 s with no overshoot. Check both directions, short taps, reset and loss of input. Require the marked course at 30/60/120 Hz, both tuning formats, and unchanged legacy handling. The physical bar adapter remains future work.
+
 ## Follow-up · MT-07 assisted ride
 
 **Implemented and tested at 7db732a.** See the [run log](DEVELOPMENT_LOG.md) and [ride guide](../README.md#ride). Next address M03 input validity and edge delivery, followed by remaining M04 compatibility work.
