@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-16 — Physical controller planning
+
+Reviewed existing rider commands, bindings, installed Win64 input plugins and supplier specifications. Added a [shopping and bench guide](CONTROLLER_BUILD.md) and proposed M03 checks using synthetic controls before hardware arrives. H01 still requires measured device and mounted rig tests. Documentation only. No purchases, installs, build, runtime tests or hardware validation.
+
 ## 2026-12-16 — Steering feedback and future controls
 
 The rider approved centering and preferred a longer turn-in at speed over a reduced maximum command. The 35 mph fade setting still affects both. Recorded P05 and [how to separate keyboard assistance from measured bar input](ARCHITECTURE.md#physical-controller) for D02 and H01. Documentation only. No build or ride tests run and no changes to behavior or rider files.

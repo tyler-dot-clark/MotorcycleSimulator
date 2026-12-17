@@ -40,7 +40,7 @@ Map devices before the simulation boundary. The solver must never poll a key, ga
 
 ### Physical controller
 
-The target is a custom rig built around actual motorcycle handlebars. Keep these input channels independent.
+The target is a custom rig built around actual motorcycle handlebars. The [first controller bench](CONTROLLER_BUILD.md) proposes a USB joystick, five analog inputs and two shift switches. Keep these input channels independent.
 
 | Physical control | Adapter output |
 | --- | --- |
