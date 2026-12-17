@@ -5,7 +5,9 @@ This is a personal UE 5.9 first-person motorcycle simulator. Never present it as
 ## Before editing
 
 - Read the assignment, [current evidence](Docs/DEVELOPMENT_LOG.md), relevant specifications, existing code, target rules and affected configuration. Check Git status and preserve user edits and working behavior.
-- Keep the scope narrow. Assignment 001 covers inspection, version control, documentation and the baseline Editor build only. The sprint describes future work.
+- The director sets intent and major creative direction. Own routine engineering decisions, testing, documentation and local Git checkpoints. Read the [roadmap](Docs/ROADMAP.md), [current sprint](Docs/CURRENT_SPRINT.md), [backlog](Docs/BACKLOG.md) and [known issues](Docs/KNOWN_ISSUES.md) before selecting work. Assignment 001 and Sprint 01 are historical.
+- Classify requests as tuning, defects, features or changes to the underlying model or architecture. Explain conflicts and recommend a compatible approach. Record deferred work with a milestone, dependency and acceptance test. Preserve the working ride unless intentionally replacing it.
+- Use specialized agents for independent tasks when useful. Assign nonoverlapping files or use isolated worktrees. Coordinate one Unreal build or game test at a time. Escalate blockers, authorization needs, major creative choices and necessary manual tests to the director.
 - Ask before installing software, changing system-wide settings or pushing to a remote. Never delete existing user files. Notify the user if the Editor must close for compilation and let them close it.
 - Keep generated outputs, caches and backups out of Git. Review the actual diff and untracked files. Review local tokens and credentials before staging configuration. Do not commit machine-specific paths into build logic.
 
@@ -17,6 +19,8 @@ This is a personal UE 5.9 first-person motorcycle simulator. Never present it as
 - Keep a single writer for each physical state. Specify step timing, reset behavior and what happens on lost input. Avoid per-frame allocations and unbounded catch-up work in the simulation loop.
 
 ## Verification and handoff
+
+Define acceptance criteria before changing a subsystem. Update sprint, backlog, known issues and roadmap as work moves. Record implementation limits and decisions in the relevant specs. Review the diff and make local Git checkpoints at meaningful milestones. Keep personal profiles and test captures local.
 
 Build the affected target using [the README](README.md). Run relevant checks from [the test plan](Docs/TEST_PLAN.md). Record the command, configuration, observed actions, warnings, failures, unrun checks and limitations in the development log. Update affected specs when contracts or targets change.
 

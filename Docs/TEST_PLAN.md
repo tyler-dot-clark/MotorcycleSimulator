@@ -34,7 +34,7 @@ The script uses UnrealEditor-Cmd.exe with the project path, `-game -unattended -
 
 For an interactive check, open F2 during a turn and verify the bike holds still. Change the field of view, type a speed, add a note and save a new named preset. Resume, reset, relaunch and compare the values with LastSession.json. Try Factory defaults and load the named preset again. Check window focus and mouse capture after closing with F2, Esc and the Resume button.
 
-These switches require development automation support. Both runs use fixed game-frame deltas and bypass physical window focus. Render performance, OS keyboard behavior, hardware reconnection and manual handling require separate checks. Never infer rendered FPS from a simulation step.
+These switches require development automation support. All three modes use fixed game-frame deltas and bypass physical window focus. Render performance, OS keyboard behavior, hardware reconnection and manual handling require separate checks. Never infer rendered FPS from a simulation step. The current course driver adjusts steering in response to pose. See the [audit](PROTOTYPE_AUDIT.md) for coverage limits.
 
 ## Parking lot protocol
 
@@ -57,6 +57,23 @@ Log simulation time, step duration, commands, speed, pose, roll, assist mode, co
 | PL-09 | Use 1920 x 1080, 100% render scale, dynamic resolution off, no frame generation, VSync off and no FPS cap. Record the graphics preset and DX12 settings. Warm up for 60 s and capture three 120 s runs of the same route with Unreal frame timing tools. Retain CPU, GPU and total frame times. Compute FPS as frames divided by elapsed seconds and p95 from the sorted total frame times at rank ceil(0.95 x count). Evaluate every run separately. |
 
 For PL-03 through PL-06 require all valid repetitions to pass. When command replay becomes available, run the same timed acceleration and braking sequence at 30, 60 and 120 render FPS. Investigate differences above 5% in stop distance or time to speed versus 60 FPS, and any non-finite state or dropped step. Keep this engineering comparison separate from PL-09.
+
+## Mechanical simulation
+
+Proposed software gates for [v0.2](BACKLOG.md). These tests have **not run**. A future runner must document its invocation and return a failing result for an unmet check. Use synthetic parameters for analytical checks. Declare model configuration and tolerances before collecting results.
+
+| ID | Scenario and pass condition |
+| --- | --- |
+| M01 | Replay identical 120 Hz step inputs grouped into 30, 60 and 120 Hz frames on the same build. Compare every step and flag the first mismatch. Require equal event order, step counts and state values for identical step sequences. Mutate one throttle step to prove detection. Separately inject a 234 ms hitch and check the eight-step cap and dropped-time accounting. |
+| M02 | With controls disabled and inertia 1 kg·m², apply 10 N·m net torque for 120 steps from 100 rad/s. Expect 110 rad/s within 0.001 rad/s. Reverse torque to return to 100. Reject zero inertia and nonfinite inputs. From configured idle, hold 5 s, ramp throttle 0–1 over 2 s, hold to limiter, release and apply a recoverable load pulse. Verify limiter cut and recovery, bounded finite RPM, idle within 5% of target for the final 2 s after 5 s recovery, zero wheel torque and repeatable reset. |
+| M03 | Inject valid, lost and stale samples, held keys and opposing shift requests with zero, one and eight steps per frame. Verify edge count, documented conflict policy and cleared events on pause, disconnect and reset. Require zero transmitted drive until explicitly rearmed. |
+| M04 | Load synthetic v1 named and rolling fixtures, including bounds, notes and edits. Verify unchanged assisted values, factory reset after repossession, US conversion, round trip and original file hashes. Reject malformed or future versions without partial application or overwrite. |
+| M05 | Compare pulled, slipping and locked clutch under known load. Verify zero transfer when open, torque within capacity, nonnegative dissipated slip energy and matching locked shaft speeds. Launch, coast in gear, force a timed stall, restart and reset. |
+| M06 | Exercise neutral and all six gears up and down including end stops and invalid requests. At steady locked drive require the measured engine/wheel speed ratio within 1% of the configured total reduction. No duplicate shifts or instantaneous road-speed change from selecting a ratio. |
+| M07 | Replay equal entry speed with coast, each brake, both and simultaneous throttle. Require zero inactive brake torque, no brake-driven reversal and no energy gain from braking. Compare stopping distances against a declared straight-line reference with drive disabled. |
+| M08 | Complete two manual starts, shifts, stops, stall recoveries and resets in Standalone Game. Reconcile RPM and gear with traces. Retest assisted mode, camera, F2/F3, compatibility and the factory scripts. Log the selected mode and active assists. |
+
+Retain step index, time, normalized levels, validity, event sequence, applied load, individual torque terms, angular speed, RPM, limiter state and configuration ID. Extend the trace with clutch slip, ratio, brake torques, speed and contact as each model lands. Separate model replay from device-to-pawn testing.
 
 ## Evidence record
 

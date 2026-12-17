@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-16 — v0.1 audit and v0.2 selection
+
+Reviewed the playable revision 0f31990, its targets, settings, code, earlier builds and local logs. Three independent reviews covered mechanics, input and tuning, and test coverage. The [audit](PROTOTYPE_AUDIT.md) records retention decisions and PL-01 to PL-09 coverage. Updated [roadmap](ROADMAP.md), [backlog](BACKLOG.md), [issues](KNOWN_ISSUES.md), [Sprint 02](CURRENT_SPRINT.md), specifications, test plan and working instructions. No gameplay, configuration or assets changed. The proposed engine and drivetrain are unimplemented.
+
+**Build check.** Ran the [README build](../README.md) with `-MaxParallelActions=4` for MotorcycleSimulatorEditor Win64 Development, UE 5.9.0, MSVC 14.52.37032 and SDK 10.0.26100.0. Exit 0. Three actions linked the library and DLL and wrote metadata. No C++ compilation action ran. The preceding US units entry records the source compilation. Existing compiler preference and Fab dependency warnings persisted.
+
+**Fresh factory tests.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` serially at 30, 60 and 120 Hz. Each headless run exited 0 with one motorcycle on PracticeLot, zero failures, zero dropped-step frames, zero rest and straight-line drift, 50.398 km/h peak, perimeter stop, two box hits, one deliberate miss and 20 resets. Each measured 6.000 m full-lock radius and 48.00°/s peak yaw. Low-speed stops repeated three times per combination per rate.
+
+| Fixed game rate | To 15 km/h | Brake entry km/h | Front m | Rear m | Both m | Fast entry km/h | Both to zero m |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 Hz | 1.200 s | 15.034 | 1.919 | 3.093 | 1.177 | 49.04 | 12.653 |
+| 60 Hz | 1.217 s | 15.152 | 1.949 | 3.140 | 1.194 | 49.03 | 12.646 |
+| 120 Hz | 1.217 s | 15.101 | 1.935 | 3.120 | 1.186 | 49.00 | 12.634 |
+
+**Rendered checks.** Ran `.\Tools\VerifyRide.ps1 -Rate 30 -Views` and `.\Tools\VerifyRide.ps1 -Rate 30 -Tuning`. Both offscreen runs exited 0 with zero failures. Inspected HelmetMoving00006.png at 1440 × 810 and TuningMenu00005.png at 1600 × 900. Both displays read 24 mph at 38.36 km/h and 5 mph at 8.12 km/h. The panel held 0.000 cm drift. Measured 2.000 m/s², 21.585 km/h and 80° FOV on the isolated tune. Rider file hashes matched before and after these checks. See Saved/Logs/RideTest-*.log, RideViews-30.log and TuningTest-30.log and Saved/Screenshots/WindowsEditor. Existing TextureGraph, ModelContextProtocol and EditorDataStorageUI warnings and non-Windows SDK messages remained.
+
+**Limits and decision.** The prior interactive MotorcycleSimulator.log showed PracticeLot loading and a 0.234 s frame at startup exceeding the eight-step cap (KI-01). The run exited normally. The audit did not rerun interactive device checks, endurance, rendered performance, packaging or physical validation. Keep v0.1 as the assisted reference with acceptance open. Start v0.2 with an isolated neutral engine test, then address command validity and preset compatibility before coupling.
+
 ## 2026-12-16 — US units for the rider
 
 RideUnits and UAssistedRide supply mph to the cockpit and HUD. FRideTuning and SRideTuning convert numeric fields, sliders, tooltips and summaries to mph, ft/s², feet and inches. The simulation and version 1 preset format retain their units. The rider's preset and session matched on all 21 settings. Their SHA-256 hashes were unchanged after verification.

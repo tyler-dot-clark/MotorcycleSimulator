@@ -1,6 +1,8 @@
 # Sprint 01 — assisted parking lot
 
-**Current status** — The director expanded the stationary assignment into a rideable demonstrator. The course, keyboard and gamepad mappings, assisted ride, brake channels, speed displays, scoring and reset are implemented. The [evidence log](DEVELOPMENT_LOG.md) identifies verified scenarios and remaining device, endurance and performance checks. The schedule below remains the original estimate.
+**Archived plan.** The playable build is the v0.1 reference. See the [audit](PROTOTYPE_AUDIT.md) for remaining acceptance checks and [current sprint](CURRENT_SPRINT.md) for the next work. The original plan below includes a dynamic body and automatic drive. The local prototype uses a swept upright box and no clutch.
+
+**Status at handoff** — The director expanded the stationary assignment into a rideable demonstrator. The course, keyboard and gamepad mappings, assisted ride, brake channels, speed displays, scoring and reset are implemented. The [evidence log](DEVELOPMENT_LOG.md) identifies verified scenarios and remaining device, endurance and performance checks. The schedule below remains the original estimate.
 
 **Budget** — 50 development hours following Assignment 001. This plan does not count project inspection as gameplay work. The objective is a complete, repeatable launch, turn, stop and reset loop on a placeholder course. [Acceptance criteria](PROJECT_SPEC.md) and [test procedures](TEST_PLAN.md) define completion.
 

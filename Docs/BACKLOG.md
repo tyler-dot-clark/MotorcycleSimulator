@@ -1,0 +1,44 @@
+# Product backlog
+
+Ordered within each version. **Selected** is scoped in the [current sprint](CURRENT_SPRINT.md). **Queued** awaits its dependency. **Open** carries evidence or risk forward. Later versions are planned and can move as evidence develops. Keep stable IDs when moving work. Close with a revision and a link to the [development log](DEVELOPMENT_LOG.md). Link defects to [known issues](KNOWN_ISSUES.md).
+
+## v0.2 · Mechanical simulation
+
+| ID / status | Work and dependency | Acceptance |
+| --- | --- | --- |
+| M01 · Selected | Add a repeatable command and state trace for an isolated C++ model. | Same step-indexed input produces matching traces across frame groupings. Report a deliberately altered step. |
+| M02 · Selected | Simulate engine speed under torque, drag, inertia, idle control and limiter. Use M01. | Pass the neutral sweep and load tests. Read RPM from completed engine state. No change to assisted motion. |
+| M03 · Queued | Extend rider commands for clutch, starter and shifts. Resolve KI-02 before coupling. | Test short taps, simultaneous edges, held inputs, pause, reconnect and rearm across zero or many steps. |
+| M04 · Queued | Protect v1 presets before exposing new settings. Resolve KI-03 and check KI-07. | Named and session fixtures load with identical values and notes. Reject unsafe input without overwriting it. |
+| M05 · Queued | Couple the clutch and rear drive to a provisional straight-line load. Include friction zone, stall, engine braking and restart. | Demonstrate disengagement, partial slip, locked drive, controlled launch, forced stall and restart. No speed jump on engagement. |
+| M06 · Queued | Add neutral, six forward ratios, primary and final reductions and shift transitions. | Exercise every ratio in both shift directions. Enforce range and shift policy, verify speed relationships and interrupt torque as specified. |
+| M07 · Queued | Apply independent front and rear brake torques. Replace brake priority in manual mode. | Test each channel, both together, coast and brake against throttle. Check torque signs, energy and zero-speed behavior. |
+| M08 · Queued | Integrate an opt-in manual ride with RPM, gear, clutch and stall feedback. | Complete a start, shift, stop, restart and reset loop twice. Preserve the assisted ride, F2/F3 and US units. |
+
+The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Mechanical parameters are provisional. A working manual loop is the milestone outcome. The neutral sweep is its first increment.
+
+## Work carried from v0.1
+
+| ID / status | Priority and scope | Acceptance |
+| --- | --- | --- |
+| P01 · Open | Critical timing and input loss, KI-01/02 | Quantify startup and in-ride time loss. Prove no repeated command, stale throttle or motion from an invalid sample. |
+| P02 · Open | High visibility and device checks, KI-05 | Finish PL-01/02 and interactive tuning checks. Record actual hardware, extrema, release and recovery. |
+| P03 · Open | Regression and performance, KI-06 | Complete missing PL-03/04/06/07 repetitions and measurements, PL-08 endurance and PL-09 timing. Preserve PL-05 as a regression. |
+| P04 · Open | Scoring integrity, KI-04 | Separate layout and timed scoring before adding more courses. Cover edge crossings, contacts, resets and hitches. |
+
+## Later work
+
+| ID / version | Why this follows | Observable outcome |
+| --- | --- | --- |
+| D01 · v0.3 | Wheel, suspension, tire and rider loads need a torque source. | Contact and load transfer respond to acceleration and braking. Unsupported wheels produce zero tire force. Low and high grip cases diverge under saturation. |
+| D02 · v0.3 | Countersteering and balance need D01. | Record both directions of steering torque, initial roll and resulting turn. Compare assisted and unassisted runs, fall, ground contact and reset. |
+| E01 · v0.4 | Camera and replacement standard bike depend on a stable chassis pose. | Helmet, controls and instruments remain readable through head travel and bank. Replace placeholder bike and surroundings within PL-09 budget. |
+| E02 · v0.4 | Engine, shift, tire and environmental audio need completed events. | Instrument readings agree with the trace. Audio follows load, RPM, shifts, stall and restart without duplicate cues. |
+| H01 · v0.5 | Physical bars, grips, levers and pedals follow stable control semantics. | Calibrate actual hardware, measure latency, sweep independent axes and prove safe disconnection and rearm. Keep keyboard operation available. |
+| T01 · v0.6 | Structured start, braking, slalom and avoidance drills need P04 and stable handling. | Replay identical inputs to reproduce outcome, timing and errors. Report assists, contacts, head checks and actionable rider feedback. |
+| R01 · v0.7 | Larger free-roam routes need performance and recovery baselines. | Travel a representative route, leave the planned path and recover without lost state or missing collision. |
+| R02 · v0.7 | Traffic and hazards require R01 and T01 event capture. | Seeded intersections, occlusions and cut-ins yield comparable response times, clearances and outcomes across retries. |
+| R03 · v0.7 | Crash consequences and later visual effects depend on trustworthy contact and fall events. | Reproduce impact, loss of control, recovery and debrief. Distinguish modeled consequences from any unvalidated severity estimate. |
+| F01 · v1.0 | Interface polish, integration and release testing follow the feature set. | Complete the [release checks](ROADMAP.md) including packaged launch, device matrix, settings upgrade, performance and endurance. |
+
+For each physical claim, plan independent reference runs and tolerances alongside the affected model. If references are missing, publish the gap and label the behavior provisional.

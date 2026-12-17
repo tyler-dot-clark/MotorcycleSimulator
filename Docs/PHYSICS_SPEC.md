@@ -32,9 +32,20 @@ These are software bounds for experiments. Extreme combinations can leave too li
 
 Lowering the speed setting during a ride preserves current speed while paused. On resume the brakes or coast act normally. With drive requested above the new limit the solver reduces speed at the configured acceleration magnitude until it reaches the limit. The last drive step is bounded to prevent overshoot when using a short taper. Balance stays active for every preset.
 
+## Proposed v0.2 mechanics
+
+**Design only.** The first [sprint](CURRENT_SPRINT.md) of v0.2 runs an uncoupled engine. The current direct drive stays available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
+
+- **Engine.** Use angular speed ω in rad/s, inertia J in kg·m² and signed torques in N·m. With positive resisting load, integrate Δω = (drive + idle + starter − drag − load) × Δt / J. Reject nonpositive inertia and nonfinite data. Convert to RPM with 60ω / (2π). Specify idle target, limiter cut and recovery thresholds, stall dwell and restart conditions in the configuration. Label helper torques and numerical clamps in traces.
+- **Neutral bench.** Begin running with no wheel connection. External load is a test input. Compare the solver first to a constant net torque calculation with control loops disabled. Then run idle, throttle ramp, limiter, release, load pulse and reset. A speed cap from the assisted bike has no place in this calculation.
+- **Coupled path.** Define positive reduction as input speed divided by output speed. Compare signed shaft speeds on the same side of the clutch. Bound transmitted torque by lever-dependent capacity. Slip opposes relative motion and dissipates energy. Fully pulled or neutral transmits zero engine torque to the wheel. Model engine braking on overrun. Test locked ratios and losses separately.
+- **Braking and load.** Start with straight, level rolling and a declared effective mass and rolling radius. Apply separate opposing front and rear wheel torques with a zero-speed hold rule. Account for drive and brakes together. Trace energy input, stored energy and losses. This provisional constraint cannot establish traction, brake bias limits, load transfer or tire lock behavior.
+
+Use the [mechanics checks](TEST_PLAN.md#mechanical-simulation) as software criteria. Keep a separate evidence record for any comparison to a real motorcycle.
+
 ## Later models and evidence
 
-1. **Powertrain.** Store a torque table indexed by RPM and throttle, inertia, drag, idle control and a limiter. Integrate net torque to update engine speed. Couple engine and driven wheel through a tunable lever friction zone and clutch torque capacity. Model primary, six forward ratios, neutral and final drive. Test torque sign, shift transitions, stall duration and restart separately.
+1. **Powertrain refinement.** Source a torque map indexed by RPM and throttle. Document primary, six forward ratios, neutral and final drive. Compare loaded launches, shifts, stall and restart against independent data when available.
 2. **Tires and suspension.** Add front and rear contact, travel, spring and damper forces, wheel inertia, load transfer, slip and combined longitudinal and lateral grip. Bound near-zero slip calculations. Check that contact forces disappear when unsupported and that braking dissipates energy. Avoid adding tire forces twice through Chaos friction and custom forces.
 3. **Steering and falls.** Progress from assisted intent to steering torque, countersteering, roll and rider mass effects. Reduce assistance only behind explicit modes. Verify turn initiation, low-speed recovery, loss of grip, ground contact, falls and reset before adding crash consequences.
 

@@ -6,9 +6,17 @@ Build a personal, single-rider simulator for practicing control coordination, si
 
 **Target machine** per project brief — Windows x64, Ryzen 7 5700G, RTX 3070 8 GB, 32 GB RAM, single monitor at 1920 x 1080 and 60 FPS. Develop with UE 5.9, Visual Studio Community 2026, VS Code and Codex.
 
-## First playable milestone
+## Product direction
 
-Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with automatic clutch and balance assistance, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. Use a bounded low-speed drive request until the manual powertrain is ready.
+The goal is a first-person simulation of control coordination, motorcycle dynamics and rider decisions. The [roadmap](ROADMAP.md) covers manual mechanics, traction and balance, a convincing visual and audio experience, physical controls, exercises and evaluation, and roads with traffic, hazards and crash consequences. Keep the keyboard path usable throughout. Document which assists affect each result. Treat model behavior as provisional until independently measured under comparable conditions.
+
+The director owns product intent and major creative choices. The lead developer owns design, implementation, testing, documentation and local checkpoints. Capture requests in the [backlog](BACKLOG.md), set a testable [sprint goal](CURRENT_SPRINT.md) and record [known issues](KNOWN_ISSUES.md) separately from planned features.
+
+## v0.1 proof of concept
+
+Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with direct assisted drive and upright stabilization, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. The current bike has no engine or clutch. Preserve this assisted setup as a regression reference as manual operation develops.
+
+The [prototype audit](PROTOTYPE_AUDIT.md) records the evidence by requirement. PL-03 through PL-06 refer to the **factory assisted bike**. Custom presets and subsequent mechanical modes need their own recorded configuration and targets.
 
 All numerical limits below are **proposed software acceptance thresholds**. They do not describe measured motorcycle behavior. The first playable demonstrator uses a direct speed model in place of a powertrain. See the [development log](DEVELOPMENT_LOG.md) for the keyboard replay and rendered checks. Every row must pass to label this milestone accepted. Record unavailable hardware as blocked.
 
@@ -26,6 +34,6 @@ All numerical limits below are **proposed software acceptance thresholds**. They
 
 Use the [test plan](TEST_PLAN.md) for measurement definitions and evidence. A working demonstrator can be reported with open criteria explicitly listed.
 
-## Later scope
+## Subsequent milestones
 
-The [roadmap](ROADMAP.md) sequences engine torque and RPM, clutch engagement, six gears and stalls, chassis dynamics, physical controls, beginner exercises, free roam, traffic and hazardous scenarios. Defer purchased assets, detailed crash consequences and performance scoring beyond simple box feedback until repeatable riding tests exist.
+Use the [backlog acceptance criteria](BACKLOG.md) and [mechanical test plan](TEST_PLAN.md#mechanical-simulation) for future work. No device purchase, external service or real-world training claim is assumed.

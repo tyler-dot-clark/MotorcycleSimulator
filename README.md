@@ -2,7 +2,7 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**First playable, Win64 Development Editor.** A single assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). The provisional drive and brake gains serve this exercise only. Full sprint acceptance and physical validation are open.
+**v0.1 playable, Win64 Development Editor.** A single assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). The provisional drive and brake gains serve this exercise only. Full acceptance and physical validation are open. The [audit](Docs/PROTOTYPE_AUDIT.md) explains what works today. [Sprint 02](Docs/CURRENT_SPRINT.md) starts v0.2 mechanical simulation with an isolated engine test.
 
 ## Ride
 
@@ -72,7 +72,11 @@ Check the exit code, action list and warnings. A zero exit code with "Target is 
 | Prototype scope and pass criteria | [Project specification](Docs/PROJECT_SPEC.md) |
 | Input, simulation and presentation boundaries | [Architecture](Docs/ARCHITECTURE.md) |
 | Provisional model, units and validation | [Physics specification](Docs/PHYSICS_SPEC.md) |
-| Milestones and weekly cadence | [Roadmap](Docs/ROADMAP.md) |
-| Sprint status and original 50-hour plan | [Sprint 01](Docs/SPRINT_01.md) |
+| Seven development milestones and v1.0 | [Roadmap](Docs/ROADMAP.md) |
+| Baseline assessment and design decisions | [Prototype audit](Docs/PROTOTYPE_AUDIT.md) |
+| Next deliverable and exit checks | [Current sprint](Docs/CURRENT_SPRINT.md) |
+| Ordered requests and acceptance criteria | [Backlog](Docs/BACKLOG.md) |
+| Risks, observed issues and verification gaps | [Known issues](Docs/KNOWN_ISSUES.md) |
+| Original 50-hour plan | [Sprint 01 archive](Docs/SPRINT_01.md) |
 | Reproduction steps and measurements | [Test plan](Docs/TEST_PLAN.md) |
-| Work performed and known issues | [Development log](Docs/DEVELOPMENT_LOG.md) |
+| Work performed and measured results | [Development log](Docs/DEVELOPMENT_LOG.md) |

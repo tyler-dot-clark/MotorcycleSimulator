@@ -1,19 +1,29 @@
-# Roadmap
+# Product roadmap
 
-The first 50 hours target a repeatable parking lot loop. Afterward budget 5 to 10 hours per week. Estimates describe available effort. Advance when the exit evidence exists, carrying unfinished tests forward.
+**Next milestone — v0.2 mechanical simulation.** The assisted bike can carry a rider around the lot. It cannot tell us whether a clutch slips or a shift changes engine speed. Start with an engine running in neutral, prove its behavior in isolation, then connect it to a single longitudinal model. Keep the existing ride available for comparison. See the [audit](PROTOTYPE_AUDIT.md), [current sprint](CURRENT_SPRINT.md) and [ordered backlog](BACKLOG.md).
 
-| Stage | Work | Exit evidence |
+## Seven development milestones and the v1.0 release
+
+Version labels describe scope. Only v0.1 has playable evidence. Its full acceptance remains open. Later rows describe proposed exit tests. Work may overlap when the inputs to a test are stable. Record changes to order or design with the evidence that motivated them.
+
+| Version | Objective | Evidence required to close |
 | --- | --- | --- |
-| 0. Baseline | Assignment 001 inspection, local Git, documentation and compile | [Build record](DEVELOPMENT_LOG.md) with warnings and explicit gaps |
-| 1. Assisted lot | [Sprint 01](SPRINT_01.md), helmet view, two input paths, drive, braking, turning and box feedback | [PL-01 through PL-09](PROJECT_SPEC.md) measured, with all open criteria resolved before acceptance |
-| 2. Manual operation | Engine speed and torque, clutch friction zone, neutral, six gears, stall and restart | Repeatable traces for launch, disengagement, ratio transitions, stall and restart. Assisted mode remains usable. |
-| 3. Chassis dynamics | Wheel contacts, suspension, traction, steering torque, countersteering, lean, balance assists and falls | Matched maneuver traces across frame rates and assist settings. Document physical reference gaps and regressions. |
-| 4. Rider interfaces and exercises | Calibrated handlebars, throttle, levers and foot controls. Start, stop, slalom and avoidance drills. | Identical command ranges across devices, disconnection recovery and replayable scoring fixtures for success and failure |
-| 5. Road environment | Free roam, traffic AI, intersections, occlusion, cut-ins and collision avoidance | Scripted seeds reproduce hazards. Log head checks, response timing, clearances, contacts and completion. |
-| 6. Consequences and review | Crash and fall states, recovery, realistic consequences where supported, debrief and performance evaluation | Correlate collision and recovery events with the replay. Separate assisted outcomes and unsupported severity estimates. |
+| v0.1 · Proof of concept | Ride, turn, stop, reset and tune one assisted motorcycle | Close [PL-01 through PL-09](PROJECT_SPEC.md) on the factory setup, plus preset, resume and unit checks. Carry open checks alongside v0.2 work. |
+| v0.2 · Mechanical simulation | Engine, clutch, neutral, six gears, independent brakes and manual operation | Pass [mechanics tests](TEST_PLAN.md#mechanical-simulation) for idle, load, launch, slip, shift, stall, restart, braking and input loss. Repeat the manual loop in game. Preserve assisted controls and v1 presets. |
+| v0.3 · Motorcycle dynamics | Wheel contact, suspension, traction, steering torque, roll, balance and falls | Replay left/right steering pulses, low-speed recovery, braking on two grip settings and support loss. Trace steering, roll, contact loads, slip, yaw, assist contribution, fall and reset. Compare to declared maneuver targets. |
+| v0.4 · Riding experience | Rider visibility, graphics, sound and instruments | Inspect sightlines at combined head and lean limits, reconcile instruments and engine sound with recorded state, and repeat PL-09 with representative assets. |
+| v0.5 · Physical controller | Real bars, throttle, levers, gear and foot controls | Record calibrated travel, simultaneous inputs, latency, disconnect and safe rearm on the actual controller. Replay equivalent commands through software adapters. |
+| v0.6 · Rider training | Structured exercises, feedback and performance evaluation | Reproduce pass, miss, boundary and assisted outcomes on launch, stop, slalom and avoidance exercises. Each score links to timed observations and a debrief. |
+| v0.7 · Road experience | Free roam, traffic, road hazards and crash consequences | Repeat seeded intersection, occlusion and cut-in scenarios. Verify clearance, reaction, impact, loss of control and recovery records against replay. Complete a free ride without scripted intervention. |
+| v1.0 · Complete personal simulator | Integrate, refine, test and package the supported experience | Pass the supported device and mode matrix from a clean packaged start, upgrade existing profiles, complete endurance and frame-time runs, resolve release blockers and publish validation limits. |
 
-## Weekly rhythm after Sprint 01
+## Priorities and overlap
 
-Reserve one hour for reproducing the current issue and choosing a single measurable outcome, three hours for a narrow change and one hour for regression testing and the log. With up to five extra hours, spend three on implementation or calibration and two on profiling, device checks or reference comparisons. Close the week with a build result and one named next check.
+- **Critical now** — physics, engine and drivetrain, input architecture. Test command timing and lost input before transmitting torque. Keep load, steering and grip assumptions explicit.
+- **High now** — helmet camera and visibility. Fix obstructed views as they arise. Revisit head motion once chassis roll exists.
+- **Medium** — motorcycle appearance and sound. Preserve a legible cockpit. Detailed assets and engine audio need stable dimensions and RPM/load data.
+- **Later** — physical hardware, traffic AI, large environments, graphic crash presentation and interface polish. Keep collision events measurable early. Defer expensive content until movement, repeatable scenarios and performance budgets support it.
 
-Start the first week by resolving incomplete parking lot criteria. Once accepted, add a recorded throttle sweep and engine-speed display before introducing clutch coupling. Keep hardware procurement and asset purchases outside the critical path. Revisit the budget after four weekly logs using actual hours and rework.
+## Review cycle
+
+Use one measurable outcome per sprint. The original [50-hour plan](SPRINT_01.md) and subsequent 5–10 hours per week are planning estimates. Review effort against actual work. Reproduce the issue, classify it, define tests, implement a small change, run the relevant checks, record results and make a local checkpoint. Carry incomplete criteria by ID. Reconsider the model or architecture when a test exposes a missing physical state. Keep [physical validation](PHYSICS_SPEC.md) separate from software acceptance.

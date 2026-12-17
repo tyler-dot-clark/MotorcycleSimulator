@@ -1,6 +1,6 @@
 # Architecture
 
-## First playable
+## v0.1 implementation
 
 The game and Editor targets use build settings V8 and Unreal5_9 include order. One runtime module registers FDefaultGameModuleImpl and depends on Core, CoreUObject, Engine, InputCore, EnhancedInput and privately ApplicationCore for device notifications, Slate and SlateCore for runtime UI and Json for presets.
 
@@ -46,4 +46,14 @@ Reset reuses the possessed actor. It returns the box to the captured BeginPlay p
 
 Helmet defaults are -32 cm forward offset, 145 cm height, -13° pitch, 90° horizontal field of view and 35% roll coupling. Look reaches ±65° yaw and ±20° pitch relative to center. Tune the pawn and simulation component defaults in a subclass. The player camera follows a point above the leaning frame with reduced roll.
 
-A future physical model would hand motion ownership to a Chaos rigid body and submit forces in a supported physics step. Replace the kinematic solver when doing this. Keep calibrated hardware adapters on the command side and use completed state for display and exercises.
+## Proposed v0.2 boundaries
+
+The [audit](PROTOTYPE_AUDIT.md) identifies which pieces to keep. The following is a design for upcoming work. Keep the existing module until a concrete dependency warrants a split.
+
+1. **Input adapter.** Convert device readings to normalized levels and ordered events. Add validity, sample sequence and age. A fully pulled clutch is 1. An invalid sample must inhibit drive independently of lever position. Capture short taps between simulation steps. Consume accepted starter and shift events once, in order, on the first eligible step. Clear queued events on reset, pause and input loss. Require released controls and an intentional safe rearm before coupling again.
+2. **Clock and model.** Start with step-indexed inputs in a C++ test independent of actors, input devices and rendering. Pass explicit state, configuration, input and step duration. The engine owns shaft speed. The clutch and transmission compute coupling torque and ratios. The longitudinal model owns road speed. Keep all torque calculations in one step with equal and opposite reactions at the appropriate shaft.
+3. **Motion.** An isolated engine test has no connection to the pawn. When integrating, choose the assisted or mechanical speed calculation at reset. Only the selected path supplies motion to the existing flat-lot sweep. Feed blocking results back to the selected model before the next step. Never sum the assisted acceleration with a drivetrain output. If v0.3 transfers motion to a dynamic Chaos body, retire the kinematic writer for that mode.
+4. **Readback.** Publish completed state with step number, simulated time, commands, mode, assist flags, model version and contact events. Use it for instruments, audio, camera, traces and evaluation. Bound the trace buffer and report lost records. Keep file I/O outside the simulation step.
+5. **Profiles.** Keep the v1 assisted loader and original rider files. Introduce versioned model settings before saving mechanics values. Preserve compatible camera and input settings. Never interpret an assisted acceleration or speed cap as an engine parameter. Validate the full candidate before applying it. Apply structural changes at reset and record the active model and configuration in the trace.
+
+For v0.6, use one course definition for paint, gate planes and scoring regions. Evaluate direction and interpolated crossings from completed movement. Accumulate stop time from simulated steps and preserve event history across each attempt. Reset starts a fresh attempt.
