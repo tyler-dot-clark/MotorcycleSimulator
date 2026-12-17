@@ -25,6 +25,7 @@ The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Me
 | P02 · Open | High visibility and device checks, KI-05 | Finish PL-01/02 and interactive tuning checks. Record actual hardware, extrema, release and recovery. |
 | P03 · Open | Regression and performance, KI-06 | Complete missing PL-03/04/06/07 repetitions and measurements, PL-08 endurance and PL-09 timing. Preserve PL-05 as a regression. |
 | P04 · Open | Scoring integrity, KI-04 | Separate layout and timed scoring before adding more courses. Cover edge crossings, contacts, resets and hitches. |
+| P05 · Open | Separate keyboard turn-in speed from maximum steering in the assisted ride. Preserve the current release feel and check existing presets before changing the fade control. | At 5, 30 and 60 mph compare a short tap and a held key. With travel reduction disabled, higher speeds should soften taps and delay full input without reducing the final steering command. Verify release separately. Reassess the aid at D02 and H01. |
 
 ## Later work
 

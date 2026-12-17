@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-16 — Steering feedback and future controls
+
+The rider approved centering and preferred a longer turn-in at speed over a reduced maximum command. The 35 mph fade setting still affects both. Recorded P05 and [how to separate keyboard assistance from measured bar input](ARCHITECTURE.md#physical-controller) for D02 and H01. Documentation only. No build or ride tests run and no changes to behavior or rider files.
+
 ## 2026-12-16 — MT-07 steering and return to center
 
 **Scope.** 9f53814 on 5d6fa8b. The previous constant-rate ramp stopped abruptly at center. That could explain the reported jerk. [FAssistedSteering](PHYSICS_SPEC.md#mt-07-steering-assist) now eases into and out of turns at 120 Hz. The bars and path use the same filtered input. A normal release eases back while invalid input and reset clear steering immediately. Adopted 5.0/s as the MT-07 default and added independent centering, parking boost and speed sensitivity in [F2 Handling](../README.md#adjust-steering-feel).

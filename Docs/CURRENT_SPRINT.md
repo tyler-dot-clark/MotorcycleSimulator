@@ -2,7 +2,7 @@
 
 ## Follow-up · Steering feel
 
-**Implemented and tested at 9f53814.** [Measured results](DEVELOPMENT_LOG.md) cover the MT-07 and legacy ride. Rider feedback on [centering and speed sensitivity](../README.md#adjust-steering-feel) remains open. M03 still comes next.
+**Implemented and tested at 9f53814.** [Measured results](DEVELOPMENT_LOG.md) cover the MT-07 and legacy ride. The rider liked the return to center. Increasing fade range to 35 mph helped, but held turns still felt restricted. [P05](BACKLOG.md#work-carried-from-v01) tracks slower turn-in with full steering input available on hold. M03 still comes next.
 
 Use the saved 5.0/s as the MT-07 factory response. Keep the old session readable. At full input target a 4.8 m radius at parking speed, progressively smaller bar travel and slower turn-in at 30 and 60 mph, and a smooth release to within 5% of center in 0.25–0.27 s with no overshoot. Check both directions, short taps, reset and loss of input. Require the marked course at 30/60/120 Hz, both tuning formats, and unchanged legacy handling. The physical bar adapter remains future work.
 

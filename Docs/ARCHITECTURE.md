@@ -52,6 +52,8 @@ The target is a custom rig built around actual motorcycle handlebars. Keep these
 
 M03 must preserve timestamp, sample age, source validity and edge ordering. Keep per-device calibration, inversion, filtering and dead zones separate from motorcycle tuning. A physical axis must be able to bypass keyboard slew. On stale data or disconnect, suppress transmitted drive, clear edges and require deliberate rearm. Avoid interpreting a missing clutch sample as engagement. H01 acceptance includes swept and simultaneous axes, event counts, latency, reconnect with controls held and replay parity. No device or SDK is required today.
 
+Treat [steering response, centering, fade and parking boost](PHYSICS_SPEC.md#mt-07-steering-assist) as provisional aids. When D02 takes over heading and roll, retire direct yaw control in that mode. Keep any useful keyboard smoothing upstream of the dynamics. For H01, replay the same calibrated angle or torque trace with different keyboard settings and require identical steering samples at the dynamics input. Never migrate assist values into hardware calibration or physical model coefficients.
+
 ### Timing and reset
 
 A game-thread snapshot carries world time, normalized intent and the reset rising edge. Focus loss, key flushing or a device connection change clears command ramps. While unfocused the drive request is zero and the bike coasts. Startup, reconnection and reset require neutral before reactivation. The focus check is skipped for unattended and headless tests. Physical device recovery is still a manual test.
