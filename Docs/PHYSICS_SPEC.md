@@ -2,6 +2,12 @@
 
 **Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). Neither model has independent physical validation.
 
+## Flint Bend test surface
+
+Use the same assisted ride as the parking lot. A seamless horizontal support plane underlies pavement, shoulders and grass. No grade, camber, surface-dependent friction, deck joints, water forces or off-road motion model. A 1.95 m right offset defines the reference line for recovery and pursuit. Course distance follows the sampled centerline, not an odometer or survey.
+
+The existing box sweep blocks on bridge rails and selected solid objects. Other scenery can be crossed. After each movement frame, a centerline offset over 12 m triggers a latched stop, reduced to 4.65 m within 36 m of the river axis in X. Reset clears this inhibit. This artificial boundary clears drive, steering and lean without modeling impact or rider injury. The lap counter allows a local recovery, so it cannot certify a clean run.
+
 ## Assisted MT-07 ride
 
 [FMT07Drive](../Source/MotorcycleSimulator/MT07Drive.cpp) computes one forward speed per 1/120 s step for the common assisted sweep. This is a provisional locked-ratio approximation of the [reference motorcycle](MT07_REFERENCE.md). The neutral engine shares its torque and drag functions. Its free shaft integrator runs only on the bench.

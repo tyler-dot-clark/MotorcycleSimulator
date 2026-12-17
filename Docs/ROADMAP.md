@@ -2,6 +2,8 @@
 
 **In progress — v0.2 mechanical simulation.** Sprint 02 delivered the neutral engine and repeatable trace. [Sprint 03](CURRENT_SPRINT.md) covers rider commands, calibration, profile protection and early v0.5 controller software. The physical bench can proceed alongside M05 once the first order arrives. Next model the [2019 US MT-07](MT07_REFERENCE.md) clutch under straight-line load. Preserve the automatic and legacy rides for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
 
+[Flint Bend](../README.md#flint-bend) brings an early part of R01 forward to support sustained speed, braking and steering comparisons in v0.2. Keep the parking lot for low-speed work. Free-roam networks and traffic remain in v0.7.
+
 ## Seven development milestones and the v1.0 release
 
 Version labels describe scope. The v0.1 assisted ride and v0.2 neutral bench have runtime evidence. Full acceptance remains open. Later rows describe proposed exit tests. Work may overlap when the inputs to a test are stable. Record changes to order or design with the evidence that motivated them.

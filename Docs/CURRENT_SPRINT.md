@@ -6,6 +6,10 @@
 - Deliver an isolated bench with five independent simulated axes and four buttons, calibrated readback, live diagnostics, per-device profiles and an opt-in Windows joystick adapter. Verify no motion while editing and no demo drive when leaving.
 - Keep physical axis ranges, wiring, latency, hot plug, simultaneous motion, feel and controller-specific integration open until measured. Check the first order with one knob and two switches before buying mechanical parts.
 
+### Follow-up · Flint Bend
+
+[Flint Bend](../README.md#flint-bend) at 7f988b8 adds a repeatable road environment alongside the small lot. Gate the loop on [automated laps, station jumps, braking, collision, recovery and rendered checks](TEST_PLAN.md#flint-bend). Manual steering feel, foreground performance and physical validation remain open. Keep M05 next.
+
 ## Sprint 02 · Engine in neutral
 
 ### Follow-up · Steering feel

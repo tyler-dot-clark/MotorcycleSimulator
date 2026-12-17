@@ -1,5 +1,22 @@
 # Test plan
 
+## Flint Bend
+
+Build the Win64 Development Editor. Run sequentially from the project root.
+
+```powershell
+foreach ($hz in 30,60,120) { .\Tools\VerifyFlint.ps1 -Rate $hz }
+.\Tools\VerifyFlint.ps1 -Rate 30 -Views
+.\Tools\VerifyRide.ps1 -Rate 60
+.\Tools\VerifyRide.ps1 -Rate 60 -LegacyRide
+.\Tools\VerifyRide.ps1 -Rate 60 -Inputs
+```
+
+- Require a fresh passing log with a possessed assisted MT-07 at Winchester Road, a loop over 4 km and eight stations. Exercise W to 60 mph within 9 s, then both brakes to rest in 10–80 m within 6 s. These are regression bounds only.
+- Visit the remaining starts with N, reject repeat or credited sectors and check Home. Aim the bike at the open bridge rail, drive until blocked at zero speed, recover with R, place it in the field and check that Home clears the inhibit.
+- Complete one ordered forward lap in under 480 simulated seconds with zero dropped steps, no blocks and at most 1.75 m lateral error. The automated driver follows a target 11 m ahead. Fixed frame rates test simulation behavior, not hardware throughput.
+- The separate offscreen run requires seven fresh 1600 × 900 captures. Inspect road paint, guardrails, daylight, dashboard, river, houses, truss, woods and HUD. The landing shot rotates the parked pawn for framing. Compare parking lot, legacy and controller results. Do a manual pass for frame pacing, turn-in and F2 visibility with a personal tune.
+
 ## Baseline checks
 
 From the project root run the [Editor build](../README.md). Record engine version, target, compiler, SDK, action count, exit code and warnings. Preserve failed attempts separately. If the build is current, an explicit source check can use the same PowerShell variables.

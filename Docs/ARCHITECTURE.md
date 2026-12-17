@@ -1,5 +1,13 @@
 # Architecture
 
+## Flint Bend
+
+[FlintBend.cmd](../FlintBend.cmd) selects /Game/Maps/FlintBend using the existing ride launcher, mode, rider, pawn and tuning store. The map contains a PlayerStart and a tagged APracticeLot. The tag selects CreateFlintScene at play time. Keep the map name suffix FlintBend for the pawn's route mode. [CreateFlint.py](../Tools/CreateFlint.py) creates missing assets in a development checkout. The level and M_Flint are tracked, so normal startup needs no Python.
+
+FFlintRoute owns the closed centerline in metres. Sampled Hermite spans, cumulative distances and interpolated normals drive pavement, sectors, respawns and the cached HUD map. FFlintScene builds seeded landscape tiles, instanced structures and a separate collision layer. It converts metres to Unreal centimetres. Avoid adding collision to visual road strips.
+
+The pawn projects its actual pose after assisted movement each frame. R resets at the current route distance. N and Home are local course commands handled outside the simulation. An explicit jump clears completed laps. A nonzero jump requires a fresh start crossing before lap credit. Use the existing neutral input gate after any reset. The development-only lap driver supplies continuous intent after the controller sample. It never moves the bike during the timed lap.
+
 ## v0.1 implementation
 
 The game and Editor targets use build settings V8 and Unreal5_9 include order. One runtime module registers FDefaultGameModuleImpl and depends on Core, CoreUObject, Engine, InputCore, EnhancedInput and privately ApplicationCore for device notifications, Slate and SlateCore for runtime UI, Json for presets and the engine's bundled ProceduralMeshComponent for custom bike geometry.

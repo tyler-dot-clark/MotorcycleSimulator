@@ -4,6 +4,17 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
+## Flint Bend
+
+Double-click [FlintBend.cmd](FlintBend.cmd) for a **3.22-mile two-lane loop** inspired by Winchester Road and the Flint River. Click the window, release the controls and use **W** to leave the farm. Steer with **A/D**, brake with **Space** (front) and **S** (rear). Release the controls and tap **I** if the HUD asks you to rearm. This course shares the assisted MT-07 tune and F2 presets with [Ride.cmd](Ride.cmd), which still opens the parking lot.
+
+- **Home** starts a fresh run on the 880 m (0.55 mi) Winchester straight. Compare acceleration or brake applications at the 60 ft, 330 ft, 1/8 mi, 1,000 ft and 1/4 mi boards.
+- **N** jumps to the next of eight starts. Try two taps from Home for the orchard bends or five for the truss bridge. Look right with the arrow key on the first crossing to see the river landing.
+- **R** stops and realigns you in the forward right lane nearby. Release the controls after any reset. The HUD warns about reverse travel, collisions and leaving the route.
+- The map shows position along the loop and distance to the next start. Cross every sector in order to count a lap. N and Home clear lap credit. A local R recovery preserves it.
+
+The fictional route has flat pavement, static scenery and no traffic. The bridge rails block the bike. Some roadside objects are decorative. The grass has the same grip as asphalt and the bike stops beyond the course boundary. See the [road tests](Docs/TEST_PLAN.md#flint-bend).
+
 ## Controller bench
 
 Open [Controller.cmd](Controller.cmd) or press **F4** during a ride. The bike and scoring pause. The demo works without hardware. Drag A1 through A5 for steering, throttle, clutch, front brake and rear brake. Try several at once and click **Tap** on the shift rows. Counts in this panel are separate from requests delivered during riding.
@@ -44,7 +55,7 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Steer left / right | A / D | Left stick X |
 | Look, release to center | Arrow keys | Right stick |
 | Cycle helmet, side, front and rear views | V | Keyboard |
-| Return to start and helmet | R | Top face button |
+| Reset to start in lot or recover nearby on Flint Bend | R | Top face button |
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
 | Controller bench | F4 | Keyboard and mouse |
@@ -62,7 +73,7 @@ The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coa
 1. Press **F2** anywhere on the course. Movement and scoring freeze at the current pose. The display holds your last inputs. Drag a slider or click its number, type a value and press Enter. Hover over the number for the range and factory value. Changed rows turn mint.
 2. Use **Drive & brakes** for acceleration and speed limits, throttle response, rider weight, drive torque, extra coast drag and both brakes. The MT-07 uses 100% drive torque by default. Legacy mode includes the old power taper instead of rider weight and torque. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.
 3. Add **Session notes** about what worked or felt wrong. To keep a separate copy, type a name and click **Save preset**. Choose **Presets** and click a saved name to load it. Existing names require a second click to overwrite. Names allow 1–48 English letters, digits, spaces, hyphens and underscores.
-4. Release the riding controls and press **F2**, **Esc** or **Resume**. The bike continues from its previous speed. **R** returns to spawn without losing your tune. Use **F3** during a ride to see steering, lean, brake and throttle requests, frame rate, resets and simulation hitches.
+4. Release the riding controls and press **F2**, **Esc** or **Resume**. The bike continues from its previous speed. **R** resets without losing your tune. Use **F3** during a ride to see steering, lean, brake and throttle requests, frame rate, resets and simulation hitches.
 
 ### Adjust steering feel
 

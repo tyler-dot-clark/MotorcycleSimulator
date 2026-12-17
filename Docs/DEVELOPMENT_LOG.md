@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-16 — Flint Bend road environment
+
+**Scope.** [Flint Bend](../README.md#flint-bend) at 7f988b8 brings forward part of R01 for testing. The fictional 5,176.24 m loop follows the visual themes of the director's Winchester Road and Flint River references. No imagery was imported. The separate map, instanced buildings, bridges, groves, surface material, route HUD and recovery controls use the existing assisted MT-07. Ride.cmd still defaults to PracticeLot.
+
+**Build and fixes.** Used UE 5.9 on Win64, MSVC 14.52.37032 and SDK 10.0.26100.0. The first asset run without rendering failed during material generation. Ran UnrealEditor-Cmd.exe with the project, -run=pythonscript -script=<absolute Tools/CreateFlint.py> -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nop4 -nosplash -nosound -AllowCommandletRendering -RenderOffscreen -NoLiveCoding. Output confirmed assets saved, zero errors and zero warnings. Fixed the UpperBound include and braced a logging branch after C++ compile errors. Repeated Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<absolute uproject> -WaitMutex -MaxParallelActions=4. Successful incremental builds included a 12-action rebuild of the station fix and a final 4-action unity build after commit (compile, two links, metadata, exit 0). Newer-than-preferred compiler, Fab dependency and unavailable non-Windows platform SDK notices persisted.
+
+**Driving.** Ran [VerifyFlint.ps1](../Tools/VerifyFlint.ps1) -Rate 30, 60 and 120 in separate unattended -game -nullrhi -benchmark processes. The first 60 Hz trial failed the station check. A chord projection could put a curved spawn behind its station. The corrected projection follows the interpolated normal and sector selection tolerates 1 mm of roundoff. Repeated with the [road gates](TEST_PLAN.md#flint-bend) including all starts, Home, swept rail impact, R recovery and field stop. Each rail run stopped at zero speed with Y between 3.926 and 3.928 m. The lap uses scripted throttle and steering after the simulated key tests. Results use simulation time and factory settings.
+
+| Frame Hz | W to 60 mph (s / m) | Both brakes to rest (s / m) | Lap (s) | Max lane error (m) | Dropped frames |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 4.533 / 66.721 | 2.500 / 32.399 | 381.57 | 0.189 | 0 |
+| 60 | 4.517 / 66.064 | 2.500 / 32.156 | 381.53 | 0.190 | 0 |
+| 120 | 4.517 / 65.956 | 2.483 / 32.112 | 381.53 | 0.191 | 0 |
+
+**Rendering.** VerifyFlint.ps1 -Rate 30 -Views passed with seven fresh 1600 × 900 offscreen captures. Checked pavement, neighborhood, woods, river, both crossings, rider view and navigation across iterations. Reduced sunlight reflections after a washed-out instrument panel and moved the river sign clear of the HUD in the truss view. Excluded distant trees, ridges and broad ground meshes from shadow casting after a virtual shadow map job queue overflow. The warning did not recur in the final capture log. Editor widget registration warnings persisted. Final view setup logged 0.369 s for 1,716 road spans, 4,045 trees, 538,993 procedural triangles, 775 tiles and 6,277 instances in 45 batches. This excludes startup and GPU warm-up.
+
+**Regressions and limits.** VerifyRide.ps1 -Rate 60 passed both by itself and with -LegacyRide, 20 resets per run. With -Inputs it passed 24 calibration and 43 buffer checks, zero physical devices enumerated. Local tuning and controller file hashes matched the original set. No manual foreground lap, launcher double-click, USB rig, traffic, tire behavior, packaging or physical validation tested. See [KI-09](KNOWN_ISSUES.md) for performance and presentation checks.
+
 ## 2026-12-16 — Sprint 03 inputs, presets and controller bench
 
 **Scope.** 4ab5c9e addresses M04. 5874504 adds [M03 and the F4 bench](../README.md#controller-bench). FRiderBuffer delivers ordered requests at the first fixed step. FRiderRig maps five levels and four switches from the demo or an explicitly selected Windows joystick. SRiderBench and FRiderProfile keep calibration independent of F2. The Win64 adapter uses the existing Windows SDK DirectInput 8 libraries with foreground, nonexclusive access. It avoids a new installation and a dependency on a beta or deprecated UE plugin. Clutch, starter and shifts are requests only. Kill and deliberate rearm control a provisional drive inhibit.
