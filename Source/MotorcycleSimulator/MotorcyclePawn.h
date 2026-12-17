@@ -24,6 +24,8 @@ public:
 	int32 GetResetCount() const { return ResetCount; }
 
 private:
+	friend class FRideTuning;
+	void PreviewTuning();
 	void UpdateCourse(const FVector& Previous, float DeltaSeconds);
 	void UpdateView(float DeltaSeconds, float TravelCm);
 
@@ -50,6 +52,18 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="Helmet", meta=(ClampMin="0", ClampMax="1"))
 	float RollFraction = 0.35f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Helmet", meta=(ClampMin="0", ClampMax="110", Units="deg"))
+	float LookYawLimit = 65.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Helmet", meta=(ClampMin="0", ClampMax="45", Units="deg"))
+	float LookPitchLimit = 20.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Helmet", meta=(ClampMin="1", ClampMax="20"))
+	float LookResponse = 8.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Cockpit", meta=(ClampMin="0", ClampMax="30", Units="deg"))
+	float BarAngle = 12.f;
 
 	FTransform Start;
 	ECourseStage Stage = ECourseStage::RightGate;

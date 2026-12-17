@@ -9,8 +9,96 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "InputKeyEventArgs.h"
 #include "Misc/App.h"
+#include "MotorcyclePawn.h"
+#include "RideTuning.h"
+#include "SRideTuning.h"
 #include "UnrealClient.h"
+
+void ARiderController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	if (!Bike || !IsLocalPlayerController()) return;
+
+	FString Directory = FPaths::ProjectSavedDir() / TEXT("Tuning");
+	const TCHAR* Args = FCommandLine::Get();
+	if (FParse::Param(Args, TEXT("TuningTest")))
+	{
+		Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Tuning") / FGuid::NewGuid().ToString();
+	}
+	else if (FApp::IsUnattended() || FParse::Param(Args, TEXT("RideTest")) || FParse::Param(Args, TEXT("RideViews")))
+	{
+		return; // Regression runs always use factory values and never touch rider files.
+	}
+	Tuning = MakeShared<FRideTuning>(*Bike, *this, Directory);
+}
+
+bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
+{
+	if (Params.Event == IE_Pressed && Tuning)
+	{
+		if (Params.Key == EKeys::F2)
+		{
+			if (IsTuningOpen()) CloseTuning();
+			else OpenTuning();
+			return true;
+		}
+		if (Params.Key == EKeys::F3)
+		{
+			bTelemetry = !bTelemetry;
+			return true;
+		}
+	}
+	return IsTuningOpen() || Super::InputKey(Params);
+}
+
+void ARiderController::OpenTuning()
+{
+	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	if (!Viewport) return;
+	FlushPressedKeys();
+	Tuning->BeginEdit();
+	Panel = SNew(SRideTuning).Model(Tuning).Rider(this);
+	Viewport->AddViewportWidgetContent(Panel.ToSharedRef(), 100);
+	SetShowMouseCursor(true);
+	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Panel).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void ARiderController::CloseTuning()
+{
+	if (!Panel) return;
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
+	FlushPressedKeys();
+	if (auto* Viewport = GetWorld()->GetGameViewport())
+	{
+		Viewport->RemoveViewportWidgetContent(Panel.ToSharedRef());
+	}
+	Panel.Reset();
+	if (!Tuning->SaveSession())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not autosave tuning: %s"), *Tuning->Message());
+	}
+}
+
+void ARiderController::FinishTuning()
+{
+	if (!Tuning) return;
+	if (Panel) CloseTuning();
+	else if (!Tuning->SaveSession())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not save final tuning: %s"), *Tuning->Message());
+	}
+	Tuning.Reset();
+}
+
+void ARiderController::OnUnPossess()
+{
+	FinishTuning();
+	Super::OnUnPossess();
+}
 
 void ARiderController::SetupInputComponent()
 {
@@ -63,6 +151,7 @@ void ARiderController::SetupInputComponent()
 
 void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	FinishTuning();
 	if (RiderContext)
 	{
 		IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().RemoveAll(this);

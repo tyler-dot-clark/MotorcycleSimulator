@@ -18,7 +18,7 @@ public:
 	UBikeVisuals();
 
 	/** Travel since last frame in cm. Positive roll and steering move the rider right. */
-	void UpdatePose(float LeanDegrees, float Steer, float DistanceCm, float SpeedKmh);
+	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, float SpeedKmh);
 
 protected:
 	virtual void BeginPlay() override;

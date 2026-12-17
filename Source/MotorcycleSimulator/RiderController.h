@@ -7,6 +7,8 @@
 
 class UInputAction;
 class UInputMappingContext;
+class FRideTuning;
+class SRideTuning;
 
 UCLASS()
 class MOTORCYCLESIMULATOR_API ARiderController : public APlayerController
@@ -19,12 +21,29 @@ public:
 	void RequireNeutral();
 	bool IsAwaitingNeutral() const { return bAwaitingNeutral; }
 	virtual void FlushPressedKeys() override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+	bool IsTuningOpen() const { return Panel.IsValid(); }
+	bool ShowTelemetry() const { return bTelemetry || IsTuningOpen(); }
+	TSharedPtr<FRideTuning> GetTuning() const { return Tuning; }
+#if WITH_DEV_AUTOMATION_TESTS
+	TSharedPtr<SRideTuning> GetTuningPanel() const { return Panel; }
+#endif
+	void CloseTuning();
 
 protected:
+	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FRideTuning;
+	void OpenTuning();
+	void FinishTuning();
+	TSharedPtr<FRideTuning> Tuning;
+	TSharedPtr<SRideTuning> Panel;
+	bool bTelemetry = false;
+
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float ThrottleUnitsPerSecond = 9.f;
 

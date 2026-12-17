@@ -11,6 +11,6 @@ public class MotorcycleSimulator : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
-		PrivateDependencyModuleNames.Add("ApplicationCore");
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Json", "Slate", "SlateCore" });
 	}
 }

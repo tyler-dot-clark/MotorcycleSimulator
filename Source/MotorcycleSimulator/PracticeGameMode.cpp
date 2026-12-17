@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
+#include "RideTuning.h"
 
 APracticeGameMode::APracticeGameMode()
 {
@@ -60,7 +61,26 @@ void APracticeHUD::DrawHUD()
 	default: break;
 	}
 	if (Ride.IsBlocked()) Prompt = TEXT("Blocked   /   R to reset");
-	if (Rider->IsAwaitingNeutral()) Prompt = TEXT("Release all controls");
+	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
-	Label(Prompt, 40, 127, Ride.IsBlocked() || Rider->IsAwaitingNeutral() ? Amber : White);
+	Label(Prompt, 40, 127, Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);
+	if (const auto Tune = Rider->GetTuning())
+	{
+		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2   Tune      F3   Telemetry"), 40, 167, Mint);
+		if (Rider->ShowTelemetry())
+		{
+			DrawRect(Dark, 24*S, 197*S, 244*S, 136*S);
+			Label(TEXT("RIDE DATA"), 40, 207, Mint);
+			Label(FString::Printf(TEXT("Steer     %+.2f     Lean   %+.1f°"), Input.Steer, Ride.GetLeanDegrees()), 40, 231, White);
+			Label(FString::Printf(TEXT("Throttle   %.0f%%       FPS   %.0f"), 100.f * Input.Throttle, 1.f / FMath::Max(.0001f, GetWorld()->GetDeltaSeconds())), 40, 254, White);
+			Label(FString::Printf(TEXT("Front   %.0f%%       Rear   %.0f%%"), Input.FrontBrake * 100.f, Input.RearBrake * 100.f), 40, 277, White);
+			Label(FString::Printf(TEXT("Resets   %d       Hitches   %d"), Bike->GetResetCount(), Ride.GetDroppedFrames()), 40, 300, White);
+		}
+		if (Tune->HasError() && !Rider->IsTuningOpen())
+		{
+			DrawRect(Dark, 24*S, 338*S, 244*S, 34*S);
+			Label(TEXT("F2   Check preset error"), 40, 346, Amber);
+		}
+	}
 }

@@ -370,6 +370,12 @@ void APracticeGameMode::StartPlay()
 {
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("TuningTest")))
+	{
+		extern void StartTuningVerification(APracticeGameMode* Mode);
+		StartTuningVerification(this);
+		return;
+	}
 	const bool bViews = FParse::Param(FCommandLine::Get(), TEXT("RideViews"));
 	if (GetWorld()->WorldType == EWorldType::Game && (bViews || FParse::Param(FCommandLine::Get(), TEXT("RideTest"))))
 	{

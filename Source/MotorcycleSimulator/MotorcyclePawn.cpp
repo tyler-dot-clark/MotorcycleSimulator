@@ -32,8 +32,7 @@ void AMotorcyclePawn::BeginPlay()
 {
 	Super::BeginPlay();
 	Start = GetActorTransform();
-	Helmet->SetFieldOfView(HorizontalFOV);
-	UpdateView(0.f, 0.f);
+	PreviewTuning();
 	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
 		*Start.GetLocation().ToString(), EyeHeight, HorizontalFOV);
 }
@@ -42,6 +41,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
+	if (Rider && Rider->IsTuningOpen()) return;
 	const FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
 	if (Input.bReset)
 	{
@@ -81,13 +81,19 @@ void AMotorcyclePawn::UpdateCourse(const FVector& Previous, float DeltaSeconds)
 	}
 }
 
+void AMotorcyclePawn::PreviewTuning()
+{
+	Helmet->SetFieldOfView(HorizontalFOV);
+	UpdateView(0.f, 0.f);
+}
+
 void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 {
 	const auto& Controls = Ride->GetCommands();
 	const float Roll = Ride->GetLeanDegrees();
-	Bike->UpdatePose(Roll, Controls.Steer, TravelCm, Ride->GetSpeedKmh());
-	HeadYaw = FMath::FInterpTo(HeadYaw, 65.f * Controls.LookYaw, DeltaSeconds, 8.f);
-	HeadPitch = FMath::FInterpTo(HeadPitch, 20.f * Controls.LookPitch, DeltaSeconds, 8.f);
+	Bike->UpdatePose(Roll, BarAngle * Controls.Steer, TravelCm, Ride->GetSpeedKmh());
+	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
+	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
 	const double Angle = FMath::DegreesToRadians(double(Roll));
 	const double Offset = EyeHeight - 30.;
 	Helmet->SetRelativeLocationAndRotation(

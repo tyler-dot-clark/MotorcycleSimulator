@@ -49,10 +49,15 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 		{
 			Speed = FMath::Max(0.f, Speed - float(Step) * (Braking > 0.f ? Braking : CoastDeceleration));
 		}
+		else if (Speed > CruiseSpeed)
+		{
+			// Easing down to a newly lowered setting avoids an instantaneous jump in speed.
+			Speed = FMath::Max(CruiseSpeed, Speed - float(Step) * DriveAcceleration);
+		}
 		else
 		{
-			const float Taper = FMath::Clamp((CruiseSpeed - Speed) / (0.2f * CruiseSpeed), 0.f, 1.f);
-			Speed += float(Step) * Commands.Throttle * DriveAcceleration * Taper;
+			const float Taper = FMath::Clamp((CruiseSpeed - Speed) / (TaperFraction * CruiseSpeed), 0.f, 1.f);
+			Speed = FMath::Min(CruiseSpeed, Speed + float(Step) * Commands.Throttle * DriveAcceleration * Taper);
 		}
 
 		// Limit full-lock yaw before scaling by intent so partial steering stays proportional.

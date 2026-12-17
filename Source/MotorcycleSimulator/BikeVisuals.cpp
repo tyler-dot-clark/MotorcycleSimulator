@@ -247,7 +247,7 @@ void UBikeVisuals::BeginPlay()
 	}
 }
 
-void UBikeVisuals::UpdatePose(float LeanDegrees, float Steer, float DistanceCm, float SpeedKmh)
+void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, float SpeedKmh)
 {
 	if (!Steering)
 	{
@@ -255,7 +255,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float Steer, float DistanceCm, 
 	}
 	SetRelativeRotation(FRotator(0, 0, LeanDegrees));
 	const FVector Axis = (BikeArt::Headstock - BikeArt::FrontHub).GetSafeNormal();
-	Steering->SetRelativeRotation(FQuat(Axis, FMath::DegreesToRadians(12.f * Steer)));
+	Steering->SetRelativeRotation(FQuat(Axis, FMath::DegreesToRadians(BarDegrees)));
 
 	WheelDegrees = FMath::UnwindDegrees(WheelDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::RadiusCm));
 	const FRotator Spin(WheelDegrees, 0, 0);
