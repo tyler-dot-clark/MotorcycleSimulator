@@ -1,5 +1,40 @@
 # Development log
 
+## 2026-12-16 — First playable, Phase B
+
+**Rideable demonstrator.** Local baseline a5a8fa7, integrated map and gameplay cc91dd5, final runtime and regression tools ba671bc. The director authorized movement beyond the stationary Assignment 002. Three independent contributors owned lot, bike and input files in the same workspace. Integration, builds and standalone tests ran serially. No external pushes, purchases, installations, engine edits or global configuration changes.
+
+### Build and launch record
+
+- Used the [README command](../README.md) with `-MaxParallelActions=4` for MotorcycleSimulatorEditor Win64 Development. UE 5.9.0 CL 61469031, MSVC 14.52.37032 and SDK 10.0.26100.0. First integration succeeded with 12 actions including C++ compiles and DLL link. Verification build succeeded with six actions. Presentation and screenshot revision succeeded with nine actions including a fresh link. Final check after the code checkpoint succeeded with zero actions. All returned 0. Neither clean rebuild nor packaged game attempted.
+- One PowerShell invocation failed to parse the unquoted plugin list before Unreal started. Quoting it resolved the error. Generated the tracked level once with `UnrealEditor-Cmd.exe <project> -run=pythonscript -script=<absolute path to Tools/CreatePracticeMap.py> "-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities" -unattended -nop4 -nosplash -nosound -nullrhi -NoLiveCoding -log=CreatePracticeMap.log`. Reported zero errors and warnings. No permanent scripting dependency. Token remained blank after commandlet and game launches.
+- Initial smoke test with `-game -unattended -NoLiveCoding -nop4 -nosound -nosplash -nullrhi -benchmark -seconds=3 -fps=60` and absolute log Saved/Logs/FirstStart.log loaded /Game/Maps/PracticeLot and PracticeGameMode. First rendered test exposed solid rectangles instead of instrument digits. Restored UTextRenderComponent's default material, adjusted the HUD font and lot colors, enabled project FXAA and repeated the tests below.
+- Diagnostics included the existing MSVC preference and Fab dependency warnings. Standalone logs contained engine warnings from TextureGraph serialization, ModelContextProtocol licensing and EditorDataStorageUI widget registration. Platform enumeration validated Win64 and reported unavailable non-Windows SDKs. No game errors or ensures in the final automated logs. Git indicated LF to CRLF normalization and the baseline diff check flagged inherited template whitespace. Later changes passed the whitespace check.
+
+### Measured gameplay
+
+Used [VerifyRide.ps1](../Tools/VerifyRide.ps1) as in the [test plan](TEST_PLAN.md) with default tuning, UE Editor standalone game, local player and injected keyboard transitions through InputKey and Enhanced Input. The three headless runs at fixed game deltas each returned 0, reported zero failures and had no dropped-step frames. Logs are under Saved/Logs/RideTest-{30,60,120}.log. These rates describe simulated time. Render throughput is unknown.
+
+| Fixed rate | Time to 15 km/h | Peak | Brake entry | Front stop | Rear stop | Both stop |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 Hz | 2.900 s | 21.960 km/h | 15.072 km/h | 4.357 m | 7.272 m | 2.719 m |
+| 60 Hz | 2.900 s | 21.960 km/h | 15.030 km/h | 4.333 m | 7.230 m | 2.702 m |
+| 120 Hz | 2.900 s | 21.960 km/h | 15.008 km/h | 4.319 m | 7.208 m | 2.693 m |
+
+Each brake result repeated three times per rate to the shown precision. Straight-line displacement measured from the brake request boundary to the first sample below 0.2 m/s sustained for 0.5 s. Inactive channels stayed at zero, minimum speed was zero. Largest distance change versus 60 Hz was 0.63%, below the 5% investigation threshold.
+
+| Area | Source and runtime evidence |
+| --- | --- |
+| PL-01 spawn and camera | PracticeLot.umap, PracticeGameMode, MotorcyclePawn and BikeVisuals compiled and loaded. Three consecutive `-Rate 30 -Views` runs at 1440 × 810 offscreen DX12 each found one lot and one possessed bike at (-5000, -1200, 96) cm with active helmet view. Center and ±65° yaw reference images showed the lane, cockpit or edge grip as expected without apparent camera intersection. Compared all nine repeat images with reviewed references using 14,400 sampled pixels per image. Mean absolute RGB channel differences ≤0.113 on a 0–255 scale. Pitch extremes unreviewed. |
+| Presentation and speed | Saved/Screenshots/WindowsEditor contains HelmetCenter, HelmetLeft, HelmetRight (00001 reference and 00002–00004 repeats), HelmetMoving and BikeProfile PNGs. Both displays showed 0 at rest and 16 at 15.61 km/h. Exterior capture confirmed the red standard bike silhouette. RideViews-30 logs and rotated copies contain the results. |
+| PL-02 input | RiderController, RiderCommands and AssistedRide compiled. W reached full command. Space and S produced separate 1/0, 0/1 and 1/1 requests. D then A produced both lean signs and ordered turns. R reset the same pawn. Arrow left/right reached look limits. Explicit FlushPressedKeys cleared drive. Physical keyboard, OS focus recovery, controller travel and reconnect remain untested. |
+| PL-03/04 rest and drive | Following 2 s settle, each 30 s idle interval measured zero displacement, speed and collision roll. One straight run per rate gave zero lateral displacement and met acceleration and speed limits. At 22 s sustained W the 101 cm front half-extent stopped at the x=6000 cm wall with pawn x=5899 cm and speed zero. |
+| PL-05/06 brakes and turns | Stops met the proposed limits above. Three routes per rate crossed right and left gates without blocking hits. Recorded turn minimum ≥10.98 km/h, route peak ≤13.70 km/h, visual lean up to ±6.82°. No dynamic fall model. |
+| PL-07/08 box and reset | Two consecutive hits and one deliberate miss per rate. At 60 Hz hit centers were (43.668, 11.812) m and the miss (38.652, 11.813) m. All 18 resets per rate, including five rolling, passed pose, neutral, stage, speed and single-pawn checks at 0.3 s. Not the full alternating protocol. Exact score latency unmeasured. |
+| Remaining acceptance | Physical gamepad, interactive rider feel, continuous 10-minute mixed session, PL-09 performance and packaged target not run. Launcher paths were checked. Interactive Ride.cmd launch remains a manual check. The automated test uses UnrealEditor-Cmd.exe with unattended focus handling. |
+
+All behavior above is provisional and has no independent physical validation. The assisted solver keeps the collision box upright, sweeps through Chaos and uses cosmetic lean. See the [physics specification](PHYSICS_SPEC.md). Next check is an interactive keyboard ride followed by device recovery and rendered performance testing.
+
 ## 2026-12-16 — First playable, Phase A
 
 Reviewed Assignment 001, sources, targets, configuration and all 21 candidate files. No prior commits, remotes, active Editor or Live Coding. Disabled the unused Android File Server and network setting. Kept an explicit empty SecurityToken because the installed plugin writes a new GUID for its default auto value. No nonempty credential assignments found in the candidate scan. Excluded local config overrides, crypto files, signing stores and environment files. Checked generated output, backup, IDE and plugin paths against representative authored paths with git check-ignore.

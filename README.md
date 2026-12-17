@@ -2,7 +2,22 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**Assignment 001 baseline, 2026-12-16.** The blank project module compiled for the Development Editor target. There is no rideable motorcycle, custom map or exercise yet. Runtime, performance and physical accuracy remain untested in this assignment.
+**First playable, Win64 Development Editor.** A single assisted motorcycle on a closed 120 × 80 m course. The provisional drive and brake gains serve this exercise only. Full sprint acceptance and physical validation are open.
+
+## Ride
+
+Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. On this PC the Editor DLL has already been built. The launcher opens a 1600 × 900 standalone game using UE 5.9. Click inside the game, release all controls, then press W. Close the game with Alt+F4. Another option is to open the project and select Play → Standalone Game. The map builds its geometry when play begins.
+
+| Action | Keyboard | Gamepad mapping |
+| --- | --- | --- |
+| Accelerate | W | Right trigger |
+| Front brake | Space | Left trigger |
+| Rear brake | S | Bottom face button |
+| Steer left / right | A / D | Left stick X |
+| Look, release to center | Arrow keys | Right stick |
+| Return to start | R | Top face button |
+
+Follow the mint arrows. Tap W to keep the display near 12 km/h. Hold D at the first bend and change to A near the first cone gate. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below 0.72 km/h for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls. The onboard and overlay displays use km/h.
 
 ## Build the Editor target on Windows x64
 
@@ -16,13 +31,18 @@ $project = (Resolve-Path .\MotorcycleSimulator.uproject).Path
 $LASTEXITCODE
 ```
 
-Check the exit code, action list and warnings. A zero exit code with "Target is up to date" means the previous outputs were accepted. See [the baseline record](Docs/DEVELOPMENT_LOG.md) for the explicit compile, tool versions and diagnostics. Open the `.uproject` in UE 5.9 to inspect the template. The game default points to `/Engine/Maps/Templates/OpenWorld`.
+Check the exit code, action list and warnings. A zero exit code with "Target is up to date" means the previous outputs were accepted. For another installation set `UE59_ROOT` in the launching shell. To run directly from the same PowerShell session use
+
+```powershell
+& "$engine\Engine\Binaries\Win64\UnrealEditor.exe" $project -game -windowed -ResX=1600 -ResY=900 -NoLiveCoding -nosplash
+```
 
 ## Project layout
 
 - `Source/` holds the game and Editor targets and the single `MotorcycleSimulator` runtime module.
 - `Config/` contains the project defaults. Keep Android File Server disabled and its token empty in tracked configuration. Review local overrides and credentials before staging.
-- `Content/` is reserved for authored assets. It currently has only empty directories, which Git does not track.
+- `Content/Maps/PracticeLot.umap` is the game and editor default. It stores the game mode override, course actor and rider start. Its one-time creation script is in `Tools/`. No regeneration is needed.
+- `Tools/VerifyRide.ps1` runs the [automated game checks](Docs/TEST_PLAN.md). Logs and captures stay under `Saved/`.
 - `.vsconfig` describes requested Visual Studio components. Generated solutions, build output and local backups are ignored. Check binary-only plugins for required vendor files before adding them.
 
 ## Development guide
@@ -34,6 +54,6 @@ Check the exit code, action list and warnings. A zero exit code with "Target is 
 | Input, simulation and presentation boundaries | [Architecture](Docs/ARCHITECTURE.md) |
 | Provisional model, units and validation | [Physics specification](Docs/PHYSICS_SPEC.md) |
 | Milestones and weekly cadence | [Roadmap](Docs/ROADMAP.md) |
-| Next assignment and 50-hour plan | [Sprint 01](Docs/SPRINT_01.md) |
+| Sprint status and original 50-hour plan | [Sprint 01](Docs/SPRINT_01.md) |
 | Reproduction steps and measurements | [Test plan](Docs/TEST_PLAN.md) |
 | Work performed and known issues | [Development log](Docs/DEVELOPMENT_LOG.md) |

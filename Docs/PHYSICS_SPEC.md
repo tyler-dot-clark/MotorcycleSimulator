@@ -1,29 +1,22 @@
 # Physics specification
 
-**Status — proposed only.** Assignment 001 introduced no dynamics, tuning data or physical tests. The 450 cc designation is a design reference. Displacement alone supplies no torque curve, mass distribution or tire properties. All start values and limits below are provisional.
+**Status — assisted flat-lot prototype.** All gains and limits are provisional. The 450 cc description is a styling reference. No independent motorcycle measurements have been used to tune or validate this model.
 
-## Model boundaries
+## Implemented approximation
 
-Use SI units internally. Record mass in kg, distance in m, speed in m/s, force in N, torque in N m, angles in radians and time in seconds. Convert speed to km/h by multiplying by 3.6. Display RPM from angular speed in rad/s using 60 / (2 pi). Declare every Unreal API unit at the adapter and test conversions including 100 cm per m. Check force and torque scaling separately before tuning.
+UAssistedRide integrates forward-only scalar speed in m/s and heading on the game thread. It converts distance to cm at the Unreal movement boundary and speed to km/h by multiplying by 3.6. +X is forward, +Y is right and positive steering turns right. All angular rates are in radians/s before conversion to Unreal degrees. The editable defaults are in AssistedRide.h.
 
-Use a bike-local forward, right and up basis. Project velocity onto the ground plane for speed and onto the forward axis for signed travel. Positive steer requests a right turn. Define positive reported lean as rightward and explicitly test the engine rotation conversion. Keep visual camera roll separate from chassis roll.
+| Operation | Default and assumptions |
+| --- | --- |
+| Time | One clamped input snapshot per game frame. Accumulate 1/120 s steps, at most eight per frame. Retain fractional time and drop excess whole steps on a hitch. Count affected frames and warn once. Input ramps are frame-based. |
+| Support | A center visibility trace each frame reaches 5 cm below the box. Missing support sets speed to zero. Height is fixed on this flat course. No slope, suspension or airborne motion. |
+| Drive | Full request gives 1.5 m/s². Acceleration tapers linearly over the final 20% toward 6.1 m/s (21.96 km/h). Releasing drive coasts at 0.25 m/s² after the throttle ramp ends. |
+| Braking | Front and rear request up to 2.0 and 1.2 m/s² independently. Any braking overrides drive and coast. Sum the two decelerations and stop at zero without reversing. No axle load transfer, slip, tire forces, engine, clutch or transmission. |
+| Steering | Yaw rate equals speed times signed steer divided by 12 m. Integrate distance using midpoint heading. No pivoting at rest or lateral slip. Bars rotate visually up to 12°. |
+| Balance | Lock collision roll and pitch upright. Visual lean target is atan(speed² × steer / (9.81 × turn radius)), in degrees, limited to ±18°. Interpolate toward it at 6/s. The helmet follows the lean with 35% roll. No balance torques, countersteering, falls or rider mass. |
+| Contact | An upright 202 × 74 × 188 cm box with 2 cm floor clearance sweeps through the Chaos scene. Check final rotated overlap when steering. A blocking hit stops drive motion, with no bounce, sliding, damage or automatic recovery. Reset if stuck. Wheel rotation uses 32 cm cosmetic radius. |
 
-## Parking lot approximation
-
-Use one Chaos body for collision and motion. Test a simple ground support shape first. Apply bounded longitudinal force along the surface only while supported. Measure friction and coasting before adding extra drag. Use the same support state for all drive and brake calculations.
-
-| Editable quantity | Starting hypothesis | Check before acceptance |
-| --- | --- | --- |
-| Combined mass | 260 kg including rider | Verify actual body mass and measured straight-line response. |
-| Maximum drive acceleration | 1.5 m/s² | Taper drive near 22 km/h and check PL-04. Avoid teleporting or hard-clamping velocity. |
-| Front and rear deceleration requests | 2.0 and 1.2 m/s² at full command | Test each channel and their sum. These are software gains, not measured brake performance. |
-| Assisted turn | 12 m nominal radius at full intent on the course | Limit yaw response with speed. Check both signs and avoid pivoting at rest. |
-| Stabilization | Upright target at rest, limited lean while moving | Make restoring gain, damping, torque limit and lean cap editable. Log saturation and oscillation. |
-| Step timing | Start with a 1/120 s physics step if supported by the chosen integration path, at most 8 catch-up steps per frame | Record actual step times and overruns. Compare identical inputs at 30, 60 and 120 render FPS. |
-
-In assisted mode, blend out drive under braking. Sum front and rear requests separately from throttle and oppose the direction of travel. Bound the braking impulse to prevent a sign flip near zero speed. Hold at rest on level ground. This first model does not resolve wheel slip or axle load transfer. Explicitly report that limitation in test results.
-
-Use speed-dependent yaw and damped roll assistance with bounded torques. Start with an upright body if necessary and identify any cosmetic lean in the UI or test notes. Avoid correcting a moving body by overwriting its transform. Tune the view for comfort independently. Assistance must be visible to the rider and logged.
+This deliberately replaces the proposed 260 kg dynamic chassis with a kinematic collision shape. The movement component owns motion exclusively. The box never simulates a second motion path. Assist is always enabled and shown on the display. The [development log](DEVELOPMENT_LOG.md) records software tests.
 
 ## Later models and evidence
 

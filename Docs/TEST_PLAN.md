@@ -14,9 +14,27 @@ $LASTEXITCODE
 
 Check `git status --short --branch --untracked-files=all` and `git remote -v`. Use `git check-ignore -v --no-index` with representative paths under Binaries, Intermediate, DerivedDataCache, Saved, Backup and Plugins. Verify that the descriptor, module rules, defaults, authored maps, assets and documentation remain visible. [Actual results](DEVELOPMENT_LOG.md) belong in the log.
 
+## Standalone regression checks
+
+Run after building the Editor target. From the project root in PowerShell use
+
+```powershell
+foreach ($rate in 30, 60, 120) {
+    .\Tools\VerifyRide.ps1 -Rate $rate
+}
+.\Tools\VerifyRide.ps1 -Rate 30 -Views
+```
+
+The script uses UnrealEditor-Cmd.exe with the project path, `-game -unattended -NoLiveCoding -nop4 -nosound -nosplash -benchmark -fps=<rate>` and an absolute log under Saved/Logs. Supply `-Engine` for another UE 5.9 root. Only one process runs at a time.
+
+- `-nullrhi -seconds=450 -RideTest` runs without rendering. RideVerification.cpp injects simulated press/release events through the local player controller. It checks the default map, actor counts, view target, rest, sustained drive into the perimeter wall, three stops per brake combination, two ordered gate runs ending inside the box, a deliberate miss, repeated resets and a key flush. Stage 3 is a hit and 4 a miss. The log must contain `RideTest PASSED failures=0`. Inspect the measured summaries in RideTest-*.log.
+- `-RenderOffscreen -windowed -ResX=1440 -ResY=810 -seconds=10 -RideViews` saves center, left, right, moving and exterior PNGs under Saved/Screenshots. Inspect for lane visibility, clipping and display agreement with the logged speed rounded to km/h. The exterior camera is only used in this test. The wrapper also checks for fresh captures and errors.
+
+These switches require development automation support. Both runs use fixed game-frame deltas and bypass physical window focus. Render performance, OS keyboard behavior, hardware reconnection and manual handling require separate checks. Never infer rendered FPS from a simulation step.
+
 ## Parking lot protocol
 
-**Planned, not run.** Use the [PL thresholds](PROJECT_SPEC.md). Record pass, fail, blocked or not run per check and input device. Use a Development build in Standalone Game on the target PC with default assist settings. Record build identifier or working tree state, map revision, device model, mapping, tuning, frame cap and scalability. A missing gamepad blocks the gamepad checks.
+Use the [PL thresholds](PROJECT_SPEC.md) and compare against the [current evidence](DEVELOPMENT_LOG.md). Record pass, fail, blocked or not run per check and input device. Use a Development build in Standalone Game on the target PC with default assist settings. Record build identifier or working tree state, map revision, device model, mapping, tuning, frame cap and scalability. A missing gamepad blocks the gamepad checks.
 
 Use a level 120 m by 80 m dry lot. Mark a 60 m straight lane 4 m wide, opposing 90-degree arcs of 12 m centerline radius with 4 m gates at the exits, and a 4 m wide by 6 m long stop box after the turns. Leave clear runoff. Test straight-line braking independently of the turn course.
 

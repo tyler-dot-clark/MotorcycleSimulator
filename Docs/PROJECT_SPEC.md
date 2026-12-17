@@ -10,7 +10,7 @@ Build a personal, single-rider simulator for practicing control coordination, si
 
 Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with automatic clutch and balance assistance, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. Use a bounded low-speed drive request until the manual powertrain is ready.
 
-All numerical limits below are **proposed software acceptance thresholds**. They do not describe measured motorcycle behavior. No criterion has been exercised. Every row must pass to label this milestone accepted. Record unavailable hardware as blocked.
+All numerical limits below are **proposed software acceptance thresholds**. They do not describe measured motorcycle behavior. The first playable demonstrator uses a direct speed model in place of a powertrain. See the [development log](DEVELOPMENT_LOG.md) for the keyboard replay and rendered checks. Every row must pass to label this milestone accepted. Record unavailable hardware as blocked.
 
 | ID | Observable requirement |
 | --- | --- |

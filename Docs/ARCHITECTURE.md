@@ -1,34 +1,18 @@
 # Architecture
 
-## Observed baseline
+## First playable
 
-`MotorcycleSimulator.uproject` declares one runtime module at the Default phase and enables ModelingToolsEditorMode for Editor targets only. The Game and Editor target rules use build settings V8 and Unreal5_9 include order. The module registers FDefaultGameModuleImpl and lists Core, CoreUObject, Engine, InputCore and EnhancedInput. DefaultInput.ini selects Enhanced Input classes. There are no project input assets, pawn classes, project maps or motorcycle systems.
+The game and Editor targets use build settings V8 and Unreal5_9 include order. One runtime module registers FDefaultGameModuleImpl and depends on Core, CoreUObject, Engine, InputCore, EnhancedInput and privately ApplicationCore for device connection notifications.
 
-## Proposed first implementation
-
-Stay in the existing runtime module. Introduce types only when their behavior is needed. Keep the first vertical slice small enough to inspect in a single play session.
-
-```text
-keyboard / gamepad -> Enhanced Input -> device mapping -> rider commands
-future physical controls -> calibration and mapping ----^
-                                                        |
-                                      C++ simulation and assistance
-                                                        |
-                                       Chaos contacts and rigid body
-                                                        |
-                                post-step state and timestamped events
-                                  /             |                 \
-                           helmet camera    HUD and traces    exercise scoring
-```
-
-| Owner | Responsibility and boundary |
+| Owner | Live behavior |
 | --- | --- |
-| Game mode and lot | Choose the pawn and spawn transform. Own exercise start, reset and one active possession. Place gates, obstacles and stop box in the level. |
-| Player controller / adapter | Apply the active mapping, inversion, calibration, dead zones and digital ramps. Publish plain input values. Handle loss of focus, disconnect and reactivation. |
-| Motorcycle pawn | Own the collision body, visual mesh, camera attachment and one simulation component. Keep meshes and rider head motion independent of collision state. |
-| C++ simulation component | Consume one command snapshot per step, clamp values and compute drive, brake and assistance requests from configurable parameters. Submit forces through one physics path. |
-| Chaos | Own contact resolution, collision response, rigid-body pose and velocities. Read the completed state for telemetry. Avoid simultaneous transform integration in gameplay code. |
-| Presentation and exercise logic | Use read-only snapshots. Update the camera, display and scoring outside the physics step. Keep Blueprint assets limited to layout, tuning and presentation. |
+| PracticeLot.umap | Default map with one PlayerStart at (-5000, -1200, 96) cm facing +X, one APracticeLot and a level override for APracticeGameMode. The mode selects the controller, HUD and default pawn. Engine restart and possession spawn the single bike. |
+| APracticeLot | Builds the pavement, barriers, cones, paint and surroundings from instanced engine meshes during game initialization. Sun and sky are components on the actor. The editor viewport alone does not show the complete course. |
+| ARiderController | Installs a local Enhanced Input context. Converts [bindings](../README.md) into FRiderCommands on the game thread. Ramps throttle at 4 units/s and steering at 6 units/s. Brakes respond immediately. Analog mappings use dead zones of 0.05 for triggers and 0.20 for sticks. |
+| AMotorcyclePawn | Samples once per frame, handles reset and sends the snapshot to UAssistedRide. Tests ordered forward gate crossings and the stop box with ground-projected pawn center. Updates the camera and UBikeVisuals after motion. |
+| UAssistedRide | Sole writer of speed and motion. Integrates bounded fixed steps synchronously. Uses Chaos scene queries for support, sweeps and blocking overlaps. The box is kinematic. See [current assumptions](PHYSICS_SPEC.md). |
+| UBikeVisuals and APracticeHUD | Nonblocking, banked standard bike with articulated steering, wheel spin and numeric speed. Overlay shows km/h, assist, command bars, route prompts, reset and neutral cues. |
+| RideVerification.cpp | Development-only opt-in standalone tests from StartPlay. Controller key events are injected after actor ticks. Measurements use completed pawn state. See [test plan](TEST_PLAN.md). |
 
 ### Rider commands
 
@@ -44,9 +28,10 @@ Map devices before the simulation boundary. The solver must never poll a key, ga
 
 ### Timing and reset
 
-1. Capture a timestamped command snapshot on the game thread. Carry continuous values across physics steps and consume edges once. Use a supported thread-safe handoff if physics runs asynchronously.
-2. Apply drive and stabilization in the physics step using elapsed simulation seconds. See [physics assumptions](PHYSICS_SPEC.md). Keep UObject access and UI updates out of asynchronous computation.
-3. Publish completed speed, pose, roll, brake requests, assist status and contact events with step time. Interpolate presentation only. Measure before choosing a threading optimization.
-4. On reset, suspend drive, clear buffered input and integrator state, restore the designated spawn pose, zero linear and angular velocity, reset exercise events and snap camera smoothing. Resume on neutral input. Reuse the possessed pawn.
+A game-thread snapshot carries world time, normalized intent and the reset rising edge. Focus loss, key flushing or a device connection change clears command ramps. While unfocused the drive request is zero and the bike coasts. Startup, reconnection and reset require neutral before reactivation. The focus check is skipped for unattended and headless tests. Physical device recovery is still a manual test.
 
-Start with bounded editable properties and one tuning profile. Add a data asset once profiles need to be shared. Keep run-specific traces under `Saved/`. Preserve summarized evidence and settings in the [development log](DEVELOPMENT_LOG.md). Add scenario actors, traffic, crash reporting and physical adapters only against stable interfaces.
+Reset reuses the possessed actor. It returns the box to the captured BeginPlay pose and clears speed, lean, substep remainder, pending commands, head movement, gate progress and score. Wheel spin is cosmetic. The dropped-frame counter is session-wide. No async simulation or secondary movement component writes motion.
+
+Helmet defaults are -32 cm forward offset, 145 cm height, -13° pitch, 90° horizontal field of view and 35% roll coupling. Look reaches ±65° yaw and ±20° pitch relative to center. Tune the pawn and simulation component defaults in a subclass. The player camera follows a point above the leaning frame with reduced roll.
+
+A future physical model would hand motion ownership to a Chaos rigid body and submit forces in a supported physics step. Replace the kinematic solver when doing this. Keep calibrated hardware adapters on the command side and use completed state for display and exercises.
