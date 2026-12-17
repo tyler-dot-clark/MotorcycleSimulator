@@ -24,8 +24,14 @@ public:
 	const UAssistedRide& GetRide() const { return *Ride; }
 	ECourseStage GetStage() const { return Stage; }
 	int32 GetResetCount() const { return ResetCount; }
+	bool IsFlint() const { return bFlint; }
+	bool OffRoute() const { return bOffRoute; }
+	double RouteMetres() const { return Progress; }
+	int32 Laps() const { return Completed; }
+	void RequestStation(bool bHome);
 #if WITH_DEV_AUTOMATION_TESTS
 	const struct FNeutralBench* GetEngineBench() const { return Bench.Get(); }
+	TOptional<FVector2D> RoadTestInput;
 #endif
 
 private:
@@ -75,6 +81,13 @@ private:
 
 	int32 ViewIndex = 0;
 	FTransform Start;
+	void UpdateRoad();
+	bool bFlint = false;
+	bool bOffRoute = false;
+	double Progress = 0.;
+	int32 Completed = 0;
+	int32 NextSector = 1;
+	int32 PendingStation = INDEX_NONE;
 	ECourseStage Stage = ECourseStage::RightGate;
 	float StopTimer = 0.f;
 	float HeadYaw = 0.f;

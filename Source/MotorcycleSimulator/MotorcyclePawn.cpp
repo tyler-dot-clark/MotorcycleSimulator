@@ -6,6 +6,7 @@
 #include "Components/BoxComponent.h"
 #include "EngineBench.h"
 #include "Engine/World.h"
+#include "FlintScene.h"
 #include "RiderController.h"
 
 namespace
@@ -34,6 +35,7 @@ void AMotorcyclePawn::BeginPlay()
 {
 	Super::BeginPlay();
 	Start = GetActorTransform();
+	bFlint = GetWorld()->GetMapName().EndsWith(TEXT("FlintBend"));
 #if WITH_DEV_AUTOMATION_TESTS
 	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested())
 	{
@@ -51,14 +53,35 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	ARiderController* Rider = Cast<ARiderController>(GetController());
 	if (Rider) Rider->TickControls();
 	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen())) return;
-	const FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
-	if (Input.bReset)
+	FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
+#if WITH_DEV_AUTOMATION_TESTS
+	if (RoadTestInput && Input.bValid)
+	{
+		Input.Throttle = float(RoadTestInput->X);
+		Input.Steer = float(RoadTestInput->Y);
+	}
+#endif
+	if (Input.bReset || (Rider && PendingStation != INDEX_NONE))
 	{
 		Rider->RequireNeutral();
 #if WITH_DEV_AUTOMATION_TESTS
 		if (Bench) *Bench = FNeutralBench{};
 #endif
-		Ride->Reset(Start);
+		FTransform Restart = Start;
+		if (bFlint)
+		{
+			const auto& Route = FFlintRoute::Get();
+			if (PendingStation != INDEX_NONE)
+			{
+				Progress = Route.Stations[PendingStation];
+				NextSector = PendingStation==0 ? 1 : INDEX_NONE;
+				Completed = 0;
+				PendingStation = INDEX_NONE;
+			}
+			bOffRoute = false;
+			Restart = Route.Spawn(Progress);
+		}
+		Ride->Reset(Restart);
 		HeadYaw = HeadPitch = StopTimer = 0.f;
 		Stage = ECourseStage::RightGate;
 		++ResetCount;
@@ -86,9 +109,42 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	}
 #endif
 	const FVector Previous = GetActorLocation();
-	const float TravelCm = Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr);
-	UpdateCourse(Previous, DeltaSeconds);
+	const float TravelCm = bOffRoute ? 0.f : Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr);
+	if (bFlint) UpdateRoad();
+	else UpdateCourse(Previous, DeltaSeconds);
 	UpdateView(DeltaSeconds, TravelCm);
+}
+
+void AMotorcyclePawn::RequestStation(bool bHome)
+{
+	if (!bFlint) return;
+	const auto& Route = FFlintRoute::Get();
+	PendingStation = bHome ? 0 : (Route.Sector(Progress)+1)%Route.Stations.Num();
+}
+
+void AMotorcyclePawn::UpdateRoad()
+{
+	const auto& Route = FFlintRoute::Get();
+	const FVector Here = GetActorLocation() * .01;
+	const auto Nearest = Route.Nearest(Here);
+	const double Offset = FVector::Dist2D(Nearest.P,Here);
+	if (Offset > 12. || (FMath::Abs(Here.X-FFlintScene::RiverX(Here.Y)) < 36. && Offset > 4.65))
+	{
+		bOffRoute = true;
+		Ride->StopOffRoad();
+	}
+	// Only a forward crossing after every ordered sector counts. Station jumps cancel partial laps.
+	if (Progress > Route.Length-10. && Nearest.D < 10.)
+	{
+		if (NextSector == Route.Stations.Num()) ++Completed;
+		NextSector = 1;
+	}
+	else if (NextSector>0 && NextSector<Route.Stations.Num() &&
+		Progress < Route.Stations[NextSector] && Nearest.D >= Route.Stations[NextSector] && Nearest.D-Progress<10.)
+	{
+		++NextSector;
+	}
+	Progress = Nearest.D;
 }
 
 void AMotorcyclePawn::UpdateCourse(const FVector& Previous, float DeltaSeconds)

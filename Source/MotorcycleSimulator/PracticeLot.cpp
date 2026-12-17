@@ -1,4 +1,5 @@
 #include "PracticeLot.h"
+#include "FlintScene.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -111,6 +112,11 @@ namespace PracticeLot
 void APracticeLot::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
+	if (ActorHasTag(TEXT("FlintBend")))
+	{
+		CreateFlintScene(*this,Cube,Cylinder,Surface);
+		return;
+	}
 	using namespace PracticeLot;
 
 	// Populate each mesh/material group once, before registering its physics and render state.

@@ -28,6 +28,14 @@ public:
 	float GetAppliedSteer() const { return bMT07 ? Steering.GetTravel() : Commands.Steer; }
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }
+	void StopOffRoad()
+	{
+		Commands = {};
+		Speed = LeanDegrees = 0.f;
+		MT07.Reset();
+		Steering.Reset();
+		bBlocked = true;
+	}
 	int32 GetDroppedFrames() const { return DroppedFrames; }
 
 private:

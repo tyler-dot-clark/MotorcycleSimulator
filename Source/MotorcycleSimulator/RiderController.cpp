@@ -55,6 +55,14 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 		return true;
 	}
 	if (Controls) return true;
+	if (!IsTuningOpen() && Params.Event == IE_Pressed && (Params.Key == EKeys::N || Params.Key == EKeys::Home))
+	{
+		if (auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsFlint())
+		{
+			Bike->RequestStation(Params.Key == EKeys::Home);
+			return true;
+		}
+	}
 	if (!IsTuningOpen() && (Params.Event == IE_Pressed || Params.Event == IE_Released))
 	{
 		const FKey& Key = Params.Key;

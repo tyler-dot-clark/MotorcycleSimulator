@@ -4,9 +4,47 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "EngineBench.h"
+#include "FlintScene.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "RideTuning.h"
+
+namespace FlintHUD
+{
+	// Cache a lightweight projection of the immutable course at HUD resolution.
+	// +X points right and +Y down, so heading and river retain their relative orientation.
+	struct FMap
+	{
+		static constexpr int32 Segments = 120;
+		static constexpr int32 RiverSegments = 36;
+		FVector2D Center;
+		double Scale;
+		FVector2D Track[Segments+1];
+		FVector2D Water[RiverSegments+1];
+		TArray<FVector2D> Stops;
+
+		FVector2D Project(const FVector& WorldMetres) const
+		{
+			return FVector2D(122.,88.) + (FVector2D(WorldMetres)-Center)*Scale;
+		}
+
+		explicit FMap(const FFlintRoute& Route)
+		{
+			FBox2D Bounds(ForceInit);
+			for (const FFlintPoint& P : Route.Road) Bounds += FVector2D(P.P);
+			Center = Bounds.GetCenter();
+			Scale = FMath::Min(202./Bounds.GetSize().X, 94./Bounds.GetSize().Y);
+			for (int32 I=0; I<=Segments; ++I)
+				Track[I] = Project(Route.At(Route.Length*I/Segments).P);
+			for (int32 I=0; I<=RiverSegments; ++I)
+			{
+				const double Y = Center.Y + (double(I)/RiverSegments-.5)*110./Scale;
+				Water[I] = Project(FVector(FFlintScene::RiverX(Y), Y, 0));
+			}
+			for (double D : Route.Stations) Stops.Add(Project(Route.At(D).P));
+		}
+	};
+}
 
 APracticeGameMode::APracticeGameMode()
 {
@@ -47,7 +85,15 @@ void APracticeHUD::DrawHUD()
 
 	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
 	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
-	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), 1.5f*S);
+	const bool bFlint = Bike->IsFlint();
+	float SpeedScale = 1.5f;
+	if (bFlint)
+	{
+		float W = 0, H = 0;
+		GetTextSize(TEXT("888"), W, H, GEngine->GetLargeFont());
+		if (W > 0 && H > 0) SpeedScale = FMath::Min(55.f/W, 39.f/H);
+	}
+	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), SpeedScale*S);
 	Label(TEXT("mph"), 100, 49, White);
 	if (Ride.IsMT07())
 	{
@@ -66,8 +112,78 @@ void APracticeHUD::DrawHUD()
 	Meter(TEXT("FRONT"), 115, Input.FrontBrake, Amber);
 	Meter(TEXT("REAR"), 190, Input.RearBrake, Amber);
 
-	const TCHAR* Prompt = TEXT("01   Right turn");
-	switch (Bike->GetStage())
+	FString Prompt = TEXT("01   Right turn");
+	bool bRouteWarning = false;
+	if (bFlint)
+	{
+		const FFlintRoute& Route = FFlintRoute::Get();
+		const double D = Bike->RouteMetres();
+		const int32 Sector = Route.Sector(D);
+		const bool bReverse = FVector::DotProduct(Route.At(D).T, Bike->GetActorForwardVector()) < -.35;
+		bRouteWarning = Bike->OffRoute() || bReverse;
+		Prompt = FString::Printf(TEXT("%02d / %02d    %s"), Sector+1, Route.Stations.Num(), Route.Name(Sector));
+		if (bReverse) Prompt = TEXT("Reverse direction   /   R  Align");
+		if (Bike->OffRoute()) Prompt = TEXT("Off route   /   R  Recover");
+
+		if (!Rider->IsTuningOpen() && Canvas->SizeX > 560*S)
+		{
+			static const FlintHUD::FMap Map(Route);
+			const float X = Canvas->SizeX/S - 268.f;
+			constexpr float Y = 24.f;
+			const FLinearColor Shore(.035f,.18f,.24f);
+			const FLinearColor Water(.10f,.48f,.72f);
+			const FLinearColor Muted(.57f,.71f,.79f);
+			const FLinearColor Outline(.023f,.047f,.065f);
+			constexpr double Mile = 1609.344;
+			auto Stroke = [&](FVector2D A, FVector2D B, FLinearColor Color, float Width)
+			{
+				DrawLine(float(X+A.X)*S, float(Y+A.Y)*S, float(X+B.X)*S, float(Y+B.Y)*S, Color, Width*S);
+			};
+			auto Marker = [&](FVector2D P, FLinearColor Color, float Size)
+			{
+				DrawRect(Color, float(X+P.X-Size*.5)*S, float(Y+P.Y-Size*.5)*S, Size*S, Size*S);
+			};
+			DrawRect(Dark, X*S, Y*S, 244*S, 218*S);
+			Label(TEXT("FLINT BEND"), X+14, Y+8, Mint, .96f);
+			Label(FString::Printf(TEXT("LAP  %02d"), Bike->Laps()+1), X+168, Y+8, White, .96f);
+			for (int32 Pass=0; Pass<2; ++Pass)
+			{
+				for (int32 I=0; I<Map.RiverSegments; ++I)
+					Stroke(Map.Water[I], Map.Water[I+1], Pass ? Water : Shore, Pass ? 2.f : 5.f);
+			}
+			for (int32 I=0; I<Map.Segments; ++I)
+				Stroke(Map.Track[I], Map.Track[I+1], Outline, 8.f);
+			for (int32 I=0; I<Map.Segments; ++I)
+				Stroke(Map.Track[I], Map.Track[I+1], I*Route.Length < D*Map.Segments ? Mint : Muted, 3.f);
+			for (int32 I=0; I<Map.Stops.Num(); ++I)
+			{
+				Marker(Map.Stops[I], Outline, 7.f);
+				Marker(Map.Stops[I], I==0 ? Amber : White, 4.f);
+			}
+
+			const FVector2D Dot = Map.Project(Bike->GetActorLocation()/100.);
+			const FVector2D Heading(Bike->GetActorForwardVector());
+			const FVector2D Cross(-Heading.Y, Heading.X);
+			for (int32 Pass=0; Pass<2; ++Pass)
+			{
+				const FLinearColor Color = Pass ? Amber : Outline;
+				for (double Side : {-1.,1.})
+					Stroke(Dot+Heading*10., Dot-Heading*4.+Cross*(Side*6.), Color, Pass ? 3.f : 6.f);
+				Marker(Dot, Color, Pass ? 6.f : 9.f);
+			}
+
+			const int32 Next = (Sector+1)%Route.Stations.Num();
+			const double Remaining = (Next ? Route.Stations[Next] : Route.Length) - D;
+			DrawRect(Shore, (X+14)*S, (Y+148)*S, 216*S, 2*S);
+			DrawRect(Mint, (X+14)*S, (Y+148)*S, float(216.*D/Route.Length)*S, 2*S);
+			Label(FString::Printf(TEXT("%.2f   /   %.2f mi"), D/Mile, Route.Length/Mile), X+14, Y+155, White, .9f);
+			Label(FString::Printf(TEXT("%.0f%%"), 100.*D/Route.Length), X+183, Y+155, White, .9f);
+			Label(FString::Printf(TEXT("Next    %s"), Route.Name(Next)), X+14, Y+174, Muted, .88f);
+			Label(FString::Printf(TEXT("%.2f mi"), Remaining/Mile), X+168, Y+174, Mint, .9f);
+			Label(TEXT("N  Next     Home  Start     R  Recover"), X+14, Y+194, White, .83f);
+		}
+	}
+	else switch (Bike->GetStage())
 	{
 	case ECourseStage::LeftGate: Prompt = TEXT("02   Left turn"); break;
 	case ECourseStage::StopBox: Prompt = TEXT("03   Stop in amber box"); break;
@@ -76,12 +192,12 @@ void APracticeHUD::DrawHUD()
 	default: break;
 	}
 	if (Bike->IsInspecting()) Prompt = TEXT("V   Next view     /     R   Reset");
-	if (Ride.IsBlocked()) Prompt = TEXT("Blocked   /   R to reset");
+	if (Ride.IsBlocked() && !Bike->OffRoute()) Prompt = TEXT("Blocked   /   R to reset");
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
 	if (Rider->Events.NeedsArm()) Prompt = TEXT("Release controls, then tap I");
 	if (Rider->UsbLost()) Prompt = TEXT("USB lost   /   F4 to reconnect");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
-	Label(Prompt, 40, 127, Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);
+	Label(Prompt, 40, 127, bRouteWarning || Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);
 	if (const auto Tune = Rider->GetTuning())
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
