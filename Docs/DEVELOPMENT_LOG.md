@@ -1,5 +1,26 @@
 # Development log
 
+## 2026-12-16 — Sprint 02 · Neutral engine
+
+**Implemented.** Local d6bdfe4 on ef7b61f. M01/M02 deliver FEngineModel, an opt-in stationary [bench](../README.md#try-the-engine-in-neutral), a step-indexed replay and an independent CSV check. The [physics specification](PHYSICS_SPEC.md) records the provisional torque curve, controller and limiter. The assisted speed model, course and v1 preset format are unchanged.
+
+**Compiled.** Ran the [README build](../README.md) with `-MaxParallelActions=4` for MotorcycleSimulatorEditor Win64 Development, UE 5.9.0, MSVC 14.52.37032, SDK 10.0.26100.0. First build ran 13 actions including engine, display and test compilation and DLL link. Tightening the verification checks ran four actions including EngineVerification.cpp and relink. Both exited 0. Existing compiler preference and Fab dependency warnings persisted.
+
+**Failure and recovery.** The first `.\Tools\VerifyEngine.ps1` failed despite passing C++ assertions. PowerShell expanded a single string into separate letters for `-nullrhi`. Unreal tried to load a map named n, reported a load error and fell back to PracticeLot with rendering active. Changed the options to a string array. Confirmed the intact headless switch and a clean rerun. Strengthened the checks for the throttle ramp, numeric guards and exact limiter timing.
+
+**Engine results.** Ran `.\Tools\VerifyEngine.ps1` and `.\Tools\VerifyEngine.ps1 -Views` serially. Both passed at 60 Hz game time with the [same test protocol](TEST_PLAN.md#mechanical-simulation). The isolated model used 120 Hz steps independent of the game's input adapter.
+
+| Test | Observation |
+| --- | --- |
+| Analytical and bounds | 100 → 110.000000000 → 100.000000000 rad/s under ±10 N·m. Invalid inertia, limiter order, nonfinite inputs, input limits and both shaft guards passed. |
+| Replay | All 2880 steps matched exactly with 30, 60 and 120 Hz frame grouping. The changed throttle command was first detected at step 720. A synthetic 234 ms frame executed eight of 28 due steps, dropped 20 and retained 0.08 of a step. |
+| Sweep | Peak 9020.123 RPM with six cuts and six resumptions. The 2 N·m pulse took speed from 1501.536 to 1415.588 RPM. Recovered to 1500.000 RPM. Zero wheel torque and no clamps. PowerShell reconstructed torque, angular speed, RPM and time within 0.0001 for every exported row. |
+| Standalone input | Injected W reached 9017.567 RPM. Reset while holding W returned to idle and required release. S reached 1415.480 RPM after rearming. Pose and score stayed at spawn throughout, 0 mph. EngineBench00001.png showed 6008 RPM for 6007.633 logged, 100% throttle and 0 mph. |
+
+**Ride regression.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` at 30, 60 and 120 Hz, then `-Rate 30 -Views` and `-Rate 30 -Tuning`. All five exited 0. Acceleration, peak speed, brake distances, full-lock radius, peak yaw, two hits, one miss and 20 resets per rate matched the audit at recorded precision. Inspected HelmetMoving00007.png showing 24 mph and TuningMenu00006.png showing 5 mph. F2/F3 checks passed, paused drift was 0.000 cm and rider file hashes were unchanged.
+
+**Evidence and gaps.** See Saved/Logs/EngineTest.log, EngineViews.log, RideTest-*.log, RideViews-30.log, TuningTest-30.log, Saved/Automation/EngineBench/Sweep.csv and Saved/Screenshots/WindowsEditor. Existing non-Windows SDK messages and engine warnings from TextureGraph, ModelContextProtocol and EditorDataStorageUI remain. No interactive keyboard, launcher double-click, gamepad, packaged build, performance, endurance or physical validation run. Coupling, stall, gearbox and sound remain future work. Next address M03 input validity and event delivery.
+
 ## 2026-12-16 — Private GitHub milestone workflow
 
 Created the private [MotorcycleSimulator repository](https://github.com/tyler-dot-clark/MotorcycleSimulator) and linked it as origin. The director authorized publishing major iterations there. The first milestone is `v0.1-playable`, based on the audited ride at e93fdd6. Full v0.1 acceptance remains open. See the [publishing rules](../AGENTS.md#github-milestones).

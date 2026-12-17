@@ -1,6 +1,8 @@
 # Known issues and verification gaps
 
-As of the [v0.1 audit](PROTOTYPE_AUDIT.md). Observed means a recorded run exhibited the behavior. A source risk is a failure mode inferred from code. A gap lacks evidence. Keep intended model simplifications in the [physics specification](PHYSICS_SPEC.md) and missing features in the [backlog](BACKLOG.md).
+Updated after [Sprint 02](CURRENT_SPRINT.md). Observed means a recorded run exhibited the behavior. A source risk is a failure mode inferred from code. A gap lacks evidence. Keep intended model simplifications in the [physics specification](PHYSICS_SPEC.md) and missing features in the [backlog](BACKLOG.md).
+
+**KI-01 remains open.** A synthetic 234 ms hitch on the neutral bench requested 28 steps, executed eight, discarded 20 and retained 0.08 of a step. The live startup and warmed assisted ride still need profiling. The bench has its own accumulator and bypasses motion and scoring.
 
 | ID / type | Evidence and impact | Resolution and check |
 | --- | --- | --- |

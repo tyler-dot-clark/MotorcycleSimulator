@@ -32,12 +32,26 @@ These are software bounds for experiments. Extreme combinations can leave too li
 
 Lowering the speed setting during a ride preserves current speed while paused. On resume the brakes or coast act normally. With drive requested above the new limit the solver reduces speed at the configured acceleration magnitude until it reaches the limit. The last drive step is bounded to prevent overshoot when using a short taper. Balance stays active for every preset.
 
+## Neutral engine · neutral-v1
+
+**Implemented in Sprint 02.** Synthetic parameters describe a running shaft. The model has no measured donor bike. Integrate forward at 1/120 s with positive load resisting the shaft. Use pre-step RPM for torque and cut decisions. Report end-of-step RPM as 30ω/π. The clock consumes at most eight steps per frame, discards and counts excess whole steps and carries the fraction. Reset clears the clock and restores idle.
+
+| Term | Default, bounds and assumptions |
+| --- | --- |
+| Inertia J | 0.08 kg·m², allowed 0.02–2. Reset speed 1500 RPM, allowed 500–3000. |
+| Gross drive | Throttle u in [0,1] × peak 48 N·m (allowed 1–100) × max(0, 1 − 0.35 × ((RPM − 6000) / 6000)²). Synthetic broad torque peak. |
+| Drag and idle | Drag = 5 + 0.002 × RPM in N·m. Idle helper = (1 − u) × clamp(drag at target + 0.02 × (target RPM − RPM), 0, 20) N·m. This artificial controller can restore idle from rest. No stalling or starting yet. |
+| Limiter | Cut drive and idle at or above 9000 RPM. Resume at or below 8600. Cut setting 4000–16000, resume strictly between idle and cut. One integration step can cross a threshold. |
+| Load | Clamp to ±100 N·m. S applies +2 N·m (1.48 lb-ft). Negative values add torque in the isolated analytical test. Wheel torque is always zero by construction. |
+| Update | Δω = (drive + idle − drag − load) × Δt / J. Limit shaft speed to 0–20000 RPM as a numerical guard. Trace saturation separately from limiter cuts. Invalid settings or nonfinite inputs leave the last sample intact. The live adapter resets and requires neutral on a rejected step. |
+
+For the analytical check disable drive, drag, idle and limiter and apply external torque to the same integrator. The [test plan](TEST_PLAN.md#mechanical-simulation) defines the independent arithmetic checks and idle tolerance.
+
 ## Proposed v0.2 mechanics
 
-**Design only.** The first [sprint](CURRENT_SPRINT.md) of v0.2 runs an uncoupled engine. The current direct drive stays available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
+**Remaining design.** Keep the current direct drive available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
 
 - **Engine.** Use angular speed ω in rad/s, inertia J in kg·m² and signed torques in N·m. With positive resisting load, integrate Δω = (drive + idle + starter − drag − load) × Δt / J. Reject nonpositive inertia and nonfinite data. Convert to RPM with 60ω / (2π). Specify idle target, limiter cut and recovery thresholds, stall dwell and restart conditions in the configuration. Label helper torques and numerical clamps in traces.
-- **Neutral bench.** Begin running with no wheel connection. External load is a test input. Compare the solver first to a constant net torque calculation with control loops disabled. Then run idle, throttle ramp, limiter, release, load pulse and reset. A speed cap from the assisted bike has no place in this calculation.
 - **Coupled path.** Define positive reduction as input speed divided by output speed. Compare signed shaft speeds on the same side of the clutch. Bound transmitted torque by lever-dependent capacity. Slip opposes relative motion and dissipates energy. Fully pulled or neutral transmits zero engine torque to the wheel. Model engine braking on overrun. Test locked ratios and losses separately.
 - **Braking and load.** Start with straight, level rolling and a declared effective mass and rolling radius. Apply separate opposing front and rear wheel torques with a zero-speed hold rule. Account for drive and brakes together. Trace energy input, stored energy and losses. This provisional constraint cannot establish traction, brake bias limits, load transfer or tire lock behavior.
 

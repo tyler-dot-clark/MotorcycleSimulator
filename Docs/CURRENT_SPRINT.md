@@ -1,7 +1,7 @@
 # Sprint 02 · Engine in neutral
 
 - **Milestone** — v0.2 mechanical simulation
-- **Status** — Selected for next development. Implementation has not started.
+- **Status** — Completed at d6bdfe4. See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](../README.md#try-the-engine-in-neutral).
 - **Reference** — [v0.1 audit](PROTOTYPE_AUDIT.md) at 0f31990. The playable bike stays available.
 
 ## Goal
@@ -17,9 +17,9 @@ Given a recorded throttle sequence, show how a running engine gains and loses RP
 
 ## Exit checklist
 
-- [ ] M01 trace, intentional mismatch and frame grouping checks pass.
-- [ ] M02 analytical, idle, loaded, throttle sweep, limiter, recovery and reset cases pass with recorded tolerances.
-- [ ] Neutral test transmits zero wheel torque. Assisted controls, scoring, camera, presets and mph displays still pass their regression checks.
-- [ ] Development Editor build, runnable commands, results, limitations and local Git checkpoints are recorded. A reader can reproduce the test without editing code.
+- [x] M01 trace, intentional mismatch and frame grouping checks pass.
+- [x] M02 analytical, idle, loaded, throttle sweep, limiter, recovery and reset cases pass with recorded tolerances.
+- [x] Neutral test transmits zero wheel torque. Assisted controls, scoring, camera, presets and mph displays still pass their regression checks.
+- [x] Development Editor build, runnable commands, results, limitations and local Git checkpoints are recorded. A reader can reproduce the test without editing code.
 
 **Outside this sprint** — wheel coupling, live clutch and shift bindings, gear selection, new saved fields, tire forces, asset upgrades and audio. [M03 and M04](BACKLOG.md) must address loss of control input and preset compatibility before those changes reach the rider. Carry incomplete v0.1 checks in P01–P04. No hardware dependency for the engine test.

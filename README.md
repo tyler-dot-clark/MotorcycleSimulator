@@ -2,7 +2,17 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**v0.1 playable, Win64 Development Editor.** A single assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). The provisional drive and brake gains serve this exercise only. Full acceptance and physical validation are open. The [audit](Docs/PROTOTYPE_AUDIT.md) explains what works today. [Sprint 02](Docs/CURRENT_SPRINT.md) starts v0.2 mechanical simulation with an isolated engine test.
+**Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the v0.1 assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the first v0.2 mechanical test. Both models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
+
+## Try the engine in neutral
+
+Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
+
+1. Hold **W** to rev from 1,500 RPM. Watch drive cut near 9,000 and return near 8,600. Release W and wait for idle.
+2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
+3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
+
+This mode has no engine sound or wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for normal riding and the original brakes. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
 
 ## Ride
 
@@ -62,6 +72,7 @@ Check the exit code, action list and warnings. A zero exit code with "Target is 
 - `Config/` contains the project defaults. Keep Android File Server disabled and its token empty in tracked configuration. Review local overrides and credentials before staging.
 - `Content/Maps/PracticeLot.umap` is the game and editor default. It stores the game mode override, course actor and rider start. Its one-time creation script is in `Tools/`. No regeneration is needed.
 - `Tools/VerifyRide.ps1` runs the [automated game checks](Docs/TEST_PLAN.md). Logs and captures stay under `Saved/`.
+- `Tools/VerifyEngine.ps1` runs the engine checks and verifies the trace at `Saved/Automation/EngineBench/Sweep.csv`.
 - `.vsconfig` describes requested Visual Studio components. Generated solutions, build output and local backups are ignored. Check binary-only plugins for required vendor files before adding them.
 
 ## Development guide

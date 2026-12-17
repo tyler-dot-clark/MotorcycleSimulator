@@ -46,9 +46,17 @@ Reset reuses the possessed actor. It returns the box to the captured BeginPlay p
 
 Helmet defaults are -32 cm forward offset, 145 cm height, -13° pitch, 90° horizontal field of view and 35% roll coupling. Look reaches ±65° yaw and ±20° pitch relative to center. Tune the pawn and simulation component defaults in a subclass. The player camera follows a point above the leaning frame with reduced roll.
 
-## Proposed v0.2 boundaries
+## Sprint 02 · Neutral engine
 
-The [audit](PROTOTYPE_AUDIT.md) identifies which pieces to keep. The following is a design for upcoming work. Keep the existing module until a concrete dependency warrants a split.
+[EngineModel.h](../Source/MotorcycleSimulator/EngineModel.h) and EngineModel.cpp hold the shaft parameters, state and update. FEngineModel owns angular speed and limiter state. Step accepts throttle and signed external load at 120 Hz. Read returns the completed sample. The model has no actor, file, device or wheel dependency.
+
+In a standalone development game, `-EngineBench` or `-EngineTest` selects FNeutralBench at BeginPlay. ARiderController bypasses the tuning store. The pawn samples the normal adapter and sends throttle and a rear-brake-derived test load only to the bench. It skips assisted movement and scoring. Lost focus produces zero input and normal neutral gating. R resets both the bench and the stationary pawn. EngineBenchHUD.cpp draws the sample and the bench clock's dropped-step count since reset. The ordinary ride retains its own motion clock and has no live engine.
+
+EngineVerification.cpp records the test script once, replays commands in different frame groupings and exports the bounded reference trace after simulation. A separate standalone check injects keys, reads completed samples, checks stationary pose and captures the panel. Scripted inputs have no device timing jitter. Their repeatability does not imply identical device samples across frame rates.
+
+## Remaining v0.2 boundaries
+
+The [audit](PROTOTYPE_AUDIT.md) identifies which pieces to keep. Build on the isolated model in the existing module until a concrete dependency warrants a split.
 
 1. **Input adapter.** Convert device readings to normalized levels and ordered events. Add validity, sample sequence and age. A fully pulled clutch is 1. An invalid sample must inhibit drive independently of lever position. Capture short taps between simulation steps. Consume accepted starter and shift events once, in order, on the first eligible step. Clear queued events on reset, pause and input loss. Require released controls and an intentional safe rearm before coupling again.
 2. **Clock and model.** Start with step-indexed inputs in a C++ test independent of actors, input devices and rendering. Pass explicit state, configuration, input and step duration. The engine owns shaft speed. The clutch and transmission compute coupling torque and ratios. The longitudinal model owns road speed. Keep all torque calculations in one step with equal and opposite reactions at the appropriate shaft.

@@ -6,8 +6,8 @@ Ordered within each version. **Selected** is scoped in the [current sprint](CURR
 
 | ID / status | Work and dependency | Acceptance |
 | --- | --- | --- |
-| M01 · Selected | Add a repeatable command and state trace for an isolated C++ model. | Same step-indexed input produces matching traces across frame groupings. Report a deliberately altered step. |
-| M02 · Selected | Simulate engine speed under torque, drag, inertia, idle control and limiter. Use M01. | Pass the neutral sweep and load tests. Read RPM from completed engine state. No change to assisted motion. |
+| M01 · [Done d6bdfe4](DEVELOPMENT_LOG.md) | Add a repeatable command and state trace for an isolated C++ model. | Same step-indexed input produces matching traces across frame groupings. Report a deliberately altered step. |
+| M02 · [Done d6bdfe4](DEVELOPMENT_LOG.md) | Simulate engine speed under torque, drag, inertia, idle control and limiter. Use M01. | Pass the neutral sweep and load tests. Read RPM from completed engine state. No change to assisted motion. |
 | M03 · Queued | Extend rider commands for clutch, starter and shifts. Resolve KI-02 before coupling. | Test short taps, simultaneous edges, held inputs, pause, reconnect and rearm across zero or many steps. |
 | M04 · Queued | Protect v1 presets before exposing new settings. Resolve KI-03 and check KI-07. | Named and session fixtures load with identical values and notes. Reject unsafe input without overwriting it. |
 | M05 · Queued | Couple the clutch and rear drive to a provisional straight-line load. Include friction zone, stall, engine braking and restart. | Demonstrate disengagement, partial slip, locked drive, controlled launch, forced stall and restart. No speed jump on engagement. |

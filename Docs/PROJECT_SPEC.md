@@ -14,7 +14,7 @@ The director owns product intent and major creative choices. The lead developer 
 
 ## v0.1 proof of concept
 
-Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with direct assisted drive and upright stabilization, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. The current bike has no engine or clutch. Preserve this assisted setup as a regression reference as manual operation develops.
+Start upright on a level, dry, closed parking lot. Check the controls at rest, set off with direct assisted drive and upright stabilization, steer through a marked route, brake into a box, review the result and reset. Use placeholder geometry, clear markings and a small diagnostic display. Provide keyboard and gamepad mappings through the same input contract. The assisted bike uses direct drive. A separate [neutral engine bench](../README.md#try-the-engine-in-neutral) runs without a clutch or wheel connection. Preserve this assisted setup as a regression reference as manual operation develops.
 
 The [prototype audit](PROTOTYPE_AUDIT.md) records the evidence by requirement. PL-03 through PL-06 refer to the **factory assisted bike**. Custom presets and subsequent mechanical modes need their own recorded configuration and targets.
 

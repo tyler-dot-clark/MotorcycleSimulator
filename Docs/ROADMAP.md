@@ -1,10 +1,10 @@
 # Product roadmap
 
-**Next milestone — v0.2 mechanical simulation.** The assisted bike can carry a rider around the lot. It cannot tell us whether a clutch slips or a shift changes engine speed. Start with an engine running in neutral, prove its behavior in isolation, then connect it to a single longitudinal model. Keep the existing ride available for comparison. See the [audit](PROTOTYPE_AUDIT.md), [current sprint](CURRENT_SPRINT.md) and [ordered backlog](BACKLOG.md).
+**In progress — v0.2 mechanical simulation.** [Sprint 02](CURRENT_SPRINT.md) delivered the neutral engine and repeatable trace. Next, address drivetrain commands and preset compatibility before coupling. The assisted bike remains available for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
 
 ## Seven development milestones and the v1.0 release
 
-Version labels describe scope. Only v0.1 has playable evidence. Its full acceptance remains open. Later rows describe proposed exit tests. Work may overlap when the inputs to a test are stable. Record changes to order or design with the evidence that motivated them.
+Version labels describe scope. The v0.1 assisted ride and v0.2 neutral bench have runtime evidence. Full acceptance remains open. Later rows describe proposed exit tests. Work may overlap when the inputs to a test are stable. Record changes to order or design with the evidence that motivated them.
 
 | Version | Objective | Evidence required to close |
 | --- | --- | --- |
