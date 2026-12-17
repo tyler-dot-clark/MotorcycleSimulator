@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-12-16 — Sprint 02 follow-up · 2019 US MT-07
+
+**Request and change.** The director reported slow revs and selected a stock full-power US manual. Checkpoint 4067a97 on ce8ac14 changes the neutral model, HUD and verification. See the [reference and evidence limits](MT07_REFERENCE.md) and [equations](PHYSICS_SPEC.md). The old curve specified gross torque before losses. The new map targets net crank torque. Reduced estimated inertia from 0.080 to 0.055 kg·m². Preserved the input adapter, preset format and assisted ride.
+
+**Build.** Ran the [README build](../README.md) with `-MaxParallelActions=4`. MotorcycleSimulatorEditor Win64 Development, Unreal 5.9, MSVC 14.52.37032, SDK 10.0.26100.0. Ten actions including EngineModel, EngineBenchHUD and EngineVerification compilation and DLL link succeeded. Existing compiler preference and Fab dependency warnings persisted.
+
+**Neutral runs.** Ran `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views`. Both exited 0. PracticeLot loaded with PracticeGameMode and the possessed motorcycle stayed at spawn. Compared the archived neutral-v1 sweep to mt07-us-2019-v1 under Saved/Automation/EngineBench. All 2,880 step indices, times, throttle and load values matched. The two runs start at their respective warm idle targets.
+
+| Check | Measured result |
+| --- | --- |
+| Two-second roll-on starting at 5 s | From throttle onset to 6,000 RPM fell from 2.3333 to 1.5583 s. To 9,000 RPM fell from 3.2917 to 1.8833 s, 43% less time. |
+| Injected W at 60 Hz | From press to 6,000 RPM took 0.5500 s and to 9,000 took 0.8167 s. Held W peaked at 10,034.584 RPM. R restored idle while held, release rearmed input and S pulled idle down to 1,260.965 RPM. Inspected EngineBench00002.png at 6,182 RPM against 6,182.222 logged, 100% throttle, 0 mph and zero lost steps. |
+| Reference and sweep | Net map maxima 68.000 N·m at 6,500 and 55.000 kW at 9,000 RPM. Full-throttle loss accounting passed. Peak 10,035.087 RPM, 26 cut/resume pairs. Load took 1,350.005 to 1,260.965 RPM, recovered to 1,350.000. Zero wheel torque and no clamps. |
+| Repeatability | Exact across 30, 60 and 120 Hz grouping. Detected mutation at step 720. All CSV rows reconstructed within 0.0001. Analytical torque, input guards and hitch checks passed. |
+
+**Regression.** Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` at 30, 60 and 120 Hz, then `-Rate 30 -Views` and `-Rate 30 -Tuning`. All five exited 0. Full lock measured 6.000 m and 48.00°/s at each rate with 20 resets per run. Fast stop distances in rate order were 12.653, 12.646 and 12.634 m. Tuning pause drift 0.000 cm. All rider file hashes under Saved/Tuning matched before and after.
+
+**Limits.** Existing SDK notices and engine warnings remain in Saved/Logs. No manual keyboard or controller session, packaged build, road acceleration or physical validation run. The timing checks measure simulated seconds. KI-08 tracks the missing transient data. M03/M04 precede coupling the engine to the wheel.
+
 ## 2026-12-16 — Sprint 02 · Neutral engine
 
 **Implemented.** Local d6bdfe4 on ef7b61f. M01/M02 deliver FEngineModel, an opt-in stationary [bench](../README.md#try-the-engine-in-neutral), a step-indexed replay and an independent CSV check. The [physics specification](PHYSICS_SPEC.md) records the provisional torque curve, controller and limiter. The assisted speed model, course and v1 preset format are unchanged.

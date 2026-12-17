@@ -48,7 +48,7 @@ Helmet defaults are -32 cm forward offset, 145 cm height, -13° pitch, 90° hori
 
 ## Sprint 02 · Neutral engine
 
-[EngineModel.h](../Source/MotorcycleSimulator/EngineModel.h) and EngineModel.cpp hold the shaft parameters, state and update. FEngineModel owns angular speed and limiter state. Step accepts throttle and signed external load at 120 Hz. Read returns the completed sample. The model has no actor, file, device or wheel dependency.
+[EngineModel.h](../Source/MotorcycleSimulator/EngineModel.h) and EngineModel.cpp hold the shaft parameters, state and update. FEngineModel owns angular speed and limiter state. Step accepts throttle and signed external load at 120 Hz. Read returns the completed sample. The model has no actor, file, device or wheel dependency. FEngineParameters::FullThrottleNm returns net crank torque for the [MT-07 reference](MT07_REFERENCE.md). FEngineModel::Step accounts for drag, idle, throttle and limiter once. Downstream coupling should supply signed load without deducting internal drag again. The verification trace identifies the reference defaults separately from assisted rider presets.
 
 In a standalone development game, `-EngineBench` or `-EngineTest` selects FNeutralBench at BeginPlay. ARiderController bypasses the tuning store. The pawn samples the normal adapter and sends throttle and a rear-brake-derived test load only to the bench. It skips assisted movement and scoring. Lost focus produces zero input and normal neutral gating. R resets both the bench and the stationary pawn. EngineBenchHUD.cpp draws the sample and the bench clock's dropped-step count since reset. The ordinary ride retains its own motion clock and has no live engine.
 

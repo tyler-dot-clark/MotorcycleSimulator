@@ -1,6 +1,6 @@
 # Physics specification
 
-**Status — assisted flat-lot prototype.** All gains and limits are provisional. The 450 cc description is a styling reference. No independent motorcycle measurements have been used to tune or validate this model.
+**Status — provisional.** The assisted ride uses a generic placeholder. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). Neither model has independent physical validation.
 
 ## Implemented approximation
 
@@ -32,16 +32,16 @@ These are software bounds for experiments. Extreme combinations can leave too li
 
 Lowering the speed setting during a ride preserves current speed while paused. On resume the brakes or coast act normally. With drive requested above the new limit the solver reduces speed at the configured acceleration magnitude until it reaches the limit. The last drive step is bounded to prevent overshoot when using a short taper. Balance stays active for every preset.
 
-## Neutral engine · neutral-v1
+## Neutral engine · mt07-us-2019-v1
 
-**Implemented in Sprint 02.** Synthetic parameters describe a running shaft. The model has no measured donor bike. Integrate forward at 1/120 s with positive load resisting the shaft. Use pre-step RPM for torque and cut decisions. Report end-of-step RPM as 30ω/π. The clock consumes at most eight steps per frame, discards and counts excess whole steps and carries the fraction. Reset clears the clock and restores idle.
+**Implemented in Sprint 02.** The [reference bike](MT07_REFERENCE.md) provides two full-throttle crank targets and a warm idle range. Integrate forward at 1/120 s with positive load resisting the shaft. Use pre-step RPM for torque and cut decisions. Report end-of-step RPM as 30ω/π. The clock consumes at most eight steps per frame, discards and counts excess whole steps and carries the fraction. Reset clears the clock and restores idle.
 
 | Term | Default, bounds and assumptions |
 | --- | --- |
-| Inertia J | 0.08 kg·m², allowed 0.02–2. Reset speed 1500 RPM, allowed 500–3000. |
-| Gross drive | Throttle u in [0,1] × peak 48 N·m (allowed 1–100) × max(0, 1 − 0.35 × ((RPM − 6000) / 6000)²). Synthetic broad torque peak. |
+| Inertia J | 0.055 kg·m² estimated for faster response, allowed 0.02–2. Reset speed 1350 RPM, allowed 500–3000. |
+| Drive | Linear interpolation of full-throttle net crank torque T(RPM) from EngineModel.cpp, scaled by configured peak / 68 N·m (peak range 1–100 N·m). Set drive = u × (T + drag) with throttle u in [0,1]. Subtract drag once in the update. At full throttle without external load or cut, net torque equals T. Partial throttle blends toward closed-throttle drag plus idle assistance. |
 | Drag and idle | Drag = 5 + 0.002 × RPM in N·m. Idle helper = (1 − u) × clamp(drag at target + 0.02 × (target RPM − RPM), 0, 20) N·m. This artificial controller can restore idle from rest. No stalling or starting yet. |
-| Limiter | Cut drive and idle at or above 9000 RPM. Resume at or below 8600. Cut setting 4000–16000, resume strictly between idle and cut. One integration step can cross a threshold. |
+| Limiter | Cut drive and idle at or above 10000 RPM. Resume at or below 9700. Both are model choices based on tachometer markings. Cut setting 4000–16000, resume strictly between idle and cut. One integration step can cross a threshold. |
 | Load | Clamp to ±100 N·m. S applies +2 N·m (1.48 lb-ft). Negative values add torque in the isolated analytical test. Wheel torque is always zero by construction. |
 | Update | Δω = (drive + idle − drag − load) × Δt / J. Limit shaft speed to 0–20000 RPM as a numerical guard. Trace saturation separately from limiter cuts. Invalid settings or nonfinite inputs leave the last sample intact. The live adapter resets and requires neutral on a rejected step. |
 
@@ -59,7 +59,7 @@ Use the [mechanics checks](TEST_PLAN.md#mechanical-simulation) as software crite
 
 ## Later models and evidence
 
-1. **Powertrain refinement.** Source a torque map indexed by RPM and throttle. Document primary, six forward ratios, neutral and final drive. Compare loaded launches, shifts, stall and restart against independent data when available.
+1. **Powertrain refinement.** Source a torque map indexed by RPM and throttle. Use the [stock ratios and mass](MT07_REFERENCE.md) for drivetrain development. Compare loaded launches, shifts, stall and restart against independent data when available.
 2. **Tires and suspension.** Add front and rear contact, travel, spring and damper forces, wheel inertia, load transfer, slip and combined longitudinal and lateral grip. Bound near-zero slip calculations. Check that contact forces disappear when unsupported and that braking dissipates energy. Avoid adding tire forces twice through Chaos friction and custom forces.
 3. **Steering and falls.** Progress from assisted intent to steering torque, countersteering, roll and rider mass effects. Reduce assistance only behind explicit modes. Verify turn initiation, low-speed recovery, loss of grip, ground contact, falls and reset before adding crash consequences.
 

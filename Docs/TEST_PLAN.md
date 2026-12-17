@@ -60,9 +60,11 @@ For PL-03 through PL-06 require all valid repetitions to pass. When command repl
 
 ## Mechanical simulation
 
-Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use a synthetic neutral-v1 setup at 120 Hz. M03–M08 are future software gates for [v0.2](BACKLOG.md).
+Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use the [mt07-us-2019-v1 reference](MT07_REFERENCE.md) at 120 Hz. M03–M08 are future software gates for [v0.2](BACKLOG.md).
 
-Use 0.08 kg·m², 1500 RPM idle, 48 N·m peak drive, 9000 RPM cut and 8600 RPM resume. Hold idle 5 s, ramp over 2 s, hold full throttle 3 s, coast 6 s, apply a 2 N·m load for 1 s and recover for 7 s. Expect a 9000–9050 RPM peak, cut and resume on the first step after each threshold, a drop of more than 50 RPM under load while staying above 1275 RPM and no numerical clamps. Replay all 2880 steps exactly and detect a changed command at zero-based step 720. Reconstruct torque, angular speed, RPM and elapsed seconds from the CSV within 0.0001 in each unit. The separate 60 Hz standalone input run must keep the bike still through revving, a held-throttle reset, neutral rearm and load application.
+Scan the net crank curve every RPM from 0 through 10,000. Require maximum torque 68.00 ±0.01 N·m at 6,500 RPM, maximum power 55.00 ±0.01 kW at 9,000 RPM and full-throttle shaft torque equal to the curve within 1e-8 N·m before cut with zero load. Use 0.055 kg·m², 1350 RPM idle, 10000 RPM cut and 9700 RPM resume.
+
+Hold idle 5 s, ramp over 2 s, hold full throttle 3 s, coast 6 s, apply a 2 N·m load for 1 s and recover for 7 s. Expect a 10000–10075 RPM peak, cut and resume on the first step after each threshold, a drop of more than 50 RPM under load while staying above 85% of idle and no numerical clamps. Replay all 2880 steps exactly and detect a changed command at zero-based step 720. Reconstruct torque, angular speed, RPM and elapsed seconds from the CSV within 0.0001 in each unit. Time the first samples reaching 6,000 and 9,000 RPM from the start of the ramp and separately from the injected W press. Require the 9,000 RPM crossing within 2.25 s on the ramp and 1.00 s on W. These are software targets for faster response. The separate 60 Hz standalone input run must keep the bike still through revving, a held-throttle reset, neutral rearm and load application.
 
 | ID | Scenario and pass condition |
 | --- | --- |
@@ -71,7 +73,7 @@ Use 0.08 kg·m², 1500 RPM idle, 48 N·m peak drive, 9000 RPM cut and 8600 RPM r
 | M03 | Inject valid, lost and stale samples, held keys and opposing shift requests with zero, one and eight steps per frame. Verify edge count, documented conflict policy and cleared events on pause, disconnect and reset. Require zero transmitted drive until explicitly rearmed. |
 | M04 | Load synthetic v1 named and rolling fixtures, including bounds, notes and edits. Verify unchanged assisted values, factory reset after repossession, US conversion, round trip and original file hashes. Reject malformed or future versions without partial application or overwrite. |
 | M05 | Compare pulled, slipping and locked clutch under known load. Verify zero transfer when open, torque within capacity, nonnegative dissipated slip energy and matching locked shaft speeds. Launch, coast in gear, force a timed stall, restart and reset. |
-| M06 | Exercise neutral and all six gears up and down including end stops and invalid requests. At steady locked drive require the measured engine/wheel speed ratio within 1% of the configured total reduction. No duplicate shifts or instantaneous road-speed change from selecting a ratio. |
+| M06 | Exercise neutral and all six gears up and down including end stops and invalid requests. At steady locked drive require the measured engine/wheel speed ratio within 1% of the [stock total reduction](MT07_REFERENCE.md). No duplicate shifts or instantaneous road-speed change from selecting a ratio. |
 | M07 | Replay equal entry speed with coast, each brake, both and simultaneous throttle. Require zero inactive brake torque, no brake-driven reversal and no energy gain from braking. Compare stopping distances against a declared straight-line reference with drive disabled. |
 | M08 | Complete two manual starts, shifts, stops, stall recoveries and resets in Standalone Game. Reconcile RPM and gear with traces. Retest assisted mode, camera, F2/F3, compatibility and the factory scripts. Log the selected mode and active assists. |
 

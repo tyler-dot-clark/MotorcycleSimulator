@@ -2,7 +2,7 @@
 
 ## Product goal
 
-Build a personal, single-rider simulator for practicing control coordination, situational awareness and hazard recognition. Use a generic 450 cc standard motorcycle and a first-person helmet view. The simulator cannot replace real-world training. No claim of road readiness, training effectiveness or physical fidelity is supported by the baseline.
+Build a personal, single-rider simulator for practicing control coordination, situational awareness and hazard recognition. Use the [stock full-power 2019 US Yamaha MT-07 manual](MT07_REFERENCE.md) as the performance reference and keep a first-person helmet view. Retain the generic standard motorcycle as a visual placeholder. The simulator cannot replace real-world training. No claim of road readiness, training effectiveness or physical fidelity is supported by the baseline.
 
 **Target machine** per project brief — Windows x64, Ryzen 7 5700G, RTX 3070 8 GB, 32 GB RAM, single monitor at 1920 x 1080 and 60 FPS. Develop with UE 5.9, Visual Studio Community 2026, VS Code and Codex.
 

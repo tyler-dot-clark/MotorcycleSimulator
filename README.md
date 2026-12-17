@@ -2,13 +2,13 @@
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the v0.1 assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the first v0.2 mechanical test. Both models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
+**Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the v0.1 assisted motorcycle on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. Both models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
 ## Try the engine in neutral
 
 Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
 
-1. Hold **W** to rev from 1,500 RPM. Watch drive cut near 9,000 and return near 8,600. Release W and wait for idle.
+1. Hold **W** to rev from 1,350 RPM. Try a short tap to judge pickup and coast. Holding W reaches the provisional 10,000 RPM cut and 9,700 RPM recovery cycle. Release W and wait for idle.
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
 3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
 

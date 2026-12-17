@@ -1,7 +1,7 @@
 # Sprint 02 · Engine in neutral
 
 - **Milestone** — v0.2 mechanical simulation
-- **Status** — Completed at d6bdfe4. See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](../README.md#try-the-engine-in-neutral).
+- **Status** — Completed at d6bdfe4. Follow-up 4067a97 adopts the [2019 US MT-07 reference](MT07_REFERENCE.md). See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](../README.md#try-the-engine-in-neutral).
 - **Reference** — [v0.1 audit](PROTOTYPE_AUDIT.md) at 0f31990. The playable bike stays available.
 
 ## Goal
@@ -19,6 +19,7 @@ Given a recorded throttle sequence, show how a running engine gains and loses RP
 
 - [x] M01 trace, intentional mismatch and frame grouping checks pass.
 - [x] M02 analytical, idle, loaded, throttle sweep, limiter, recovery and reset cases pass with recorded tolerances.
+- [x] M02 follow-up checks both crank peaks and measures response to a roll-on and W. Real neutral response remains open under KI-08.
 - [x] Neutral test transmits zero wheel torque. Assisted controls, scoring, camera, presets and mph displays still pass their regression checks.
 - [x] Development Editor build, runnable commands, results, limitations and local Git checkpoints are recorded. A reader can reproduce the test without editing code.
 

@@ -7,7 +7,7 @@ Ordered within each version. **Selected** is scoped in the [current sprint](CURR
 | ID / status | Work and dependency | Acceptance |
 | --- | --- | --- |
 | M01 · [Done d6bdfe4](DEVELOPMENT_LOG.md) | Add a repeatable command and state trace for an isolated C++ model. | Same step-indexed input produces matching traces across frame groupings. Report a deliberately altered step. |
-| M02 · [Done d6bdfe4](DEVELOPMENT_LOG.md) | Simulate engine speed under torque, drag, inertia, idle control and limiter. Use M01. | Pass the neutral sweep and load tests. Read RPM from completed engine state. No change to assisted motion. |
+| M02 · [Done d6bdfe4, revised 4067a97](DEVELOPMENT_LOG.md) | Simulate engine speed under torque, drag, inertia, idle control and limiter. Use M01 and the [2019 US MT-07 reference](MT07_REFERENCE.md). | Pass neutral sweep, load, crank peak and response tests. Read RPM from completed engine state. No change to assisted motion. |
 | M03 · Queued | Extend rider commands for clutch, starter and shifts. Resolve KI-02 before coupling. | Test short taps, simultaneous edges, held inputs, pause, reconnect and rearm across zero or many steps. |
 | M04 · Queued | Protect v1 presets before exposing new settings. Resolve KI-03 and check KI-07. | Named and session fixtures load with identical values and notes. Reject unsafe input without overwriting it. |
 | M05 · Queued | Couple the clutch and rear drive to a provisional straight-line load. Include friction zone, stall, engine braking and restart. | Demonstrate disengagement, partial slip, locked drive, controlled launch, forced stall and restart. No speed jump on engagement. |
@@ -15,7 +15,7 @@ Ordered within each version. **Selected** is scoped in the [current sprint](CURR
 | M07 · Queued | Apply independent front and rear brake torques. Replace brake priority in manual mode. | Test each channel, both together, coast and brake against throttle. Check torque signs, energy and zero-speed behavior. |
 | M08 · Queued | Integrate an opt-in manual ride with RPM, gear, clutch and stall feedback. | Complete a start, shift, stop, restart and reset loop twice. Preserve the assisted ride, F2/F3 and US units. |
 
-The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Mechanical parameters are provisional. A working manual loop is the milestone outcome. The neutral sweep is its first increment.
+The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Mechanical parameters are provisional. Use the [MT-07 mass, stock ratios and comparison plan](MT07_REFERENCE.md) in M05–M08. Track neutral response evidence separately under KI-08. A working manual loop is the milestone outcome.
 
 ## Work carried from v0.1
 

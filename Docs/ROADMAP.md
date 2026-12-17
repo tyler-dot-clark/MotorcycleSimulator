@@ -1,6 +1,6 @@
 # Product roadmap
 
-**In progress — v0.2 mechanical simulation.** [Sprint 02](CURRENT_SPRINT.md) delivered the neutral engine and repeatable trace. Next, address drivetrain commands and preset compatibility before coupling. The assisted bike remains available for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
+**In progress — v0.2 mechanical simulation.** [Sprint 02](CURRENT_SPRINT.md) delivered the neutral engine and repeatable trace. Use the [2019 US MT-07](MT07_REFERENCE.md) for performance targets throughout the manual drivetrain. Next, address drivetrain commands and preset compatibility before coupling. The assisted bike remains available for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
 
 ## Seven development milestones and the v1.0 release
 
