@@ -26,10 +26,10 @@ protected:
 
 private:
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
-	float ThrottleUnitsPerSecond = 4.f;
+	float ThrottleUnitsPerSecond = 9.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
-	float SteerUnitsPerSecond = 6.f;
+	float SteerUnitsPerSecond = 10.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> RiderContext;

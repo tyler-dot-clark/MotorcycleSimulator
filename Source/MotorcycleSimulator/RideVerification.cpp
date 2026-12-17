@@ -17,7 +17,7 @@ namespace
 	// Standalone, opt-in test. Observe after pawn movement, inject keys for the following tick.
 	struct FRideVerification
 	{
-		enum class EPhase { Settle, Views, Rest, Straight, BrakeLaunch, Brake, Reset, Course, Rolling, Flush };
+		enum class EPhase { Settle, Views, Rest, Straight, BrakeLaunch, Brake, Reset, Course, Rolling, FullLock, FastStop, Flush };
 		EPhase Phase = EPhase::Settle;
 		bool bViews = false;
 		bool bDone = false;
@@ -37,6 +37,11 @@ namespace
 		double MaxRoll = 0;
 		double MaxOffset = 0;
 		double Below = 0;
+		double PreviousYaw = 0;
+		double PeakYawRate = 0;
+		double Radius = 0;
+		FVector PreviousPosition = FVector::ZeroVector;
+		bool bTurning = false;
 		bool bThrottle = false;
 		bool bRecovery = false;
 		const FVector Start{-5000, -1200, 96};
@@ -148,7 +153,7 @@ namespace
 				}
 				else if (Run == 4 && Time > 5.6)
 				{
-					Check(Speed > 14 && Speed < 17, TEXT("rendered throttle"));
+					Check(Speed > 36 && Speed < 40, TEXT("rendered throttle"));
 					UE_LOG(LogTemp, Display, TEXT("RideTest moving screenshot speedKmh=%.2f"), Speed);
 					FScreenshotRequest::RequestScreenshot(TEXT("HelmetMoving"), false, true);
 					++Run;
@@ -185,10 +190,10 @@ namespace
 			case EPhase::Straight:
 				if (Time > .5) Check(Input.Throttle > .95f, TEXT("W throttle"));
 				if (!First15 && Speed >= 15) First15 = Time;
-				if (Time > 22.)
+				if (Time > 11.)
 				{
 					UE_LOG(LogTemp, Display, TEXT("RideTest straight to15=%.3fs peakKmh=%.3f lateralCm=%.3f wallX=%.2f blocked=%d"), First15, Peak, MaxOffset, P.X, Ride.IsBlocked());
-					Check(First15 > 0 && First15 <= 10 && Peak <= 25 && MaxOffset < 200, TEXT("straight"));
+					Check(First15 > 0 && First15 <= 1.35 && Peak >= 49 && Peak <= 50.5 && MaxOffset < 200, TEXT("straight"));
 					Check(Ride.IsBlocked() && Speed == 0 && P.X > 5800 && P.X < 6000, TEXT("wall collision"));
 					Reset();
 				}
@@ -208,6 +213,14 @@ namespace
 					if (Run < 9) Next(EPhase::BrakeLaunch);
 					else if (Run < 12) Next(EPhase::Course);
 					else if (Run < 17) Next(EPhase::Rolling);
+					else if (Run == 17)
+					{
+						Key(EKeys::D, true);
+						PreviousPosition = P;
+						PreviousYaw = Bike->GetActorRotation().Yaw;
+						Next(EPhase::FullLock);
+					}
+					else if (Run == 18) Next(EPhase::FastStop);
 					else Next(EPhase::Flush);
 				}
 				break;
@@ -235,7 +248,8 @@ namespace
 						Distance = (StopAt - BrakeAt) * .01;
 						UE_LOG(LogTemp, Display, TEXT("RideTest brakes F=%.0f R=%.0f entryKmh=%.3f stopM=%.3f minKmh=%.3f"),
 							Input.FrontBrake, Input.RearBrake, First15, Distance, MinSpeed);
-						Check(First15 >= 14 && First15 <= 16 && Distance > 0 && Distance <= (Run % 3 == 2 ? 12 : 20) && !Ride.IsBlocked(), TEXT("brake stop"));
+						const double Limit = Run % 3 == 0 ? 2.2 : (Run % 3 == 1 ? 3.5 : 1.4);
+						Check(First15 >= 14 && First15 <= 16 && Distance > 0 && Distance <= Limit && !Ride.IsBlocked(), TEXT("brake stop"));
 						++Run;
 						Reset();
 					}
@@ -243,30 +257,33 @@ namespace
 				else Below = 0;
 				break;
 			case EPhase::Course:
-				// Pulse W to stay in the exercise speed band. Lead the turn by half the steering ramp.
+				// Pulse W and tap the direction keys to follow the painted 12 m arcs.
 				if (Turn < 3 && ((Speed > 13 && bThrottle) || (Speed < 11 && !bThrottle)))
 				{
 					bThrottle = !bThrottle;
 					Key(EKeys::W, bThrottle);
 				}
-				if (Turn == 0 && P.X >= 968)
+				if (Turn == 0 && P.X >= 1000)
 				{
-					Key(EKeys::D, true);
 					MinSpeed = Speed;
 					++Turn;
 				}
-				else if (Turn == 1 && P.Y >= -60)
+				if (Turn == 1 || Turn == 2)
 				{
-					Key(EKeys::D, false);
-					Key(EKeys::A, true);
-					++Turn;
+					const bool bRight = Turn == 1;
+					const FKey Direction = bRight ? EKeys::D : EKeys::A;
+					const double Tangent = bRight ? FMath::Atan2(P.X - 1000., -P.Y) : FMath::Atan2(3400. - P.X, P.Y);
+					const double Error = (FMath::RadiansToDegrees(Tangent) - Bike->GetActorRotation().Yaw) * (bRight ? 1. : -1.);
+					const bool bExit = bRight ? P.Y >= 0 : P.X >= 3400;
+					const bool bPress = !bExit && Error > (bTurning ? -1. : 1.);
+					if (bPress != bTurning)
+					{
+						Key(Direction, bPress);
+						bTurning = bPress;
+					}
+					if (bExit) ++Turn;
 				}
-				else if (Turn == 2 && P.X >= 3370)
-				{
-					Key(EKeys::A, false);
-					++Turn;
-				}
-				else if (Turn == 3 && P.X >= (Run == 11 ? 3550 : 4120))
+				else if (Turn == 3 && P.X >= (Run == 11 ? 3550 : 4250))
 				{
 					Key(EKeys::W, false);
 					Key(EKeys::SpaceBar, true);
@@ -287,6 +304,45 @@ namespace
 				if (Time >= 1)
 				{
 					Check(Speed > 2, TEXT("moving before reset"));
+					++Run;
+					Reset();
+				}
+				break;
+			case EPhase::FullLock:
+			{
+				const double Heading = Bike->GetActorRotation().Yaw;
+				const double Delta = FMath::FindDeltaAngleDegrees(PreviousYaw, Heading);
+				PeakYawRate = FMath::Max(PeakYawRate, Delta / Dt);
+				if (Speed >= 12 && !Radius && Delta > 0)
+				{
+					// Independent radius estimate from chord length and measured change in heading.
+					Radius = FVector::Dist2D(P, PreviousPosition) * .01 / (2. * FMath::Sin(FMath::DegreesToRadians(Delta * .5)));
+				}
+				PreviousYaw = Heading;
+				PreviousPosition = P;
+				if (Speed >= 40 || Ride.IsBlocked())
+				{
+					UE_LOG(LogTemp, Display, TEXT("RideTest fullLock radiusM=%.3f peakDegSec=%.2f speedKmh=%.2f"), Radius, PeakYawRate, Speed);
+					Check(Radius >= 5.95 && Radius <= 6.05 && PeakYawRate >= 47.9 && PeakYawRate <= 48.1 && !Ride.IsBlocked(), TEXT("steering response"));
+					++Run;
+					Reset();
+				}
+				break;
+			}
+			case EPhase::FastStop:
+				if (!Turn && Speed >= 49)
+				{
+					BrakeAt = P.X;
+					Key(EKeys::W, false);
+					Key(EKeys::SpaceBar, true);
+					Key(EKeys::S, true);
+					++Turn;
+				}
+				else if (Turn && Speed == 0)
+				{
+					Distance = (P.X - BrakeAt) * .01;
+					UE_LOG(LogTemp, Display, TEXT("RideTest fastStop entryKmh=%.2f stopM=%.3f"), Peak, Distance);
+					Check(Distance > 0 && Distance < 14 && !Ride.IsBlocked(), TEXT("fast combined stop"));
 					++Run;
 					Reset();
 				}

@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-16 — Handling revision after first ride
+
+The director reported sluggish acceleration, wide turns, weak braking and a low top speed on the first playable. Starting from eb9b535, revised UAssistedRide and ARiderController defaults and updated PL-04 through PL-06 for the new tuning. Selected 50.4 km/h as a provisional target for the existing lot. Full low-speed steering now follows a 6 m radius. A 48°/s yaw limit widens faster turns. Lean follows the limited yaw rate. Keyboard and gamepad bindings, 12 m painted curves, collision and reset logic are unchanged.
+
+Built MotorcycleSimulatorEditor Win64 Development with the [README command](../README.md) plus `-MaxParallelActions=4` on UE 5.9.0, MSVC 14.52.37032 and SDK 10.0.26100.0. Exit 0, nine actions including six compiles and DLL link. Same compiler preference and Fab dependency warnings.
+
+Updated RideVerification.cpp for the faster launch, tighter brake targets and steering taps through the original course. Ran `.\Tools\VerifyRide.ps1 -Rate <rate>` once each at 60, 30 and 120 Hz. All standalone headless keyboard replays passed with one possessed motorcycle, zero dropped-step frames, zero idle drift, zero lateral drift on the straight, peak 50.398 km/h and successful wall collision. Logs under Saved/Logs/RideTest-*.log.
+
+| Fixed rate | Time to 15 km/h | Brake entry km/h | Front m | Rear m | Both m | Fast entry km/h | Both to zero m |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 Hz | 1.200 s | 15.034 | 1.919 | 3.093 | 1.177 | 49.04 | 12.653 |
+| 60 Hz | 1.217 s | 15.152 | 1.949 | 3.140 | 1.194 | 49.03 | 12.646 |
+| 120 Hz | 1.217 s | 15.101 | 1.935 | 3.120 | 1.186 | 49.00 | 12.634 |
+
+Each low-speed brake combination repeated three times per rate using the [stop protocol](TEST_PLAN.md). All distances and time to 15 km/h stayed within 1.6% of the 60 Hz run. Each rate measured a 6.000 m radius from displacement and heading change at about 12 km/h, then 48.00°/s peak while accelerating through 40 km/h. Each rate passed two gate runs with box hits, a deliberate miss, 20 resets and key flushing.
+
+The rendered `.\Tools\VerifyRide.ps1 -Rate 30 -Views` run passed. Both HUD and cockpit displayed 38 for logged speed 38.36 km/h in Saved/Screenshots/WindowsEditor/HelmetMoving00004.png. All four runs exited 0. Only the previous TextureGraph, ModelContextProtocol and EditorDataStorageUI warnings appeared in the runtime logs. SDK enumeration validated Win64 and reported missing non-Windows platforms. No interactive ride, physical gamepad, endurance, performance or real-world validation for this revision. The new gains are provisional.
+
 ## 2026-12-16 — First playable, Phase B
 
 **Rideable demonstrator.** Local baseline a5a8fa7, integrated map and gameplay cc91dd5, final runtime and regression tools ba671bc. The director authorized movement beyond the stationary Assignment 002. Three independent contributors owned lot, bike and input files in the same workspace. Integration, builds and standalone tests ran serially. No external pushes, purchases, installations, engine edits or global configuration changes.

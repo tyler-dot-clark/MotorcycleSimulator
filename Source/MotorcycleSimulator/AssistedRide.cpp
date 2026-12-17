@@ -36,6 +36,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 	const bool bSupported = GetWorld()->LineTraceTestByChannel(Start,
 		Start - FVector(0, 0, Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
 	const float Braking = Commands.FrontBrake * FrontDeceleration + Commands.RearBrake * RearDeceleration;
+	const double YawLimit = FMath::DegreesToRadians(double(MaxYawRate));
 	float TravelCm = 0.f;
 
 	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
@@ -54,8 +55,9 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 			Speed += float(Step) * Commands.Throttle * DriveAcceleration * Taper;
 		}
 
-		const double Curvature = Commands.Steer / TurnRadius;
-		const double Yaw = FMath::RadiansToDegrees(Speed * Step * Curvature);
+		// Limit full-lock yaw before scaling by intent so partial steering stays proportional.
+		const double YawRate = Commands.Steer * FMath::Min(double(Speed) / TurnRadius, YawLimit);
+		const double Yaw = FMath::RadiansToDegrees(Step * YawRate);
 		if (Speed > 0.f)
 		{
 			const FVector From = Bike->GetActorLocation();
@@ -77,7 +79,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input)
 				Speed = 0.f;
 			}
 		}
-		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * Speed * Curvature / 9.81))), -MaxLean, MaxLean);
+		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * YawRate / 9.81))), -MaxLean, MaxLean);
 		LeanDegrees = FMath::FInterpTo(LeanDegrees, Target, float(Step), LeanResponsePerSecond);
 	}
 	return TravelCm;

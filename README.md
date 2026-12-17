@@ -17,7 +17,9 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Look, release to center | Arrow keys | Right stick |
 | Return to start | R | Top face button |
 
-Follow the mint arrows. Tap W to keep the display near 12 km/h. Hold D at the first bend and change to A near the first cone gate. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below 0.72 km/h for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls. The onboard and overlay displays use km/h.
+Follow the mint arrows. Tap W to keep the display near 12 km/h for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a tighter 6 m turn at low speed. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below 0.72 km/h for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
+
+For a faster straight run, hold W from spawn. The bike approaches 50 km/h. Press Space and S together at the end of the straight markings to try a full stop before the far wall.
 
 ## Build the Editor target on Windows x64
 
