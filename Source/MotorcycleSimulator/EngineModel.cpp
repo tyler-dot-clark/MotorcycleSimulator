@@ -16,12 +16,38 @@ namespace EngineShaft
 bool FEngineParameters::IsValid() const
 {
 	return FMath::IsFinite(InertiaKgM2) && FMath::IsFinite(IdleRpm) && FMath::IsFinite(CutRpm)
-		&& FMath::IsFinite(ResumeRpm) && FMath::IsFinite(PeakDriveNm)
+		&& FMath::IsFinite(ResumeRpm) && FMath::IsFinite(PeakNetTorqueNm)
 		&& InertiaKgM2 >= 0.02 && InertiaKgM2 <= 2.
 		&& IdleRpm >= 500. && IdleRpm <= 3000.
 		&& CutRpm >= 4000. && CutRpm <= 16000.
 		&& ResumeRpm > IdleRpm && ResumeRpm < CutRpm
-		&& PeakDriveNm >= 1. && PeakDriveNm <= 100.;
+		&& PeakNetTorqueNm >= 1. && PeakNetTorqueNm <= 100.;
+}
+
+double FEngineParameters::FullThrottleNm(double Rpm) const
+{
+	// Full-power 2019 MT-07. Only the peak torque and peak power points are published.
+	// Other knots, including the overrun tail, are estimates. See Docs/MT07_REFERENCE.md.
+	struct FKnot { double Rpm, Nm; };
+	static constexpr double RatedTorqueNm = 68.;
+	static constexpr FKnot Curve[] = {
+		{0., 0.}, {1350., 38.}, {2500., 52.}, {3500., 60.}, {4500., 62.}, {5500., 63.},
+		{6500., RatedTorqueNm}, {7500., 65.}, {8500., 61.},
+		{9000., 55000. / (9000. * EngineShaft::RadSecPerRpm)}, {10000., 44.}, {11000., 0.}
+	};
+
+	if (Rpm <= 0.) return 0.;
+	for (int32 Index = 1; Index < UE_ARRAY_COUNT(Curve); ++Index)
+	{
+		const FKnot& A = Curve[Index - 1];
+		const FKnot& B = Curve[Index];
+		if (Rpm <= B.Rpm)
+		{
+			const double Alpha = (Rpm - A.Rpm) / (B.Rpm - A.Rpm);
+			return FMath::Lerp(A.Nm, B.Nm, Alpha) * (PeakNetTorqueNm / RatedTorqueNm);
+		}
+	}
+	return 0.;
 }
 
 bool FEngineModel::Reset(const FEngineParameters& Params)
@@ -50,9 +76,8 @@ bool FEngineModel::Step(double Throttle, double LoadNm)
 		Next.bLimiter = Sample.bLimiter ? Rpm > Settings.ResumeRpm : Rpm >= Settings.CutRpm;
 		if (!Next.bLimiter)
 		{
-			// Synthetic broad torque peak at 6000 rpm. Replace when a measured map exists.
-			const double Offset = (Rpm - 6000.) / 6000.;
-			Next.DriveNm = Next.Throttle * Settings.PeakDriveNm * FMath::Max(0., 1. - 0.35 * Offset * Offset);
+			// Blend from closed-throttle drag to net crank torque. The map already includes losses.
+			Next.DriveNm = Next.Throttle * (Settings.FullThrottleNm(Rpm) + Next.DragNm);
 
 			// Balance losses at idle, correct speed error and fade the helper as the throttle opens.
 			const double IdleRequest = EngineShaft::DragNm(Settings.IdleRpm) + 0.02 * (Settings.IdleRpm - Rpm);

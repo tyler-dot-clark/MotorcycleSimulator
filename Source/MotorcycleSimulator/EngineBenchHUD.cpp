@@ -26,29 +26,29 @@ void APracticeHUD::DrawEngineBench(const FEngineSample& Sample, bool bAwaitingNe
 
 	Box(24, 24, 356, 248, Dark);
 	Box(24, 24, 4, 248, Sample.bLimiter ? Amber : Mint);
-	Label(44, 37, TEXT("ENGINE BENCH"), White, 1.05f);
+	Label(44, 37, TEXT("2019 MT-07  /  US"), White, 1.05f);
 	Label(224, 37, TEXT("NEUTRAL"), Mint);
 	Label(319, 37, TEXT("0 mph"), Muted);
 	Box(44, 66, 316, 1, Track);
 
 	DrawText(FString::FromInt(FMath::RoundToInt(Sample.Rpm)), Sample.bLimiter ? Amber : White,
 		44*Scale, 73*Scale, GEngine->GetLargeFont(), 2.4f*Scale);
-	Label(144, 91, TEXT("RPM"), Muted);
+	Label(164, 91, TEXT("RPM"), Muted);
 	Label(248, 89, Sample.bLimiter ? TEXT("LIMITER CUT") : TEXT("LIMITER READY"),
 		Sample.bLimiter ? Amber : Muted);
 
 	// Each segment represents 500 RPM on the fixed neutral bench.
-	for (int32 Index = 0; Index < 18; ++Index)
+	for (int32 Index = 0; Index < 20; ++Index)
 	{
 		const float Fraction = FMath::Clamp(float(Sample.Rpm / 500.) - Index, 0.f, 1.f);
-		const float X = 44.f + 17.75f * Index;
-		Box(X, 124, 14, 15, Track);
-		if (Fraction > 0.f) Box(X, 124, 14 * Fraction, 15, Index >= 16 ? Amber : Mint);
+		const float X = 44.f + 15.9f * Index;
+		Box(X, 124, 13, 15, Track);
+		if (Fraction > 0.f) Box(X, 124, 13 * Fraction, 15, Index >= 18 ? Amber : Mint);
 	}
 	Label(44, 143, TEXT("0"), Muted, .9f);
-	Label(144, 143, TEXT("3k"), Muted, .9f);
-	Label(250, 143, TEXT("6k"), Muted, .9f);
-	Label(346, 143, TEXT("9k"), Amber, .9f);
+	Label(134, 143, TEXT("3k"), Muted, .9f);
+	Label(228, 143, TEXT("6k"), Muted, .9f);
+	Label(339, 143, TEXT("10k"), Amber, .9f);
 
 	constexpr double PoundFeetPerNm = .737562149;
 	Label(44, 172, TEXT("THROTTLE"), Muted, .9f);

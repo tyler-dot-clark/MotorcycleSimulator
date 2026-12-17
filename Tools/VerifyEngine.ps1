@@ -38,20 +38,21 @@ if ($Views) {
 if ((Get-Item -LiteralPath $trace).LastWriteTimeUtc -lt $started) { throw "Stale trace: $trace" }
 $rows = @(Import-Csv -LiteralPath $trace)
 $hz = 120
-$idle = 1500.0
-$inertia = 0.08
+$idle = 1350.0
+$inertia = 0.055
 $rpmPerRadSec = 60 / (2 * [Math]::PI)
 $omega = $idle / $rpmPerRadSec
 $eventId = 0
 $phaseEnd = 5, 7, 10, 16, 17, 24
 $cutSteps = 0
 $peak = 0.0
+$to6000 = $to9000 = $null
 $loadedMin = $idle
 if ($rows.Count -ne 24 * $hz) { throw "Expected 2880 steps, got $($rows.Count)" }
 for ($i = 0; $i -lt $rows.Count; ++$i) {
     $row = $rows[$i]
     if ($i -eq $phaseEnd[$eventId] * $hz) { ++$eventId }
-    if ($row.Step -cne "$i" -or $row.ConfigId -cne 'neutral-v1' -or $row.Valid -ne '1' -or
+    if ($row.Step -cne "$i" -or $row.ConfigId -cne 'mt07-us-2019-v1' -or $row.Valid -ne '1' -or
         $row.EventSequence -cne "$eventId" -or
         $row.Limiter -notmatch '^[01]$' -or $row.Clamped -ne '0') {
         throw "Invalid identity, sequence or flags at step $i"
@@ -79,9 +80,13 @@ for ($i = 0; $i -lt $rows.Count; ++$i) {
         if ($row.Throttle -ne 0 -or [Math]::Abs($row.Rpm - $idle) -gt 0.05 * $idle) { throw "Idle out of range at step $i" }
     }
     if ($row.Limiter -eq '1') { ++$cutSteps }
+    if ($null -eq $to6000 -and $row.Rpm -ge 6000) { $to6000 = $row.TimeSeconds - 5 }
+    if ($null -eq $to9000 -and $row.Rpm -ge 9000) { $to9000 = $row.TimeSeconds - 5 }
     $peak = [Math]::Max($peak, $row.Rpm)
 }
-if (!$cutSteps -or $peak -lt 9000 -or $loadedMin -ge $idle -or $rows[-1].Limiter -ne '0') {
+'From start of 2 s ramp to 6000 rpm in {0:F4} s and 9000 rpm in {1:F4} s' -f $to6000, $to9000
+if ($to6000 -le 0 -or $to9000 -le $to6000 -or $to9000 -gt 2.25) { throw 'Slow or missing throttle response' }
+if (!$cutSteps -or $peak -lt 10000 -or $peak -gt 10075 -or $loadedMin -ge $idle -or $rows[-1].Limiter -ne '0') {
     throw "Missing limiter, load response or recovery in $trace"
 }
 'Verified {0} steps, peak {1:F1} rpm, loaded minimum {2:F1} rpm, final {3:F1} rpm' -f $rows.Count, $peak, $loadedMin, $rows[-1].Rpm

@@ -86,7 +86,7 @@ namespace EngineVerification
 		for (int32 Index = 0; Index < Trace.Num(); ++Index)
 		{
 			const auto& S = Trace[Index].State;
-			Csv.Appendf(TEXT("%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d,%d,%.9f,neutral-v1,1,%d\n"),
+			Csv.Appendf(TEXT("%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d,%d,%.9f,mt07-us-2019-v1,1,%d\n"),
 				Index, (Index + 1.) / Hz, S.Throttle, S.LoadNm, S.DriveNm, S.IdleNm, S.DragNm, S.NetNm,
 				S.OmegaRadSec, S.Rpm, int32(S.bLimiter), int32(S.bClamped), S.WheelTorqueNm, Trace[Index].Input.Event);
 		}
@@ -120,13 +120,17 @@ namespace EngineVerification
 		if (Model.Reset(Params) || Model.Step(Nan, 0.) || Model.Step(0., Infinity)) return false;
 		Params.InertiaKgM2 = Nan;
 		if (Model.Reset(Params) || Model.Read() != End) return false;
-		Params.InertiaKgM2 = .08;
+		Params = FEngineParameters{};
+		Params.bControlsEnabled = false;
+		Params.PeakNetTorqueNm = Infinity;
+		if (Model.Reset(Params) || Model.Read() != End) return false;
+		Params.PeakNetTorqueNm = 68.;
 		Params.ResumeRpm = Params.CutRpm;
 		if (Model.Reset(Params) || Model.Read() != End) return false;
 		if (!Model.Step(2., -101.) || Model.Read().Throttle != 1. || Model.Read().LoadNm != -100. || !Model.Read().bClamped) return false;
 		if (!Model.Step(-1., 101.) || Model.Read().Throttle != 0. || Model.Read().LoadNm != 100. || !Model.Read().bClamped) return false;
 		// Drive the isolated shaft against each numeric guard using a bounded external torque.
-		Params.ResumeRpm = 8600.;
+		Params.ResumeRpm = FEngineParameters{}.ResumeRpm;
 		if (!Model.Reset(Params)) return false;
 		for (int32 Index = 0; Index < 2 * Hz; ++Index)
 		{
@@ -140,6 +144,36 @@ namespace EngineVerification
 		return Model.Read().bClamped && Model.Read().Rpm == 0.;
 	}
 
+	bool CheckReference()
+	{
+		const FEngineParameters P;
+		double PeakNm = 0., PeakKw = 0.;
+		int32 TorqueRpm = 0, PowerRpm = 0;
+		for (int32 Rpm = 0; Rpm <= 10000; ++Rpm)
+		{
+			const double Nm = P.FullThrottleNm(Rpm);
+			const double Kw = Nm * Rpm * UE_DOUBLE_PI / 30000.;
+			if (!FMath::IsFinite(Nm) || Nm < 0.) return false;
+			if (Nm > PeakNm) { PeakNm = Nm; TorqueRpm = Rpm; }
+			if (Kw > PeakKw) { PeakKw = Kw; PowerRpm = Rpm; }
+		}
+		UE_LOG(LogTemp, Display, TEXT("EngineTest crank peakNm=%.3f at %d peakKw=%.3f at %d"),
+			PeakNm, TorqueRpm, PeakKw, PowerRpm);
+		if (TorqueRpm != 6500 || PowerRpm != 9000 || FMath::Abs(PeakNm - 68.) > .01
+			|| FMath::Abs(PeakKw - 55.) > .01) return false;
+
+		// Confirm the shaft actually gets the rated net curve without a second drag deduction.
+		FEngineModel Model;
+		for (int32 Index = 0; Index < 2 * Hz; ++Index)
+		{
+			const double Rpm = Model.Read().Rpm;
+			if (!Model.Step(1., 0.)) return false;
+			if (Model.Read().bLimiter) return Rpm >= 10000.;
+			if (!FMath::IsNearlyEqual(Model.Read().NetNm, P.FullThrottleNm(Rpm), 1.e-8)) return false;
+		}
+		return false;
+	}
+
 	bool CheckSweep(const FTrace& Trace)
 	{
 		const FEngineParameters P;
@@ -150,7 +184,7 @@ namespace EngineVerification
 		for (int32 Index = 0; Index < Trace.Num(); ++Index)
 		{
 			const auto& S = Trace[Index].State;
-			if (!FMath::IsFinite(S.Rpm) || S.Rpm < 0. || S.Rpm > 9050. || S.WheelTorqueNm != 0. || S.bClamped) return false;
+			if (!FMath::IsFinite(S.Rpm) || S.Rpm < 0. || S.Rpm > P.CutRpm + 75. || S.WheelTorqueNm != 0. || S.bClamped) return false;
 			if ((Index < 5 * Hz || Index >= 22 * Hz) && FMath::Abs(S.Rpm - P.IdleRpm) > .05 * P.IdleRpm) return false;
 			if (S.bLimiter && (S.DriveNm != 0. || S.IdleNm != 0. || S.NetNm >= 0.)) return false;
 			if (S.bLimiter != (bCut ? PreviousRpm > P.ResumeRpm : PreviousRpm >= P.CutRpm)) return false;
@@ -173,7 +207,7 @@ namespace EngineVerification
 
 	bool VerifyModel()
 	{
-		if (!CheckShaft()) return false;
+		if (!CheckShaft() || !CheckReference()) return false;
 		FEngineStepClock Hitch;
 		const int32 Executed = Hitch.Consume(.234);
 		UE_LOG(LogTemp, Display, TEXT("EngineTest hitch requested=%d executed=%d dropped=%d fraction=%.3f"),
@@ -208,6 +242,7 @@ namespace EngineVerification
 		EPhase Phase = EPhase::Settle;
 		double Time = 0.;
 		double Peak = 0.;
+		double To6000 = 0., To9000 = 0.;
 		bool bCut = false;
 		bool bCaptured = false;
 		FTransform Start;
@@ -251,6 +286,8 @@ namespace EngineVerification
 			case EPhase::Rev:
 				Peak = FMath::Max(Peak, S.Rpm);
 				bCut |= S.bLimiter;
+				if (To6000 == 0. && S.Rpm >= 6000.) To6000 = Time;
+				if (To9000 == 0. && S.Rpm >= 9000.) To9000 = Time;
 				if (FApp::CanEverRender() && !bCaptured && S.Rpm >= 6000.)
 				{
 					UE_LOG(LogTemp, Display, TEXT("EngineTest capture rpm=%.3f"), S.Rpm);
@@ -258,14 +295,16 @@ namespace EngineVerification
 					bCaptured = true;
 				}
 				if (Time < 5.) return;
-				if (!bCut || S.Throttle != 1.) return Finish(false, TEXT("throttle or limiter"));
+				UE_LOG(LogTemp, Display, TEXT("EngineTest W seconds to6000=%.4f to9000=%.4f"), To6000, To9000);
+				if (!bCut || S.Throttle != 1. || To6000 <= 0. || To9000 <= To6000 || To9000 > 1.0001)
+					return Finish(false, TEXT("throttle response or limiter"));
 				Key(EKeys::R, true);
 				Next(EPhase::Reset);
 				break;
 			case EPhase::Reset:
 				if (Time < .2) return;
 				if (!PC->IsAwaitingNeutral() || Bike->GetResetCount() != 1 || S.Throttle != 0.
-					|| S.bLimiter || FMath::Abs(S.Rpm - 1500.) > .01) return Finish(false, TEXT("held throttle reset"));
+					|| S.bLimiter || FMath::Abs(S.Rpm - 1350.) > .01) return Finish(false, TEXT("held throttle reset"));
 				Key(EKeys::W, false);
 				Key(EKeys::R, false);
 				Next(EPhase::Release);
@@ -281,7 +320,7 @@ namespace EngineVerification
 				Key(EKeys::S, false);
 				UE_LOG(LogTemp, Display, TEXT("EngineTest game peakRpm=%.3f loadedRpm=%.3f speedKmh=%.3f resets=%d"),
 					Peak, S.Rpm, Bike->GetRide().GetSpeedKmh(), Bike->GetResetCount());
-				Finish(S.LoadNm == 2. && S.Rpm < 1450. && S.Rpm > 1300., TEXT("test load"));
+				Finish(S.LoadNm == 2. && S.Rpm < 1300. && S.Rpm > 1200., TEXT("test load"));
 				break;
 			case EPhase::Done: break;
 			}

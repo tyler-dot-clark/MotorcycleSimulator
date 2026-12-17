@@ -1,16 +1,17 @@
 #pragma once
 
-/** Provisional neutral bench parameters. No dependency on the pawn or its assist settings. */
+/** 2019 MT-07 reference defaults. See Docs/MT07_REFERENCE.md for provenance. No dependency on the pawn or its assist settings. */
 struct FEngineParameters
 {
-	double InertiaKgM2 = 0.08; // 0.02 to 2
-	double IdleRpm = 1500.;   // 500 to 3000, also the reset speed
-	double CutRpm = 9000.;    // 4000 to 16000
-	double ResumeRpm = 8600.; // strictly between idle and cut
-	double PeakDriveNm = 48.; // 1 to 100 gross torque before drag
+	double InertiaKgM2 = 0.055; // 0.02 to 2
+	double IdleRpm = 1350.;   // 500 to 3000, also the reset speed
+	double CutRpm = 10000.;    // 4000 to 16000
+	double ResumeRpm = 9700.; // strictly between idle and cut
+	double PeakNetTorqueNm = 68.; // 1 to 100, full throttle after internal losses
 	bool bControlsEnabled = true; // False isolates the shaft under external torque.
 
 	bool IsValid() const;
+	double FullThrottleNm(double Rpm) const; // Net at the crank, before external load or limiter
 };
 
 /** End-of-step shaft speed and the torques used for that interval. */
