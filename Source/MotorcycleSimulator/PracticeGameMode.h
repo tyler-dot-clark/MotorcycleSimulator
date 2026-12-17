@@ -22,4 +22,8 @@ class MOTORCYCLESIMULATOR_API APracticeHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+#if WITH_DEV_AUTOMATION_TESTS
+private:
+	void DrawEngineBench(const struct FEngineSample& Sample, bool bAwaitingNeutral, int32 DroppedSteps);
+#endif
 };

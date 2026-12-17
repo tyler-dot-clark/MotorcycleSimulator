@@ -3,6 +3,7 @@
 #include "AssistedRide.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "EngineBench.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "RideTuning.h"
@@ -24,6 +25,13 @@ void APracticeHUD::DrawHUD()
 		return;
 	}
 
+#if WITH_DEV_AUTOMATION_TESTS
+	if (const FNeutralBench* Bench = Bike->GetEngineBench())
+	{
+		DrawEngineBench(Bench->Engine.Read(), Rider->IsAwaitingNeutral(), Bench->Clock.Dropped);
+		return;
+	}
+#endif
 	const auto& Ride = Bike->GetRide();
 	const auto& Input = Ride.GetCommands();
 	const float S = FMath::Clamp(Canvas->SizeX / 1440.f, .75f, 2.f);

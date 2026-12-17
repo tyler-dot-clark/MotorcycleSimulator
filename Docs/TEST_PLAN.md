@@ -60,7 +60,9 @@ For PL-03 through PL-06 require all valid repetitions to pass. When command repl
 
 ## Mechanical simulation
 
-Proposed software gates for [v0.2](BACKLOG.md). These tests have **not run**. A future runner must document its invocation and return a failing result for an unmet check. Use synthetic parameters for analytical checks. Declare model configuration and tolerances before collecting results.
+Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use a synthetic neutral-v1 setup at 120 Hz. M03–M08 are future software gates for [v0.2](BACKLOG.md).
+
+Use 0.08 kg·m², 1500 RPM idle, 48 N·m peak drive, 9000 RPM cut and 8600 RPM resume. Hold idle 5 s, ramp over 2 s, hold full throttle 3 s, coast 6 s, apply a 2 N·m load for 1 s and recover for 7 s. Expect a 9000–9050 RPM peak, cut and resume on the first step after each threshold, a drop of more than 50 RPM under load while staying above 1275 RPM and no numerical clamps. Replay all 2880 steps exactly and detect a changed command at zero-based step 720. Reconstruct torque, angular speed, RPM and elapsed seconds from the CSV within 0.0001 in each unit. The separate 60 Hz standalone input run must keep the bike still through revving, a held-throttle reset, neutral rearm and load application.
 
 | ID | Scenario and pass condition |
 | --- | --- |

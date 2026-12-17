@@ -4,6 +4,8 @@
 #include "BikeVisuals.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "EngineBench.h"
+#include "Engine/World.h"
 #include "RiderController.h"
 
 namespace
@@ -32,6 +34,12 @@ void AMotorcyclePawn::BeginPlay()
 {
 	Super::BeginPlay();
 	Start = GetActorTransform();
+#if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested())
+	{
+		Bench = MakeShared<FNeutralBench>();
+	}
+#endif
 	PreviewTuning();
 	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
 		*Start.GetLocation().ToString(), EyeHeight, HorizontalFOV);
@@ -46,6 +54,9 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	if (Input.bReset)
 	{
 		Rider->RequireNeutral();
+#if WITH_DEV_AUTOMATION_TESTS
+		if (Bench) *Bench = FNeutralBench{};
+#endif
 		Ride->Reset(Start);
 		HeadYaw = HeadPitch = StopTimer = 0.f;
 		Stage = ECourseStage::RightGate;
@@ -53,6 +64,23 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		UpdateView(0.f, 0.f);
 		return;
 	}
+#if WITH_DEV_AUTOMATION_TESTS
+	if (Bench)
+	{
+		// Reuse the normalized rear brake as a bench load. Never feed throttle into assisted motion.
+		const int32 Count = Bench->Clock.Consume(DeltaSeconds);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			if (!Bench->Engine.Step(Input.Throttle, 2. * Input.RearBrake))
+			{
+				Bench->Engine.Reset();
+				if (Rider) Rider->RequireNeutral();
+				break;
+			}
+		}
+		return;
+	}
+#endif
 	const FVector Previous = GetActorLocation();
 	const float TravelCm = Ride->Advance(DeltaSeconds, Input);
 	UpdateCourse(Previous, DeltaSeconds);

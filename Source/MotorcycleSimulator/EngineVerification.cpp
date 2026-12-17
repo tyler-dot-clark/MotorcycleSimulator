@@ -1,0 +1,300 @@
+#include "EngineBench.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AssistedRide.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "MotorcyclePawn.h"
+#include "PracticeGameMode.h"
+#include "RiderController.h"
+#include "UnrealClient.h"
+#include <limits>
+
+namespace EngineVerification
+{
+	constexpr int32 Hz = 120;
+	static_assert(FEngineModel::StepSeconds == 1. / Hz);
+	constexpr int32 StepCount = 24 * Hz;
+	constexpr int32 Mutation = 6 * Hz;
+
+	struct FCommand
+	{
+		double Throttle;
+		double LoadNm;
+		int32 Event;
+		bool operator==(const FCommand&) const = default;
+	};
+
+	FCommand CommandAt(int32 Index)
+	{
+		if (Index < 5 * Hz) return {0., 0., 0};
+		if (Index < 7 * Hz) return {(Index - 5 * Hz + 1) / (2. * Hz), 0., 1};
+		if (Index < 10 * Hz) return {1., 0., 2};
+		if (Index < 16 * Hz) return {0., 0., 3};
+		if (Index < 17 * Hz) return {0., 2., 4};
+		return {0., 0., 5};
+	}
+
+	struct FRecord
+	{
+		FCommand Input;
+		FEngineSample State;
+		bool operator==(const FRecord&) const = default;
+	};
+
+	using FTrace = TArray<FRecord>;
+
+	// Preallocate the complete bounded recording. The model has no logging or file I/O.
+	bool Replay(FEngineModel& Model, const TArray<FCommand>& Commands, int32 Rate, FTrace& Trace)
+	{
+		FEngineStepClock Clock;
+		Trace.Reset(StepCount);
+		for (int32 Frame = 0; Frame < 24 * Rate; ++Frame)
+		{
+			const int32 Count = Clock.Consume(1. / Rate);
+			if (Count != Hz / Rate) return false;
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const FCommand& Input = Commands[Trace.Num()];
+				if (!Model.Step(Input.Throttle, Input.LoadNm)) return false;
+				Trace.Add(FRecord{Input, Model.Read()});
+			}
+		}
+		return Trace.Num() == StepCount && Clock.Dropped == 0;
+	}
+
+	int32 FirstDifference(const FTrace& A, const FTrace& B)
+	{
+		const int32 Common = FMath::Min(A.Num(), B.Num());
+		for (int32 Index = 0; Index < Common; ++Index)
+		{
+			if (A[Index] != B[Index]) return Index;
+		}
+		return A.Num() == B.Num() ? INDEX_NONE : Common;
+	}
+
+	bool Export(const FTrace& Trace)
+	{
+		const FString Folder = FPaths::ProjectSavedDir() / TEXT("Automation/EngineBench");
+		if (!IFileManager::Get().MakeDirectory(*Folder, true)) return false;
+		FString Csv = TEXT("Step,TimeSeconds,Throttle,LoadNm,DriveNm,IdleNm,DragNm,NetNm,OmegaRadSec,Rpm,Limiter,Clamped,WheelTorqueNm,ConfigId,Valid,EventSequence\n");
+		Csv.Reserve(Trace.Num() * 200);
+		for (int32 Index = 0; Index < Trace.Num(); ++Index)
+		{
+			const auto& S = Trace[Index].State;
+			Csv.Appendf(TEXT("%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d,%d,%.9f,neutral-v1,1,%d\n"),
+				Index, (Index + 1.) / Hz, S.Throttle, S.LoadNm, S.DriveNm, S.IdleNm, S.DragNm, S.NetNm,
+				S.OmegaRadSec, S.Rpm, int32(S.bLimiter), int32(S.bClamped), S.WheelTorqueNm, Trace[Index].Input.Event);
+		}
+		return FFileHelper::SaveStringToFile(Csv, *(Folder / TEXT("Sweep.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	}
+
+	bool CheckShaft()
+	{
+		FEngineModel Model;
+		FEngineParameters Params;
+		Params.InertiaKgM2 = 1.;
+		Params.IdleRpm = 100. * 30. / UE_DOUBLE_PI;
+		Params.bControlsEnabled = false;
+		if (!Model.Reset(Params)) return false;
+		for (int32 Index = 0; Index < Hz; ++Index)
+		{
+			if (!Model.Step(0., -10.)) return false;
+		}
+		const double Peak = Model.Read().OmegaRadSec;
+		for (int32 Index = 0; Index < Hz; ++Index)
+		{
+			if (!Model.Step(0., 10.)) return false;
+		}
+		const FEngineSample End = Model.Read();
+		UE_LOG(LogTemp, Display, TEXT("EngineTest shaft peak=%.9f return=%.9f rad/s"), Peak, End.OmegaRadSec);
+		if (!FMath::IsNearlyEqual(Peak, 110., .001) || !FMath::IsNearlyEqual(End.OmegaRadSec, 100., .001)) return false;
+
+		const double Nan = std::numeric_limits<double>::quiet_NaN();
+		const double Infinity = std::numeric_limits<double>::infinity();
+		Params.InertiaKgM2 = 0.;
+		if (Model.Reset(Params) || Model.Step(Nan, 0.) || Model.Step(0., Infinity)) return false;
+		Params.InertiaKgM2 = Nan;
+		if (Model.Reset(Params) || Model.Read() != End) return false;
+		Params.InertiaKgM2 = .08;
+		Params.ResumeRpm = Params.CutRpm;
+		if (Model.Reset(Params) || Model.Read() != End) return false;
+		if (!Model.Step(2., -101.) || Model.Read().Throttle != 1. || Model.Read().LoadNm != -100. || !Model.Read().bClamped) return false;
+		if (!Model.Step(-1., 101.) || Model.Read().Throttle != 0. || Model.Read().LoadNm != 100. || !Model.Read().bClamped) return false;
+		// Drive the isolated shaft against each numeric guard using a bounded external torque.
+		Params.ResumeRpm = 8600.;
+		if (!Model.Reset(Params)) return false;
+		for (int32 Index = 0; Index < 2 * Hz; ++Index)
+		{
+			if (!Model.Step(0., -100.)) return false;
+		}
+		if (!Model.Read().bClamped || !FMath::IsNearlyEqual(Model.Read().Rpm, 20000., .001)) return false;
+		for (int32 Index = 0; Index < 2 * Hz; ++Index)
+		{
+			if (!Model.Step(0., 100.)) return false;
+		}
+		return Model.Read().bClamped && Model.Read().Rpm == 0.;
+	}
+
+	bool CheckSweep(const FTrace& Trace)
+	{
+		const FEngineParameters P;
+		double Peak = 0.;
+		double PreviousRpm = P.IdleRpm;
+		int32 Cuts = 0, Resumes = 0;
+		bool bCut = false;
+		for (int32 Index = 0; Index < Trace.Num(); ++Index)
+		{
+			const auto& S = Trace[Index].State;
+			if (!FMath::IsFinite(S.Rpm) || S.Rpm < 0. || S.Rpm > 9050. || S.WheelTorqueNm != 0. || S.bClamped) return false;
+			if ((Index < 5 * Hz || Index >= 22 * Hz) && FMath::Abs(S.Rpm - P.IdleRpm) > .05 * P.IdleRpm) return false;
+			if (S.bLimiter && (S.DriveNm != 0. || S.IdleNm != 0. || S.NetNm >= 0.)) return false;
+			if (S.bLimiter != (bCut ? PreviousRpm > P.ResumeRpm : PreviousRpm >= P.CutRpm)) return false;
+			if (S.bLimiter != bCut)
+			{
+				if (S.bLimiter) ++Cuts;
+				else ++Resumes;
+				bCut = S.bLimiter;
+			}
+			PreviousRpm = S.Rpm;
+			Peak = FMath::Max(S.Rpm, Peak);
+		}
+		const double Before = Trace[16 * Hz - 1].State.Rpm;
+		const double Loaded = Trace[17 * Hz - 1].State.Rpm;
+		UE_LOG(LogTemp, Display, TEXT("EngineTest sweep peakRpm=%.3f cuts=%d resumes=%d preLoad=%.3f loaded=%.3f recovered=%.3f"),
+			Peak, Cuts, Resumes, Before, Loaded, PreviousRpm);
+		return Cuts > 0 && Cuts == Resumes && FMath::Abs(Before - P.IdleRpm) < 75. && Before - Loaded > 50.
+			&& Loaded > .85 * P.IdleRpm;
+	}
+
+	bool VerifyModel()
+	{
+		if (!CheckShaft()) return false;
+		FEngineStepClock Hitch;
+		const int32 Executed = Hitch.Consume(.234);
+		UE_LOG(LogTemp, Display, TEXT("EngineTest hitch requested=%d executed=%d dropped=%d fraction=%.3f"),
+			Executed + Hitch.Dropped, Executed, Hitch.Dropped, Hitch.Fraction);
+		if (Executed != 8 || Hitch.Dropped != 20 || !FMath::IsNearlyEqual(Hitch.Fraction, .08, .000001)
+			|| Hitch.Consume(0.) != 0 || Hitch.Consume(.008) != 1) return false;
+
+		TArray<FCommand> Commands;
+		Commands.Reserve(StepCount);
+		for (int32 Index = 0; Index < StepCount; ++Index) Commands.Add(CommandAt(Index));
+		FEngineModel Model;
+		FTrace Reference, Trial;
+		if (!Replay(Model, Commands, Hz, Reference) || !CheckSweep(Reference)) return false;
+		for (int32 Rate : {30, 60, 120})
+		{
+			if (!Model.Reset() || !Replay(Model, Commands, Rate, Trial)) return false;
+			const int32 Mismatch = FirstDifference(Reference, Trial);
+			UE_LOG(LogTemp, Display, TEXT("EngineTest rate=%d steps=%d firstDifference=%d"), Rate, Trial.Num(), Mismatch);
+			if (Mismatch != INDEX_NONE) return false;
+		}
+		Commands[Mutation].Throttle = 0.;
+		if (!Model.Reset() || !Replay(Model, Commands, 60, Trial)) return false;
+		const int32 Detected = FirstDifference(Reference, Trial);
+		UE_LOG(LogTemp, Display, TEXT("EngineTest injected=%d detected=%d"), Mutation, Detected);
+		return Detected == Mutation && Reference[Mutation].State.Rpm != Trial[Mutation].State.Rpm && Export(Reference);
+	}
+
+	// Also drive the standalone bench through the same input path as the rider.
+	struct FGameCheck
+	{
+		enum class EPhase { Settle, Rev, Reset, Release, Load, Done };
+		EPhase Phase = EPhase::Settle;
+		double Time = 0.;
+		double Peak = 0.;
+		bool bCut = false;
+		bool bCaptured = false;
+		FTransform Start;
+
+		void Finish(bool bOk, const TCHAR* Detail)
+		{
+			if (!bOk) UE_LOG(LogTemp, Error, TEXT("EngineTest failure in phase %d: %s"), int32(Phase), Detail);
+			Phase = EPhase::Done;
+			UE_LOG(LogTemp, Display, TEXT("EngineTest %s failures=%d"), bOk ? TEXT("PASSED") : TEXT("FAILED"), bOk ? 0 : 1);
+			FPlatformMisc::RequestExitWithStatus(false, bOk ? 0 : 1);
+		}
+
+		void Tick(UWorld* World, float Dt)
+		{
+			if (Phase == EPhase::Done) return;
+			auto* PC = Cast<ARiderController>(World->GetFirstPlayerController());
+			const auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+			const auto* Bench = Bike ? Bike->GetEngineBench() : nullptr;
+			if (!Bench || PC->GetTuning() || Bench->Clock.Dropped) return Finish(false, TEXT("bench setup or clock"));
+			if (Time == 0. && Phase == EPhase::Settle) Start = Bike->GetActorTransform();
+			const auto& S = Bench->Engine.Read();
+			if (!Start.Equals(Bike->GetActorTransform()) || Bike->GetRide().GetSpeedKmh() != 0.
+				|| S.WheelTorqueNm != 0. || Bike->GetStage() != ECourseStage::RightGate)
+			{
+				return Finish(false, TEXT("motion or scoring in neutral"));
+			}
+			auto Key = [PC](FKey K, bool bDown)
+			{
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f));
+			};
+			auto Next = [this](EPhase P) { Phase = P; Time = 0.; };
+			Time += Dt;
+			switch (Phase)
+			{
+			case EPhase::Settle:
+				if (Time < 1.) return;
+				if (PC->IsAwaitingNeutral() || !VerifyModel()) return Finish(false, TEXT("analytical or sweep checks"));
+				Key(EKeys::W, true);
+				Next(EPhase::Rev);
+				break;
+			case EPhase::Rev:
+				Peak = FMath::Max(Peak, S.Rpm);
+				bCut |= S.bLimiter;
+				if (FApp::CanEverRender() && !bCaptured && S.Rpm >= 6000.)
+				{
+					UE_LOG(LogTemp, Display, TEXT("EngineTest capture rpm=%.3f"), S.Rpm);
+					FScreenshotRequest::RequestScreenshot(TEXT("EngineBench"), true, true);
+					bCaptured = true;
+				}
+				if (Time < 5.) return;
+				if (!bCut || S.Throttle != 1.) return Finish(false, TEXT("throttle or limiter"));
+				Key(EKeys::R, true);
+				Next(EPhase::Reset);
+				break;
+			case EPhase::Reset:
+				if (Time < .2) return;
+				if (!PC->IsAwaitingNeutral() || Bike->GetResetCount() != 1 || S.Throttle != 0.
+					|| S.bLimiter || FMath::Abs(S.Rpm - 1500.) > .01) return Finish(false, TEXT("held throttle reset"));
+				Key(EKeys::W, false);
+				Key(EKeys::R, false);
+				Next(EPhase::Release);
+				break;
+			case EPhase::Release:
+				if (Time < .2) return;
+				if (PC->IsAwaitingNeutral()) return Finish(false, TEXT("neutral rearm"));
+				Key(EKeys::S, true);
+				Next(EPhase::Load);
+				break;
+			case EPhase::Load:
+				if (Time < 1.) return;
+				Key(EKeys::S, false);
+				UE_LOG(LogTemp, Display, TEXT("EngineTest game peakRpm=%.3f loadedRpm=%.3f speedKmh=%.3f resets=%d"),
+					Peak, S.Rpm, Bike->GetRide().GetSpeedKmh(), Bike->GetResetCount());
+				Finish(S.LoadNm == 2. && S.Rpm < 1450. && S.Rpm > 1300., TEXT("test load"));
+				break;
+			case EPhase::Done: break;
+			}
+		}
+	};
+}
+
+void StartEngineVerification(APracticeGameMode* Mode)
+{
+	const auto Test = MakeShared<EngineVerification::FGameCheck>();
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode, [Mode, Test](UWorld* World, ELevelTick, float Dt)
+	{
+		if (World == Mode->GetWorld()) Test->Tick(World, Dt);
+	});
+}
+#endif

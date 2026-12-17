@@ -22,8 +22,14 @@ public:
 	const UAssistedRide& GetRide() const { return *Ride; }
 	ECourseStage GetStage() const { return Stage; }
 	int32 GetResetCount() const { return ResetCount; }
+#if WITH_DEV_AUTOMATION_TESTS
+	const struct FNeutralBench* GetEngineBench() const { return Bench.Get(); }
+#endif
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+	TSharedPtr<struct FNeutralBench> Bench;
+#endif
 	friend class FRideTuning;
 	void PreviewTuning();
 	void UpdateCourse(const FVector& Previous, float DeltaSeconds);

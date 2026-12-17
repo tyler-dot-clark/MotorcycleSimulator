@@ -3,6 +3,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineBench.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
@@ -21,6 +22,9 @@ void ARiderController::OnPossess(APawn* InPawn)
 	Super::OnPossess(InPawn);
 	auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	if (!Bike || !IsLocalPlayerController()) return;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested()) return;
+#endif
 
 	FString Directory = FPaths::ProjectSavedDir() / TEXT("Tuning");
 	const TCHAR* Args = FCommandLine::Get();

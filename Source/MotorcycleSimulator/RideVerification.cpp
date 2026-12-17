@@ -5,6 +5,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "EngineBench.h"
 #include "EngineUtils.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
@@ -370,6 +371,11 @@ void APracticeGameMode::StartPlay()
 {
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("EngineTest")))
+	{
+		StartEngineVerification(this);
+		return;
+	}
 	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("TuningTest")))
 	{
 		extern void StartTuningVerification(APracticeGameMode* Mode);

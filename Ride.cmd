@@ -13,4 +13,6 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
     pause
     exit /b 1
 )
-start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0MotorcycleSimulator.uproject" -game -windowed -ResX=1600 -ResY=900 -NoLiveCoding -nosplash
+set "MODE="
+if /I "%~1"=="neutral" set "MODE=-EngineBench"
+start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0MotorcycleSimulator.uproject" -game -windowed -ResX=1600 -ResY=900 -NoLiveCoding -nosplash %MODE%
