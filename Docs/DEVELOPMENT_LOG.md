@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-16 — Private GitHub milestone workflow
+
+Created the private [MotorcycleSimulator repository](https://github.com/tyler-dot-clark/MotorcycleSimulator) and linked it as origin. The director authorized publishing major iterations there. The first milestone is `v0.1-playable`, based on the audited ride at e93fdd6. Full v0.1 acceptance remains open. See the [publishing rules](../AGENTS.md#github-milestones).
+
+Reviewed tracked paths across the nine existing commits. The credential pattern scan found no matches. Rider presets, generated binaries, backups and captures stay local. Git integrity checks passed. Default Git authentication initially failed. Selecting the repository owner's username in this checkout resolved access and the dry run succeeded. No gameplay changes or new build required.
+
 ## 2026-12-16 — v0.1 audit and v0.2 selection
 
 Reviewed the playable revision 0f31990, its targets, settings, code, earlier builds and local logs. Three independent reviews covered mechanics, input and tuning, and test coverage. The [audit](PROTOTYPE_AUDIT.md) records retention decisions and PL-01 to PL-09 coverage. Updated [roadmap](ROADMAP.md), [backlog](BACKLOG.md), [issues](KNOWN_ISSUES.md), [Sprint 02](CURRENT_SPRINT.md), specifications, test plan and working instructions. No gameplay, configuration or assets changed. The proposed engine and drivetrain are unimplemented.

@@ -8,8 +8,16 @@ This is a personal UE 5.9 first-person motorcycle simulator. Never present it as
 - The director sets intent and major creative direction. Own routine engineering decisions, testing, documentation and local Git checkpoints. Read the [roadmap](Docs/ROADMAP.md), [current sprint](Docs/CURRENT_SPRINT.md), [backlog](Docs/BACKLOG.md) and [known issues](Docs/KNOWN_ISSUES.md) before selecting work. Assignment 001 and Sprint 01 are historical.
 - Classify requests as tuning, defects, features or changes to the underlying model or architecture. Explain conflicts and recommend a compatible approach. Record deferred work with a milestone, dependency and acceptance test. Preserve the working ride unless intentionally replacing it.
 - Use specialized agents for independent tasks when useful. Assign nonoverlapping files or use isolated worktrees. Coordinate one Unreal build or game test at a time. Escalate blockers, authorization needs, major creative choices and necessary manual tests to the director.
-- Ask before installing software, changing system-wide settings or pushing to a remote. Never delete existing user files. Notify the user if the Editor must close for compilation and let them close it.
+- Ask before installing software, changing system-wide settings or publishing outside the GitHub scope below. Never delete existing user files. Notify the user if the Editor must close for compilation and let them close it.
 - Keep generated outputs, caches and backups out of Git. Review the actual diff and untracked files. Review local tokens and credentials before staging configuration. Do not commit machine-specific paths into build logic.
+
+## GitHub milestones
+
+The director authorizes major iterations on the private [tyler-dot-clark/MotorcycleSimulator](https://github.com/tyler-dot-clark/MotorcycleSimulator) repository. This supersedes the local-only rule for this destination. Keep ordinary work in local checkpoints.
+
+1. At a tested sprint deliverable, significant playable improvement or version milestone, record the build, checks and remaining gaps in the development log. Review all outgoing commits, including historical versions, for credentials, rider data, unapproved third-party content and generated output. Resolve findings before publication.
+2. Mark the reviewed commit on main with a new annotated tag such as `v0.2-engine-bench`. Include the scope and evidence in its message. Use a plain version tag only when its acceptance criteria are met. Leave experiments and partial work untagged.
+3. Push the reviewed commit to main and its exact tag at the milestone. Verify the private destination and fast-forward ancestry first. Confirm both remote commit IDs afterward. A periodic check can retry pending milestones. Never force-push, overwrite tags, publish unrelated branches or include later unreviewed commits. Stop on a changed destination, divergent history or uncertain access.
 
 ## Engineering
 
