@@ -32,7 +32,7 @@ if ((Get-Item $csv).LastWriteTime -lt $started) { throw 'Stale manual trace' }
 $rows=Import-Csv $csv
 if ($rows.Count -lt 500 -or [int]$rows[-1].step -ne $rows.Count) { throw 'Incomplete trace' }
 foreach ($row in $rows) {
-    if ($row.contact -ne '0' -or [double]$row.slip_J -lt -0.00001 -or
+    if ($row.config -cne 'mt07-manual-2' -or $row.contact -ne '0' -or [double]$row.slip_J -lt -0.00001 -or
         [math]::Abs([double]$row.rpm - [double]$row.rad_s*30/[math]::PI) -gt .001) { throw "Invalid trace at $($row.step)" }
     if ($row.locked -eq '1' -and [math]::Abs([double]$row.rad_s - [double]$row.ratio*[double]$row.speed_m_s/.31) -gt .001) { throw "Gear mismatch at $($row.step)" }
 }
@@ -45,5 +45,7 @@ if ($Views) {
     $images.FullName
 } elseif (!$Mixer -and (!($results -match 'EngineVoice ok=1') -or (Get-Item "$root\Saved\Automation\EngineVoice.wav").LastWriteTime -lt $started)) {
     throw 'Missing engine audio evidence'
+} elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Preview.wav").LastWriteTime -lt $started) {
+    throw 'Missing engine preview'
 }
 "Trace checked $($rows.Count) samples"

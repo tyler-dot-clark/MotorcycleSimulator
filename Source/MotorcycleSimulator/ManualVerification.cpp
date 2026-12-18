@@ -33,6 +33,7 @@ namespace ManualTest
 		double Time = 0.;
 		bool bSlip = false;
 		float HeldPull = 0.f;
+		float FirstPull = 0.f;
 		const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("ManualViews"));
 		const bool bCapture = !FParse::Param(FCommandLine::Get(), TEXT("NoCaptures"));
 		int32 InitialHitches = 0;
@@ -51,7 +52,7 @@ namespace ManualTest
 				FString Events;
 				for (int32 J=0; J<Row.Count; ++J) Events.AppendChar(TEXT("UDIK")[int32(Row.Edges[J])]);
 				++I;
-				Csv += FString::Printf(TEXT("mt07-manual-1,%d,%.8f,%d,%llu,%d,%s,%.6f,%.6f,%.6f,%.6f,%d,%.8f,%d,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d\n"),
+				Csv += FString::Printf(TEXT("mt07-manual-2,%d,%.8f,%d,%llu,%d,%s,%.6f,%.6f,%.6f,%.6f,%d,%.8f,%d,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d\n"),
 					I, I/120., Row.Reset, U.Sequence, U.bValid, *Events, U.Throttle, U.Clutch, U.FrontBrake, U.RearBrake,
 					S.Gear, S.Ratio, S.bRunning, S.Rpm, S.Omega, S.bCut, S.DriveNm, S.IdleNm, S.StarterNm,
 					S.DragNm, S.CapacityNm, S.ClutchNm, S.SlipRadSec, S.SlipJ, S.bLocked, S.FrontNm, S.RearNm,
@@ -139,7 +140,15 @@ namespace ManualTest
 				Capture(TEXT("ManualReady"));
 				Key(EKeys::C,true); Next(EPhase::Pull); break;
 			case EPhase::Pull:
-				if (U.Clutch == 1.f) { Tap(EKeys::Q); Next(EPhase::First); }
+				if (FirstPull == 0.f && U.Clutch > 0.f) FirstPull = U.Clutch;
+				if (U.Clutch == 1.f)
+				{
+					UE_LOG(LogTemp, Display, TEXT("ManualTest C cycle=%d firstPull=%.4f fullSeconds=%.5f"), Loops+1, FirstPull, Time);
+					if (FirstPull >= 1.f || (!bLive && (Time < .0749 || Time > .0751 + Dt)))
+						return Finish(TEXT("digital clutch pull timing"));
+					FirstPull = 0.f;
+					Tap(EKeys::Q); Next(EPhase::First);
+				}
 				break;
 			case EPhase::First:
 				if (S.Gear == 1 && !S.ShiftSteps && Time>.18)
@@ -218,7 +227,7 @@ namespace ManualTest
 				if (Bike->GetResetCount()>Loops)
 				{
 					Key(EKeys::R,false);
-					if (U.bValid && !S.Gear && !V && S.Rpm==1350.)
+					if (U.bValid && !S.Gear && !V && FMath::Abs(S.Rpm - 1350.) <= 67.5)
 					{
 						if (++Loops<2) { bSlip=false; Key(EKeys::C,true); Next(EPhase::Pull); break; }
 						Tap(EKeys::K);
@@ -241,7 +250,7 @@ namespace ManualTest
 				}
 				break;
 			case EPhase::Restart:
-				if (Time>.45 && S.bRunning && S.Rpm>1300. && !V)
+				if (Time>.45 && S.bRunning && FMath::Abs(S.Rpm - 1350.) <= 67.5 && !V)
 				{
 					Ride.ManualRecorder = {};
 					UE_LOG(LogTemp,Display,TEXT("ManualTest callbacks=%d cappedFrames=%d startup=%d"),Bike->VoiceCallbacks(), Ride.GetDroppedFrames(), InitialHitches);

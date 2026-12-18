@@ -182,6 +182,57 @@ namespace ManualChecks
 			Expect(bResume && Speed == 0., TEXT("manual neutral cut and resume"));
 		}
 
+		void CheckIdleAndLimiter()
+		{
+			Reset();
+			const auto& S = Model.State;
+			double Low = S.Rpm, High = S.Rpm;
+			FEngineModel Free;
+			for (int32 I = 0; I < 600; ++I)
+			{
+				Tick();
+				Free.Step(0., 0.);
+				Expect(FMath::Abs(Free.Read().Rpm - S.Rpm) < .001 && !Speed, TEXT("shared idle torque"));
+				Low = FMath::Min(Low, S.Rpm);
+				High = FMath::Max(High, S.Rpm);
+			}
+			Expect(High - Low >= 50. && Low >= 1282.5 && High <= 1417.5, TEXT("bounded idle variation"));
+
+			auto Measure = [&]()
+			{
+				const uint32 Start = S.CutSerial;
+				for (int32 I = 0; I < 240; ++I)
+				{
+					const double Prior = S.Rpm;
+					const bool bWasCut = S.bCut;
+					const uint32 Previous = S.CutSerial;
+					Tick();
+					const double Resume = S.Gear ? 9900. : 9800.;
+					Expect(!S.Gear || S.bLocked, TEXT("locked through loaded cut"));
+					Expect(S.bCut == (bWasCut ? Prior > Resume : Prior >= 10000.), TEXT("cut thresholds"));
+					Expect(S.CutSerial == Previous + uint32(S.bCut && !bWasCut), TEXT("single event per cut"));
+					Expect(!S.bCut || (S.DriveNm == 0. && S.IdleNm == 0. && S.Rpm < Prior), TEXT("torque interruption"));
+				}
+				return (S.CutSerial - Start) / 2.;
+			};
+			Input.Throttle = 1.f;
+			Hold(240);
+			const double FreeHz = Measure();
+			Expect(FreeHz >= 9.5 && FreeHz <= 12., TEXT("neutral cadence"));
+			FirstGear();
+			Expect(S.CutSerial == 0, TEXT("reset cut count"));
+			// Begin just below redline, synchronized in first and with the lever released.
+			Model.State.Rpm = 9800.;
+			Model.State.Omega = S.Rpm * UE_DOUBLE_PI / 30.;
+			Speed = S.Omega * RadiusM / (77./40. * Gears[0] * 43./16.);
+			Input.Clutch = 0.f;
+			Input.Throttle = 1.f;
+			const double LoadedHz = Measure();
+			Expect(LoadedHz >= 7. && LoadedHz <= 10., TEXT("first gear cadence"));
+			UE_LOG(LogTemp, Display, TEXT("ManualTest idle min=%.2f max=%.2f cutHz neutral=%.2f first=%.2f"),
+				Low, High, FreeHz, LoadedHz);
+		}
+
 		void CheckGears()
 		{
 			const auto& S = Model.State;
@@ -309,6 +360,7 @@ bool VerifyManualDrive()
 	ManualChecks::FBench Bench;
 	Bench.CheckClutch();
 	Bench.CheckInhibit();
+	Bench.CheckIdleAndLimiter();
 	Bench.CheckGears();
 	Bench.CheckBrakes();
 	UE_LOG(LogTemp, Display, TEXT("ManualTest model steps=%d failures=%d"), Bench.Steps, Bench.Failures);

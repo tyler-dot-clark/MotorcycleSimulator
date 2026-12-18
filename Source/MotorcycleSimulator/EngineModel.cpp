@@ -13,6 +13,23 @@ double FEngineParameters::DragNm(double Rpm)
 	return 5. + 0.002 * Rpm;
 }
 
+double FEngineParameters::IdleTorqueNm(double Rpm, double Throttle, uint32 StepIndex) const
+{
+	const double Error = IdleRpm - Rpm;
+	double Request = DragNm(IdleRpm) + .02 * Error;
+	// Synthetic uneven combustion. Apply the disturbance as torque, never as RPM noise.
+	// Its four rates close after 100 s. Fade out under load or away from idle.
+	const double Envelope = FMath::Clamp((100. - FMath::Abs(Error)) / 50., 0., 1.);
+	if (Envelope > 0. && Throttle < .1)
+	{
+		const double Phase = 2. * UE_DOUBLE_PI * (StepIndex % 12000u) * FEngineModel::StepSeconds;
+		const double RippleNm = .32 * FMath::Sin(.53 * Phase) + 1.58 * FMath::Sin(1.67 * Phase)
+			+ 1.34 * FMath::Sin(3.79 * Phase) + .95 * FMath::Sin(6.23 * Phase);
+		Request += Envelope * (1. - 10. * Throttle) * RippleNm;
+	}
+	return (1. - Throttle) * FMath::Clamp(Request, 0., 20.);
+}
+
 bool FEngineParameters::IsValid() const
 {
 	return FMath::IsFinite(InertiaKgM2) && FMath::IsFinite(IdleRpm) && FMath::IsFinite(CutRpm)
@@ -55,6 +72,7 @@ bool FEngineModel::Reset(const FEngineParameters& Params)
 	if (!Params.IsValid()) return false;
 	Settings = Params;
 	Sample = {};
+	IdleStep = 0;
 	Sample.Rpm = Settings.IdleRpm;
 	Sample.OmegaRadSec = Sample.Rpm * EngineShaft::RadSecPerRpm;
 	return true;
@@ -65,6 +83,7 @@ bool FEngineModel::Step(double Throttle, double LoadNm)
 	if (!FMath::IsFinite(Throttle) || !FMath::IsFinite(LoadNm)) return false;
 
 	FEngineSample Next;
+	Next.CutSerial = Sample.CutSerial;
 	Next.Throttle = FMath::Clamp(Throttle, 0., 1.);
 	Next.LoadNm = FMath::Clamp(LoadNm, -100., 100.);
 	Next.bClamped = Next.Throttle != Throttle || Next.LoadNm != LoadNm;
@@ -74,15 +93,15 @@ bool FEngineModel::Step(double Throttle, double LoadNm)
 		const double Rpm = Sample.Rpm;
 		Next.DragNm = FEngineParameters::DragNm(Rpm);
 		Next.bLimiter = Sample.bLimiter ? Rpm > Settings.ResumeRpm : Rpm >= Settings.CutRpm;
+		if (Next.bLimiter && !Sample.bLimiter) ++Next.CutSerial;
 		if (!Next.bLimiter)
 		{
 			// Blend from closed-throttle drag to net crank torque. The map already includes losses.
 			Next.DriveNm = Next.Throttle * (Settings.FullThrottleNm(Rpm) + Next.DragNm);
 
-			// Balance losses at idle, correct speed error and fade the helper as the throttle opens.
-			const double IdleRequest = FEngineParameters::DragNm(Settings.IdleRpm) + 0.02 * (Settings.IdleRpm - Rpm);
-			Next.IdleNm = (1. - Next.Throttle) * FMath::Clamp(IdleRequest, 0., 20.);
+			Next.IdleNm = Settings.IdleTorqueNm(Rpm, Next.Throttle, IdleStep);
 		}
+		++IdleStep;
 	}
 
 	Next.NetNm = Next.DriveNm + Next.IdleNm - Next.DragNm - Next.LoadNm;

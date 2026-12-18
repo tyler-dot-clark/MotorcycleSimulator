@@ -19,6 +19,8 @@ public:
 	UAssistedRide();
 	bool IsMT07() const { return bMT07; }
 	bool IsManual() const { return bManual; }
+	bool IsCutting() const { return bManual ? Shaft().bCut : MT07.IsCutting(); }
+	uint32 CutSerial() const { return bManual ? Shaft().CutSerial : MT07.CutSerial; }
 	const FManualState& Shaft() const { return Manual.State; }
 	const FManualSettings& Setup() const { return Manual.Settings; }
 	float AudioVolume() const { return Volume; }

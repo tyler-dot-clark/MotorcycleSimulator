@@ -6,7 +6,8 @@
 
 class UMaterialInterface;
 class UStaticMesh;
-class UTextRenderComponent;
+class UProceduralMeshComponent;
+class UTexture2D;
 
 /** Cosmetic rig with the origin on the ground, halfway between the contact patches. */
 UCLASS()
@@ -45,17 +46,23 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> RearWheel;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UTextRenderComponent> SpeedReadout;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Backlight;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> White;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextRenderComponent> GearReadout;
+	TObjectPtr<UProceduralMeshComponent> Display;
 
-	UPROPERTY(Transient)
-	TObjectPtr<USceneComponent> TachFill;
+	void UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear);
+	TArray<FVector> Segments;
+	double TripCm = 0.;
 
 	float FrontDegrees = 0.f;
 	float RearDegrees = 0.f;
 	int32 DisplayedGear = -2;
 	int32 DisplayedMph = INDEX_NONE;
+	int32 DisplayedRpm = INDEX_NONE;
+	int32 DisplayedTrip = INDEX_NONE;
 };

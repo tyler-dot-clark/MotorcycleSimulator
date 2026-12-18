@@ -71,14 +71,18 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	if (S.CrankSteps && S.Gear && Input.Clutch < Open) S.CrankSteps = 0;
 	const bool bStarting = S.CrankSteps > 0;
 	const double U = Input.bValid && S.bRunning ? Input.Throttle : 0.;
-	S.bCut = S.bRunning && (S.bCut ? S.Rpm > Engine.ResumeRpm : S.Rpm >= Engine.CutRpm);
+	// Locked shafts decelerate more slowly with the reflected bike mass.
+	// Halve the cut band while locked, without adding braking or forcing RPM.
+	const double Resume = S.bLocked ? .5 * (Engine.CutRpm + Engine.ResumeRpm) : Engine.ResumeRpm;
+	const bool bWasCut = S.bCut;
+	S.bCut = S.bRunning && (bWasCut ? S.Rpm > Resume : S.Rpm >= Engine.CutRpm);
+	if (S.bCut && !bWasCut) ++S.CutSerial;
 	S.DragNm = S.bRunning || bStarting ? Engine.DragNm(S.Rpm) : 0.;
 	S.DriveNm = S.IdleNm = S.StarterNm = 0.;
 	if (S.bRunning && !S.bCut)
 	{
 		S.DriveNm = U * (P.DriveScale * Engine.FullThrottleNm(S.Rpm) + S.DragNm);
-		const double Correction = Engine.DragNm(Engine.IdleRpm) + .02 * (Engine.IdleRpm - S.Rpm);
-		S.IdleNm = (1. - U) * FMath::Clamp(Correction, 0., 20.);
+		S.IdleNm = Engine.IdleTorqueNm(S.Rpm, U, S.IdleStep);
 	}
 	else if (bStarting)
 	{
@@ -87,6 +91,8 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 		if (!--S.CrankSteps) S.bRunning = true;
 	}
 
+	if (S.bRunning && !bStarting) ++S.IdleStep;
+	else S.IdleStep = 0;
 	const double Mass = MT07::CurbKg + P.RiderKg;
 	const double M = Mass + MT07::WheelsKg;
 	const double J = Engine.InertiaKgM2;

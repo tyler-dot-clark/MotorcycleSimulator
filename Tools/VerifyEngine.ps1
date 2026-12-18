@@ -52,7 +52,7 @@ if ($rows.Count -ne 24 * $hz) { throw "Expected 2880 steps, got $($rows.Count)" 
 for ($i = 0; $i -lt $rows.Count; ++$i) {
     $row = $rows[$i]
     if ($i -eq $phaseEnd[$eventId] * $hz) { ++$eventId }
-    if ($row.Step -cne "$i" -or $row.ConfigId -cne 'mt07-us-2019-v1' -or $row.Valid -ne '1' -or
+    if ($row.Step -cne "$i" -or $row.ConfigId -cne 'mt07-us-2019-v2' -or $row.Valid -ne '1' -or
         $row.EventSequence -cne "$eventId" -or
         $row.Limiter -notmatch '^[01]$' -or $row.Clamped -ne '0') {
         throw "Invalid identity, sequence or flags at step $i"

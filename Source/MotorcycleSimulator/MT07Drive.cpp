@@ -5,6 +5,8 @@
 void FMT07Drive::Reset()
 {
 	Rpm = Engine.IdleRpm;
+	FreeIdle.Reset(Engine);
+	CutSerial = 0;
 	Gear = 1;
 	ShiftSteps = 0;
 	bCut = false;
@@ -34,7 +36,9 @@ float FMT07Drive::Step(float SpeedMps, float Throttle, float BrakeMps2, float Ex
 
 	const double Reduction = RadPerMetre(Gear);
 	const double WheelDrivenRpm = Speed * Reduction * 30. / UE_DOUBLE_PI;
+	const bool bWasCut = bCut;
 	bCut = bCut ? WheelDrivenRpm > Engine.ResumeRpm : WheelDrivenRpm >= Engine.CutRpm;
+	if (!bWasCut && bCut) ++CutSerial;
 	const double Request = bInhibit || BrakeMps2 > 0.f || bCut || ShiftSteps ? 0. : Throttle;
 	const double LaunchRpm = Engine.IdleRpm + Request * 1450.;
 	const double CrankRpm = FMath::Max(LaunchRpm, WheelDrivenRpm);
@@ -53,7 +57,12 @@ float FMT07Drive::Step(float SpeedMps, float Throttle, float BrakeMps2, float Ex
 	const double Ceiling = FMath::Max(double(SpeedLimitMps), Speed - Dt * AccelerationLimit);
 	Next = FMath::Min(Next, Ceiling);
 
-	const double TargetRpm = FMath::Max(LaunchRpm, Next * Reduction * 30. / UE_DOUBLE_PI);
+	// The launch assist opens the clutch near rest. Use the same unloaded idle
+	// as the manual engine for the dash and audio without adding wheel torque.
+	if (Request == 0. && WheelDrivenRpm < Engine.IdleRpm + 100.) FreeIdle.Step(0., 0.);
+	else if (FreeIdle.Read().Rpm != Engine.IdleRpm) FreeIdle.Reset(Engine);
+	const double TargetRpm = FMath::Max(Request > 0. ? LaunchRpm : FreeIdle.Read().Rpm,
+		Next * Reduction * 30. / UE_DOUBLE_PI);
 	if (ShiftSteps)
 	{
 		Rpm += (TargetRpm - Rpm) / ShiftSteps;

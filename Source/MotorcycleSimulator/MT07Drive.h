@@ -16,9 +16,12 @@ struct FMT07Drive
 	int32 GetGear() const { return Gear; }
 	float GetRpm() const { return float(Rpm); }
 	bool IsShifting() const { return ShiftSteps > 0; }
+	bool IsCutting() const { return bCut; }
+	uint32 CutSerial = 0;
 
 private:
 	FEngineParameters Engine;
+	FEngineModel FreeIdle;
 	double Rpm = Engine.IdleRpm;
 	int32 Gear = 1;
 	int32 ShiftSteps = 0;

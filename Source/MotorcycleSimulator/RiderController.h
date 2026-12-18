@@ -67,6 +67,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float ThrottleUnitsPerSecond = 9.f;
 
+	// Digital lever only. The minimum exceeds a single capped frame.
+	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.07", ClampMax="1", Units="s"))
+	float ClutchPullSeconds = .075f;
+
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.08", ClampMax="4"))
 	float ClutchReleaseSeconds = 1.2f;
 	float KeyPull = 0.f;

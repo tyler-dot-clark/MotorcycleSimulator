@@ -290,11 +290,13 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	{
 		// Digital lever only. Calibrated hardware replaces this level below.
 		const bool bHoldingX = IsInputKeyDown(EKeys::X);
+		const float LeverDt = FMath::Clamp(DeltaSeconds, 0.f, 8.f / 120.f);
 		ClutchHintSeconds = FMath::Max(0.f, ClutchHintSeconds - DeltaSeconds);
 		bHoldRelease = !HasUsbClutch() && !Events.Awaiting() && bHoldingX && Commands.Clutch == 0.f && KeyPull > 0.f;
-		if (Commands.Clutch > 0.f) KeyPull = 1.f;
+		if (Commands.Clutch > 0.f)
+			KeyPull = FMath::Min(1.f, KeyPull + LeverDt / ClutchPullSeconds);
 		else if (!bHoldingX)
-			KeyPull = FMath::Max(0.f, KeyPull - FMath::Min(DeltaSeconds, 8.f/120.f) / ClutchReleaseSeconds);
+			KeyPull = FMath::Max(0.f, KeyPull - LeverDt / ClutchReleaseSeconds);
 		Commands.Clutch = KeyPull;
 		if (IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
 	}

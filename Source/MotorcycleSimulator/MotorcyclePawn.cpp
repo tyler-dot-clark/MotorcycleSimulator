@@ -198,25 +198,28 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	float AudioThrottle = Controls.Throttle;
 	float Load = Controls.bValid ? AudioThrottle : 0.f;
 	bool bAudible = Ride->IsMT07();
+	bool bCut = Ride->IsCutting();
+	uint32 CutSerial = Ride->CutSerial();
 	if (Ride->IsManual())
 	{
 		const auto& Shaft = Ride->Shaft();
 		bAudible = Shaft.bRunning || Shaft.CrankSteps > 0;
 		Load = FMath::Clamp(float(Shaft.ClutchNm / 68.), -1.f, 1.f);
-		if (Shaft.bCut) AudioThrottle = 0.f;
 	}
 #if WITH_DEV_AUTOMATION_TESTS
 	if (Bench)
 	{
 		Rpm = FMath::RoundToInt(Bench->Engine.Read().Rpm);
 		AudioThrottle = float(Bench->Engine.Read().Throttle);
+		bCut = Bench->Engine.Read().bLimiter;
+		CutSerial = Bench->Engine.Read().CutSerial;
 		Load = 0.f;
 		Gear = 0;
 	}
 #endif
 	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
 	if (DeltaSeconds > 0.f && Ride->IsMT07())
-		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, bAudible, false, Ride->AudioVolume());
+		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, bAudible, false, Ride->AudioVolume(), bCut, CutSerial);
 	if (ViewIndex)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.

@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "ProceduralMeshComponent.h"
 #include <initializer_list>
 #include "GameFramework/Actor.h"
@@ -24,7 +25,6 @@ namespace BikeArt
 	const FColor Amber(254, 131, 28);
 	const FColor Frost(206, 211, 213);
 	const FColor Red(255, 42, 27);
-	const FColor Ice(115, 235, 238);
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Offset)
 	{
@@ -449,59 +449,168 @@ namespace BikeArt
 			Flush();
 		}
 
-		void Dashboard(TObjectPtr<UTextRenderComponent>& Speed, TObjectPtr<UTextRenderComponent>& Gear,
-			TObjectPtr<USceneComponent>& Tach)
+		UProceduralMeshComponent* Dashboard(UMaterialInterface* Light, UTexture2D* White, TArray<FVector>& Segments)
 		{
-			Tube(Graphite,{0,0,2},{1,0,15},5);
-			const FVector Center(0,0,17);
-			const FRotator Facing(24,180,0);
+			Tube(Graphite,{0,0,2},{-1,0,16},5);
+			const FVector Center(-2,0,17.5);
+			const FRotator Facing(22,180,0);
+			const FVector Out = Facing.Vector();
 			const auto At = [&](double Depth, double Right, double Up)
 			{
 				return Center + Facing.RotateVector({Depth,-Right,Up});
 			};
-			// Faceted dark binnacle, recessed LCD and tactile buttons.
-			Add(Block,Graphite,Center,{4,22,12},Facing);
-			Add(Block,Rubber,At(2,0,0),{.8,21.3,11.3},Facing);
-			Add(Block,FColor(29,43,48),At(2.45,0,0),{.2,19.8,9.6},Facing);
+
+			// Stepped, beveled molded case. Coordinates in the face plane, in cm.
+			const FVector2D Outline[] = {
+				{-13.8,2.8},{-10.2,5.6},{-9.6,5.8},{9.6,5.8},{10.2,5.6},{13.8,2.8},
+				{13.9,2.1},{13.1,-3.6},{12.6,-4.1},{4,-5.95},{-4,-5.95},{-12.6,-4.1},
+				{-13.1,-3.6},{-13.9,2.1}};
+			const auto Rim = [&](double D0, double S0, double D1, double S1, FColor Tint)
+			{
+				auto& Side = Sections.FindOrAdd(Tint);
+				FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
+				for (const FVector2D& B : Outline)
+				{
+					Side.Quad(At(D0,A.X*S0,A.Y*S0),At(D0,B.X*S0,B.Y*S0),
+						At(D1,B.X*S1,B.Y*S1),At(D1,A.X*S1,A.Y*S1),
+						Facing.RotateVector({S0-S1,A.Y-B.Y,B.X-A.X}));
+					A = B;
+				}
+			};
+			Rim(-2.4,.84,-1,1,Rubber);
+			Rim(-1,1,1.9,1,Graphite);
+			Rim(1.9,1,2.3,.97,Rubber);
+			Rim(2.3,.97,2.35,.955,Graphite);
+			for (double D : {-2.4,2.35})
+			{
+				const double Scale = D<0 ? .84 : .955;
+				auto& Cover = Sections.FindOrAdd(Rubber);
+				FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
+				for (const FVector2D& B : Outline)
+				{
+					Cover.Polygon(At(D,0,0),At(D,A.X*Scale,A.Y*Scale),At(D,B.X*Scale,B.Y*Scale), D<0 ? -Out : Out);
+					A = B;
+				}
+			}
+
+			Panel(Rubber,Out,{At(2.43,-2.6,4.9),At(2.43,-1.35,3.55),At(2.43,1.35,3.55),At(2.43,2.6,4.9)});
+			Tube(Alloy,At(2.45,0,4.48),At(2.5,0,4.48),1.4);
+			Tube(Rubber,At(2.5,0,4.48),At(2.55,0,4.48),1.16);
+			for (int32 I=0; I<3; ++I)
+			{
+				const double A = I*UE_DOUBLE_PI/3.;
+				const double Y = .48*FMath::Sin(A), Z = .48*FMath::Cos(A);
+				Tube(Alloy,At(2.57,-Y,4.48-Z),At(2.57,Y,4.48+Z),.11);
+			}
 			for (double S : {-1.,1.})
 			{
-				Add(Block,Graphite,At(-.5,S*10.8,0),{2.5,3,9},Facing);
-				Add(Block,Rubber,At(1.6,S*10.8,-.5),{1.4,2.7,7.6},Facing);
-				Tube(Alloy,At(2.2,S*11,-.5),At(2.4,S*11,-.5),1.3);
-				Tube(Rubber,At(2.4,S*11,-.5),At(2.55,S*11,-.5),1.);
+				Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.75,.97},Facing);
+				Add(Block,Rubber,At(2.74,S*.94,-4.75),{.12,1.47,.68},Facing);
+				for (int32 I=0; I<5; ++I)
+					Tube(Graphite,At(2.36,S*(4.+I*1.62),-4.62+.32*I),
+						At(2.42,S*(4.+I*1.62),-4.62+.32*I),.96);
 			}
-			Add(Block,Graphite,At(2.6,-6.5,-1.1),{.06,5.1,5.8},Facing);
-			Add(Block,Ice,At(2.6,-3.3,-1.1),{.06,.12,5.8},Facing);
-			Add(Block,Graphite,At(2.6,0,3.4),{.08,18,1},Facing);
-			for (int32 I=0; I<=20; ++I)
-			{
-				const bool bMajor = I%5 == 0;
-				Add(Block,I>=18 ? Red : Alloy, At(2.7,-9+I*.9,4.3),{.1,.14,bMajor ? .75 : .35}, Facing);
-			}
-			Tach = Pivot(Parent,At(2.8,-9,3.4));
-			Tach->SetRelativeRotation(Facing);
-			auto* Support = Parent;
-			Parent = Tach;
-			Add(Block,Ice,{0,-9,0},{.1,18,1});
-			Parent = Support;
+			Flush();
 
-			const auto Label = [&](double X, double Y, float Size, FColor Tint, const TCHAR* Value)
+			// Use the engine's unlit material to keep the LCD legible in shade and sun.
+			auto* Screen = NewObject<UProceduralMeshComponent>(Parent->GetOwner());
+			Screen->SetupAttachment(Parent);
+			Screen->SetRelativeLocationAndRotation(At(2.39,0,0),Facing);
+			Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Screen->SetCanEverAffectNavigation(false);
+			Screen->SetCastShadow(false);
+			const auto Ink = [&](FLinearColor Tint)
+			{
+				auto* Finish = UMaterialInstanceDynamic::Create(Light,Screen);
+				Finish->SetTextureParameterValue(TEXT("Texture"),White);
+				Finish->SetVectorParameterValue(TEXT("Color"),Tint);
+				return Finish;
+			};
+			auto* Gold = Ink({2.f,.56f,.018f});
+			const auto Layer = [&](int32 Index, const FSurface& Geo, UMaterialInterface* Mat)
+			{
+				Screen->CreateMeshSection(Index,Geo.Points,Geo.Triangles,Geo.Normals,{},{},{},false);
+				Screen->SetMaterial(Index,Mat);
+			};
+			const auto Lamp = [&](int32 Index, double X, double Z, FLinearColor Tint)
+			{
+				FSurface Geo;
+				for (int32 I=0; I<16; ++I)
+				{
+					auto Point = [&](int32 J)
+					{
+						const double A = J*UE_DOUBLE_PI/8.;
+						return FVector(.08,-X+.42*FMath::Sin(A),Z+.42*FMath::Cos(A));
+					};
+					Geo.Polygon({.08,-X,Z},Point(I),Point(I+1),FVector::ForwardVector);
+				}
+				Layer(Index,Geo,Ink(Tint));
+			};
+			Lamp(2,8.86,-3.66,{.025f,3.f,.14f});
+			Lamp(3,-8.86,-3.66,{3.f,.028f,.006f});
+			const FVector Glass[] = {{0,12.6,2.4},{0,9.7,4.7},{0,-9.7,4.7},{0,-12.6,2.4},
+				{0,-12,-2.4},{0,-4,-3.8},{0,4,-3.8},{0,12,-2.4}};
+			FSurface Face;
+			for (int32 I=0; I<UE_ARRAY_COUNT(Glass); ++I)
+				Face.Polygon(FVector::ZeroVector,Glass[I],Glass[(I+1)%UE_ARRAY_COUNT(Glass)],FVector::ForwardVector);
+			Layer(4,Face,Ink({.018f,.009f,.004f}));
+
+			// Dynamic quads have fixed topology. An unlit segment retracts behind the glass.
+			FSurface Live, Print;
+			const auto Rect = [](FSurface& Into, double X, double Y, double W, double H, double Slant = 0.)
+			{
+				Into.Quad({.06,-X,Y},{.06,-X-W,Y},{.06,-X-W-H*Slant,Y+H},{.06,-X-H*Slant,Y+H},FVector::ForwardVector);
+			};
+			const auto Digit = [&](double X, double Y, double W, double H)
+			{
+				const double T = FMath::Max(.175,.152*W), B = H*.5 - T*1.05;
+				const auto Bar = [&](double U, double V, double Width, double Height)
+				{
+					Rect(Live,X+U+.105*V,Y+V,Width,Height,.105);
+				};
+				Bar(.55*T,H-T,W-1.1*T,T);
+				Bar(W-T,H*.5+.28*T,T,B);
+				Bar(W-T,.77*T,T,B);
+				Bar(.55*T,0,W-1.1*T,T);
+				Bar(0,.77*T,T,B);
+				Bar(0,H*.5+.28*T,T,B);
+				Bar(.55*T,(H-T)*.5,W-1.1*T,T);
+			};
+			for (int32 I=0; I<3; ++I) Digit(8.02-I*2.93,.16,2.58,3.34);
+			Digit(-1.11,.15,1.97,2.7);
+			for (int32 I=0; I<5; ++I) Digit(-3.94-I*1.56,.22,1.27,1.83);
+			for (int32 I=0; I<4; ++I) Digit(-3.58-I*1.08-(I ? .38 : 0.),2.72,.88,1.24);
+			Rect(Print,-3.94,2.72,.23,.23);
+			for (int32 I=0; I<48; ++I) Rect(Live,-10.86+I*.45,-2.19,.35,.80,.18);
+			Layer(0,Live,Gold);
+			Segments = MoveTemp(Live.Points);
+			Rect(Print,-1.56,3.12,3.12,.15);
+			Rect(Print,-1.56,-.19,3.12,.15);
+			for (double S : {-1.,1.}) Rect(Print,S*1.56-.075,-.19,.15,3.46);
+			Rect(Print,-11.4,-1.19,22.8,.14);
+			for (int32 I=0; I<=12; ++I) Rect(Print,-10.82+I*1.8,-1.46,.14,.33);
+			Layer(1,Print,Gold);
+			Screen->RegisterComponent();
+
+			const auto Label = [&](double X, double Y, float Size, const FString& Value)
 			{
 				auto* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
 				Text->SetupAttachment(Parent);
-				Text->SetRelativeLocationAndRotation(At(2.9,X,Y),Facing);
-				Text->SetTextRenderColor(Tint);
+				Text->SetRelativeLocationAndRotation(At(2.53,X,Y),Facing);
+				Text->SetTextRenderColor({255,180,45});
 				Text->SetWorldSize(Size);
 				Text->SetHorizontalAlignment(EHTA_Center);
 				Text->SetVerticalAlignment(EVRTA_TextCenter);
 				Text->SetText(FText::AsCultureInvariant(Value));
 				Text->RegisterComponent();
-				return Text;
 			};
-			Label(7.1,-2.4,1.9f, Ice, TEXT("mph"));
-			Label(7.1,.4,1.3f, Alloy, TEXT("MT-07"));
-			Gear = Label(-6.5,-.95,4.8f,Ice,TEXT("N"));
-			Speed = Label(1,-.9,6.1f,FColor::White,TEXT("0"));
+			Label(0,-.62,1.f,TEXT("GEAR"));
+			Label(9.58,-.54,1.18f,TEXT("MPH"));
+			Label(-4,-.54,1.05f,TEXT("RPM"));
+			Label(-9.2,3.17,1.05f,TEXT("TRIP MI"));
+			for (int32 I=0; I<=12; I+=2)
+				Label(-10.5+I*1.75,-2.78+.16*FMath::Pow((I-6)/6.,4.),1.f,FString::FromInt(I));
+			return Screen;
 		}
 	};
 }
@@ -516,6 +625,10 @@ UBikeVisuals::UBikeVisuals()
 	Cylinder = Rod.Object;
 	Sphere = Ball.Object;
 	Paint = Surface.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Light(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Solid(TEXT("/Engine/EngineResources/WhiteSquareTexture"));
+	Backlight = Light.Object;
+	White = Solid.Object;
 }
 
 void UBikeVisuals::BeginPlay()
@@ -531,7 +644,7 @@ void UBikeVisuals::BeginPlay()
 	Parts.Chassis();
 	Parts.Parent = Steering;
 	Parts.FrontEnd();
-	Parts.Dashboard(SpeedReadout, GearReadout, TachFill);
+	Display = Parts.Dashboard(Backlight,White,Segments);
 	Parts.Wheel(FrontWheel, true);
 	Parts.Wheel(RearWheel, false);
 	for (UInstancedStaticMeshComponent* Batch : Parts.Batches)
@@ -555,18 +668,47 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
 	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
 
-	TachFill->SetRelativeScale3D({1, FMath::Clamp(Rpm / 10000., .001, 1.), 1});
-	if (DisplayedGear != Gear)
-	{
-		DisplayedGear = Gear;
-		if (Gear < 0) GearReadout->SetText(FText::AsCultureInvariant(TEXT("A")));
-		else if (Gear == 0) GearReadout->SetText(FText::AsCultureInvariant(TEXT("N")));
-		else GearReadout->SetText(FText::AsNumber(Gear));
-	}
+	TripCm += FMath::Abs(DistanceCm);
+	UpdateDisplay(Mph,Rpm,Gear);
+}
 
-	if (DisplayedMph != Mph)
+void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
+{
+	// Trip counts wheel travel in this session, excluding resets and station jumps.
+	const int32 Trip = int32(TripCm / 16093.44) % 10000;
+	if (DisplayedGear == Gear && DisplayedMph == Mph && DisplayedRpm == Rpm && DisplayedTrip == Trip) return;
+	if (DisplayedGear != Gear) Display->SetMeshSectionVisible(2,Gear == 0);
+	const bool bStopped = Rpm == 0 && Gear >= 0;
+	if (Display->IsMeshSectionVisible(3) != bStopped) Display->SetMeshSectionVisible(3,bStopped);
+	DisplayedGear = Gear;
+	DisplayedMph = Mph;
+	DisplayedRpm = Rpm;
+	DisplayedTrip = Trip;
+
+	int32 Vertex = 0;
+	const auto Illuminate = [&](bool bLit)
 	{
-		DisplayedMph = Mph;
-		SpeedReadout->SetText(FText::AsNumber(Mph));
-	}
+		for (int32 I=0; I<4; ++I) Segments[Vertex++].X = bLit ? .06 : -.08;
+	};
+	const auto Digit = [&](uint8 Mask)
+	{
+		for (int32 I=0; I<7; ++I) Illuminate((Mask & (1<<I)) != 0);
+	};
+	const auto Number = [&](int32 Value, int32 Places, int32 Minimum)
+	{
+		constexpr uint8 Glyphs[] = {0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
+		for (int32 I=0; I<Places; ++I)
+		{
+			Digit(Value>0 || I<Minimum ? Glyphs[Value%10] : 0);
+			Value /= 10;
+		}
+	};
+	Number(FMath::Clamp(Mph,0,999),3,1);
+	if (Gear <= 0) Digit(Gear<0 ? 0x77 : 0x40); // A for legacy, dash and green lamp in neutral.
+	else Number(Gear,1,1);
+	Number(FMath::Clamp(Rpm,0,99999),5,1);
+	Number(Trip,4,2);
+	for (int32 I=0; I<48; ++I) Illuminate(Rpm >= (I+1)*250);
+	check(Vertex == Segments.Num());
+	Display->UpdateMeshSection(0,Segments,{},{},{},{});
 }

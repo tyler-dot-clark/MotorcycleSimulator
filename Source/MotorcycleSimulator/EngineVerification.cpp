@@ -86,7 +86,7 @@ namespace EngineVerification
 		for (int32 Index = 0; Index < Trace.Num(); ++Index)
 		{
 			const auto& S = Trace[Index].State;
-			Csv.Appendf(TEXT("%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d,%d,%.9f,mt07-us-2019-v1,1,%d\n"),
+			Csv.Appendf(TEXT("%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d,%d,%.9f,mt07-us-2019-v2,1,%d\n"),
 				Index, (Index + 1.) / Hz, S.Throttle, S.LoadNm, S.DriveNm, S.IdleNm, S.DragNm, S.NetNm,
 				S.OmegaRadSec, S.Rpm, int32(S.bLimiter), int32(S.bClamped), S.WheelTorqueNm, Trace[Index].Input.Event);
 		}
@@ -179,6 +179,7 @@ namespace EngineVerification
 		const FEngineParameters P;
 		double Peak = 0.;
 		double PreviousRpm = P.IdleRpm;
+		double Low = P.IdleRpm, High = P.IdleRpm, Sum = 0.;
 		int32 Cuts = 0, Resumes = 0;
 		bool bCut = false;
 		for (int32 Index = 0; Index < Trace.Num(); ++Index)
@@ -186,6 +187,12 @@ namespace EngineVerification
 			const auto& S = Trace[Index].State;
 			if (!FMath::IsFinite(S.Rpm) || S.Rpm < 0. || S.Rpm > P.CutRpm + 75. || S.WheelTorqueNm != 0. || S.bClamped) return false;
 			if ((Index < 5 * Hz || Index >= 22 * Hz) && FMath::Abs(S.Rpm - P.IdleRpm) > .05 * P.IdleRpm) return false;
+			if (Index < 5 * Hz)
+			{
+				Low = FMath::Min(Low, S.Rpm);
+				High = FMath::Max(High, S.Rpm);
+				Sum += S.Rpm;
+			}
 			if (S.bLimiter && (S.DriveNm != 0. || S.IdleNm != 0. || S.NetNm >= 0.)) return false;
 			if (S.bLimiter != (bCut ? PreviousRpm > P.ResumeRpm : PreviousRpm >= P.CutRpm)) return false;
 			if (S.bLimiter != bCut)
@@ -194,11 +201,17 @@ namespace EngineVerification
 				else ++Resumes;
 				bCut = S.bLimiter;
 			}
+			if (S.CutSerial != uint32(Cuts)) return false;
 			PreviousRpm = S.Rpm;
 			Peak = FMath::Max(S.Rpm, Peak);
 		}
 		const double Before = Trace[16 * Hz - 1].State.Rpm;
 		const double Loaded = Trace[17 * Hz - 1].State.Rpm;
+		const double Mean = Sum / (5 * Hz);
+		const double CutHz = (Trace[10 * Hz - 1].State.CutSerial - Trace[8 * Hz - 1].State.CutSerial) / 2.;
+		UE_LOG(LogTemp, Display, TEXT("EngineTest idle min=%.2f mean=%.2f max=%.2f limiterHz=%.2f"),
+			Low, Mean, High, CutHz);
+		if (High - Low < 50. || FMath::Abs(Mean - P.IdleRpm) > 10. || CutHz < 9.5 || CutHz > 12.) return false;
 		UE_LOG(LogTemp, Display, TEXT("EngineTest sweep peakRpm=%.3f cuts=%d resumes=%d preLoad=%.3f loaded=%.3f recovered=%.3f"),
 			Peak, Cuts, Resumes, Before, Loaded, PreviousRpm);
 		return Cuts > 0 && Cuts == Resumes && FMath::Abs(Before - P.IdleRpm) < 75. && Before - Loaded > 50.
@@ -304,7 +317,7 @@ namespace EngineVerification
 			case EPhase::Reset:
 				if (Time < .2) return;
 				if (!PC->IsAwaitingNeutral() || Bike->GetResetCount() != 1 || S.Throttle != 0.
-					|| S.bLimiter || FMath::Abs(S.Rpm - 1350.) > .01) return Finish(false, TEXT("held throttle reset"));
+					|| S.bLimiter || S.CutSerial || FMath::Abs(S.Rpm - 1350.) > 67.5) return Finish(false, TEXT("held throttle reset"));
 				Key(EKeys::W, false);
 				Key(EKeys::R, false);
 				Next(EPhase::Release);

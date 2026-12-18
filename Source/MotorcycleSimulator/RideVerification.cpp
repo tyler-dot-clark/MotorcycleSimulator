@@ -19,6 +19,14 @@ namespace
 	{
 		FMT07Drive Drive;
 		constexpr double Ratios[] = {2.846154, 2.125, 1.631579, 1.3, 1.090909, .964286};
+		FEngineModel Idle;
+		for (int32 I = 0; I < 600; ++I)
+		{
+			Idle.Step(0.,0.);
+			if (Drive.Step(0.f,0.f,0.f,0.f,9.f,63.f) != 0.f ||
+				FMath::Abs(Drive.GetRpm() - Idle.Read().Rpm) > .001) return false;
+		}
+		Drive.Reset();
 		int32 LockedMask = 0;
 		float Speed = 0.f;
 		double WorstError = 0.;
@@ -43,7 +51,7 @@ namespace
 		}
 		UE_LOG(LogTemp, Display, TEXT("RideTest model lockedMask=%d worstRatioError=%.8f maxMph=%.2f stoppedMps=%.3f gear=%d"),
 			LockedMask, WorstError, Top * 3.6 * RideUnits::MphPerKmh, Speed, LastGear);
-		return LockedMask == 63 && WorstError < .01 && Speed == 0.f && LastGear == 1 && Drive.GetRpm() == 1350.f;
+		return LockedMask == 63 && WorstError < .01 && Speed == 0.f && LastGear == 1 && FMath::Abs(Drive.GetRpm() - 1350.f) <= 67.5f;
 	}
 
 	// Compare the same input at fixed road speeds, independent of the lot and engine.
@@ -223,7 +231,7 @@ namespace
 					UE_LOG(LogTemp, Display, TEXT("RideTest mt07=%d idleRpm=%.1f gear=%d"), bMT07, Rpm, Gear);
 					if (bMT07)
 					{
-						Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("launch state"));
+						Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 67.5, TEXT("launch state"));
 						Check(CheckAssistedSteering(), TEXT("speed scaling, centering and tap response"));
 						Check(CheckMT07Drive(), TEXT("six reductions, downshift and brake override"));
 						// Lost throttle before a simulation tick must never move the parked bike.
@@ -331,7 +339,7 @@ namespace
 					Key(EKeys::I, false);
 				}
 				if (Time >= 1.) Check(!PC->IsAwaitingNeutral(), TEXT("rearm after release"));
-				if (bMT07) Check(Input.Throttle == 0.f && Speed == 0. && Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("parked idle"));
+				if (bMT07) Check(Input.Throttle == 0.f && Speed == 0. && Gear == 1 && FMath::Abs(Rpm - 1350.) <= 67.5, TEXT("parked idle"));
 				Distance = FMath::Max(Distance, FVector::Dist(P, Start));
 				if (Time >= 30.)
 				{
@@ -385,7 +393,7 @@ namespace
 					Check(Count == 1 && P.Equals(Start, .1) && Speed == 0 && Lean == 0 && !Ride.IsBlocked() &&
 						Bike->GetResetCount() == Resets && !PC->IsAwaitingNeutral() && Bike->GetStage() == ECourseStage::RightGate &&
 						Input.Throttle == 0 && Input.FrontBrake == 0 && Input.RearBrake == 0 && Input.Steer == 0 && Ride.GetAppliedSteer() == 0, TEXT("reset"));
-					if (bMT07) Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 1., TEXT("driveline reset"));
+					if (bMT07) Check(Gear == 1 && FMath::Abs(Rpm - 1350.) <= 67.5, TEXT("driveline reset"));
 					Key(EKeys::W, true);
 					bThrottle = true;
 					Turn = 0;

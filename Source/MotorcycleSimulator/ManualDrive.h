@@ -25,6 +25,7 @@ struct FManualState
 	double FrontNm = 0., RearNm = 0., DriveNm = 0., DragNm = 0., IdleNm = 0., StarterNm = 0.;
 	double RoadForceN = 0., BrakeJ = 0., StoredJ = 0., LimitJ = 0.;
 	int32 Gear = 0, ShiftSteps = 0, CrankSteps = 0, StallSteps = 0, Rejected = 0;
+	uint32 CutSerial = 0, IdleStep = 0;
 	bool bRunning = true, bLocked = false, bCut = false, bNeedClutch = false, bKilled = false;
 };
 
