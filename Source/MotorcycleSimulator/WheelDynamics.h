@@ -15,6 +15,7 @@ struct FWheelContact
 {
 	bool Front = true, Rear = true;
 	double YawDemand = 0.; // signed rad/s from steering assistance
+	double SlopeSin = 0.; // signed along heading, uphill positive
 };
 
 struct FWheelEnd

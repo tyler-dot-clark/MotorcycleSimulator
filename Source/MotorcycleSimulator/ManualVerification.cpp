@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
+#include "MT07Reference.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
@@ -33,6 +34,20 @@ namespace ManualTest
 		ERiderEvent Edges[FRiderBuffer::Capacity];
 	};
 
+	static double Coast(double Sin)
+	{
+		FManualDrive Model;
+		Model.bUseWheels=true;
+		Model.Contact.SlopeSin=Sin;
+		double V=14.;
+		Model.Wheels.Front.Omega=V/WheelDynamics::FrontRadiusM;
+		Model.Wheels.Rear.Omega=V/MT07::RadiusM;
+		FRiderCommands Input;
+		Input.bValid=true;
+		for (int32 I=0;I<240;++I) V=Model.Step(V,Input);
+		return V;
+	}
+
 	struct FRun
 	{
 		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Turn, BrakeView, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Settle, Drop, Down, Upright, Lap, Done, Complete,
@@ -49,6 +64,9 @@ namespace ManualTest
 		const bool bWheels = FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 		const bool bBalance = FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
 		const bool bLap = FParse::Param(FCommandLine::Get(), TEXT("BalanceLap"));
+		int32 Stop=0, Frames=0, RetryCount=0;
+		TArray<float> MovingFrames;
+		double FrameTime=0., PeakHeight=0., MinGrade=0., MaxGrade=0.;
 		double LaneError = 0., PeakRoll = 0., PeakSpeed = 0.;
 		enum class EBrake { Approach, Squeeze, Trail, Release, Complete };
 		EBrake Brake = EBrake::Approach;
@@ -131,7 +149,7 @@ namespace ManualTest
 			// Screenshot readback can stall a frame. Count only the time the
 			// capped digital brake ramp actually advances when timing its release.
 			Time += Phase == EPhase::EaseOut ? FMath::Min(Dt,8.f/120.f) : Dt;
-			if (Phase == EPhase::Complete || (Phase == EPhase::Init && Time < 2.)) return;
+			if (Phase == EPhase::Complete || (Phase == EPhase::Init && Time < 2. && !(bLive && FFlintRoute::Get().bValley))) return;
 			auto* PC = Cast<ARiderController>(World->GetFirstPlayerController());
 			auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			if (!Bike || !Bike->GetRide().IsManual() || !Bike->IsFlint()) return Finish(TEXT("map, mode or possession"));
@@ -139,7 +157,7 @@ namespace ManualTest
 			const auto& S = Ride.Shaft();
 			const auto& U = Ride.GetCommands();
 			const double V = Ride.GetSpeedKmh()/3.6;
-			if (Time > (Phase == EPhase::Lap ? 470. : 7.) || Ride.IsBlocked() || Bike->OffRoute() || Lost)
+			if (Time > (Phase == EPhase::Lap ? 820. : 7.) || Ride.IsBlocked() || Bike->OffRoute() || Lost)
 			{
 				UE_LOG(LogTemp, Display, TEXT("ManualTest gear=%d rpm=%.1f v=%.3f pull=%.3f throttle=%.3f valid=%d locked=%d callbacks=%d"),
 					S.Gear, S.Rpm, V, U.Clutch, U.Throttle, U.bValid, S.bLocked, Bike->VoiceCallbacks());
@@ -154,6 +172,44 @@ namespace ManualTest
 			{
 				if (bLive && bCapture && Loops == 0) FScreenshotRequest::RequestScreenshot(Name, false, true);
 			};
+			const auto& Course=FFlintRoute::Get();
+			if (Course.bValley && bLive && bLap && Phase==EPhase::Init)
+			{
+				if (Time<1.) return;
+				if (Stop<2) { Tap(EKeys::N); ++Stop; Time=0.; return; }
+				if (FMath::Abs(Bike->RouteMetres()-Course.Stations[2])>.1) return Finish(TEXT("bridge approach"));
+				MovingFrames.Reserve(6000);
+			}
+			if (Course.bValley && bLive && !bLap)
+			{
+				const int32 Count=Course.Stations.Num();
+				if (Stop==4 && !RetryCount && Time>.32)
+				{
+					RetryCount=Bike->GetResetCount()+1;
+					Tap(EKeys::R);
+					Time=0.;
+					return;
+				}
+				if (Stop==1 && !PC->HidePanels()) Tap(EKeys::H);
+				if (Stop==Count && PC->HidePanels()) Tap(EKeys::H);
+				if (Time<.45) return;
+				if (Time<1.35) { ++Frames; FrameTime+=Dt; return; }
+				const int32 Station=Stop%Count;
+				const double D=Course.Stations[Station];
+				const auto Pose=Course.Spawn(D);
+				if (PC->HidePanels()!=(Stop>0 && Stop<Count)) return Finish(TEXT("demo overlays"));
+				if (Frames<1 || (Stop==4 && Bike->GetResetCount()!=RetryCount) || !Pose.Equals(Bike->GetActorTransform(),.02) || V || Ride.IsFallen() || !Ride.UsesBalance() ||
+					!Ride.Wheels().Front.bContact || !Ride.Wheels().Rear.bContact) return Finish(TEXT("station pose or support"));
+				UE_LOG(LogTemp,Display,TEXT("ValleyTest station=%d height=%.2f grade=%.2f%% frames=%d meanMs=%.2f"),
+					Station,Course.At(D).P.Z,Course.Grade(D)*100.,Frames,FrameTime*1000./FMath::Max(1,Frames));
+				if (Stop==Count) return Finish();
+				Capture(*FString::Printf(TEXT("Valley%02d_"),Stop));
+				++Stop;
+				if (Stop==Count) Tap(EKeys::Home);
+				else Tap(EKeys::N);
+				Frames=0; Time=FrameTime=0.;
+				return;
+			}
 			switch (Phase)
 			{
 			case EPhase::Init:
@@ -545,6 +601,16 @@ namespace ManualTest
 				const double Acceleration = V*V*Curvature - .55*Offset - 1.14*Velocity.Dot(Here.R);
 				const double Intent = FMath::Atan(Acceleration/9.81)/FMath::DegreesToRadians(double(Ride.BalanceSetup().LeanDeg));
 				const double ToBend = Road.Stations[2]-D;
+				if (Road.bValley)
+				{
+					Brake=EBrake::Complete;
+					const double Grade=Road.Grade(D);
+					PeakHeight=FMath::Max(PeakHeight,Here.P.Z);
+					MinGrade=FMath::Min(MinGrade,Grade);
+					MaxGrade=FMath::Max(MaxGrade,Grade);
+					if (FMath::Abs(Bike->GetActorLocation().Z-Here.P.Z*100.-96.)>.1 ||
+						!Ride.Wheels().Front.bContact || !Ride.Wheels().Rear.bContact) return Finish(TEXT("valley support"));
+				}
 				switch (Brake)
 				{
 				case EBrake::Approach:
@@ -591,11 +657,31 @@ namespace ManualTest
 				LaneError = FMath::Max(LaneError,FMath::Abs(Offset));
 				PeakRoll = FMath::Max(PeakRoll,FMath::Abs(double(Ride.GetLeanDegrees())));
 				PeakSpeed = FMath::Max(PeakSpeed,V);
-				const bool bFail = Ride.IsFallen() || Ride.GetDroppedFrames() || LaneError > 1.75 || S.Gear != 2 || !S.bRunning;
+				const bool bFail = Ride.IsFallen() || Ride.GetDroppedFrames()>(bLive ? InitialHitches : 0) || LaneError > 1.75 || S.Gear != 2 || !S.bRunning;
+				if (bLive && Road.bValley && !bFail)
+				{
+					MovingFrames.Add(1000.f*Dt);
+					if (D>Road.Stations[2]+205.)
+					{
+						MovingFrames.Sort();
+						const int32 N=MovingFrames.Num();
+						UE_LOG(LogTemp,Display,TEXT("ValleyTest bridge frames=%d meanMs=%.2f p95Ms=%.2f maxMs=%.2f initialCapped=%d laneErrorM=%.3f"),
+							N,Time*1000./N,MovingFrames[(N-1)*95/100],MovingFrames.Last(),InitialHitches,LaneError);
+						return Finish(Bike->VoiceCallbacks()>0 ? nullptr : TEXT("mixer silent"));
+					}
+				}
 				if (bFail || Bike->Laps() == 1)
 				{
 					UE_LOG(LogTemp,Display,TEXT("BalanceTest lap=%d D=%.1f elapsed=%.2f peakMps=%.3f peakRollDeg=%.3f laneErrorM=%.3f dropped=%d"),
 						Bike->Laps(),D,Time,PeakSpeed,PeakRoll,LaneError,Ride.GetDroppedFrames());
+					if (Road.bValley)
+					{
+						const double Down=Coast(-.06), Level=Coast(0.), Up=Coast(.06);
+						UE_LOG(LogTemp,Display,TEXT("ValleyTest elevation=%.2f slope=%.4f..%.4f coast=%.3f/%.3f/%.3f"),
+							PeakHeight,MinGrade,MaxGrade,Down,Level,Up);
+						if (!bFail && (MinGrade>-.04 || MaxGrade<.04 || Down<Level+.9 || Up>Level-.9))
+							return Finish(TEXT("grades or coast"));
+					}
 					Finish(bFail ? TEXT("balance lap") : nullptr);
 				}
 				break;

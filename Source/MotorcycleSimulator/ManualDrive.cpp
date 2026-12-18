@@ -122,6 +122,9 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	const bool bSupported = !bUseWheels || Contact.Front || Contact.Rear;
 	S.RoadForceN = (bSupported ? Mass * 9.81 * MT07::Rolling + M * (1. - U) * P.CoastDecel : 0.)
 		+ .5 * 1.225 * MT07::CdAreaM2 * V * V;
+	// Forward-only rider assist holds the bike at rest on descents until launch.
+	if (bUseWheels && bSupported && (V>0. || Contact.SlopeSin>0.))
+		S.RoadForceN += Mass * 9.81 * Contact.SlopeSin;
 	const double FreeOmega = FMath::Max(0., S.Omega + Dt * (S.DriveNm + S.IdleNm + S.StarterNm - S.DragNm) / J);
 	const bool bConnect = S.Gear && !S.ShiftSteps && Input.bValid && S.bRunning && !bStarting && !S.bNeedClutch;
 	if (S.ShiftSteps) --S.ShiftSteps;

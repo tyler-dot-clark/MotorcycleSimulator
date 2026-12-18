@@ -10,23 +10,33 @@ const FFlintRoute& FFlintRoute::Get()
 FFlintRoute::FFlintRoute()
 {
 	// Hermite spans with prescribed tangent at each end of both river approaches.
-	const FVector Knots[] = {
+	static const FVector Bend[] = {
 		{-260,0,0}, {620,0,0}, {810,-80,0}, {1000,-180,0}, {1160,-148,0},
 		{1280,10,0}, {1350,220,0}, {1310,400,0}, {1080,550,0}, {970,700,0},
 		{762,740,0}, {0,740,0}, {-130,610,0}, {-305,540,0}, {-530,575,0},
 		{-740,420,0}, {-720,190,0}, {-580,40,0}};
-	constexpr int32 N = UE_ARRAY_COUNT(Knots);
+	static const FVector ValleyLoop[] = {
+		{-1180,0,0},{-750,0,0},{-375,-60,0},{-160,0,0},{160,0,0},
+		{435,-75,0},{680,45,0},{970,65,0},{1190,-74,0},{1430,-90,0},
+		{1620,45,0},{1660,248,0},{1530,445,0},{1550,614,0},
+		{1740,815,0},{1755,1040,0},{1540,1200,0},{1270,1150,0},
+		{1080,1210,0},{905,1420,0},{682,1530,0},{390,1460,0},
+		{160,1450,0},{-160,1450,0},{-650,1450,0},{-930,1330,0},
+		{-1250,1350,0},{-1500,1210,0},{-1720,825,0},{-1630,555,0},{-1560,215,0},{-1390,45,0}};
+	bValley = FParse::Param(FCommandLine::Get(),TEXT("Valley"));
+	const TConstArrayView<FVector> Knots = bValley ? MakeArrayView(ValleyLoop) : MakeArrayView(Bend);
+	const int32 N=Knots.Num();
 	auto Tangent = [&](int32 I)
 	{
-		if (I==0 || I==1) return FVector::ForwardVector;
-		if (I==10 || I==11) return -FVector::ForwardVector;
+		if (I==0 || I==1 || (bValley && (I==3 || I==4))) return FVector::ForwardVector;
+		if (bValley ? I>=22 && I<=24 : I==10 || I==11) return -FVector::ForwardVector;
 		return (Knots[(I+1)%N]-Knots[(I+N-1)%N]).GetSafeNormal();
 	};
 	for (int32 I=0; I<N; ++I)
 	{
 		const int32 Next=(I+1)%N;
 		const double Size=FVector::Dist(Knots[I],Knots[Next]);
-		const int32 Count=FMath::CeilToInt(Size / 3.);
+		const int32 Count=FMath::CeilToInt(Size / (bValley ? 2. : 3.));
 		for (int32 J=0; J<Count; ++J)
 		{
 			const double U=double(J)/Count;
@@ -37,6 +47,22 @@ FFlintRoute::FFlintRoute()
 		}
 	}
 	Length+=FVector::Distance(Road[0].P,Road.Last().P);
+	if (bValley)
+	{
+		const double East = Nearest(Knots[4]).D;
+		const double West = Nearest(Knots[22]).D;
+		// Smooth, horizontal approaches at both ends of the ridge.
+		for (auto& Point : Road)
+		{
+			const double U=FMath::Clamp((Point.D-East)/(West-East),0.,1.);
+			const double Wave=FMath::Sin(UE_DOUBLE_PI*U);
+			Point.P.Z=Wave*Wave*(86. + 8.*FMath::Sin(6.*UE_DOUBLE_PI*U));
+		}
+		Stations={0.,275.,East-276.,Nearest(Knots[6]).D,Nearest(Knots[9]).D,
+			Nearest(Knots[12]).D,Nearest(Knots[16]).D,Nearest(Knots[19]).D,West+57.,
+			Nearest(Knots[25]).D,Nearest(Knots[28]).D};
+		return;
+	}
 	Stations={0.,480.,880.,Nearest({1300,60,0}).D,Nearest({786,740,0}).D,
 		Nearest({407,740,0}).D,Nearest({-14,740,0}).D,Nearest({-704,480,0}).D};
 }
@@ -59,13 +85,13 @@ FFlintPoint FFlintRoute::Nearest(FVector P) const
 	int32 Index=0;
 	for (int32 I=0;I<Road.Num();++I)
 	{
-		const double Dist=FVector::DistSquared(P,Road[I].P);
+		const double Dist=FVector::DistSquared2D(P,Road[I].P);
 		if (Dist<Best) { Best=Dist; Index=I; }
 	}
 	const auto& Node=Road[Index];
 	const int32 Direction=FVector::DotProduct(P-Node.P,Node.T)<0. ? -1 : 1;
 	const auto& Other=Road[(Index+Direction+Road.Num())%Road.Num()];
-	const FVector Delta=Other.P-Node.P;
+	const FVector Delta=(Other.P-Node.P)*FVector(1.,1.,0.);
 	// Invert the same interpolated normal used for lane spawns. A chord projection
 	// alone puts a stopped bike just behind its station on some curved spans.
 	double U=FVector::DotProduct(P-Node.P,Delta)/Delta.SizeSquared();
@@ -84,15 +110,27 @@ int32 FFlintRoute::Sector(double D) const
 
 const TCHAR* FFlintRoute::Name(int32 Index) const
 {
+	if (bValley)
+	{
+		static const TCHAR* ValleyNames[]={TEXT("Valley Store"),TEXT("Powerline Flats"),TEXT("Flint Crossing"),
+			TEXT("Hurricane Creek"),TEXT("Hickory Rise"),TEXT("Cedar Hollow"),TEXT("High Bluff"),
+			TEXT("Mill Descent"),TEXT("Lower Bridge"),TEXT("Cotton Bottom"),TEXT("Old County Rd")};
+		return ValleyNames[Index];
+	}
 	static const TCHAR* Names[]={TEXT("Winchester Rd"),TEXT("Flint River"),TEXT("Orchard bends"),
 		TEXT("River Walk"),TEXT("Meadow straight"),TEXT("Iron bridge"),TEXT("Riverton hills"),TEXT("West bend")};
 	return Names[Index];
 }
 
+double FFlintRoute::Grade(double D) const
+{
+	return bValley ? (At(D+2.).P.Z-At(D-2.).P.Z)*.25 : 0.;
+}
+
 FTransform FFlintRoute::Spawn(double D) const
 {
 	const FFlintPoint P=At(D);
-	return FTransform(P.T.Rotation(),100.*(P.P+1.95*P.R)+FVector(0,0,96));
+	return FTransform((P.T+FVector(0,0,Grade(D))).Rotation(),100.*(P.P+1.95*P.R)+FVector(0,0,96));
 }
 
 FFlintPoint FFlintScene::At(double D) const { return FFlintRoute::Get().At(D); }

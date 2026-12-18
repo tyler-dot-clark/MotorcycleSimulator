@@ -1,4 +1,8 @@
 #include "FlintScene.h"
+#include "Valley.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "StaticMeshAttributes.h"
+#include "MeshDescription.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -20,6 +24,8 @@ struct FFlintImpl
 	TMap<FIntVector,FProcMeshSection> Tiles;
 	TMap<uint64,UInstancedStaticMeshComponent*> Batches;
 	TArray<TPair<FVector,double>> Plots;
+	TMap<FName,UInstancedStaticMeshComponent*> Plants;
+	UMaterialInterface* Foliage=nullptr;
 	int32 Instances=0;
 	int32 Faces=0;
 
@@ -87,6 +93,7 @@ struct FFlintImpl
 
 	void Register(UMaterialInterface* Landscape)
 	{
+		for (auto& Pair : Plants) Pair.Value->RegisterComponent();
 		for (auto& Pair : Batches) Pair.Value->RegisterComponent();
 		for (auto& Pair : Tiles)
 		{
@@ -99,6 +106,65 @@ struct FFlintImpl
 		}
 	}
 };
+
+// One transient mesh per botanical variant. Each occurrence then costs a transform.
+void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
+{
+	auto*& Group=Impl.Plants.FindOrAdd(Model);
+	if (!Group)
+	{
+		check(Vertices.Num()==Colors.Num() && Vertices.Num()%3==0);
+		FMeshDescription Mesh;
+		FStaticMeshAttributes Attr(Mesh);
+		Attr.Register();
+		auto Pos=Attr.GetVertexPositions();
+		auto UV=Attr.GetVertexInstanceUVs();
+		UV.SetNumChannels(2);
+		auto Tint=Attr.GetVertexInstanceColors();
+		auto Normals=Attr.GetVertexInstanceNormals();
+		auto Tangents=Attr.GetVertexInstanceTangents();
+		auto Signs=Attr.GetVertexInstanceBinormalSigns();
+		const FPolygonGroupID Slot=Mesh.CreatePolygonGroup();
+		for (int32 I=0;I<Vertices.Num();I+=3)
+		{
+			const FVector Edge=Vertices[I+1]-Vertices[I];
+			const FVector N=FVector::CrossProduct(Edge,Vertices[I+2]-Vertices[I]).GetSafeNormal();
+			if (N.IsNearlyZero()) continue;
+			FVertexInstanceID Face[3];
+			for (int32 K=0;K<3;++K)
+			{
+				const FVertexID V=Mesh.CreateVertex();
+				const FVector P=Vertices[I+K];
+				Pos[V]=FVector3f(P*100.);
+				const auto ID=Mesh.CreateVertexInstance(V);
+				Face[K==0 ? 0 : 3-K]=ID;
+				Tint[ID]=FVector4f(Colors[I+K]);
+				UV.Set(ID,0,FVector2f(P.X+P.Z,P.Y-P.Z));
+				UV.Set(ID,1,FVector2f(K==1 ? 1.f : 0.f,K==2 ? 1.f : 0.f));
+				Normals[ID]=FVector3f(N);
+				Tangents[ID]=FVector3f(Edge.GetSafeNormal());
+				Signs[ID]=1.f;
+			}
+			Mesh.CreateTriangle(Slot,Face);
+		}
+		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
+		Asset->GetStaticMaterials().Add(FStaticMaterial(Impl.Foliage));
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bFastBuild=true;
+		Params.bCommitMeshDescription=false;
+		Asset->BuildFromMeshDescriptions({&Mesh},Params);
+		Group=Impl.Part<UInstancedStaticMeshComponent>();
+		Group->SetStaticMesh(Asset);
+		Group->SetVisibleInRayTracing(false);
+		const FString Key=Model.ToString();
+		Group->SetCullDistances(0,Key.StartsWith(TEXT("ValleyGrass")) ? 8500 :
+			Key.StartsWith(TEXT("ValleyShrub")) ? 16000 : 75000);
+	}
+	FTransform Frame=Transform;
+	Frame.ScaleTranslation(100.);
+	Group->AddInstance(Frame);
+	++Impl.Instances;
+}
 
 void FFlintScene::Box(FVector P,FVector Size,FLinearColor Color,double Yaw,bool bBlock)
 {
@@ -195,20 +261,75 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	// The flat, seamless support plane is separate from pavement and markings. Guardrails
 	// use Chaos collision. A distance limit stops the bike before it can explore off-road.
 	FFlintImpl Impl(Owner,Cube,Cylinder,Base);
-	auto* Ground=Impl.Part<UStaticMeshComponent>(true);
-	Ground->SetStaticMesh(Cube);
-	Ground->SetRelativeLocation(FVector(30000,30000,-50));
-	Ground->SetRelativeScale3D(FVector(2650,1500,1));
-	Ground->SetHiddenInGame(true);
-	Ground->SetCastShadow(false);
-	Ground->RegisterComponent();
-
 	const FFlintRoute& Route=FFlintRoute::Get();
+	if (Route.bValley)
+	{
+		auto* Clouds=NewObject<UVolumetricCloudComponent>(&Owner);
+		Clouds->SetupAttachment(Owner.GetRootComponent());
+		Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
+		Clouds->RegisterComponent();
+		if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
+		{
+			Sun->SetRelativeRotation(FRotator(-31.,42.,0.));
+			Sun->SetLightColor(FLinearColor(1.f,.89f,.71f));
+			Sun->SetIntensity(7.2f);
+		}
+		Fog->SetFogDensity(.014f);
+	}
+	else
+	{
+		auto* Ground=Impl.Part<UStaticMeshComponent>(true);
+		Ground->SetStaticMesh(Cube);
+		Ground->SetRelativeLocation(FVector(30000,30000,-50));
+		Ground->SetRelativeScale3D(FVector(2650,1500,1));
+		Ground->SetHiddenInGame(true);
+		Ground->SetCastShadow(false);
+		Ground->RegisterComponent();
+	}
 	FFlintScene S{Impl,Route.Road,Route.Length};
 	UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_Flint.M_Flint"));
 	if (!Material)
 	{
 		UE_LOG(LogTemp,Error,TEXT("Flint Bend surface material missing"));
+		return;
+	}
+	if (Route.bValley)
+	{
+		// A query-only ribbon under both contact patches. Sweeps ignore the ribbon
+		// and still hit the structural barriers. Render geometry stays collision free.
+		auto* Support=Impl.Part<UProceduralMeshComponent>();
+		Support->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Support->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Support->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+		Support->SetHiddenInGame(true);
+		Support->SetCastShadow(false);
+		TArray<FVector> Verts;
+		TArray<int32> Indices;
+		for (const auto& A : Route.Road)
+		{
+			const int32 I=Verts.Num();
+			const int32 J=(I+2)%(Route.Road.Num()*2);
+			Verts.Add((A.P-A.R*5.5)*100.);
+			Verts.Add((A.P+A.R*5.5)*100.);
+			Indices.Append({I,I+1,J,J,I+1,J+1});
+		}
+		Support->CreateMeshSection(0,Verts,Indices,{},{},{},{},true);
+		Support->RegisterComponent();
+		Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_ValleyLeaves.M_ValleyLeaves"));
+		if (!Impl.Foliage)
+		{
+			UE_LOG(LogTemp,Error,TEXT("Valley foliage material missing"));
+			return;
+		}
+		Valley::BuildLand(S);
+		Valley::BuildRoad(S);
+		S.bCastLandscapeShadows=true;
+		Valley::BuildFarms(S);
+		Valley::BuildGroves(S);
+		Impl.Register(Material);
+		UE_LOG(LogTemp,Display,TEXT("Valley length=%.2fm segments=%d triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
+			Route.Length,Route.Road.Num(),Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Plants.Num(),FPlatformTime::Seconds()-Start);
 		return;
 	}
 	FlintFields(S);

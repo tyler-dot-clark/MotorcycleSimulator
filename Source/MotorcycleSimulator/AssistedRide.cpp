@@ -1,4 +1,5 @@
 #include "AssistedRide.h"
+#include "FlintScene.h"
 
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
@@ -99,8 +100,8 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		{
 			if (UsesWheels())
 			{
-				// Probe at the two contact patches on the flat courses, including
-				// bridge decks. Keep Chaos queries separate from custom tire force.
+				// Both bridge decks and graded land share the two patch probes.
+				Manual.Contact.SlopeSin = bGrades ? Bike->GetActorForwardVector().Z : 0.;
 				const FVector Center = Bike->GetActorLocation();
 				const FVector Offset = Bike->GetActorForwardVector() * (50. * WheelDynamics::WheelbaseM);
 				const auto Supported = [&](const FVector& P)
@@ -144,9 +145,16 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		{
 			const FVector From = Bike->GetActorLocation();
 			const FRotator Heading = Bike->GetActorRotation();
-			const FRotator Next(0., Heading.Yaw + Yaw, 0.);
-			const FVector Delta = FRotator(0., Heading.Yaw + Yaw * .5, 0.).RotateVector(
+			FRotator Next(0., Heading.Yaw + Yaw, 0.);
+			FVector Delta = FRotator(bGrades ? Heading.Pitch : 0., Heading.Yaw + Yaw * .5, 0.).RotateVector(
 				FVector(Speed, UsesBalance() ? Balance().SideMps : 0., 0.)) * (Step * 100.);
+			if (bGrades)
+			{
+				const auto& Route=FFlintRoute::Get();
+				const auto Point=Route.Nearest((From+Delta)*.01);
+				Delta.Z=Point.P.Z*100.+96.-From.Z;
+				Next.Pitch=FMath::RadiansToDegrees(FMath::Atan(Route.Grade(Point.D)*Point.T.Dot(Next.Vector())));
+			}
 			// A sweep alone doesn't cover the final rotation at the corners of the box.
 			bBlocked = Yaw != 0. && GetWorld()->OverlapBlockingTestByProfile(From + Delta, Next.Quaternion(),
 				Body->GetCollisionProfileName(), Body->GetCollisionShape(), Query);

@@ -38,6 +38,12 @@ void AMotorcyclePawn::BeginPlay()
 	Super::BeginPlay();
 	Start = GetActorTransform();
 	bFlint = GetWorld()->GetMapName().EndsWith(TEXT("FlintBend"));
+	if (bFlint && FFlintRoute::Get().bValley)
+	{
+		Start = FFlintRoute::Get().Spawn(0.);
+		Ride->EnableGrades();
+		Ride->Reset(Start);
+	}
 #if WITH_DEV_AUTOMATION_TESTS
 	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested())
 	{
@@ -137,7 +143,8 @@ void AMotorcyclePawn::UpdateRoad()
 	const FVector Here = GetActorLocation() * .01;
 	const auto Nearest = Route.Nearest(Here);
 	const double Offset = FVector::Dist2D(Nearest.P,Here);
-	if (Offset > 12. || (FMath::Abs(Here.X-FFlintScene::RiverX(Here.Y)) < 36. && Offset > 4.65))
+	const bool bBridge = Route.bValley ? FMath::Abs(Here.X)<54. : FMath::Abs(Here.X-FFlintScene::RiverX(Here.Y))<36.;
+	if (Offset > (Route.bValley ? 5.3 : 12.) || (bBridge && Offset > 4.65))
 	{
 		bOffRoute = true;
 		Ride->StopOffRoad();

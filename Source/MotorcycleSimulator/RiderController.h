@@ -36,6 +36,7 @@ public:
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	bool IsTuningOpen() const { return Panel.IsValid(); }
 	bool ShowTelemetry() const { return bTelemetry || IsTuningOpen(); }
+	bool HidePanels() const { return bHidePanels && !ShowTelemetry(); }
 	TSharedPtr<FRideTuning> GetTuning() const { return Tuning; }
 #if WITH_DEV_AUTOMATION_TESTS
 	TSharedPtr<SRideTuning> GetTuningPanel() const { return Panel; }
@@ -63,6 +64,7 @@ private:
 	TSharedPtr<FRideTuning> Tuning;
 	TSharedPtr<SRideTuning> Panel;
 	bool bTelemetry = false;
+	bool bHidePanels = false;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float ThrottleUnitsPerSecond = 9.f;

@@ -39,7 +39,7 @@ namespace FlintHUD
 			for (int32 I=0; I<=RiverSegments; ++I)
 			{
 				const double Y = Center.Y + (double(I)/RiverSegments-.5)*110./Scale;
-				Water[I] = Project(FVector(FFlintScene::RiverX(Y), Y, 0));
+				Water[I] = Project(FVector(Route.bValley ? 0. : FFlintScene::RiverX(Y), Y, 0));
 			}
 			for (double D : Route.Stations) Stops.Add(Project(Route.At(D).P));
 		}
@@ -72,6 +72,7 @@ void APracticeHUD::DrawHUD()
 	}
 #endif
 	const auto& Ride = Bike->GetRide();
+	if (Rider->HidePanels() && !Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
 	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);
@@ -324,7 +325,7 @@ void APracticeHUD::DrawHUD()
 				DrawRect(Color, float(X+P.X-Size*.5)*S, float(Y+P.Y-Size*.5)*S, Size*S, Size*S);
 			};
 			DrawRect(Dark, X*S, Y*S, 244*S, 218*S);
-			Label(TEXT("FLINT BEND"), X+14, Y+8, Mint, .96f);
+			Label(Route.bValley ? TEXT("FLINT VALLEY") : TEXT("FLINT BEND"), X+14, Y+8, Mint, .96f);
 			Label(FString::Printf(TEXT("LAP  %02d"), Bike->Laps()+1), X+168, Y+8, White, .96f);
 			for (int32 Pass=0; Pass<2; ++Pass)
 			{
@@ -381,7 +382,7 @@ void APracticeHUD::DrawHUD()
 	if (const auto Tune = Rider->GetTuning())
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2 Tune    F3 Data    F4 Inputs    V View"), 35, 167, Mint, .85f);
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2 Tune   F3 Data   F4 USB   V View   H HUD"), 35, 167, Mint, .82f);
 		if (Rider->ShowTelemetry())
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);

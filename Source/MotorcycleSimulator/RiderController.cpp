@@ -115,6 +115,12 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 			else OpenTuning();
 			return true;
 		}
+		if (Params.Key == EKeys::H && !IsTuningOpen())
+		{
+			bHidePanels = !HidePanels();
+			bTelemetry = false;
+			return true;
+		}
 		if (Params.Key == EKeys::F3)
 		{
 			bTelemetry = !bTelemetry;

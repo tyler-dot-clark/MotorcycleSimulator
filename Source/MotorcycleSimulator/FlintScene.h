@@ -5,10 +5,10 @@ class UStaticMesh;
 class UMaterialInterface;
 class AActor;
 
-// All fields local metres, z=0 pavement, grass z=-0.08. +Y right in direction of increasing X. Linear colors.
+// Local metres. P.Z is the deck height, T and R are horizontal. Colors are linear.
 struct FFlintPoint
 {
-	FVector P;  // z=0 road center
+	FVector P;
 	FVector T;  // unit forward tangent
 	FVector R;  // unit right
 	double D;   // distance from start in metres
@@ -24,6 +24,7 @@ struct FFlintScene
 	static double RiverX(double Y); // banks start 22m either side, end 32m
 	bool Settlement(FVector P) const; // reserved building lots
 	void Reserve(FVector P, double Radius); // marks building lot for tree exclusion
+	void Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors);
 	void Box(FVector P, FVector Size, FLinearColor Color, double Yaw = 0., bool bBlock = false);
 	void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color, bool bBlock = false); // local Y width, Z height
 	void Cylinder(FVector P, double Radius, double Height, FLinearColor Color, bool bBlock = false);
@@ -39,6 +40,8 @@ struct FFlintRoute
 	double Length = 0.;
 	TArray<double> Stations;
 	FFlintRoute();
+	bool bValley = false;
+	double Grade(double D) const;
 	FFlintPoint At(double D) const;
 	FFlintPoint Nearest(FVector P) const;
 	int32 Sector(double D) const;

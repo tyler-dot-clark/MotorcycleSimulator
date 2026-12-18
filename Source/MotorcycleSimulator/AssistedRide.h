@@ -62,6 +62,7 @@ public:
 	float GetAppliedSteer() const { return UsesBalance() ? float(FMath::RadiansToDegrees(Balance().BarRad)/35.) : bMT07 ? Steering.GetTravel() : Commands.Steer; }
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }
+	void EnableGrades() { bGrades = UsesBalance(); }
 	void StopOffRoad()
 	{
 		Commands = {};
@@ -122,4 +123,5 @@ private:
 	double Remainder = 0.;
 	int32 DroppedFrames = 0;
 	bool bBlocked = false;
+	bool bGrades = false;
 };

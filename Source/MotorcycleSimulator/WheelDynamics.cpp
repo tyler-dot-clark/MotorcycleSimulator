@@ -32,9 +32,9 @@ namespace WheelDynamics
 
 	static void UpdateLoads(FWheelState& W, const FWheelSettings& P, const FWheelContact& Support, double Mass)
 	{
-		const double Weight = Mass * Gravity;
+		const double Weight = Mass * Gravity * FMath::Sqrt(1.-Support.SlopeSin*Support.SlopeSin);
 		const double Static = Weight * P.FrontFraction;
-		const double Demand = FMath::Clamp(-Mass * W.AccelMps2 * P.HeightM / WheelbaseM, -Static, Weight-Static);
+		const double Demand = FMath::Clamp(-Mass * (W.AccelMps2+Gravity*Support.SlopeSin) * P.HeightM / WheelbaseM, -Static, Weight-Static);
 		const double Front = Suspension(W.Front, Static/Gravity, P.FrontSpring, P.DampingRatio, Demand);
 		const double Rear = Suspension(W.Rear, (Weight-Static)/Gravity, P.RearSpring, P.DampingRatio, -Demand);
 		// Conserve the supported weight. No wheelie, stoppie or airborne pose solver.

@@ -1,4 +1,5 @@
 #include "FlintScene.h"
+#include "Valley.h"
 
 namespace FlintHomes
 {
@@ -267,9 +268,8 @@ namespace FlintHomes
 		}
 	}
 
-	void WaterTank(FFlintScene& S)
+	void WaterTank(FFlintScene& S, FVector Base, const TCHAR* Name, double Bearing)
 	{
-		const FVector Base(1050,-246,0);
 		S.Reserve(Base,16.);
 		auto Ring = [&](int32 Index, int32 Divisions, double R, double Z)
 		{
@@ -300,11 +300,49 @@ namespace FlintHomes
 		}
 		S.Cylinder(Base+FVector(0,0,35.),.55,.85,Ivory);
 		S.Cylinder(Base+FVector(0,0,35.6),.22,.4,BarnRed);
-		for (double Yaw : {45.,135.})
+		for (double Yaw : {Bearing,Bearing+90.})
 		{
 			const FVector Face = FRotator(0,Yaw,0).Vector();
-			S.Text(Base+Face*7.85+FVector(0,0,28.),Yaw,1.87,TEXT("RIVERTON"),Teal);
+			S.Text(Base+Face*7.85+FVector(0,0,28.),Yaw,1.87,Name,Teal);
 		}
+	}
+
+	// Valley's two west-side roads run past the same family of rural buildings.
+	// These parcel models assume the verge is 8 cm below the datum.
+	void WesternLots(FFlintScene& S)
+	{
+		auto Lot = [&](double D, double Side)
+		{
+			FFlintPoint Site = S.At(D);
+			Site.P = Valley::Ground(Site, Side * 12.) - Site.R * (Side * 12.) + FVector(0,0,.08);
+			return FParcel{S,Site,Side};
+		};
+		auto Farm = [&](double D, double Side)
+		{
+			Lot(D,Side).Farm();
+			Pasture(S,D-80.,Side,21,Oak);
+			Pasture(S,D+5.,Side,25,Oak);
+		};
+		Farm(114.,-1.);
+		Power(S,-78.,-1.,25,42.);
+		Pasture(S,80.,1.,51,Ivory);
+		Pasture(S,403.,1.,32,Oak);
+		Lot(548.,1.).Home(1,22.);
+		Pasture(S,571.,1.,27,Oak);
+		Lot(805.,-1.).Home(2,20.);
+
+		const double Return = Station(S,0.,1450.);
+		Farm(Return+335.,1.);
+		WaterTank(S, Valley::Ground(S.At(Return+508.),-39.),TEXT("FLINT"),-5.);
+		Power(S,Return+178.,-1.,21,44.);
+		Pasture(S,Return+181.,-1.,73,Ivory);
+		Pasture(S,Return+549.,1.,48,Oak);
+		for (int32 I=0; I<4; ++I)
+			Lot(Return+935.+I*56.,1.).Home(I,18.+I*2.);
+		Pasture(S,Return+1130.,1.,64,Ivory);
+		Power(S,Return+1190.,1.,16,38.);
+		Lot(S.Length-338.,-1.).Home(3,22.);
+		Pasture(S,S.Length-309.,-1.,60,Oak);
 	}
 }
 
@@ -337,7 +375,7 @@ void BuildFlintHomes(FFlintScene& S)
 	Village(467,0,1.,4,0);
 	Village(502,0,-1.,3,3);
 	Pasture(S,Station(S,630,0),-1.,47,Oak);
-	WaterTank(S);
+	WaterTank(S,FVector(1050,-246,0),TEXT("RIVERTON"),45.);
 	Village(1300,60,-1.,7,2);
 	Farmland(675,740,-1.);
 	Pasture(S,Station(S,784,732),1.,68,Ivory);
