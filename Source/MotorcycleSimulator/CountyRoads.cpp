@@ -62,11 +62,23 @@ namespace CountyRoads
 				Lane(2.43,2.86,Base*.887f);
 				Lane(2.86,Edge,Base);
 				Lane(Edge,Edge+.115,bApron || bDashed ? Base : White*Fade);
-				if (bDeck || bTown || bApron)
-					Lane(Edge+.115,County::HalfWidth,Base*1.048f);
-				else
+				const bool bPaved=bDeck || bTown || bApron;
+				const double Drop=bPaved ? 0. : -.04*FMath::SmoothStep(0.,3.,Margin);
+				Lane(Edge+.115,County::HalfWidth,bPaved ? Base*1.048f : FLinearColor(.221f,.19f,.151f)*Fade,Drop);
+				if (!bDeck && !bApron)
 				{
-					Lane(Edge+.115,County::HalfWidth,FLinearColor(.221f,.19f,.151f)*Fade,-.04*FMath::SmoothStep(0.,3.,Margin));
+					// Feather the exposed base course into the sampled terrain.
+					auto Toe=[&](const FFlintPoint& Site)
+					{
+						FVector P=Site.P+Site.R*(Side*(6.33+.12*FMath::Cos(Site.D*.281)));
+						P.Z=FCounty::Get().Ground(P)-.046;
+						return P;
+					};
+					const FVector P=A.P+A.R*(Side*County::HalfWidth)+Up*Drop;
+					const FVector Q=B.P+B.R*(Side*County::HalfWidth)+Up*Drop;
+					const FLinearColor Gravel=FLinearColor(.153f,.127f,.082f)*Fade;
+					if (Side>0.) S.Quad(P,Q,Toe(B),Toe(A),Gravel);
+					else S.Quad(Q,P,Toe(A),Toe(B),Gravel);
 				}
 			}
 			if (D>=NextReflector && !bDashed && !bDeck)
@@ -140,7 +152,7 @@ namespace CountyRoads
 		for (double Y : {-2.45,2.45})
 		{
 			S.Box(Center+R*Y-T*.135-Up*1.13,{.16,.13,Height+2.09},Zinc,Yaw);
-			S.Box(P+R*Y+Up*.124,{.29,.28,.41},Rim,Yaw);
+			S.Box(P+R*Y+Up*.059,{.29,.28,.54},Rim,Yaw);
 		}
 		S.Box(Center,{.145,6.49,Height+.09},White,Yaw);
 		S.Box(Center+T*.079,{.035,6.38,Height},Green,Yaw);
@@ -169,6 +181,9 @@ namespace CountyRoads
 			const FVector A=Node.Polygon[I];
 			const FVector B=Node.Polygon[(I+1)%Node.Polygon.Num()];
 			S.Tri(Node.P,A,B,Tar);
+			// Exposed junction perimeter has a shallow asphalt fascia. At the
+			// connected mouths this face stays under the lane surface.
+			S.Quad(A,B,B-Up*.22,A-Up*.22,Tar*.72f);
 		}
 		// Leave the most nearly straight pair uninterrupted. Use an all-way stop
 		// at a true Y, where no two arms form an obvious priority road.

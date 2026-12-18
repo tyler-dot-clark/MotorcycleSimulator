@@ -56,5 +56,11 @@ namespace County
 	void BuildRoads(FFlintScene& S);
 	void BuildPlaces(FFlintScene& S);
 	void BuildTerrain(FFlintScene& S);
+	double Slope(FVector P); // rise/run on the rendered triangle
+	double ForestCover(FVector P); // 0..1, P.Z in metres
+	void BuildRock(FFlintScene& S);
+#if WITH_DEV_AUTOMATION_TESTS
+	bool VerifyTerrain();
+#endif
 	void BuildForest(FFlintScene& S);
 }

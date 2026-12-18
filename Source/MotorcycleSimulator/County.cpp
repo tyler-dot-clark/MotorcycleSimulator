@@ -272,20 +272,6 @@ double FCounty::Clearance(FVector P) const
 	return Hit.bValid ? FVector::Dist2D(P,Edges[Hit.Edge].At(Hit.D).P) : 999.;
 }
 
-double FCounty::Ground(FVector P) const
-{
-	auto Hit=Nearest(P,false,-1);
-	if (!Hit.bValid) return -.12;
-	const auto& E=Edges[Hit.Edge];
-	const double Hill=FMath::SmoothStep(8.,48.,Hit.Z);
-	const double K=FMath::SmoothStep(55.,127.,FMath::Min(Hit.D,E.Length-Hit.D));
-	const double Dist=FMath::Clamp(FMath::Abs(Hit.Offset)-7.,0.,48.);
-	const double Blend=E.bLot ? FMath::SmoothStep(130.,190.,Hit.D) : 1.;
-	const double Side=Hit.Offset>=0. ? 1. : -1.;
-	const double Slope=.4+.17*FMath::Sin(Hit.D*.024)+.12*FMath::Sin(Hit.D*.056);
-	return Hit.Z-.08+Hill*K*Blend*Dist*(Side*Slope+.04*FMath::Cos(P.X*.113));
-}
-
 FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition& Last) const
 {
 	// A lot's far corner can be closer to another arm than its own road.

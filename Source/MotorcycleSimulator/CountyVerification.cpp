@@ -1,6 +1,8 @@
 #include "County.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "CountyMap.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -18,6 +20,10 @@ namespace CountyTest
 	struct FRun
 	{
 		bool bViews=FParse::Param(FCommandLine::Get(),TEXT("CountyViews"));
+		bool bTerrainViews=FParse::Param(FCommandLine::Get(),TEXT("CountyTerrainViews"));
+		FString TerrainPrefix;
+		int32 TerrainFrames=0;
+		double TerrainWait=.4;
 		int32 Phase=0;
 		int32 Resets=0;
 		bool bReleased=false;
@@ -43,6 +49,63 @@ namespace CountyTest
 			FPlatformMisc::RequestExitWithStatus(false,Error ? 1 : 0);
 		}
 
+		void TerrainView(ARiderController& PC,AMotorcyclePawn& Bike)
+		{
+			// Negative stations count back from the far junction. Look through the
+			// possessed helmet, holding the chassis still once both wheels settle.
+			struct FSite { const TCHAR* Edge; double Station; bool bTower=false; };
+			static constexpr FSite Sites[]={
+				{TEXT("JD"),58.,true}, // directly across the apron from the tower
+				{TEXT("CD"),205.}, {TEXT("BC"),-120.}, {TEXT("CJ"),1660.},
+				{TEXT("NJ"),-790.}, {TEXT("BN"),-540.}, {TEXT("AB"),1450.}, {TEXT("KL"),325.},
+				{TEXT("DE"),355.}, {TEXT("EF"),905.}, {TEXT("FG"),254.}, {TEXT("GH"),440.},
+				{TEXT("HA"),377.}, {TEXT("NC"),1010.}, {TEXT("BK"),385.}, {TEXT("KE"),640.},
+				{TEXT("LA"),575.}, {TEXT("LG"),580.}, {TEXT("AW"),995.}, {TEXT("WH"),635.},
+				{TEXT("WG"),1290.}, {TEXT("ES"),840.}, {TEXT("SF"),885.}, {TEXT("SJ"),2375.}
+			};
+			constexpr int32 Headings=5, Steps=1+2*Headings; // reset, then aim/capture pairs
+			const int32 Site=Phase/Steps, Step=Phase%Steps;
+			if (Site>=int32(UE_ARRAY_COUNT(Sites))) return Finish();
+			const auto& Map=FCounty::Get();
+			const auto& Target=Sites[Site];
+			const int32 Id=Map.FindEdge(Target.Edge);
+			if (!Map.Edges.IsValidIndex(Id)) return Finish(TEXT("terrain road"));
+			const auto& Road=Map.Edges[Id];
+			const double D=Target.Station<0. ? Road.Length+Target.Station : Target.Station;
+			if (D<County::Cut || D>Road.Length-County::Cut) return Finish(TEXT("terrain station range"));
+			if (!Step)
+			{
+				if (!Phase) TerrainPrefix=TEXT("CountyTerrain_")+FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12);
+				FTransform Pose=Map.Spawn(Id,D);
+				if (Target.bTower) Pose.AddToTranslation(Road.At(D).R*((18.-1.95)*100.));
+				Bike.SetActorTickEnabled(true);
+				Bike.TestRide().Reset(Pose);
+				return;
+			}
+			auto* Helmet=Bike.FindComponentByClass<UCameraComponent>();
+			const auto& Pos=Bike.CountyPosition();
+			if (!Helmet || !Helmet->IsActive() || PC.GetViewTarget()!=&Bike || !PC.PlayerCameraManager ||
+				Pos.Edge!=Id || Pos.bLot!=Target.bTower || FMath::Abs(Pos.D-D)>.15 || Bike.GetRide().GetSpeedKmh()>.01)
+				return Finish(TEXT("terrain helmet or station"));
+			const int32 Heading=(Step-1)/2;
+			const double Yaw=FRotator::NormalizeAxis(Road.At(D).T.Rotation().Yaw+(Target.bTower ? 90. : 0.)+Heading*360./Headings);
+			const FRotator Aim(-4.,Yaw,0.);
+			if (Step%2)
+			{
+				Bike.SetActorTickEnabled(false);
+				Helmet->SetWorldRotation(Aim);
+				return;
+			}
+			const auto& Camera=*PC.PlayerCameraManager;
+			if (!Camera.GetCameraRotation().Equals(Aim,.1) || !Camera.GetCameraLocation().Equals(Helmet->GetComponentLocation(),1.) ||
+				Camera.GetFOVAngle()<85.f) return Finish(TEXT("terrain camera coverage"));
+			const FString Name=FString::Printf(TEXT("%s_%s_%d"),*TerrainPrefix,*Road.Id,Heading);
+			FScreenshotRequest::RequestScreenshot(Name,false,false);
+			TerrainWait=.08; // finish the screenshot before turning to the next heading
+			UE_LOG(LogTemp,Display,TEXT("CountyTest terrain capture %s road=%s stationM=%.2f offsetM=%.2f deckM=%.2f eyeCm=%s yaw=%.2f pitch=%.1f fov=%.1f"),
+				*Name,*Road.Name,Pos.D,Pos.Offset,Pos.Z,*Camera.GetCameraLocation().ToString(),Yaw,Aim.Pitch,Camera.GetFOVAngle());
+		}
+
 		void Tick(UWorld* World,float Dt)
 		{
 			if (bDone) return;
@@ -55,7 +118,8 @@ namespace CountyTest
 				if (Status) Finish(Status<0 ? TEXT("dynamic county ride") : nullptr);
 				return;
 			}
-			if ((!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : .33)) return;
+			if (bTerrainViews && ++TerrainFrames<4) return;
+			if ((!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : bTerrainViews ? TerrainWait : .33)) return;
 			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesBalance() || !PC->GetCountyMap())
 				return Finish(TEXT("map or possession"));
 			auto Key=[&](FKey K,bool bDown)
@@ -71,6 +135,15 @@ namespace CountyTest
 			if (bProfile && Phase==1 && Time<FEngineModel::StepSeconds) return;
 			if (Ride.IsBlocked() || Ride.IsFallen() || !Pos.bValid || !Ride.Wheels().Front.bContact ||
 				!Ride.Wheels().Rear.bContact) return Finish(TEXT("spawn clearance or support"));
+			if (bTerrainViews)
+			{
+				if (!Phase) Tap(EKeys::H);
+				TerrainFrames=0;
+				TerrainWait=.4;
+				TerrainView(*PC,*Bike);
+				Time=0.; ++Phase;
+				return;
+			}
 			if (bProfile)
 			{
 				// Three repeats up Copper Gap on the live pawn. Use the real clutch,

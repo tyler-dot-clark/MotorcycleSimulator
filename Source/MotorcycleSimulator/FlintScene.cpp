@@ -29,6 +29,9 @@ struct FFlintImpl
 	UMaterialInterface* Foliage=nullptr;
 	int32 Instances=0;
 	int32 Faces=0;
+#if WITH_DEV_AUTOMATION_TESTS
+	int32 SeamPairs=0;
+#endif
 
 	FFlintImpl(AActor& In,UStaticMesh* Box,UStaticMesh* Cylinder,UMaterialInterface* Material)
 		: Owner(In),Cube(Box),Round(Cylinder),Surface(Material) {}
@@ -99,7 +102,7 @@ struct FFlintImpl
 		for (auto& Pair : Tiles)
 		{
 			auto* Mesh=Part<UProceduralMeshComponent>();
-			Mesh->SetCastShadow(Pair.Key.Z!=0);
+			Mesh->SetCastShadow(Pair.Key.Z>0);
 			Mesh->SetMaterial(0,Landscape);
 			Mesh->SetProcMeshSection(0,Pair.Value);
 			Mesh->RegisterComponent();
@@ -159,8 +162,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		Group->SetVisibleInRayTracing(false);
 		const FString Key=Model.ToString();
 		const bool Grass=Key.StartsWith(TEXT("ValleyGrass"));
-		if (County::Enabled() && Grass) Group->SetCastShadow(false);
-		Group->SetCullDistances(0,Grass ? 8500 : Key.StartsWith(TEXT("ValleyShrub")) ? 16000 :
+		const bool bCanopy=Key.StartsWith(TEXT("CountyCanopy"));
+		if (bCanopy || (County::Enabled() && Grass)) Group->SetCastShadow(false);
+		Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : Key.StartsWith(TEXT("ValleyShrub")) ? 16000 :
 			County::Enabled() && !Key.StartsWith(TEXT("ValleyTreeFar")) ? 37500 : 75000);
 	}
 	FTransform Frame=Transform;
@@ -278,7 +282,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Sun->SetLightColor(FLinearColor(1.f,.89f,.71f));
 			Sun->SetIntensity(7.2f);
 		}
-		Fog->SetFogDensity(.014f);
+		Fog->SetFogDensity(County::Enabled() ? .008f : .014f);
 	}
 	else
 	{
@@ -338,6 +342,9 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 					Verts.Append({P*100.,Q*100.,R*100.,T*100.});
 					Indices.Append({I,I+2,I+1,I,I+3,I+2});
 					S.Quad(P,Q,R,T,{.156f,.152f,.143f});
+					const FVector Lip(0.,0.,.21);
+					for (auto Side : {TPair<FVector,FVector>(Q,R),TPair<FVector,FVector>(R,T),TPair<FVector,FVector>(T,P)})
+						S.Quad(Side.Key,Side.Value,Side.Value-Lip,Side.Key-Lip,{.088f,.078f,.064f});
 					S.Reserve((P+R)*.5,36.);
 				}
 			}
@@ -361,9 +368,13 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		if (County::Enabled())
 		{
 			County::BuildTerrain(S);
+#if WITH_DEV_AUTOMATION_TESTS
+			UE_LOG(LogTemp,Display,TEXT("County landscape checked %d shared vertex pairs"),Impl.SeamPairs);
+#endif
 			County::BuildRoads(S);
 			S.bCastLandscapeShadows=true;
 			County::BuildPlaces(S);
+			County::BuildRock(S);
 			County::BuildForest(S);
 			Impl.Register(Material);
 			UE_LOG(LogTemp,Display,TEXT("County world triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
@@ -390,4 +401,34 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	Impl.Register(Material);
 	UE_LOG(LogTemp,Display,TEXT("Flint Bend length=%.2fm segments=%d triangles=%d chunks=%d instances=%d batches=%d setup=%.3fs"),
 		Route.Length,Route.Road.Num(),Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Batches.Num(),FPlatformTime::Seconds()-Start);
+}
+
+void FFlintScene::GroundTile(FIntPoint Index,int32 Width,int32 Height,FProcMeshSection&& Section)
+{
+#if WITH_DEV_AUTOMATION_TESTS
+	// In row-major order, the north and west neighbours are still in CPU memory.
+	// Compare actual submitted edge attributes, including partial tiles.
+	auto Compare=[&](const FProcMeshVertex& A,const FProcMeshVertex& B)
+	{
+		++Impl.SeamPairs;
+		if (A.Position!=B.Position || A.Normal!=B.Normal || A.Color!=B.Color ||
+			A.UV0!=B.UV0 || A.UV1!=B.UV1)
+		{
+			UE_LOG(LogTemp,Error,TEXT("County ground seam mismatch at tile %d %d"),Index.X,Index.Y);
+		}
+	};
+	if (Index.X)
+	{
+		const auto& Left=Impl.Tiles.FindChecked(FIntVector(Index.X-1,Index.Y,-1)).ProcVertexBuffer;
+		const int32 Stride=Left.Num()/Height;
+		for (int32 J=0;J<Height;++J) Compare(Left[(J+1)*Stride-1],Section.ProcVertexBuffer[J*Width]);
+	}
+	if (Index.Y)
+	{
+		const auto& Above=Impl.Tiles.FindChecked(FIntVector(Index.X,Index.Y-1,-1)).ProcVertexBuffer;
+		for (int32 I=0;I<Width;++I) Compare(Above[Above.Num()-Width+I],Section.ProcVertexBuffer[I]);
+	}
+#endif
+	Impl.Faces+=Section.ProcIndexBuffer.Num()/3;
+	Impl.Tiles.Add(FIntVector(Index.X,Index.Y,-1),MoveTemp(Section));
 }

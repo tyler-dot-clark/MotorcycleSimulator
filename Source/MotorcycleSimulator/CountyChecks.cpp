@@ -265,6 +265,7 @@ namespace CountyChecks
 
 bool VerifyCountyGeometry(UWorld& World)
 {
-	return CountyChecks::FSurvey(World).Run();
+	const bool bTerrain=County::VerifyTerrain();
+	return CountyChecks::FSurvey(World).Run() && bTerrain;
 }
 #endif
