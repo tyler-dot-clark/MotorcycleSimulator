@@ -82,6 +82,10 @@ struct FFlintImpl
 			Item.Tangent=Tangent;
 			Item.Color=Tint;
 			Item.UV0=FVector2D(V.X-160.*Key.X,V.Y-160.*Key.Y);
+			// Project steep County faces onto their dominant vertical plane.
+			// Planar XY would stretch a single texel over an entire cliff.
+			if (County::Enabled() && FMath::Abs(N.Z)<.64)
+				Item.UV0=FVector2D(FMath::Abs(N.X)>FMath::Abs(N.Y) ? V.Y : V.X,V.Z*2.8);
 			Section.SectionLocalBox+=Item.Position;
 		};
 		AddVertex(A); AddVertex(B); AddVertex(C);
