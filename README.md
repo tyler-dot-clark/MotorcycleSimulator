@@ -6,6 +6,8 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
+**Sprint 12** rebuilds the countryside from the riverbed to the distant ridges. Try the [Fire Tower and Cedar Hollow ride](Docs/FLINT_COUNTY.md) for a mix of open overlooks and wooded cuts.
+
 Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 
 - **First climb** — go over the red bridge, turn left at East Fork for Copper Gap. At the saddle choose Hickory Rise for a 6-mile return via East Fork or Fire Tower for the long ridge. From the tower take South Mountain to Lookout Dam. [More routes and landmarks](Docs/FLINT_COUNTY.md).

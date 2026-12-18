@@ -2,6 +2,16 @@
 
 ## Flint County
 
+### Landscape contract
+
+[CountyTerrain.cpp](../Source/MotorcycleSimulator/CountyTerrain.cpp) builds one immutable field from the complete road graph on first use. The road generator must finish before any scenery query. The solver starts with warped ridges, hollows and a low western floodplain. It fixes road elevations below the pavement, gives junctions and lots level support, and excavates a continuous river and reservoir. Opposing minimum and maximum sweeps propagate cut and fill constraints beyond the nearest road. Ten smoothing passes leave every fixed sample in place. The outer watershed uses the same field as the road region.
+
+The grid uses metres in plan. Rows and columns cross tile boundaries without changing vertex order. Samples are 5 m apart near the climbs, 10 m across the western flats in X and up to 80 m at the outer margin. Render sections group up to 48 × 48 cells, use indexed triangles, share the NW–SE diagonal with terrain queries and use global neighbours for smooth normals. UV0 holds world XY in metres. UV1 holds forest cover and rock exposure in the 0–1 range for future materials. Vertex color supplies current surface tint. The masks are art controls, independent of tire grip.
+
+Use FCounty::Ground for the triangle height under a point and County::Slope for rise per unit run. Pass the sampled height to County::ForestCover. The graph, thresholds and field are deterministic and resident. Ground queries clamp outside the field. CountyRock fits layers against the high side of a cut and reserves footprints before County vegetation placement. Ground, rocks, water and growth are visual only. Keep collision, grade, navigation and tire support on the separate road contract below.
+
+### Roads and navigation
+
 [County.cmd](../County.cmd) uses the Flint Bend level, `-County -ManualRide -WheelRide -BalanceRide` and a process-local render profile. The older routes have independent launchers. FCounty is an immutable graph built once from named junctions and two-way roads in plan metres. Width is shared. Quadratic bends, eased vertical profiles, trimmed mouths and flat polygonal junctions feed all consumers. CountyRoads draws the pavement, boards, stops and crossings. FlintScene builds the corresponding query-only surface for Chaos and separate blocking structures. CountyTerrain, CountyPlaces and ValleyGroves use the same alignments and clearance. All support is resident. No streaming or external map service is required.
 
 UAssistedRide owns CountyPose. Its 120 Hz step queries a 48 m grid around the proposed position with a vertical tolerance, keeps the incoming identity inside the junction and commits a connected exit on a successful sweep. Heading determines direction. AMotorcyclePawn retains a lane recovery pose only outside conflict areas and lots. No lap state is advanced. See [physics](PHYSICS_SPEC.md#county-roads).

@@ -1,6 +1,8 @@
 # Flint County · the roads beyond the Valley
 
-**Sprints 08–11 · playable preview.** [Launch County](../County.cmd) for the manual bike in free ride. The plan below records the original creative targets and release gates. [Valley.cmd](../Valley.cmd) remains available as a separate comparison. See [current evidence](DEVELOPMENT_LOG.md) for completed checks and open items.
+**Sprint 12 · landscape preview.** [Launch County](../County.cmd) for the manual bike in free ride. The 24 road IDs and existing discovery history carry over. [Valley.cmd](../Valley.cmd) remains available separately. See [current evidence](DEVELOPMENT_LOG.md).
+
+**Landscape ride.** Cross the red bridge and take Copper Gap at East Fork. At the saddle take Skyline Drive to the Fire Tower parking area. Look across the ridge and behind the tower, then ride Overlook Road to High Bluff and follow Cedar Hollow back toward Hickory Rise. For the reservoir, take South Mountain from Fire Tower to Lookout Dam. The terrain beyond the shoulders is scenery.
 
 **Built layout.** The final set of 24 roads measures 31.11 plan miles with 14 junctions, four crossings and 11 independent loops. Spacing for bends, grades and approaches brought the cumulative stages to 9.01, 16.62, 25.46 and 31.11 miles. The County reinterprets the Valley landmarks and roads on a new alignment. The four stages share a single implementation. Cumulative stage checks use subsets of that final graph.
 

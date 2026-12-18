@@ -1,4 +1,12 @@
-# Sprints 08–11 · Flint County
+# Sprint 12 · Flint County terrain
+
+**Goal.** Rebuild the entire county landscape for future art passes. Preserve the road graph, road contact, navigation, discovery, bike setup and existing rides.
+
+**Acceptance.** Share one height surface from riverbed to skyline. Require continuous tile boundaries, finite slopes, clearance under all roads, junctions and lots, open bridge channels, consistent vegetation placement and no exposed skirts. Inspect full rotations at a station on every road. Check the possessed ride, older routes and the three warmed PL-09 runs separately. Reserve human comfort and in-motion art review for the director.
+
+**Delivery.** 8b8bd20 replaced the terrain generator. 0125680 refined limestone and texture projection. The build passed the surface survey, 120 helmet views across 24 roads, the 48-direction accelerated tour and junction and parking checks at 30, 60 and 120 Hz. See [measured results](DEVELOPMENT_LOG.md) for the timing configuration and scope. [Ride the new terrain](FLINT_COUNTY.md) and review KI-16 before the next graphics pass.
+
+## Sprints 08–11 · Flint County
 
 **R01 playable preview.** [County.cmd](../County.cmd) selects the 31.11-mile network. The director requested Copper Gap, Fire Tower Ridge, the river roads and Milltown, then Lookout Dam in one delivery. The initial integrated checkpoint is 59bfcc1. See [ride suggestions](FLINT_COUNTY.md#four-rides-through-the-same-county), [test plan](TEST_PLAN.md#flint-county) and [measured results](DEVELOPMENT_LOG.md).
 
