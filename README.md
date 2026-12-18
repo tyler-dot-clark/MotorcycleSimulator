@@ -6,7 +6,7 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
-**Sprint 13** brings summer woodland, scanned asphalt, moving water, roadside landmarks and a detailed cockpit to all 24 roads. [County.cmd](County.cmd) selects High. [CountyShowcase.cmd](CountyShowcase.cmd) adds live mirrors and denser vegetation. [CountyPerformance.cmd](CountyPerformance.cmd) retains the earlier graphics. Close one ride before starting another. See [rendering profiles](Docs/COUNTY_ART.md) and [suggested routes](Docs/FLINT_COUNTY.md).
+**Sprint 14** adds a photographic afternoon sky, individual leaf sprays, wooded riverbanks, layered limestone, wheel wear, working farmland and more cockpit detail to Flint County. [CountyShowcase.cmd](CountyShowcase.cmd) adds live mirrors, fine foliage and road detail. [County.cmd](County.cmd) selects High. [CountyPerformance.cmd](CountyPerformance.cmd) retains the earlier graphics. Close one ride before starting another. See [rendering profiles](Docs/COUNTY_ART.md) and [suggested routes](Docs/FLINT_COUNTY.md).
 
 Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 

@@ -1,6 +1,6 @@
 # Flint County · the roads beyond the Valley
 
-**Sprint 13 · graphics preview.** [Launch High](../County.cmd) for the manual bike, [Showcase](../CountyShowcase.cmd) for the shared live rear view or [Performance](../CountyPerformance.cmd) for the previous visuals. The 24 road IDs and existing discovery history carry over. [Valley.cmd](../Valley.cmd) remains available separately. See [current evidence](DEVELOPMENT_LOG.md).
+**Sprint 14 · summer preview.** [Launch High](../County.cmd) for the manual bike, [Showcase](../CountyShowcase.cmd) for fine foliage, more detailed road surfaces and the shared live rear view or [Performance](../CountyPerformance.cmd) for the previous visuals. The 24 road IDs and existing discovery history carry over. [Valley.cmd](../Valley.cmd) remains available separately. See [current evidence](DEVELOPMENT_LOG.md).
 
 **First scenic ride.** Start at the trading post. Tap I with the controls released, hold C and tap Q for first. Hold T and release C. Use W to accelerate. Ride through the red truss bridge, watching the tree shadows change on the pavement. Turn left at East Fork for Copper Gap. Follow Skyline Drive to the tower, then descend South Mountain to Lookout Dam. Stop in the marked parking areas and use H for a clean view. In Showcase look for the road moving behind you in both panes. Water and rear visibility are [visual approximations](COUNTY_ART.md).
 

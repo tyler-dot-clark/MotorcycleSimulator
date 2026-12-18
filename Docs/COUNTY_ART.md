@@ -7,7 +7,7 @@ Start one profile per session. All three use the manual bike, the Sprint 12 heig
 | Launcher | Scene | Mirrors |
 | --- | --- | --- |
 | [County.cmd](../County.cmd) | High. Scanned surfaces, denser woodland and foliage movement, new lighting, river shading, set dressing and bike finishes. | Tinted static glass |
-| [CountyShowcase.cmd](../CountyShowcase.cmd) | Adds extra near branches and another band of verge plants. | Live shared rear camera |
+| [CountyShowcase.cmd](../CountyShowcase.cmd) | High plus finer sprays, extra near branches and verge plants, worn road paint, folded guardrail faces and trading post details. | Live shared rear camera |
 | [CountyPerformance.cmd](../CountyPerformance.cmd) | Sprint 12 rendering for comparison or slower hardware. | Original static glass |
 
 Advanced use with `-County` supports `-CountyShowcase` or `-CountyPerformance`. Performance wins if both are present. `-CountyMirrors` enables the shared capture on High. `-NoCountyMirrors` suppresses it on either enhanced profile. Leave ray tracing and Lumen off for comparable timing.
@@ -32,7 +32,7 @@ These eleven texture sets are from [Poly Haven](https://polyhaven.com/license) u
 
 ### Sprint 14 botany and sky
 
-[Island Tree 01](https://polyhaven.com/a/island_tree_01), [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) and [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) provide six 1K JPEG diffuse and opacity sources. The [plant manifest](../Tools/CountyBotany.sha256) pins each file. [BuildCountyBotany.ps1](../Tools/BuildCountyBotany.ps1) lays leaf and needle cutouts along seeded stems and assembles grass clumps into one four-quadrant atlas. No model files are required. The [Kloofendal 48d Partly Cloudy panorama](https://polyhaven.com/a/kloofendal_48d_partly_cloudy) by Greg Zaal supplies the 4K EXR sky. All are [Poly Haven CC0 assets](https://polyhaven.com/license).
+[Island Tree 01](https://polyhaven.com/a/island_tree_01), [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) and [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) provide six 1K JPEG diffuse and opacity sources. The [plant manifest](../Tools/CountyBotany.sha256) pins each file. [BuildCountyBotany.ps1](../Tools/BuildCountyBotany.ps1) lays leaf and needle cutouts along seeded stems and assembles grass clumps into two four-quadrant 2048-square atlases. CountyTwigs has smaller leaves for the near field in Showcase. CountyBoughs keeps the outer trees dense at distance. No model files are required. The [Kloofendal 48d Partly Cloudy panorama](https://polyhaven.com/a/kloofendal_48d_partly_cloudy) by Greg Zaal supplies the 4K EXR sky. All are [Poly Haven CC0 assets](https://polyhaven.com/license).
 
 The original 1024 × 512 Radiance copy measured its peak at (614,119) from the upper left. The sky shader maps that direction to elevation 27° and azimuth 231° to agree with the scene sunlight. It crops away the photographed landscape and blends the low sky into county haze. The cloud pattern stays fixed. The fallback retains Unreal clouds. Bike, tree, field and rock geometry is authored by this project.
 
@@ -44,6 +44,8 @@ No generation step is needed to ride. For development only, start in a clean pro
 & .\Tools\FetchCountyScans.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildCountyBotany.ps1
 if ($LASTEXITCODE) { throw "Branch atlas failed" }
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildCountyBotany.ps1 -Fine
+if ($LASTEXITCODE) { throw "Fine atlas failed" }
 $sky='kloofendal_48d_partly_cloudy_4k.exr'
 $path=Join-Path 'Saved/CountyScans' $sky
 if (!(Test-Path $path)) {

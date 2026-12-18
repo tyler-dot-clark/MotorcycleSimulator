@@ -1,4 +1,12 @@
-# Sprint 13 · Flint County graphics
+# Sprint 14 · Flint County visual realism
+
+**Goal.** Improve the helmet view in motion across the existing 24 roads. Replace visibly synthetic vegetation, repeated rock stacks and exposed field edges, refine the cockpit, pavement, light and atmospheric depth. Preserve the Performance fallback and simulation.
+
+**Acceptance.** Inspect source rights and reproducibility. Compare helmet captures against Sprint 13 in forest, farmland, mountain, river and village settings. Check that the road, instruments, shadows and mirrors stay legible. Run the Win64 Development Editor build, terrain sweep, 60 Hz County gameplay checks, Showcase images and the warmed 1080p High profile. Aim for at least 60 FPS and p95 under 20 ms in each timed climb. Treat photographic fidelity and rider comfort as open visual judgements.
+
+**Delivery.** [Ridable preview](COUNTY_ART.md) at faad284. High averaged 119.62–119.91 FPS over three climbs at 176ff2d. With final art, Showcase passed the 120-view sweep, mirror, junction and parking checks and measured 113.89 FPS over a single minute. See [evidence](DEVELOPMENT_LOG.md). Evaluate Rattlesnake Cut, Skyline Drive, South Mountain and the town approaches on the intended display. E01 and E03 remain open for rider presence, more convincing towns, foliage transitions and water.
+
+## Sprint 13 · Flint County graphics
 
 **Intent.** Preserve the playable road graph and manual bike. Bring summer afternoon light, scanned surfaces, varied woodland, river motion, rural landmarks and cockpit finishes to the full County. Keep Performance as the existing fallback. Make High the normal ride and test Showcase separately with rear visibility.
 
