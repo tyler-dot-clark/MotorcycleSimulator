@@ -47,9 +47,9 @@ public:
 	bool Load(const FString& Name);
 	bool RestoreSession();
 	bool SaveSession();
-	TArray<FString> ManualPresets() const;
-	bool HasManualSession() const;
-	bool ImportManual(const FString& Name = FString());
+	TArray<FString> PreviousPresets() const;
+	bool HasPreviousSession() const;
+	bool ImportPrevious(const FString& Name = FString());
 	const FString& Message() const { return Status; }
 	bool HasError() const { return bError; }
 	ETuningSchema GetSchema() const { return Store.GetSchema(); }
@@ -61,7 +61,7 @@ private:
 	void Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, const TCHAR* Unit, const TCHAR* Help,
 		float& Target, float FactoryValue, float Min, float Max, float DisplayStep, float Scale = 1.f, float DisplayScale = 1.f);
 	bool Apply(const FTuningPreset& Preset);
-	FTuningStore ManualStore() const;
+	FTuningStore PreviousStore() const;
 	bool Report(bool bOk, const FString& Text);
 	bool IsBound() const;
 

@@ -9,6 +9,7 @@ UAssistedRide::UAssistedRide()
 	bManual = bMT07 && FParse::Param(FCommandLine::Get(), TEXT("ManualRide")) &&
 		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
 	Manual.bUseWheels = bManual && FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
+	Manual.bUseBalance = UsesWheels() && FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
 	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
@@ -42,6 +43,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	Commands.RearBrake = FMath::Clamp(Input.RearBrake, 0.f, 1.f);
 	Commands.Steer = FMath::Clamp(Input.Steer, -1.f, 1.f);
 	if (!Input.bSteeringValid) Steering.Reset();
+	if (UsesBalance() && (!Input.bSteeringValid || !Input.bValid)) Manual.Balance.ClearInput();
 	Remainder += DeltaSeconds;
 	const int32 Requested = FMath::FloorToInt(Remainder / Step);
 	Remainder -= Requested * Step;
@@ -107,7 +109,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				};
 				Manual.Contact.Front = Supported(Center + Offset);
 				Manual.Contact.Rear = Supported(Center - Offset);
-				Manual.Contact.YawDemand = Steering.Step(Commands.Steer, Speed, TurnRadius, YawLimit);
+				if (!UsesBalance()) Manual.Contact.YawDemand = Steering.Step(Commands.Steer, Speed, TurnRadius, YawLimit);
 			}
 			const TConstArrayView<ERiderEvent> Edges = Index == 0 && Events ?
 				TConstArrayView<ERiderEvent>(Events->Last, Events->LastCount) : TConstArrayView<ERiderEvent>();
@@ -142,7 +144,8 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			const FVector From = Bike->GetActorLocation();
 			const FRotator Heading = Bike->GetActorRotation();
 			const FRotator Next(0., Heading.Yaw + Yaw, 0.);
-			const FVector Delta = FRotator(0., Heading.Yaw + Yaw * .5, 0.).Vector() * (Speed * Step * 100.);
+			const FVector Delta = FRotator(0., Heading.Yaw + Yaw * .5, 0.).RotateVector(
+				FVector(Speed, UsesBalance() ? Balance().SideMps : 0., 0.)) * (Step * 100.);
 			// A sweep alone doesn't cover the final rotation at the corners of the box.
 			bBlocked = Yaw != 0. && GetWorld()->OverlapBlockingTestByProfile(From + Delta, Next.Quaternion(),
 				Body->GetCollisionProfileName(), Body->GetCollisionShape(), Query);
@@ -160,6 +163,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				Manual.Recover();
 			}
 		}
+		if (UsesBalance()) LeanDegrees = float(FMath::RadiansToDegrees(Balance().RollRad));
 #if WITH_DEV_AUTOMATION_TESTS
 		if (ManualRecorder && bManual)
 		{
@@ -167,6 +171,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			ManualRecorder(*this, TConstArrayView<ERiderEvent>(Num ? Events->Last : nullptr, Num));
 		}
 #endif
+		if (UsesBalance()) continue;
 		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * YawRate / 9.81))), -MaxLean, MaxLean);
 		LeanDegrees = FMath::FInterpTo(LeanDegrees, Target, float(Step), LeanResponsePerSecond);
 	}

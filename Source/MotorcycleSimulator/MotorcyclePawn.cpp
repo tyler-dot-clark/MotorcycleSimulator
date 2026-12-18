@@ -45,8 +45,9 @@ void AMotorcyclePawn::BeginPlay()
 	}
 #endif
 	PreviewTuning();
-	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
-		*Start.GetLocation().ToString(), Ride->IsManual() ? TEXT("MT-07 manual") : Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"), EyeHeight, HorizontalFOV);
+	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. %s. %s, helmet %.0f cm, %.0f deg FOV"),
+		*Start.GetLocation().ToString(), Ride->IsManual() ? TEXT("MT-07 manual") : Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"),
+		Ride->UsesBalance() ? TEXT("Dynamic balance") : TEXT("Assisted balance"), EyeHeight, HorizontalFOV);
 }
 
 int32 AMotorcyclePawn::VoiceCallbacks() const { return Voice->RenderCount(); }
@@ -217,7 +218,10 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		Gear = 0;
 	}
 #endif
-	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear,
+	// The simulated fork can point opposite the requested turn during roll-in.
+	const float Bars = Ride->UsesBalance() ? float(FMath::RadiansToDegrees(Ride->Balance().BarRad))
+		: BarAngle * Ride->GetAppliedSteer();
+	Bike->UpdatePose(Roll, Bars, TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear,
 		Ride->UsesWheels() ? &Ride->Wheels() : nullptr);
 	if (DeltaSeconds > 0.f && Ride->IsMT07())
 		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Ride->AudioVolume(), bCut, CutSerial);

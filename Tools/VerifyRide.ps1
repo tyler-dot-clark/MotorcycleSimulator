@@ -6,6 +6,7 @@ param(
     [switch]$LegacyRide,
     [switch]$ManualRide,
     [switch]$WheelRide,
+    [switch]$BalanceRide,
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
@@ -18,7 +19,8 @@ $mode = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } elseif ($
 $marker = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } else { 'RideTest' }
 if ($ManualRide -and (!$Tuning -or $LegacyRide)) { throw 'Use -ManualRide with -Tuning only.' }
 if ($WheelRide -and !$ManualRide) { throw 'Use -WheelRide with -Tuning -ManualRide only.' }
-$prefix = if ($LegacyRide) { "$mode-Legacy" } elseif ($WheelRide) { "$mode-Wheels" } elseif ($ManualRide) { "$mode-Manual" } else { $mode }
+if ($BalanceRide -and !$WheelRide) { throw 'Use -BalanceRide with -Tuning -ManualRide -WheelRide only.' }
+$prefix = if ($BalanceRide) { "$mode-Balance" } elseif ($LegacyRide) { "$mode-Legacy" } elseif ($WheelRide) { "$mode-Wheels" } elseif ($ManualRide) { "$mode-Manual" } else { $mode }
 $log = Join-Path $root "Saved\Logs\$prefix-$Rate.log"
 $options = if ($Tuning -or ($Inputs -and $Views)) {
     '-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900', '-seconds=30'
@@ -30,6 +32,7 @@ $options = if ($Tuning -or ($Inputs -and $Views)) {
 if ($LegacyRide) { $options += '-LegacyRide' }
 if ($ManualRide) { $options += '-ManualRide' }
 if ($WheelRide) { $options += '-WheelRide' }
+if ($BalanceRide) { $options += '-BalanceRide' }
 if ($Inputs -and $Views) { $options += '-ControllerBench' }
 
 $started = Get-Date

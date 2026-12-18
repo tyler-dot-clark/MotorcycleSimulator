@@ -69,6 +69,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	constexpr double Dt = FEngineModel::StepSeconds;
 	FManualState& S = State;
 	const FManualSettings& P = Settings;
+	if (bUseBalance && Balance.State.bFallen) return 0.;
 	if (!FMath::IsFinite(V) || V < 0.) { Recover(); return 0.; }
 	for (float Value : {Input.Throttle, Input.Clutch, Input.FrontBrake, Input.RearBrake})
 	{
@@ -128,7 +129,16 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	S.CapacityNm = bConnect ? P.CapacityNm * Release * Release : 0.;
 
 	const double Limit = FMath::Min(V + Dt*P.AccelerationLimit, FMath::Max(double(P.SpeedLimit), V - Dt*P.AccelerationLimit));
-	const double Next = bUseWheels ? SolveWheels(V,FreeOmega,Limit) : SolveIdeal(V,FreeOmega,Limit);
+	const double Next = bUseWheels ? SolveWheels(V,FreeOmega,Limit,Input) : SolveIdeal(V,FreeOmega,Limit);
+	if (bUseBalance && Balance.State.bFallen)
+	{
+		// End the attempt. Preserve the fall pose until deliberate recovery.
+		State = {};
+		State.bRunning = false;
+		State.Omega = State.Rpm = 0.;
+		Wheels = {};
+		return 0.;
+	}
 	S.Rpm = S.Omega * RpmPerRadSec;
 	S.StallSteps = S.bRunning && S.Rpm < P.StallRpm ? S.StallSteps + 1 : 0;
 	if (S.StallSteps >= StallDuration || (!S.bRunning && !bStarting))

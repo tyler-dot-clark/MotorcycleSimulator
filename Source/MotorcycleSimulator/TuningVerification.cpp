@@ -44,6 +44,7 @@ namespace
 		bool bMT07 = false;
 		bool bManual = false;
 		bool bWheels = false;
+		bool bBalance = false;
 		FVector Start = FVector::ZeroVector;
 		FVector Frozen = FVector::ZeroVector;
 		float FrozenSpeed = 0.f;
@@ -171,38 +172,66 @@ namespace
 			Tune.Revert();
 		}
 
-		void CheckManualImport(FRideTuning& Tune)
+		void CheckPreviousImport(FRideTuning& Tune)
 		{
-			const FString ManualPath = FPaths::GetPath(Tune.Directory()) / TEXT("Manual");
-			const FTuningStore Old(ManualPath, ETuningSchema::ManualV3);
+			const FString PreviousPath = FPaths::GetPath(Tune.Directory()) / (bBalance ? TEXT("Wheels") : TEXT("Manual"));
+			const FTuningStore Old(PreviousPath, bBalance ? ETuningSchema::WheelsV4 : ETuningSchema::ManualV3);
 			FTuningPreset Classic = InitialFactory;
 			Classic.Name = TEXT("Classic setup");
-			Classic.Notes = TEXT("Copied from manual");
+			Classic.Notes = TEXT("Copied from previous ride");
 			for (const auto& F : Tune.Fields())
-				if (F.Page == ETuningPage::Wheels) Classic.Values.Remove(F.Key);
+				if (F.Page == (bBalance ? ETuningPage::Handling : ETuningPage::Wheels)) Classic.Values.Remove(F.Key);
+			if (bBalance)
+			{
+				Classic.Values.Add(TEXT("TurnRadiusM"), 6.f);
+				Classic.Values.Add(TEXT("YawLimitDegPerSec"), 48.f);
+				Classic.Values.Add(TEXT("SteeringPerSecond"), 5.f);
+				Classic.Values.Add(TEXT("CenteringPerSecond"), 5.f);
+				Classic.Values.Add(TEXT("ParkingBoostPercent"), 35.f);
+				Classic.Values.Add(TEXT("SteeringFadeKmh"), 18.f);
+				Classic.Values.Add(TEXT("LeanLimitDeg"), 18.f);
+				Classic.Values.Add(TEXT("LeanResponsePerSec"), 9.f);
+				Classic.Values.Add(TEXT("BarAngleDeg"), 14.f);
+			}
 			const auto Defaults = Classic.Values;
 			Classic.Values.FindChecked(TEXT("SteeringPerSecond")) = 4.25f;
+			if (bBalance) Classic.Values.FindChecked(TEXT("Grip")) = .7f;
 			FString Error;
-			Check(Classic.Values.Num() == 31 && Old.Save(Classic, false, Error) && Old.SaveSession(Classic, Defaults, Error)
-				&& Tune.HasManualSession() && Tune.ManualPresets().Contains(Classic.Name), TEXT("manual import fixtures"));
-			const FString Session = ManualPath / TEXT("LastSession.json");
-			const FString Named = ManualPath / TEXT("Presets/Classic setup.json");
+			Check(Classic.Values.Num() == (bBalance ? 39 : 31) && Old.Save(Classic, false, Error) && Old.SaveSession(Classic, Defaults, Error)
+				&& Tune.HasPreviousSession() && Tune.PreviousPresets().Contains(Classic.Name), TEXT("previous import fixtures"));
+			const FString Session = PreviousPath / TEXT("LastSession.json");
+			const FString Named = PreviousPath / TEXT("Presets/Classic setup.json");
 			TArray<uint8> SessionBytes, NamedBytes, After;
 			Check(FFileHelper::LoadFileToArray(SessionBytes, *Session) && FFileHelper::LoadFileToArray(NamedBytes, *Named),
-				TEXT("read original manual fixtures"));
+				TEXT("read original previous fixtures"));
 			Tune.Set(TEXT("Grip"), .35f);
-			Check(Tune.ImportManual() && Tune.Get(TEXT("Grip")) == Tune.Default(TEXT("Grip"))
-				&& Tune.Get(TEXT("SteeringPerSecond")) == 4.25f && Tune.Changes() == 1, TEXT("manual session import"));
+			if (bBalance) Tune.Set(TEXT("BalanceAssist"), 0.f);
+			Check(Tune.ImportPrevious() && Tune.Get(TEXT("Grip")) == (bBalance ? .7f : Tune.Default(TEXT("Grip")))
+				&& (bBalance ? Tune.Get(TEXT("BalanceAssist")) == 1.f : Tune.Get(TEXT("SteeringPerSecond")) == 4.25f)
+				&& Tune.Changes() == 1, TEXT("previous session import"));
 			Tune.Factory();
-			Check(Tune.ImportManual(Classic.Name) && Tune.Current().Notes == Classic.Notes && Tune.Changes() == 1
-				&& Tune.Save(Classic.Name) && Tune.SaveSession(), TEXT("manual named import saved to wheel folder"));
+			Check(Tune.ImportPrevious(Classic.Name) && Tune.Current().Notes == Classic.Notes && Tune.Changes() == 1
+				&& Tune.Save(Classic.Name) && Tune.SaveSession(), TEXT("previous named import saved separately"));
 			Check(FFileHelper::LoadFileToArray(After, *Session) && After == SessionBytes
-				&& FFileHelper::LoadFileToArray(After, *Named) && After == NamedBytes, TEXT("manual files intact"));
+				&& FFileHelper::LoadFileToArray(After, *Named) && After == NamedBytes, TEXT("previous files intact"));
 			const auto Imported = Tune.Current().Values;
+			if (bBalance)
+			{
+				FTuningPreset Bad = Classic;
+				Bad.Name = TEXT("Bad steering");
+				Bad.Values.FindChecked(TEXT("SteeringPerSecond")) = -1.f;
+				Check(Old.Save(Bad, false, Error) && !Tune.ImportPrevious(Bad.Name)
+					&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("invalid retired setting rejected"));
+				Bad = Classic;
+				Bad.Name = TEXT("Foreign handling");
+				Bad.Values.Add(TEXT("BalanceAssist"), 0.f);
+				Check(Old.Save(Bad, false, Error) && !Tune.ImportPrevious(Bad.Name)
+					&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("extra v5 field rejected"));
+			}
 			Classic.Name = TEXT("Incomplete");
 			Classic.Values.Remove(TEXT("TopSpeedKmh"));
-			Check(Old.Save(Classic, false, Error) && !Tune.ImportManual(Classic.Name)
-				&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("partial manual import rejected"));
+			Check(Old.Save(Classic, false, Error) && !Tune.ImportPrevious(Classic.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("partial previous import rejected"));
 			FTuningPreset Partial = Tune.Current();
 			Partial.Name = TEXT("Missing wheel inertia");
 			Partial.Values.Remove(TEXT("RearInertiaKgM2"));
@@ -226,13 +255,27 @@ namespace
 				Check(Tune.Get(TEXT("RiderKg")) == 82.f && Tune.Get(TEXT("DrivePercent")) == 100.f, TEXT("MT-07 load defaults"));
 				Edit(TEXT("RiderKg"), 200.f, 90.718474f);
 				Edit(TEXT("DrivePercent"), 85.f, 85.f);
-				Edit(TEXT("CenteringPerSecond"), 3.25f, 3.25f);
-				Edit(TEXT("SteeringFadeKmh"), 12.f, 19.312128f);
-				Edit(TEXT("ParkingBoostPercent"), 35.f, 35.f);
+				if (bBalance)
+				{
+					Edit(TEXT("BalanceAssist"), 75.f, .75f);
+					Edit(TEXT("LeanDeg"), 29.f, 29.f);
+					Edit(TEXT("ParkingDeg"), 16.f, 16.f);
+					Edit(TEXT("IntentPerSecond"), 4.f, 4.f);
+					Edit(TEXT("ReturnPerSecond"), 3.5f, 3.5f);
+					Edit(TEXT("TorqueNm"), 7.f, 9.490726f);
+					Edit(TEXT("Cornering"), 8.f, 8.f);
+					Edit(TEXT("RollDamping"), 2.f, 2.f);
+				}
+				else
+				{
+					Edit(TEXT("CenteringPerSecond"), 3.25f, 3.25f);
+					Edit(TEXT("SteeringFadeKmh"), 12.f, 19.312128f);
+					Edit(TEXT("ParkingBoostPercent"), 35.f, 35.f);
+				}
 			}
 			if (bManual)
 			{
-				Check(Tune.Fields().Num() == (bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
+				Check(Tune.Fields().Num() == (bBalance ? 38 : bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
 					&& Tune.Get(TEXT("FullPullPercent")) == 25.f, TEXT("manual factory friction zone"));
 				Edit(TEXT("BitePullPercent"), 67.f, 67.f);
 				Edit(TEXT("FullPullPercent"), 30.f, 30.f);
@@ -257,7 +300,7 @@ namespace
 				Edit(TEXT("DampingRatio"), .95f, .95f);
 			}
 			Edit(TEXT("TopSpeedKmh"), 60.f, 96.56064f);
-			Edit(TEXT("TurnRadiusM"), 20.f, 6.096f);
+			if (!bBalance) Edit(TEXT("TurnRadiusM"), 20.f, 6.096f);
 			Edit(TEXT("EyeHeightCm"), 58.f, 147.32f);
 			Edit(TEXT("EyeForwardCm"), -12.25f, -31.115f);
 			Edit(TEXT("FrontBrakeMps2"), 15.f, 4.572f);
@@ -283,7 +326,7 @@ namespace
 		void CheckPresets(FRideTuning& Tune)
 		{
 			if (Tune.GetSchema() == ETuningSchema::MT07V2) CheckSteeringUpgrade(Tune);
-			if (bWheels) CheckManualImport(Tune);
+			if (bWheels) CheckPreviousImport(Tune);
 			CheckUnits(Tune);
 			const FTuningPreset Factory = Tune.Current();
 			Tune.Set(TEXT("AccelerationMps2"), 2.f);
@@ -301,6 +344,7 @@ namespace
 				Tune.Set(TEXT("EngineVolumePercent"), 27.f);
 				Tune.Set(TEXT("BitePullPercent"), 82.f);
 				if (bWheels) Tune.Set(TEXT("Grip"), .85f);
+				if (bBalance) Tune.Set(TEXT("LeanDeg"), 28.f);
 			}
 			const FString Name = TEXT("Slow loop");
 			const FString Notes = TEXT("Run 1\nReduced speed, \"wide\" turn.");
@@ -409,7 +453,8 @@ namespace
 		{
 			const auto Outgoing = PC.GetTuning();
 			Outgoing->Set(TEXT("ThrottlePerSecond"), 2.f);
-			Outgoing->Set(TEXT("SteeringPerSecond"), 3.f);
+			const TCHAR* Response = bBalance ? TEXT("IntentPerSecond") : TEXT("SteeringPerSecond");
+			Outgoing->Set(Response, 3.f);
 			Outgoing->Set(TEXT("EyeHeightCm"), 130.f);
 			Check(Outgoing->Changes() >= 3, TEXT("repossess setup"));
 			PC.UnPossess();
@@ -428,7 +473,7 @@ namespace
 				&& FMath::IsNearlyEqual(Bike.FindComponentByClass<UCameraComponent>()->FieldOfView, InitialFactory.Values.FindChecked(TEXT("HorizontalFovDeg"))),
 				TEXT("factory command after repossession"));
 			UE_LOG(LogTemp, Display, TEXT("TuningTest repossessed throttle=%.2f steering=%.2f unchanged=%d"),
-				Fresh->Default(TEXT("ThrottlePerSecond")), Fresh->Default(TEXT("SteeringPerSecond")),
+				Fresh->Default(TEXT("ThrottlePerSecond")), Fresh->Default(Response),
 				int32(Fresh->Current().Values.OrderIndependentCompareEqual(InitialFactory.Values)));
 			if (!bMT07 && !Failures) CheckLegacyFiles(Bike, PC, Fresh->Directory());
 		}
@@ -480,10 +525,12 @@ namespace
 					bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
 					bManual = FParse::Param(FCommandLine::Get(), TEXT("ManualRide"));
 					bWheels = FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
+					bBalance = FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
 					InitialFactory = Tune.Current();
 					Check(Bike->GetRide().IsMT07() == bMT07 && Bike->GetRide().IsManual() == bManual
 						&& Bike->GetRide().UsesWheels() == bWheels
-						&& Tune.GetSchema() == (bWheels ? ETuningSchema::WheelsV4 : bManual ? ETuningSchema::ManualV3 :
+						&& Bike->GetRide().UsesBalance() == bBalance
+						&& Tune.GetSchema() == (bBalance ? ETuningSchema::BalanceV5 : bWheels ? ETuningSchema::WheelsV4 : bManual ? ETuningSchema::ManualV3 :
 							bMT07 ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1),
 						TEXT("requested powertrain and tuning schema"));
 					UE_LOG(LogTemp, Display, TEXT("TuningTest schema=%d fields=%d"), int32(Tune.GetSchema()), Tune.Fields().Num());
@@ -498,7 +545,7 @@ namespace
 					Start = Here;
 					if (bManual)
 					{
-						Check(FPaths::GetCleanFilename(Tune.Directory()) == (bWheels ? TEXT("Wheels") : TEXT("Manual")),
+						Check(FPaths::GetCleanFilename(Tune.Directory()) == (bBalance ? TEXT("Balance") : bWheels ? TEXT("Wheels") : TEXT("Manual")),
 							TEXT("manual profile isolation"));
 						Check(!Bike->GetRide().Shaft().bRunning && Bike->GetRide().Shaft().Rpm == 0., TEXT("manual lot engine off"));
 						Key(EKeys::I, true);
@@ -559,7 +606,12 @@ namespace
 					Check(Panel && FindControl(Panel.ToSharedRef(), TEXT("Wheels")).IsValid() == bWheels, TEXT("wheel ride tab"));
 					for (const TCHAR* Field : {TEXT("CenteringPerSecond"), TEXT("ParkingBoostPercent"), TEXT("SteeringFadeKmh")})
 					{
-						Check(Panel && FindControl(Panel.ToSharedRef(), Field).IsValid() == bMT07, TEXT("steering fields for selected model"));
+						Check(Panel && FindControl(Panel.ToSharedRef(), Field).IsValid() == (bMT07 && !bBalance), TEXT("steering fields for selected model"));
+					}
+					for (const auto& Field : Tune.Fields())
+					{
+						if (Field.Page == ETuningPage::Handling)
+							Check(Panel && FindControl(Panel.ToSharedRef(), FName(*Field.Key)).IsValid(), TEXT("handling tab control"));
 					}
 					FScreenshotRequest::RequestScreenshot(TEXT("TuningHandling"), true, true);
 					HandlingScreenshot = FScreenshotRequest::GetFilename();
@@ -668,6 +720,7 @@ namespace
 					{
 						const auto& Ride = Bike->GetRide();
 						if (bWheels) Check(FMath::IsNearlyEqual(Ride.WheelSetup().Grip, .85f), TEXT("live road grip applied"));
+						if (bBalance) Check(Ride.BalanceSetup().LeanDeg == 28.f, TEXT("live lean target applied"));
 						Check(Ride.Shaft().bNeedClutch && Ride.Shaft().ClutchNm == 0. &&
 							FMath::IsNearlyEqual(Ride.Setup().BitePull, .82f) && FMath::IsNearlyEqual(Ride.AudioVolume(), .27f),
 							TEXT("in-gear resume must hold drive open and apply clutch and audio edits"));
@@ -682,7 +735,7 @@ namespace
 					Tune.Factory();
 					{
 						const FRideTuning Reloaded(*Bike, *PC, Tune.Directory());
-						Check(!Reloaded.HasError() && Reloaded.Changes() == (bWheels ? 7 : bManual ? 6 : 3) &&
+						Check(!Reloaded.HasError() && Reloaded.Changes() == (bBalance ? 8 : bWheels ? 7 : bManual ? 6 : 3) &&
 							Reloaded.Current().Values.OrderIndependentCompareEqual(Expected.Values) &&
 							Reloaded.Current().Notes == Expected.Notes && FMath::IsNearlyEqual(Camera->FieldOfView, 80.f),
 							TEXT("automatic startup restore"));

@@ -72,7 +72,8 @@ void SRideTuning::Construct(const FArguments& Args)
 	using namespace RidePanel;
 	Model = Args._Model;
 	Rider = Args._Rider;
-	const bool bWheels = Model->GetSchema() == ETuningSchema::WheelsV4;
+	const bool bBalance = Model->GetSchema() == ETuningSchema::BalanceV5;
+	const bool bWheels = bBalance || Model->GetSchema() == ETuningSchema::WheelsV4;
 	const bool bManual = bWheels || Model->GetSchema() == ETuningSchema::ManualV3;
 	auto Tabs = SNew(SHorizontalBox);
 	auto Tab = [&](const TCHAR* Title, ETuningPage Page, bool bPresets = false)
@@ -118,7 +119,7 @@ void SRideTuning::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Label(bWheels ? TEXT("MT-07 wheel dynamics") : bManual ? TEXT("MT-07 manual tuning") :
+							+ SVerticalBox::Slot().AutoHeight()[ Label(bBalance ? TEXT("MT-07 rider balance") : bWheels ? TEXT("MT-07 wheel dynamics") : bManual ? TEXT("MT-07 manual tuning") :
 								Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 							[
@@ -157,6 +158,10 @@ void SRideTuning::Construct(const FArguments& Args)
 							if (CurrentPage == ETuningPage::Helmet) return FText::FromString(TEXT("Camera changes preview immediately. Zero roll keeps the horizon level."));
 							if (CurrentPage == ETuningPage::Handling)
 							{
+								if (Model->GetSchema() == ETuningSchema::BalanceV5)
+								{
+									return FText::FromString(TEXT("A / D    Turn left or right     ·     F3    Watch bars and lean     ·     R    Recover after a fall"));
+								}
 								const float Limit = Model->Get(TEXT("YawLimitDegPerSec"));
 								const float Radius = Model->Get(TEXT("TurnRadiusM"));
 								if (Model->GetSchema() != ETuningSchema::LegacyV1)
@@ -336,23 +341,28 @@ void SRideTuning::ShowPresets()
 		List->AddSlot().Padding(0,0,0,6)
 		[ Button(Name, [this, Name] { if (Model->Load(Name)) RefreshText(); }) ];
 	}
-	const auto ManualNames = Model->ManualPresets();
-	const bool bManualSession = Model->HasManualSession();
-	if (bManualSession || ManualNames.Num())
+	const bool bBalance = Model->GetSchema() == ETuningSchema::BalanceV5;
+	const auto PreviousNames = Model->PreviousPresets();
+	const bool bPreviousSession = Model->HasPreviousSession();
+	if (bPreviousSession || PreviousNames.Num())
 	{
-		List->AddSlot().Padding(0,14,0,6)[ Label(TEXT("Import from classic manual   /   Wheel settings return to factory values."), 10, Soft) ];
-		if (bManualSession)
+		List->AddSlot().Padding(0,14,0,6)[ Label(bBalance
+			? TEXT("Import from Sprint 05   /   Handling returns to factory values.")
+			: TEXT("Import from classic manual   /   Wheel settings return to factory values."), 10, Soft) ];
+		if (bPreviousSession)
 		{
 			List->AddSlot().Padding(0,0,0,6)
-			[ Button(TEXT("Import last manual session"), [this] { if (Model->ImportManual()) RefreshText(); }) ];
+			[ Button(bBalance ? TEXT("Import last wheel session") : TEXT("Import last manual session"), [this] { if (Model->ImportPrevious()) RefreshText(); }) ];
 		}
-		for (const FString& Name : ManualNames)
+		for (const FString& Name : PreviousNames)
 		{
 			List->AddSlot().Padding(0,0,0,6)
-			[ Button(TEXT("Import   /   ") + Name, [this, Name] { if (Model->ImportManual(Name)) RefreshText(); }) ];
+			[ Button(TEXT("Import   /   ") + Name, [this, Name] { if (Model->ImportPrevious(Name)) RefreshText(); }) ];
 		}
 	}
-	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::WheelsV4
+	const TCHAR* SessionPath = bBalance
+		? TEXT("Session file    /    Saved/Tuning/Balance/LastSession.json")
+		: Model->GetSchema() == ETuningSchema::WheelsV4
 		? TEXT("Session file    /    Saved/Tuning/Wheels/LastSession.json")
 		: Model->GetSchema() == ETuningSchema::ManualV3
 		? TEXT("Session file    /    Saved/Tuning/Manual/LastSession.json")

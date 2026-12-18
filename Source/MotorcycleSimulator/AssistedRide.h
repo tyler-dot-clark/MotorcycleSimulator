@@ -9,7 +9,7 @@
 #include "RideUnits.h"
 #include "AssistedRide.generated.h"
 
-/** Flat-course kinematic model. Only this component moves the upright collision box. */
+/** Flat-course motion. Only this component moves the upright collision box. */
 UCLASS()
 class MOTORCYCLESIMULATOR_API UAssistedRide : public UActorComponent
 {
@@ -20,6 +20,10 @@ public:
 	bool IsMT07() const { return bMT07; }
 	bool IsManual() const { return bManual; }
 	bool UsesWheels() const { return Manual.bUseWheels; }
+	bool UsesBalance() const { return Manual.bUseBalance; }
+	bool IsFallen() const { return UsesBalance() && Balance().bFallen; }
+	const FBalanceState& Balance() const { return Manual.Balance.State; }
+	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
 	const FWheelState& Wheels() const { return Manual.Wheels; }
 	const FWheelSettings& WheelSetup() const { return Manual.WheelSetup; }
 	bool IsCutting() const { return bManual ? Shaft().bCut : MT07.IsCutting(); }
@@ -35,7 +39,7 @@ public:
 	float GetSpeedKmh() const { return Speed * 3.6f; }
 	int32 GetDisplaySpeedMph() const { return FMath::RoundToInt(GetSpeedKmh() * RideUnits::MphPerKmh); }
 	float GetLeanDegrees() const { return LeanDegrees; }
-	float GetAppliedSteer() const { return bMT07 ? Steering.GetTravel() : Commands.Steer; }
+	float GetAppliedSteer() const { return UsesBalance() ? float(FMath::RadiansToDegrees(Balance().BarRad)/35.) : bMT07 ? Steering.GetTravel() : Commands.Steer; }
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }
 	void StopOffRoad()

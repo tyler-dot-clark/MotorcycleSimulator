@@ -42,7 +42,8 @@ void ARiderController::OnPossess(APawn* InPawn)
 	{
 		return; // Regression runs always use factory values and never touch rider files.
 	}
-	if (Bike->GetRide().UsesWheels()) Directory /= TEXT("Wheels");
+	if (Bike->GetRide().UsesBalance()) Directory /= TEXT("Balance");
+	else if (Bike->GetRide().UsesWheels()) Directory /= TEXT("Wheels");
 	else if (Bike->GetRide().IsManual()) Directory /= TEXT("Manual");
 	else if (Bike->GetRide().IsMT07()) Directory /= TEXT("MT07");
 	Tuning = MakeShared<FRideTuning>(*Bike, *this, Directory);

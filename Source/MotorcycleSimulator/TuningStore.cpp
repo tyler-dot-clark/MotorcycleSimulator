@@ -16,6 +16,7 @@ namespace TuningStore
 {
 const TCHAR* ModelId(ETuningSchema Schema)
 {
+	if (Schema == ETuningSchema::BalanceV5) return TEXT("mt07-us-2019-balance");
 	if (Schema == ETuningSchema::WheelsV4) return TEXT("mt07-us-2019-wheels");
 	return Schema == ETuningSchema::ManualV3 ? TEXT("mt07-us-2019-manual") : TEXT("mt07-us-2019");
 }

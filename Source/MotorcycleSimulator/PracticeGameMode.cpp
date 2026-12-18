@@ -73,7 +73,8 @@ void APracticeHUD::DrawHUD()
 #endif
 	const auto& Ride = Bike->GetRide();
 	const auto& Input = Ride.GetCommands();
-	const float S = FMath::Clamp(Canvas->SizeX / 1440.f, .75f, 2.f);
+	const float WidthScale = Canvas->SizeX / 1440.f;
+	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);
 	const FLinearColor Dark(.008f, .017f, .028f, .91f);
 	const FLinearColor Mint(.10f, .95f, .72f);
 	const FLinearColor Amber(1.f, .57f, .11f);
@@ -132,7 +133,15 @@ void APracticeHUD::DrawHUD()
 			DrawRect(Ink,X*S,24*S,122*S,3*S);
 			Label(FString::Printf(TEXT("%s  %s"),Name, End.bLocked ? TEXT("LOCK") : TEXT("SPIN")),X+13,33,Ink,.96f);
 		};
-		if (Width >= 800 && !Ride.IsBlocked())
+		if (Width >= 850 && Ride.IsFallen())
+		{
+			const float Left = Width*.5f-125;
+			DrawRect(Dark,Left*S,24*S,250*S,45*S);
+			DrawRect(Coral,Left*S,24*S,250*S,3*S);
+			Label(TEXT("BIKE DOWN"),Left+16,38,Coral);
+			Label(TEXT("R   Recover"),Left+147,38,White);
+		}
+		else if (Width >= 800 && !Ride.IsBlocked() && !Ride.IsFallen())
 		{
 			Warning(Front,TEXT("FRONT"),Width*.5f-125);
 			Warning(Rear,TEXT("REAR"),Width*.5f+3);
@@ -140,9 +149,10 @@ void APracticeHUD::DrawHUD()
 
 		const float X = Width-268.f;
 		const float Y = bFlint ? 247.f : 24.f;
-		if (Rider->ShowTelemetry() && Width > 560 && Height >= Y+225)
+		const float TireHeight = Ride.UsesBalance() ? 246.f : 225.f;
+		if (Rider->ShowTelemetry() && Width > 560 && Height >= Y+TireHeight)
 		{
-			DrawRect(Dark,X*S,Y*S,244*S,225*S);
+			DrawRect(Dark,X*S,Y*S,244*S,TireHeight*S);
 			Label(TEXT("TIRES"),X+14,Y+10,Mint);
 			Label(FString::Printf(TEXT("Grip   %.2f"), Ride.WheelSetup().Grip),X+158,Y+10,White,.95f);
 			const double Load = Front.LoadN+Rear.LoadN;
@@ -181,6 +191,49 @@ void APracticeHUD::DrawHUD()
 			};
 			Column(Front,TEXT("FRONT"),102,Mint);
 			Column(Rear,TEXT("REAR"),177,Amber);
+			if (Ride.UsesBalance())
+			{
+				const auto& State = Ride.Balance();
+				Field(TEXT("Slip angle"),218);
+				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.FrontSlipRad)),X+102,Y+218,White,.92f);
+				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.RearSlipRad)),X+177,Y+218,White,.92f);
+			}
+		}
+
+		const float Top = Y+TireHeight+5;
+		if (Ride.UsesBalance() && Rider->ShowTelemetry() && Width > 560 && Height >= Top+206)
+		{
+			const auto& State = Ride.Balance();
+			DrawRect(Dark,X*S,Top*S,244*S,206*S);
+			Label(TEXT("BALANCE"),X+14,Top+10,Mint);
+			Label(FString::Printf(TEXT("Assist   %.0f%%"),Ride.BalanceSetup().BalanceAssist*100.f),X+145,Top+10,White,.93f);
+			// Signed rails share a centerline. Magnify small road-speed bar movements.
+			const auto RailAngle = [&](const TCHAR* Name, float Row, double Angle, double Span, FLinearColor Ink)
+			{
+				const float Center = X+130;
+				const float Mid = Top+Row+8;
+				const float Offset = 48.f*float(FMath::Clamp(Angle/Span,-1.,1.));
+				Label(Name,X+14,Top+Row,Ink,.9f);
+				DrawRect(Rail,(Center-48)*S,(Mid-2)*S,96*S,4*S);
+				DrawRect(Ink,(Center+FMath::Min(0.f,Offset))*S,(Mid-2)*S,FMath::Abs(Offset)*S,4*S);
+				DrawRect(Pale,(Center-1)*S,(Mid-5)*S,2*S,10*S);
+				DrawRect(Ink,(Center+Offset-2)*S,(Mid-4)*S,4*S,8*S);
+				Label(FString::Printf(TEXT("%+.1f°"),Angle),X+186,Top+Row,White,.9f);
+			};
+			RailAngle(State.bMeasured ? TEXT("USB bars") : TEXT("Bars"),36,FMath::RadiansToDegrees(State.BarRad),10.,Mint);
+			RailAngle(TEXT("Lean"),58,Ride.GetLeanDegrees(),55.,Amber);
+			Label(FString::Printf(TEXT("Roll   %+.1f°/s"),FMath::RadiansToDegrees(State.RollRate)),X+14,Top+83,White,.9f);
+			Label(FString::Printf(TEXT("Yaw   %+.1f°/s"),FMath::RadiansToDegrees(State.YawRate)),X+128,Top+83,White,.9f);
+			Label(FString::Printf(TEXT("Side speed    %+.1f mph"),State.SideMps*3.6*RideUnits::MphPerKmh),X+14,Top+104,White,.9f);
+			DrawRect(Rail,(X+14)*S,(Top+129)*S,216*S,S);
+			const auto Moment = [&](const TCHAR* Name, float Row, double Nm)
+			{
+				Label(Name,X+14,Top+Row,Pale,.86f);
+				Label(FString::Printf(TEXT("%+.1f lb-ft"),Nm*.737562),X+140,Top+Row,White,.9f);
+			};
+			Moment(TEXT("Rider steering"),136,State.RiderNm);
+			Moment(TEXT("Steering assist"),156,State.AssistNm);
+			Moment(TEXT("Roll support"),176,State.SupportNm);
 		}
 	}
 
@@ -205,7 +258,7 @@ void APracticeHUD::DrawHUD()
 		DrawRect(FLinearColor(.12f,.19f,.24f),X*S,(Y+38)*S,210*S,7*S);
 		DrawRect(FLinearColor(.04f,.54f,.40f),(X+210*(1-Setup.BitePull))*S,(Y+38)*S,
 			210*(Setup.BitePull-Setup.FullPull)*S,7*S);
-		const bool bHolding = Rider->IsHoldingClutchRelease() && Input.bValid && !Ride.IsBlocked();
+		const bool bHolding = Rider->IsHoldingClutchRelease() && Input.bValid && !Ride.IsBlocked() && !Ride.IsFallen();
 		const float Pointer = X+210*(1-Input.Clutch);
 		if (bHolding)
 		{
@@ -216,7 +269,8 @@ void APracticeHUD::DrawHUD()
 		Label(TEXT("Pulled"),X,Y+51,Pale,.8f);
 		Label(TEXT("Friction zone"),110,Y+51,Mint,.8f);
 		Label(TEXT("Released"),205,Y+51,Pale,.8f);
-		const TCHAR* Hint = Ride.IsBlocked() ? TEXT("R   Recover motorcycle") :
+		const TCHAR* Hint = Ride.IsFallen() ? TEXT("Bike down    /    R   Recover") :
+			Ride.IsBlocked() ? TEXT("R   Recover motorcycle") :
 			Rider->Events.NeedsArm() ? TEXT("Release all, tap I to rearm") :
 			Rider->IsAwaitingNeutral() ? TEXT("Release all controls") :
 			bStop ? (Shaft.Gear ? TEXT("Hold C, tap I to start") : TEXT("Tap I to start engine")) :
@@ -226,10 +280,11 @@ void APracticeHUD::DrawHUD()
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
 		Label(Hint,X,Y+76,White,.95f);
 		const bool bExplain = !Rider->HasUsbClutch() && Rider->ShowClutchHint() && !bHolding;
-		const TCHAR* Cue = Rider->HasUsbClutch() ? TEXT("USB clutch    /    Lever control") :
+		const TCHAR* Cue = Ride.IsFallen() ? TEXT("Release controls before reset") :
+			Rider->HasUsbClutch() ? TEXT("USB clutch    /    Lever control") :
 			bHolding ? TEXT("X HELD    /    Let go to resume") :
 			bExplain ? TEXT("Hold X as you release C") : TEXT("T   Light throttle    X   Pause release");
-		Label(Cue,X,Y+99,bHolding || bExplain ? Amber : Pale,.86f);
+		Label(Cue,X,Y+99,Ride.IsFallen() || bHolding || bExplain ? Amber : Pale,.86f);
 	}
 
 	FString Prompt = TEXT("01   Right turn");
@@ -326,7 +381,9 @@ void APracticeHUD::DrawHUD()
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);
 			Label(TEXT("RIDE DATA"), 40, 207, Mint);
-			Label(FString::Printf(TEXT("Bars     %+.2f     Lean   %+.1f°"), Ride.GetAppliedSteer(), Ride.GetLeanDegrees()), 40, 231, White);
+			Label(Ride.UsesBalance() ?
+				FString::Printf(TEXT("Bars   %+.2f°     Lean   %+.1f°"),FMath::RadiansToDegrees(Ride.Balance().BarRad),Ride.GetLeanDegrees()) :
+				FString::Printf(TEXT("Bars     %+.2f     Lean   %+.1f°"), Ride.GetAppliedSteer(), Ride.GetLeanDegrees()), 40, 231, White);
 			Label(FString::Printf(TEXT("Throttle   %.0f%%       FPS   %.0f"), 100.f * Input.Throttle, 1.f / FMath::Max(.0001f, GetWorld()->GetDeltaSeconds())), 40, 254, White);
 			Label(FString::Printf(TEXT("Front   %.0f%%       Rear   %.0f%%"), Input.FrontBrake * 100.f, Input.RearBrake * 100.f), 40, 277, White);
 			Label(FString::Printf(TEXT("Resets   %d       Hitches   %d"), Bike->GetResetCount(), Ride.GetDroppedFrames()), 40, 300, White);

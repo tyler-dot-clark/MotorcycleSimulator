@@ -17,8 +17,13 @@ set "MODE="
 set "MAP="
 if /I "%~1"=="flint" set "MAP=/Game/Maps/FlintBend"
 if /I "%~1"=="manual" (
-    set "MODE=-ManualRide -WheelRide"
+    set "MODE=-ManualRide -WheelRide -BalanceRide"
     if /I not "%~2"=="lot" set "MAP=/Game/Maps/FlintBend"
+    if /I "%~2"=="wheels" set "MODE=-ManualRide -WheelRide"
+    if /I "%~2"=="wheelslot" (
+        set "MODE=-ManualRide -WheelRide"
+        set "MAP="
+    )
     if /I "%~2"=="classic" set "MODE=-ManualRide"
     if /I "%~2"=="classiclot" (
         set "MODE=-ManualRide"

@@ -7,7 +7,8 @@
 #include "RideUnits.h"
 
 FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, const FString& Root)
-	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().UsesWheels() ? ETuningSchema::WheelsV4 :
+	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().UsesBalance() ? ETuningSchema::BalanceV5 :
+		Bike.GetRide().UsesWheels() ? ETuningSchema::WheelsV4 :
 		Bike.GetRide().IsManual() ? ETuningSchema::ManualV3 :
 		Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
 {
@@ -67,22 +68,38 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 		Bind(Clutch, TEXT("EngineVolumePercent"), TEXT("Engine volume"), TEXT("%"), TEXT("Zero mutes the engine on this ride."), Ride.Volume, DefaultRide.Volume, 0, 100, 1, 100);
 	}
 
-	Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, DefaultRide.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
-	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, DefaultRide.MaxYawRate, 10, 90, 1);
-	if (Ride.IsMT07())
+	if (Ride.UsesBalance())
 	{
-		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher turns the bars in faster."), Ride.Steering.Response, DefaultRide.Steering.Response, .5f, 30, .5f);
-		Bind(Handling, TEXT("CenteringPerSecond"), TEXT("Return to center"), TEXT("/s"), TEXT("Lower for a slower return on release."), Ride.Steering.Centering, DefaultRide.Steering.Centering, .5f, 30, .25f);
-		Bind(Handling, TEXT("ParkingBoostPercent"), TEXT("Parking boost"), TEXT("%"), TEXT("Higher tightens low-speed turns."), Ride.Steering.ParkingBoost, DefaultRide.Steering.ParkingBoost, 0, 60, 1, 100);
-		Bind(Handling, TEXT("SteeringFadeKmh"), TEXT("Steering fade range"), TEXT("mph"), TEXT("Lower softens steering sooner above 8 mph."), Ride.Steering.FadeSpeedMps, DefaultRide.Steering.FadeSpeedMps, 3.6f, 72, .5f, 3.6f, RideUnits::MphPerKmh);
+		auto& B = Ride.Manual.Balance.Setup;
+		const auto& D = DefaultRide.Manual.Balance.Setup;
+		Bind(Handling, TEXT("BalanceAssist"), TEXT("Balance assist"), TEXT("%"), TEXT("100% uses a virtual rider. Zero gives raw torque."), B.BalanceAssist, D.BalanceAssist, 0, 1, 5, 1.f, 100.f);
+		Bind(Handling, TEXT("LeanDeg"), TEXT("Lean request"), TEXT("°"), TEXT("Target lean with A or D held at speed."), B.LeanDeg, D.LeanDeg, 10, 43, .5f);
+		Bind(Handling, TEXT("ParkingDeg"), TEXT("Parking steer"), TEXT("°"), TEXT("More bar travel for tighter low-speed turns."), B.ParkingDeg, D.ParkingDeg, 8, 30, .5f);
+		Bind(Handling, TEXT("IntentPerSecond"), TEXT("Turn response"), TEXT("/s"), TEXT("Higher builds steering intent faster."), B.Response, D.Response, 2, 10, .25f);
+		Bind(Handling, TEXT("ReturnPerSecond"), TEXT("Release response"), TEXT("/s"), TEXT("Higher clears intent faster on release."), B.Centering, D.Centering, 2, 10, .25f);
+		Bind(Handling, TEXT("TorqueNm"), TEXT("Raw steering torque"), TEXT("lb-ft"), TEXT("Bar torque at full unassisted input."), B.TorqueNm, D.TorqueNm, 2, 18, .25f, 1.f, .73756215f);
+		Bind(Handling, TEXT("Cornering"), TEXT("Tire cornering stiffness"), TEXT("/rad"), TEXT("Higher builds side force at smaller slip angles."), B.Cornering, D.Cornering, 7, 15, .25f);
+		Bind(Handling, TEXT("RollDamping"), TEXT("Roll damping"), TEXT("/s"), TEXT("Higher resists rapid lean changes."), B.RollDamping, D.RollDamping, 1, 4, .1f);
 	}
 	else
 	{
-		Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, DefaultController.SteerUnitsPerSecond, .5f, 30, .5f);
+		Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, DefaultRide.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
+		Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, DefaultRide.MaxYawRate, 10, 90, 1);
+		if (Ride.IsMT07())
+		{
+			Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher turns the bars in faster."), Ride.Steering.Response, DefaultRide.Steering.Response, .5f, 30, .5f);
+			Bind(Handling, TEXT("CenteringPerSecond"), TEXT("Return to center"), TEXT("/s"), TEXT("Lower for a slower return on release."), Ride.Steering.Centering, DefaultRide.Steering.Centering, .5f, 30, .25f);
+			Bind(Handling, TEXT("ParkingBoostPercent"), TEXT("Parking boost"), TEXT("%"), TEXT("Higher tightens low-speed turns."), Ride.Steering.ParkingBoost, DefaultRide.Steering.ParkingBoost, 0, 60, 1, 100);
+			Bind(Handling, TEXT("SteeringFadeKmh"), TEXT("Steering fade range"), TEXT("mph"), TEXT("Lower softens steering sooner above 8 mph."), Ride.Steering.FadeSpeedMps, DefaultRide.Steering.FadeSpeedMps, 3.6f, 72, .5f, 3.6f, RideUnits::MphPerKmh);
+		}
+		else
+		{
+			Bind(Handling, TEXT("SteeringPerSecond"), TEXT("Steering response"), TEXT("/s"), TEXT("Higher makes A and D react faster."), Controller.SteerUnitsPerSecond, DefaultController.SteerUnitsPerSecond, .5f, 30, .5f);
+		}
+		Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, DefaultRide.MaxLean, 0, 25, .5f);
+		Bind(Handling, TEXT("LeanResponsePerSec"), TEXT("Lean response"), TEXT("/s"), TEXT("Higher banks and straightens more quickly."), Ride.LeanResponsePerSecond, DefaultRide.LeanResponsePerSecond, 1, 20, .5f);
+		Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, DefaultBike.BarAngle, 0, 30, .5f);
 	}
-	Bind(Handling, TEXT("LeanLimitDeg"), TEXT("Maximum lean"), TEXT("°"), TEXT("Visual bank only. Zero keeps the bike upright."), Ride.MaxLean, DefaultRide.MaxLean, 0, 25, .5f);
-	Bind(Handling, TEXT("LeanResponsePerSec"), TEXT("Lean response"), TEXT("/s"), TEXT("Higher banks and straightens more quickly."), Ride.LeanResponsePerSecond, DefaultRide.LeanResponsePerSecond, 1, 20, .5f);
-	Bind(Handling, TEXT("BarAngleDeg"), TEXT("Handlebar travel"), TEXT("°"), TEXT("Visual steering angle at full input."), Bike.BarAngle, DefaultBike.BarAngle, 0, 30, .5f);
 
 	Bind(Helmet, TEXT("HorizontalFovDeg"), TEXT("Field of view"), TEXT("°"), TEXT("Higher shows more of the cockpit."), Bike.HorizontalFOV, DefaultBike.HorizontalFOV, 65, 115, 1);
 	Bind(Helmet, TEXT("EyeHeightCm"), TEXT("Eye height"), TEXT("in"), TEXT("Height above the pavement."), Bike.EyeHeight, DefaultBike.EyeHeight, 115, 185, .25f, 1.f, RideUnits::InchesPerCm);
@@ -240,29 +257,58 @@ bool FRideTuning::Load(const FString& Name)
 	return Apply(Preset) && Report(true, TEXT("Loaded preset: ") + Name);
 }
 
-FTuningStore FRideTuning::ManualStore() const
+FTuningStore FRideTuning::PreviousStore() const
 {
-	return FTuningStore(FPaths::GetPath(Folder) / TEXT("Manual"), ETuningSchema::ManualV3);
+	const FString Root = FPaths::GetPath(Folder);
+	return GetSchema() == ETuningSchema::BalanceV5
+		? FTuningStore(Root / TEXT("Wheels"), ETuningSchema::WheelsV4)
+		: FTuningStore(Root / TEXT("Manual"), ETuningSchema::ManualV3);
 }
 
-TArray<FString> FRideTuning::ManualPresets() const
+TArray<FString> FRideTuning::PreviousPresets() const
 {
-	return GetSchema() == ETuningSchema::WheelsV4 ? ManualStore().List() : TArray<FString>{};
+	return (GetSchema() == ETuningSchema::BalanceV5 || GetSchema() == ETuningSchema::WheelsV4) ? PreviousStore().List() : TArray<FString>{};
 }
 
-bool FRideTuning::HasManualSession() const
+bool FRideTuning::HasPreviousSession() const
 {
-	return GetSchema() == ETuningSchema::WheelsV4 && ManualStore().HasSession();
+	return (GetSchema() == ETuningSchema::BalanceV5 || GetSchema() == ETuningSchema::WheelsV4) && PreviousStore().HasSession();
 }
 
-bool FRideTuning::ImportManual(const FString& Name)
+bool FRideTuning::ImportPrevious(const FString& Name)
 {
-	if (GetSchema() != ETuningSchema::WheelsV4) return false;
-	const FTuningStore Source = ManualStore();
+	if (GetSchema() != ETuningSchema::BalanceV5 && GetSchema() != ETuningSchema::WheelsV4) return false;
+	const FTuningStore Source = PreviousStore();
 	FTuningPreset Copy;
 	FString Error;
 	if (!(Name.IsEmpty() ? Source.LoadSession(Copy, Error) : Source.Load(Name, Copy, Error)))
 		return Report(false, Error);
+
+	if (GetSchema() == ETuningSchema::BalanceV5)
+	{
+		// Validate even the retired v4 fields. Their values have no v5 equivalent.
+		struct FRetired { const TCHAR* Key; float Min, Max; };
+		static constexpr FRetired Retired[] = {
+			{TEXT("TurnRadiusM"), 2, 30}, {TEXT("YawLimitDegPerSec"), 10, 90},
+			{TEXT("SteeringPerSecond"), .5f, 30}, {TEXT("CenteringPerSecond"), .5f, 30},
+			{TEXT("ParkingBoostPercent"), 0, 60}, {TEXT("SteeringFadeKmh"), 3.6f, 72},
+			{TEXT("LeanLimitDeg"), 0, 25}, {TEXT("LeanResponsePerSec"), 1, 20},
+			{TEXT("BarAngleDeg"), 0, 30}
+		};
+		for (const auto& Field : Retired)
+		{
+			float Value;
+			if (!Copy.Values.RemoveAndCopyValue(Field.Key, Value) || !FMath::IsFinite(Value) || Value < Field.Min || Value > Field.Max)
+				return Report(false, TEXT("Invalid wheel handling settings. Import canceled."));
+		}
+		for (const auto& Field : Options)
+		{
+			if (Field.Page != ETuningPage::Handling) continue;
+			if (Copy.Values.Contains(Field.Key)) return Report(false, TEXT("Unexpected balance setting in wheel preset."));
+			Copy.Values.Add(Field.Key, Default(Field.Key));
+		}
+		return Apply(Copy) && Report(true, TEXT("Imported wheel setup with factory balance settings."));
+	}
 
 	// Only a complete manual snapshot may gain the new fields. Apply validates
 	// all shared values before making any changes. Saves always target v4.

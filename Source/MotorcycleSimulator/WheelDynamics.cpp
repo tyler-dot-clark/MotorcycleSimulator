@@ -96,6 +96,7 @@ namespace WheelDynamics
 		End.bLocked = End.bContact && Speed > .7 && End.Omega < .05;
 		End.bSpinning = End.Slip > PeakSlip && Delta > .5;
 		const double Budget = Tire.MaxImpulse / Dt;
+		End.BudgetN = Budget;
 		return FMath::Sqrt(FMath::Max(0., Budget*Budget - End.LongN*End.LongN));
 	}
 
@@ -107,7 +108,7 @@ namespace WheelDynamics
 	}
 }
 
-double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit)
+double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const FRiderCommands& Input)
 {
 	using namespace WheelDynamics;
 	auto& W = Wheels;
@@ -171,12 +172,18 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit)
 	const double FrontSpare = FinishEnd(W.Front,Front,Result.Front,Next,Ref,S.FrontNm,0.,S.BrakeJ,W.TireLossJ);
 	const double RearSpare = FinishEnd(W.Rear,Rear,Result.Rear,Next,Ref,S.RearNm,Result.Reaction,S.BrakeJ,W.TireLossJ);
 
+	W.AccelMps2 = (Next-V) / Dt;
+	if (bUseBalance)
+	{
+		Balance.Step(Next, Mass, P, W, Input);
+		return Next;
+	}
+
 	// Provisional assisted turn: split requested centripetal force by static
 	// load, then clip each axle to its remaining friction circle independently.
 	const double Demand = Mass * Next * Contact.YawDemand;
 	Lateral(W.Front, Demand * P.FrontFraction, FrontSpare, Front.MaxImpulse/Dt);
 	Lateral(W.Rear, Demand * (1. - P.FrontFraction), RearSpare, Rear.MaxImpulse/Dt);
 	W.YawRate = Next > .001 ? (W.Front.LateralN + W.Rear.LateralN) / (Mass*Next) : 0.;
-	W.AccelMps2 = (Next-V) / Dt;
 	return Next;
 }
