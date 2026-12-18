@@ -2,6 +2,12 @@
 
 **Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
 
+## Valley grades
+
+The Sprint 07 demo samples height along the route and holds it constant across each road section. Grade is the centered rise over 4 m of plan distance. Spawn and recovery align to the tangent. Each 120 Hz manual balance step uses the bike's pitch for longitudinal travel, then projects the new position to the road profile with 96 cm vertical clearance to the body origin. Pitch is atan(grade × heading alignment). The rider still owns yaw and roll. The front and rear probes test a ribbon to 5.5 m either side. Stop beyond 5.3 m lateral offset on land or 4.65 m over water. The shoulders have the same grip as asphalt.
+
+Positive pitch θ adds mg sin θ to the longitudinal resistance. Supported normal weight scales by cos θ. The transfer demand uses longitudinal acceleration plus g sin θ. With zero forward speed, suppress downhill drive until a launch. Speed remains nonnegative, with no reverse rolling or side drift due to gravity. These are artificial assists. There is no camber, crest lift, grade-dependent engine calibration, independent vertical rigid body motion or validation against a real hill. The flat comparison routes use zero pitch.
+
 ## Flint Bend test surface
 
 Use the same selected ride as the parking lot. A seamless horizontal support plane underlies pavement, shoulders and grass. No grade, camber, surface-dependent friction, deck joints, water forces or off-road motion model. A 1.95 m right offset defines the reference line for recovery and pursuit. Course distance follows the sampled centerline, not an odometer or survey.

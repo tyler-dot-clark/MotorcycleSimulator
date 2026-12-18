@@ -4,6 +4,15 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
+## Flint River Valley demo
+
+Double-click [Valley.cmd](Valley.cmd) for the **5.71-mile North Alabama circuit**. Click the window and release the controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q**, hold **T** and release **C** gradually using the automatic keyboard ramp. Steer with **A/D**. [Full manual controls](#manual-mt-07).
+
+- **H** hides the overlays for a clean helmet view. The instrument cluster stays on the bike. Tap H again to restore the panels. **F3** brings back telemetry.
+- **N** advances one stop and resets the bike into neutral. **Home** returns to the country store. **R** recovers in the right lane nearby. Let go of the controls after each jump. Start with **I** if the motor was off.
+- **Quick demo** — from Home, two taps of N on separate frames reach the red truss at Flint Crossing. Two more reach the uphill sweep at Hickory Rise. Two more reach High Bluff overlooking the valley. Each skip cancels lap credit.
+- **Full ride** — stay on the main road through both bridges and all 11 sectors. The route climbs roughly 296 ft. Roadside drives and fields are scenery. There is no traffic. The [grade model](Docs/PHYSICS_SPEC.md#valley-grades) uses automatic hill hold and a fixed deck height under the bike.
+
 ## Manual MT-07
 
 Double-click [Manual.cmd](Manual.cmd) for the **manual MT-07 with countersteering and balance on Flint Bend**. For the parking lot run `.\Manual.cmd lot` from PowerShell. The bike starts in neutral with the **engine off**. Click the window, release the controls and **tap I once**. Wait for the engine to catch and the HUD to show NEUTRAL. For Sprint 05 steering use `.\Manual.cmd wheels` or `.\Manual.cmd wheelslot`. For Sprint 04 ideal rolling use `.\Manual.cmd classic` or `.\Manual.cmd classiclot`.

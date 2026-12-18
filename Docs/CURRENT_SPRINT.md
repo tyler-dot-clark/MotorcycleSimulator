@@ -1,4 +1,10 @@
-# Sprint 06 · Countersteering, lean and balance
+# Sprint 07 · Flint River Valley
+
+**Demo acceptance.** Preserve Flint Bend and Practice Lot. Give the manual rider a continuous fictional North Alabama loop through open farmland, a river crossing and a wooded grade. Check it from the helmet with the dash and map visible. Exercise ordered station jumps and recovery on a grade. Require one possessed lap without contact, falls, lost support, dropped fixed steps or more than 1.75 m of lane error. Check gravity in both directions against the same level coast. Inspect the rendered ride separately from simulation timing. Keep the larger network and live audience review open.
+
+**Playable checkpoint 27b83a4.** [Valley.cmd](../Valley.cmd) starts the manual MT-07 at the trading post. Use [the short demo route](../README.md#flint-river-valley-demo). See [verification](TEST_PLAN.md#flint-river-valley) and [measured results](DEVELOPMENT_LOG.md). Remaining review covers human ride feel, visual comfort in motion and sustained performance on the presentation display. Rehearse before the meeting. Keep H01 ready when the controller arrives.
+
+## Sprint 06 · Countersteering, lean and balance
 
 **[Trail braking](../README.md#try-trail-braking-in-the-simulator) checkpoint d39b92d.** At 30 mph in second gear compare coasting and 25%, 50% and full front and rear pressure in mirrored turns. Preserve steering intent, prevent abrupt target loss and keep a controlled turn on moderate pressure. Verify progressive keyboard application, light hold and release, direct analog input, combined grip limits, lock and loss of control at excessive demand. Replay a decreasing-pressure corner entry and check the possessed bike at 30/60/120 Hz. Preserve profiles and comparison rides.
 

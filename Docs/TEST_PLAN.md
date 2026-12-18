@@ -1,5 +1,14 @@
 # Test plan
 
+## Flint River Valley
+
+Run [VerifyValley.ps1](../Tools/VerifyValley.ps1) serially on the Win64 Development Editor target.
+
+- `-Rate 60` runs the manual engine start, clutch launch, shift and continuous second-gear lap with automated steering and throttle. Repeat with 30 or 120. Require one ordered lap with no collision, loss of either patch, deck height error over 1 mm, fall, overflow, dropped steps or lateral error over 1.75 m. Require signed slopes beyond ±4%. Compare two seconds of neutral coast from 14 m/s with grade sine −0.06, 0 and +0.06. Require downhill and uphill end speeds respectively above and below level by at least 0.9 m/s.
+- `-Views` exercises N across all stops, R on the climb, H off and on and Home. Require a stationary supported bike at each expected spawn, correct orientation, and 11 new 1600 × 900 screenshots. Inspect road seams, landmarks, legibility, sunlight, sightlines and scene clearance in Saved/Screenshots/WindowsEditor. Short station frame means include warmup variance.
+- `-Motion` selects Flint Crossing, starts the bike and rides past the steel bridge in real time with the muted mixer. Require both contact patches, no new capped frames after startup, second gear, lane tracking and audio callbacks. Report frame delta statistics after the shift. This short run does not close PL-09.
+- Repeat `Tools/VerifyManual.ps1 -Lap -Rate 60` on Flint Bend. Ride the Valley manually during demo rehearsal to check controller feel, visual comfort, live frame pacing and recovery from a rail strike.
+
 ## Flint Bend
 
 Build the Win64 Development Editor. Run sequentially from the project root.
