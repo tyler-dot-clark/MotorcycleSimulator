@@ -77,7 +77,7 @@ For the analytical check disable drive, drag, idle and limiter and apply externa
 
 ## Manual MT-07 · mt07-manual-2
 
-[FManualDrive](../Source/MotorcycleSimulator/ManualDrive.cpp) is a provisional forward-only, straight-line drivetrain with an ideal rolling constraint. It feeds the existing steering, balance and collision assists. The [reference](MT07_REFERENCE.md) supplies curb mass and stock ratios. MT07Reference.h shares these and the estimated resistance, inertia-equivalent mass, radius and efficiency with the assisted ride. The manual model has no automatic launch or shift. Reset starts in neutral at 1,350 RPM.
+[FManualDrive](../Source/MotorcycleSimulator/ManualDrive.cpp) is a provisional forward-only, straight-line drivetrain with an ideal rolling constraint. It feeds the existing steering, balance and collision assists. The [reference](MT07_REFERENCE.md) supplies curb mass and stock ratios. MT07Reference.h shares these and the estimated resistance, inertia-equivalent mass, radius and efficiency with the assisted ride. The manual model has no automatic launch or shift. The manual ride spawns in neutral at zero RPM. Repositioning while parked, killed or cranking leaves the engine off. Recovery from a running or stalled state resets to neutral at 1,350 RPM as a practice assist. The starter goes directly to warm idle without a temperature model.
 
 ### One 1/120 s step
 
