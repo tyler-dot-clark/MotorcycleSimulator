@@ -1,6 +1,6 @@
 # Product roadmap
 
-**Sprint 14 · [Flint County summer](COUNTY_ART.md).** E01, E03 and E04 extend the graphics preview across the full road network. The next visual priorities are realistic rider presence, varied buildings and vegetation transitions during motion. Judge these against matched helmet captures and the frame budget on the demo display. H01 remains ready on hardware arrival. Weather, traffic and calibrated rear visibility remain separate work.
+**Sprint 15 · [Flint County light and surfaces](COUNTY_ART.md).** E01 keeps the helmet view free of rider geometry by direction. E03 adds a second time of day, road-edge detail, folded foliage and a pass on storefronts and water. Preserve matched daylight and sunset views for new work. Next evaluate canopy transitions on the presentation machine and refine rural structures, exposed hills and reflections. H01 remains ready on hardware arrival. Weather, traffic and calibrated rear visibility remain separate work.
 
 **Sprint 12 · Flint County landscape.** E03 and R01 now share a continuous county heightfield, surveyed against the playable roads and lots. Preserve this surface and the repeatable viewpoint set for the next material, foliage, lighting and water passes. Require an in-motion ride and a performance comparison on the presentation machine before demo sign-off.
 

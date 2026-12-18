@@ -1,10 +1,18 @@
-# Sprint 14 · Flint County visual realism
+# Sprint 15 · Flint County from the saddle
+
+**Goal.** Keep hands, gloves and rider geometry out of the helmet view. Improve close foliage, buildings, road edges and river light, and offer a late sun ride alongside summer daylight. Keep the same roads, inputs, saves and bike dynamics.
+
+**Acceptance.** Compile Development Editor. Check unobstructed cockpit and stable exposure through shade. Inspect both daylight and low sun at matching helmet stations, check live mirrors, verify 24 roads and run 60 Hz junction and parking regressions. Compare 1080p Showcase motion to the Sprint 14 one-minute sample, targeting 60 FPS and p95 under 20 ms. Keep rider comfort and visual sign-off separate.
+
+**Delivery.** [Golden Hour](../CountyGoldenHour.cmd) and [Daylight Showcase](../CountyShowcase.cmd) at cfc9a5f passed the matched image checks. Golden Hour passed the 120-image terrain sweep. One-minute 1080p climb averages were 104.36 FPS and 109.04 FPS respectively. See [results and remaining gaps](DEVELOPMENT_LOG.md). Next compare the bridge and shaded climbs on the rider’s display, paying particular attention to distant haze, foliage transitions and mirror brightness.
+
+## Sprint 14 · Flint County visual realism
 
 **Goal.** Improve the helmet view in motion across the existing 24 roads. Replace visibly synthetic vegetation, repeated rock stacks and exposed field edges, refine the cockpit, pavement, light and atmospheric depth. Preserve the Performance fallback and simulation.
 
 **Acceptance.** Inspect source rights and reproducibility. Compare helmet captures against Sprint 13 in forest, farmland, mountain, river and village settings. Check that the road, instruments, shadows and mirrors stay legible. Run the Win64 Development Editor build, terrain sweep, 60 Hz County gameplay checks, Showcase images and the warmed 1080p High profile. Aim for at least 60 FPS and p95 under 20 ms in each timed climb. Treat photographic fidelity and rider comfort as open visual judgements.
 
-**Delivery.** [Ridable preview](COUNTY_ART.md) at faad284. High averaged 119.62–119.91 FPS over three climbs at 176ff2d. With final art, Showcase passed the 120-view sweep, mirror, junction and parking checks and measured 113.89 FPS over a single minute. See [evidence](DEVELOPMENT_LOG.md). Evaluate Rattlesnake Cut, Skyline Drive, South Mountain and the town approaches on the intended display. E01 and E03 remain open for rider presence, more convincing towns, foliage transitions and water.
+**Delivery.** [Ridable preview](COUNTY_ART.md) at faad284. High averaged 119.62–119.91 FPS over three climbs at 176ff2d. With final art, Showcase passed the 120-view sweep, mirror, junction and parking checks and measured 113.89 FPS over a single minute. See [evidence](DEVELOPMENT_LOG.md). Evaluate Rattlesnake Cut, Skyline Drive, South Mountain and the town approaches on the intended display. E01 and E03 remain open for mirror fidelity, more convincing towns, foliage transitions and water.
 
 ## Sprint 13 · Flint County graphics
 

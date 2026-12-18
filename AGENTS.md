@@ -13,11 +13,11 @@ This is a personal UE 5.9 first-person motorcycle simulator. Never present it as
 
 ## GitHub milestones
 
-The director authorizes major iterations on the private [tyler-dot-clark/MotorcycleSimulator](https://github.com/tyler-dot-clark/MotorcycleSimulator) repository. This supersedes the local-only rule for this destination. Keep ordinary work in local checkpoints.
+The director authorizes major iterations on the public [tyler-dot-clark/MotorcycleSimulator](https://github.com/tyler-dot-clark/MotorcycleSimulator) repository. This supersedes the local-only rule for this destination. Keep ordinary work in local checkpoints.
 
 1. At a tested sprint deliverable, significant playable improvement or version milestone, record the build, checks and remaining gaps in the development log. Review all outgoing commits, including historical versions, for credentials, rider data, unapproved third-party content and generated output. Resolve findings before publication.
 2. Mark the reviewed commit on main with a new annotated tag such as `v0.2-engine-bench`. Include the scope and evidence in its message. Use a plain version tag only when its acceptance criteria are met. Leave experiments and partial work untagged.
-3. Push the reviewed commit to main and its exact tag at the milestone. Verify the private destination and fast-forward ancestry first. Confirm both remote commit IDs afterward. A periodic check can retry pending milestones. Never force-push, overwrite tags, publish unrelated branches or include later unreviewed commits. Stop on a changed destination, divergent history or uncertain access.
+3. Push the reviewed commit to main and its exact tag at the milestone. Verify the public destination and fast-forward ancestry first. Confirm both remote commit IDs afterward. A periodic check can retry pending milestones. Never force-push, overwrite tags, publish unrelated branches or include later unreviewed commits. Stop on a changed destination, divergent history or uncertain access.
 
 ## Engineering
 

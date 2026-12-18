@@ -12,6 +12,10 @@ Enhanced profiles generate a 4096 × 4096 G8 ground shade texture once, using th
 
 Showcase loads M_Twigs on near trees and shrubs, keeps M_Leaves for distant stands and M_ShowcaseRoad for the extra paint and edge wear. High uses M_Leaves throughout and M_Asphalt. Performance skips both atlases, the panorama and the new cockpit finishes. Enhanced profiles use a fixed HDR sky with the solar disk mapped to the direction of the sun. See [art sources and rebuild steps](COUNTY_ART.md).
 
+Showcase uses signed road offset and paved half-width in UV1 on gravel strips. Unmarked polygons use plain gravel. M_Verge grades the edge into scanned stone, grass and fallen leaves. M_RiverLight uses the existing bed depth and flow mask with screen-space reflections. The directional light projects M_CloudShade. The startup flag -GoldenHour pairs the low sun with M_GoldenSky, a different sky fill, fog and exposure. No ticking weather controller or change to ground contact. The helmet view deliberately excludes rider geometry.
+
+The bike keeps a single rear capture for both mirrors. Its persistent view state allows UE to run M_RearFill on the manually refreshed linear HDR image. The material supplies an artificial diffuse floor using the rear view's own base color. No rear material runs on the helmet image. See [capture assumptions](COUNTY_ART.md#representation-limits).
+
 [BikeVisuals](../Source/MotorcycleSimulator/BikeVisuals.cpp) owns the optional rear capture through the pawn. Schedule at most one deferred capture per update with a 50 ms interval or a large change in station. Two tinted panes sample reversed regions of a shared HDR image. Never feed the image or capture time back to the solver.
 
 ### Landscape contract

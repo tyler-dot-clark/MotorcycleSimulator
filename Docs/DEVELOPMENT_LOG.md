@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-12-18 — Sprint 15 · daylight and Golden Hour
+
+**Build and scope.** At cfc9a5f, changed only rendering, scene dressing, launch options and County verification. Kept the helmet free of rider geometry. Used the [art pipeline](COUNTY_ART.md) with CreateCountySky.py -GoldenHour, CreateCountyArt.py -CountyFilmOnly and CreateMirrors.py -RearFillOnly in serial UE 5.9 rendering commandlets. Each reported zero errors and warnings. Verified the new CC0 EXR digest. Built MotorcycleSimulatorEditor Win64 Development with Build.bat, project path, -WaitMutex -MaxParallelActions=4. Ten actions initially, then five, four and four in the rear camera iterations. Final build compiled BikeVisuals.cpp and linked the module. Existing MSVC 14.52 preference and Fab/ToolsetRegistry warnings. Incremental builds only.
+
+**Rendered checks.** Ran Tools/VerifyCounty.ps1 -Views -Quality Showcase, then compared with the same settings plus -GoldenHour. Each final run passed with 25 new 1600 × 900 captures. Matched the helmet views and inspected additional side views for the pump islands, Milltown windows, river and spillway. Showcase logged 4,967,686 procedural triangles, 2,730 chunks, 538,761 instances, 21 plant models, 41,744 understory placements, 706 pavement seals, 9,522 fallen leaves and 8,700 stones. Setup took 3.470 s for Golden Hour and 3.514 s for daylight. The local comparison page in ignored Saved storage has 19 matched stations. A script exercised all three pairings and checked 57 PNG dimensions.
+
+**Rear visibility defect.** Initial captures passed the aggregate contrast test despite blank areas at NC and NJ. Raising sky lighting alone failed. Binding the diffuse fill alone failed because UE skips the post-process material without persistent view state. Enabled that state on the manual 20 Hz feed and checked the rendered rear lane lines in shade. At NJ the golden left pane's sampled green range went from 16 to 90. Enforced a minimum above 20 at every road station in addition to the earlier eight-station threshold. All 60 panes cleared 20. Daylight exceeded 40 at 15/15 on both sides. Golden Hour exceeded 40 at 14/15 left and 15/15 right. This checks contrast only. The brightened shade, shared projection, latency and parallax still need human judgement.
+
+**Coverage.** -TerrainViews -Quality Showcase -GoldenHour passed and validated 120 fresh 1600 × 900 images, five directions at one site on each of 24 roads. Reviewed contact sheets for obvious breaks and obstructions. Bright distant haze, simplified rooflines and repeating trees and bare slopes are visible in places. The rear shader can look brighter than the view ahead. Screen-space water reflections can disappear near the frame edge. These stationary samples cannot establish visual continuity at speed.
+
+**Motion.** Ran Tools/VerifyCounty.ps1 -Short -Quality Showcase once per lighting option with -GoldenHour on the sunset pass. Win64 Editor game, Windows 11, RTX 3070, 1920 × 1080 offscreen DX12, 100% resolution, TAA, directional shadow bias 0 and four rays. No Lumen, hardware ray tracing, dynamic resolution, VSync or cap. The live Copper Gap climb used scripted control inputs and a running manual bike. Compare to Sprint 14 Showcase at 113.89 FPS and 11.172 ms wall p95. These are single diagnostic samples. No warmed multi-pass profile this time.
+
+| Showcase | Frames / seconds | FPS | Wall p95 ms | Worst ms | MiB | Cumulative caps | Max lane error m |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Golden Hour | 6,262 / 60.006 | 104.36 | 13.936 | 29.869 | 4,481 | 3 | 0.52 |
+| Daylight | 6,543 / 60.003 | 109.04 | 11.688 | 35.306 | 4,476 | 3 | 0.52 |
+
+Both passed the 60 FPS and p95 goals, with individual frames above 20 ms. Both logs warned of a 0.400 s startup frame hitting the eight-step catch-up limit. The count is cumulative through each climb. No full human ride, presentation-display approval, physical hardware trial, frame-by-frame flicker assessment, calibrated reflections, photographic sign-off, clean rebuild or packaged game test.
+
+**Regression.** Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour and -Rate 60 (High) used NullRHI and no audio. Each passed with zero invalid terrain samples in 358,642 checks, 838 spawns, 38,270 geometry probes, four bridges and zero geometry failures. Both completed 120 turns with peak path error 1.214 m, 24 roads visited and reloaded, six parking U-turns, both hill stops and the East Fork stall/restart. No 30/120 Hz, endurance or Performance rerun.
+
+**Publication.** GitHub reported the existing destination as public. Paused publication until the director confirmed changing visibility and continuing public milestones. Updated the two visibility references in AGENTS.md. Same destination and review requirements. Kept personal recordings, settings, comparison page, captures and raw downloads local.
+
 ## 2026-12-18 — Sprint 14 · Flint County summer
 
 **Scope.** The director asked for the photographic quality of a driving game. Used original county and motorcycle geometry, existing materials and [CC0 inputs](COUNTY_ART.md). No assets or code from a commercial game. Presentation work only. No changes to solver, input, map graph, tire behavior, saves or physical validation.
