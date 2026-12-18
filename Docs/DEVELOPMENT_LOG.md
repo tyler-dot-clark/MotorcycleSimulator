@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-17 — Flint County planning
+
+Checked the proposed network as an undirected graph. The final 24 links total 24.01 planned miles including the current loop. All 14 nodes have at least three connections. Removing any one road left every other location reachable at each proposed stage. The example itineraries totaled 5.51, 8.86 and 7.32 miles. This checks the design arithmetic and connectivity only. Road geometry, terrain clearance and in-game navigation remain untested.
+
+The director reported completing a full Valley ride and preferred the mountains and hill climb. Proposed [Flint County](FLINT_COUNTY.md) under R01, bringing junctions ahead of the broader visual overhaul. Reviewed the loop geometry, movement, reset, lap and HUD assumptions. The design keeps the Valley as a comparison and prioritizes Copper Gap. Mileage and locations beyond the existing route are targets. Documentation only. No gameplay, configuration or assets changed. No build, gameplay test or physical validation for this plan.
+
 ## 2026-12-17 — Sprint 07 · Flint River Valley preview
 
 **Scope.** The director selected a fictional North Alabama demo over broad network coverage. Checkpoint 27b83a4 keeps the two older courses and adds [Valley.cmd](../Valley.cmd), a 9,188.49 m loop across farms, two river spans, limestone cuts and a ridge, with 11 stops. Heights, scenery and gradients are invented. The director's screenshots informed the layout. No map imagery, asset pack, personal recording, hardware profile or capture is included in this change. [Architecture](ARCHITECTURE.md#flint-river-valley) and [provisional grade model](PHYSICS_SPEC.md#valley-grades).
