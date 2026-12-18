@@ -22,6 +22,7 @@ namespace ValleyGroves
 		TArray<FLinearColor> Colors;
 		FRandomStream Random;
 		FLinearColor WoodColor=Bark;
+		bool bFolded=false;
 
 		explicit FPlant(const TCHAR* Label, int32 Seed) : Name(Label), Random(Seed) {}
 		double Range(double A, double B) { return A + (B-A)*Random.FRand(); }
@@ -403,6 +404,24 @@ namespace CountyGroves
 			Shade.A=Tag-Corner;
 			Tree.Colors.Add(Shade);
 		};
+		if (Tree.bFolded)
+		{
+			// Bend both wings along the photographed stem. Markers +16 and +18
+			// address the middle of the root and tip edges of this atlas tile.
+			// Root remains on the supporting limb and the texture stays continuous.
+			const FVector Along=Tip-Root;
+			const FVector Arch=Wing.Cross(Along).GetSafeNormal()*Wing.Size();
+			const bool bGrass=Kind==3;
+			const FVector Heel=Root+Arch*(bGrass ? .33 : .19);
+			const FVector Curl=Tip+Arch*(bGrass ? .58 : .48)-Along*(bGrass ? .15 : .09);
+			const FVector Bottom=Wing*(bGrass ? .63 : .82);
+			const FVector End=Wing*(bGrass ? .94 : .91);
+			Point(Heel-Bottom,0,.53f); Point(Root,16,.64f); Point(Tip,18,1.18f);
+			Point(Heel-Bottom,0,.53f); Point(Tip,18,1.18f); Point(Curl-End,3,.95f);
+			Point(Root,16,.64f); Point(Heel+Bottom,1,.49f); Point(Curl+End,2,1.04f);
+			Point(Root,16,.64f); Point(Curl+End,2,1.04f); Point(Tip,18,1.18f);
+			return;
+		}
 		Point(A,0,.59f); Point(B,1,.59f); Point(C,2,1.13f);
 		Point(A,0,.59f); Point(C,2,1.13f); Point(D,3,1.13f);
 	}
@@ -548,9 +567,23 @@ namespace CountyGroves
 
 	void Verge(FPlant& Tree,int32 Kind,bool bShow)
 	{
-		for (int32 I=0;I<(bShow ? 6 : 4);++I)
+		Tree.bFolded=bShow;
+		for (int32 I=0;I<(bShow ? 10 : 4);++I)
 		{
 			const FVector Side=Horizontal(2.4*I);
+			if (bShow)
+			{
+				// Tufts fan from individual crowns. Shorter, narrower outer blades
+				// break up both the silhouette and the edge against the gravel.
+				const FVector D(-Side.Y,Side.X,0.);
+				const double Radius=Tree.Range(.025,.52);
+				const FVector Foot=D*Radius-Up*.113;
+				const double Height=Tree.Range(.28,.55)-Radius*.15;
+				const FVector Tip=Foot+D*Tree.Range(.056,.21)+Up*Height;
+				const FLinearColor Hue=Kind==2 ? FLinearColor(.79f,.66f,.25f) : FLinearColor(.61f,.71f,.38f);
+				Bough(Tree,Foot,Tip,Side*Tree.Range(.265,.445),3,Hue*float(Tree.Range(.66,1.1)));
+				continue;
+			}
 			const FVector Root=Side*Tree.Range(.04,.48)-Up*.059;
 			Bough(Tree,Root,Root+FVector(-Side.Y,Side.X,0.)*.133+Up*Tree.Range(.31,.53),
 				Side*Tree.Range(.58,.91),3,{.69f,.72f,.31f});
@@ -565,17 +598,17 @@ namespace CountyGroves
 			for (int32 J=0;J<5;++J)
 			{
 				const FVector D=Horizontal(J*2.4+I);
-				const FVector Wing=FVector(-D.Y,D.X,0.)*Tree.Range(.009,.026);
+				const FVector Wing=FVector(-D.Y,D.X,0.)*(bShow ? Tree.Range(.003,.009) : Tree.Range(.009,.026));
 				const FVector Mid=Root+D*.074+Up*(Height*.61);
 				const FVector Tip=Mid+D*Tree.Range(.041,.24)+Up*Height*Tree.Range(-.09,.61);
-				const FLinearColor Color=Leaf*float(Tree.Range(.65,1.29));
+				const FLinearColor Color=Leaf*float(bShow ? Tree.Range(1.11,1.83) : Tree.Range(.65,1.29));
 				Tree.Triangle(Root-Wing,Root+Wing,Mid+Wing,Color*.46f,1.83f);
 				Tree.Triangle(Root-Wing,Mid+Wing,Mid-Wing,Color*.63f,1.31f);
 				Tree.Triangle(Mid-Wing,Mid+Wing,Tip,Color*.85f,1.66f);
 			}
 			if (I%3) continue;
 			const FVector Stem=Root+Up*Tree.Range(.5,.74)+Horizontal(I)*.094;
-			const FVector Width(.005,.006,0.);
+			const FVector Width=bShow ? FVector(.002,.003,0.) : FVector(.005,.006,0.);
 			Tree.Triangle(Root-Width,Root+Width,Stem,Leaf,1.3f);
 			if (!Kind)
 			{
@@ -590,6 +623,49 @@ namespace CountyGroves
 				Tree.Triangle(Stem,Stem+D*.046+Side,Stem+D*.046-Side+Up*.01,Petal);
 				Tree.Triangle(Stem+D*.011,Stem+Horizontal((J+1)*UE_DOUBLE_PI*.25)*.011,
 					Stem+Up*.014,Kind==1 ? FLinearColor(.62f,.36f,.025f) : FLinearColor(.117f,.049f,.012f));
+			}
+		}
+	}
+
+	// Arching fronds with individual tapered pairs of leaflets. Vary the
+	// lateral droop and cant so they catch sky light at different angles.
+	void BrakeFern(FPlant& Plant)
+	{
+		for (int32 I=0;I<8;++I)
+		{
+			const FVector D=Horizontal(I*2.4+Plant.Range(-.21,.21));
+			const FVector Side(-D.Y,D.X,0.);
+			const double Length=Plant.Range(.46,.84);
+			const double Spread=Plant.Range(.62,1.02);
+			const double Cant=Plant.Range(-.31,.31);
+			const FLinearColor Tint=FLinearColor(.092f,.166f,.046f)*float(Plant.Range(.65,1.13));
+			auto At=[&](double T)
+			{
+				return (D*Spread*T*T+Up*(1.9*T-(.8+.56*Spread)*T*T))*Length-Up*.052;
+			};
+			FVector P=At(0.);
+			for (int32 J=1;J<=10;++J)
+			{
+				const double T=J*.10;
+				const FVector Q=At(T);
+				const FVector Width=Side*(.0055-.003*T);
+				const FLinearColor Color=Tint*float(.69+T*.62);
+				Plant.Triangle(P-Width,P+Width,Q+Width,Color);
+				Plant.Triangle(P-Width,Q+Width,Q-Width,Color);
+				if (J>1)
+				{
+					const double Reach=Length*(.045+.171*FMath::Sin(UE_DOUBLE_PI*(T-.04)));
+					for (double Sign : {-1.,1.})
+					{
+						const FVector A=FMath::Lerp(P,Q,Sign>0. ? .22 : .05);
+						const FVector Tip=A+(Side*Sign+D*(.37+.28*T)+Up*(Sign*Cant-.21))*Reach;
+						const FVector Left=A+(Q-P)*.54;
+						const FVector Curl=FMath::Lerp(Left,Tip,.48)+D*.019+Up*.018;
+						Plant.Triangle(A,Left,Curl,Color,1.13f);
+						Plant.Triangle(A,Curl,Tip,Color,1.06f);
+					}
+				}
+				P=Q;
 			}
 		}
 	}
@@ -642,6 +718,7 @@ namespace CountyGroves
 			Plants.FarTrees[2].Name=FName(TEXT("ValleyTreeFarSycamore"));
 			for (int32 I=0;I<3;++I)
 			{
+				Plants.NearTrees[I].bFolded=bShow;
 				Hardwood(Plants.NearTrees[I],I,true,bShow);
 				Hardwood(Plants.FarTrees[I],I,false,bShow);
 				Verge(Plants.Grass[I],I,bShow);
@@ -651,13 +728,17 @@ namespace CountyGroves
 			}
 			for (int32 I=0;I<2;++I)
 			{
+				Plants.Shrubs[I].bFolded=bShow;
 				Thicket(Plants.Shrubs[I],I);
 				Classify(Plants.Shrubs[I]);
 			}
+			Sapling.bFolded=bShow;
+			Pine.bFolded=bShow;
 			Thicket(Sapling,2);
 			Loblolly(Pine,true);
 			Loblolly(Plants.Pine,false);
-			Fern(Bracken);
+			if (bShow) BrakeFern(Bracken);
+			else Fern(Bracken);
 			Branch.Wood({-1.5,0.,.013},{1.29,.18,.071},.149,.091,6);
 			Branch.Wood({-.37,.08,.032},{.5,-.69,.22},.066,.023,4);
 			Branch.Wood({.26,.11,.054},{1.1,.68,.094},.045,.017,4);
@@ -907,6 +988,7 @@ void County::BuildForest(FFlintScene& S)
 		// leaving open field margins, lookouts, driveways and junctions bare.
 		FRandomStream Drift(14023);
 		FPlant Scrub(TEXT("ValleyShrubBriar"),701);
+		Scrub.bFolded=bShow;
 		for (int32 I=0;I<9;++I)
 		{
 			const FVector Across=Horizontal(2.4*I);
@@ -914,6 +996,56 @@ void County::BuildForest(FFlintScene& S)
 			const FVector End=Base+Across*Scrub.Range(.27,.76)+Up*Scrub.Range(.52,1.31);
 			const FVector Width(-Across.Y,Across.X,Scrub.Range(-.33,.33));
 			CountyGroves::Bough(Scrub,Base,End,Width*.67,I%2,{.48f,.57f,.29f});
+		}
+		if (bShow)
+		{
+			// Patches of young sumac and low bramble break up the bare ground
+			// between tree trunks. Follow established stands, not the road axis.
+			// Keep the tree distribution and other random streams unchanged.
+			FRandomStream Growth(15152);
+			FPlant Sumac(TEXT("ValleyShrubSumac"),1523);
+			Sumac.bFolded=true;
+			for (int32 I=0;I<6;++I)
+			{
+				const FVector D=Horizontal(2.4*I), Side(-D.Y,D.X,0.);
+				const FVector Foot=D*Sumac.Range(.031,.27)-Up*.21;
+				const FVector Twig=Foot+D*Sumac.Range(.27,.88)+Up*Sumac.Range(.6,1.68);
+				Sumac.Wood(Foot,Twig,.026,.009,3);
+				for (double Sign : {-1.,1.})
+				{
+					const FVector Start=FMath::Lerp(Foot,Twig,Sumac.Range(.61,.83));
+					const FVector Tip=Twig+D*.54+Side*Sign*.46+Up*Sumac.Range(.08,.41);
+					const FLinearColor Hue=FLinearColor(.64f,.53f,.205f)*float(Sumac.Range(.75,1.27));
+					CountyGroves::Bough(Sumac,Start,Tip,Side*.46+Up*(Sign*.18),1,Hue);
+				}
+			}
+			CountyGroves::Classify(Sumac);
+			int32 Patches=0;
+			for (const auto& Site : Far.Sites)
+			{
+				const FVector P=Site.Root;
+				if (P.Z<13. || P.X<0. || ForestCover(P)<.32 || Growth.FRand()>.62f) continue;
+				const int32 Count=Growth.RandRange(3,9);
+				const double Radius=Growth.FRandRange(3.f,8.f);
+				const bool bGold=Growth.FRand()<.27;
+				for (int32 J=0;J<Count;++J)
+				{
+					const FVector Dir=Horizontal(J*2.4+Growth.FRandRange(-.37f,.37f));
+					FVector Point=P+Dir*Radius*Growth.FRandRange(.16f,1.07f);
+					Point.Z=Map.Ground(Point);
+					if (Point.Z<12. || Map.Clearance(Point)<12. || !Dry(Point)) continue;
+					const FVector E(.5,0.,0.), N(0.,.5,0.);
+					const FVector Normal(Map.Ground(Point-E)-Map.Ground(Point+E),Map.Ground(Point-N)-Map.Ground(Point+N),1.);
+					if (Normal.SizeSquared2D()>.52) continue;
+					const FPlant& Model=(bGold && J%3!=0) ? Sumac : Scrub;
+					const double Size=Growth.FRandRange(.64f,1.35f);
+					const FVector Scale(Size*Growth.FRandRange(1.01f,1.5f),Size,Size*Growth.FRandRange(.64f,1.08f));
+					const FRotator Facing=FRotationMatrix::MakeFromZX(Normal.GetSafeNormal(),Dir).Rotator();
+					S.Plant(Model.Name,FTransform(Facing,Point,Scale),Model.Points,Model.Colors);
+					++Patches;
+				}
+			}
+			UE_LOG(LogTemp,Display,TEXT("County Showcase understory=%d"),Patches);
 		}
 		int32 Thickets=0;
 		for (const auto& Edge : Map.Edges)

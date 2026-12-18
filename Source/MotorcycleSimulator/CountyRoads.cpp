@@ -17,10 +17,123 @@ namespace CountyRoads
 	const FLinearColor Zinc(.285f,.302f,.324f);
 	const FLinearColor Rim(.458f,.479f,.502f);
 
-	void Pave(FFlintScene& S,const FCountyEdge& Road)
+	// Cosmetic detail only. Coordinates are metres along the current span and
+	// signed metres across it. Sample the same triangle diagonal as Strip so a
+	// thin seal follows the surface even on a tight climbing bend.
+	struct FSurfaceDetail
+	{
+		int32 Seals=0, Leaves=0, Stones=0;
+
+		void Dress(FFlintScene& S,FRandomStream& Stream,const FFlintPoint& A,const FFlintPoint& B,
+			double Edge,double Side,double Drop,bool bLocal)
+		{
+			const double Span=B.D-A.D;
+			if (Span<.8) return;
+			auto Point=[&](FVector2D UV,double Lift)
+			{
+				const double X=FMath::Abs(UV.Y);
+				double L=.17,R=2.43,ZL=0.,ZR=0.;
+				if (X>=Edge+.115) { L=Edge+.115; R=County::HalfWidth; ZR=Drop; }
+				else if (X>=Edge) { L=Edge; R=Edge+.115; }
+				else if (X>=2.86) { L=2.86; R=Edge; }
+				else if (X>=2.43) { L=2.43; R=2.86; }
+				if (Side<0.) { Swap(L,R); Swap(ZL,ZR); }
+				L*=Side;
+				R*=Side;
+				const double U=UV.X/Span,V=(UV.Y-L)/(R-L);
+				const FVector P=A.P+A.R*L;
+				const FVector Q=B.P+B.R*R;
+				const FVector Corner=U>V ? B.P+B.R*L : A.P+A.R*R;
+				return P*(1.-FMath::Max(U,V))+Q*FMath::Min(U,V)+Corner*FMath::Abs(U-V)
+					+Up*(Lift+FMath::Lerp(ZL,ZR,V));
+			};
+			// Vary the run length, direction and width. Less travelled lanes
+			// carry more sealant and windblown litter than the main roads.
+			if (Stream.FRand()<Span/(bLocal ? 74. : 149.))
+			{
+				TGuardValue<ECountyLayer> SealLayer(S.Layer,ECountyLayer::Asphalt);
+				const bool bAcross=Stream.FRand()<.6f;
+				const double X=Stream.FRandRange(.25f,.75f)*Span;
+				const double Y=Stream.FRandRange(.69f,float(Edge-.66));
+				const FVector2D Start=bAcross ? FVector2D(X,.43*Side) : FVector2D(.14,Y*Side);
+				const FVector2D End=bAcross ? FVector2D(X+Span*Stream.FRandRange(-.16f,.16f),(Edge-.24)*Side)
+					: FVector2D(Span-.14,(Y+Stream.FRandRange(-.36f,.36f))*Side);
+				const FVector2D Axis=(End-Start).GetSafeNormal();
+				const FVector2D Across(-Axis.Y,Axis.X);
+				const FLinearColor Pitch=Black*Stream.FRandRange(1.3f,2.65f);
+				FVector2D Prev=Start;
+				double Width=.006;
+				const int32 Steps=Stream.RandRange(9,16);
+				const double Bow=Stream.FRandRange(-.13f,.13f);
+				for (int32 I=1;I<=Steps;++I)
+				{
+					const double T=double(I)/Steps;
+					const double Kink=Bow*4.*T*(1.-T)+Stream.FRandRange(-.065f,.065f);
+					const FVector2D Next=FMath::Lerp(Start,End,T)+Across*Kink;
+					const double W=I==Steps ? .005 : Stream.FRandRange(.014f,.033f);
+					S.Quad(Point(Prev-Across*Width,.006),Point(Next-Across*W,.006),
+						Point(Next+Across*W,.006),Point(Prev+Across*Width,.006),Pitch);
+					Prev=Next;
+					Width=W;
+				}
+				++Seals;
+			}
+			if (Drop==0. || Stream.FRand()>.055f*Span) return;
+			TGuardValue<ECountyLayer> Litter(S.Layer,ECountyLayer::Base);
+			const bool bLeaves=Stream.FRand()<(bLocal || A.P.Z>18. ? .65f : .27f);
+			const bool bInset=bLeaves && Stream.FRand()<.28f;
+			const double Center=Stream.FRandRange(.2f,.8f)*Span;
+			const double Offset=bInset ? Edge-.34 : Edge+Stream.FRandRange(.32f,1.18f);
+			const int32 Count=Stream.RandRange(2,6);
+			for (int32 I=0;I<Count;++I)
+			{
+				const double U=FMath::Clamp(Center+Stream.FRandRange(-.52f,.52f),.11,Span-.11);
+				const double V=Offset+Stream.FRandRange(-.20f,.20f);
+				const FVector2D P(U,Side*V);
+				const double Angle=Stream.FRandRange(0.f,6.2832f);
+				const FVector2D Dir(FMath::Cos(Angle),FMath::Sin(Angle));
+				const FVector2D Left(-Dir.Y,Dir.X);
+				if (bLeaves)
+				{
+					const FVector2D Tip=Dir*Stream.FRandRange(.042f,.076f);
+					const FVector2D Wing=Left*Stream.FRandRange(.016f,.036f);
+					const FLinearColor Hue=FMath::Lerp(FLinearColor(.068f,.041f,.012f),
+						FLinearColor(.353f,.205f,.038f),Stream.FRand());
+					const FVector Stem=Point(P-Tip,.005), End=Point(P+Tip,.013);
+					const FVector Rib=Point(P,.015);
+					for (double Face : {-1.,1.})
+					{
+						const FVector A1=Point(P-Tip*.42+Wing*Face,.004);
+						const FVector B1=Point(P+Tip*.27+Wing*(Face*.8),.005);
+						const FLinearColor Color=Hue*float(1.+.18*Face);
+						if (Face>0.) { S.Quad(Stem,Rib,B1,A1,Color); S.Tri(Rib,End,B1,Color); }
+						else { S.Quad(Stem,A1,B1,Rib,Color); S.Tri(Rib,B1,End,Color); }
+					}
+					++Leaves;
+				}
+				else
+				{
+					const double R=Stream.FRandRange(.012f,.035f);
+					const FVector P0=Point(P+Dir*R,.003);
+					const FVector P1=Point(P+(Left*.74-Dir*.67)*R,.002);
+					const FVector P2=Point(P-(Left*.81+Dir*.45)*R,.003);
+					const FVector Peak=Point(P,R*.55+.003);
+					const FLinearColor Rock=FLinearColor(.24f,.213f,.17f)*Stream.FRandRange(.42f,1.4f);
+					S.Tri(P0,P1,Peak,Rock);
+					S.Tri(P1,P2,Peak,Rock);
+					S.Tri(P2,P0,Peak,Rock);
+					++Stones;
+				}
+			}
+		}
+	};
+
+	void Pave(FFlintScene& S,const FCountyEdge& Road,FSurfaceDetail& Detail)
 	{
 		TGuardValue<ECountyLayer> Pavement(S.Layer,ECountyLayer::Asphalt);
 		FRandomStream Noise(7645+Road.Samples.Num());
+		FRandomStream Wear(int32(GetTypeHash(Road.Id)));
+		const bool bShowcase=County::Showcase();
 		const bool bLocal=Road.Id==TEXT("WH") || Road.Id==TEXT("LG") || Road.Id==TEXT("BK");
 		const bool bTown=Road.Id==TEXT("AW") || Road.Id==TEXT("WG");
 		double NextReflector=32.;
@@ -44,7 +157,7 @@ namespace CountyRoads
 				// Keep edge grit out of the paved strip beyond the white line on bridges and aprons.
 				const bool bOuter=FMath::Min(FMath::Abs(L),FMath::Abs(R))>Edge+.1;
 				S.Paving(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,
-					Color,{L,R,County::Showcase() && bOuter ? 0. : Edge});
+					Color,{L,R,bShowcase && bOuter && S.Layer!=ECountyLayer::Gravel ? 0. : Edge});
 			};
 			const bool bDashed=bLocal && !bDeck && Margin>33.;
 			if (bDashed) Strip(-.17,.17,I%4==1 ? Gold*Fade : Base);
@@ -83,8 +196,12 @@ namespace CountyRoads
 					const FVector Q=B.P+B.R*(Side*County::HalfWidth)+Up*Drop;
 					const FLinearColor Gravel=FLinearColor(.153f,.127f,.082f)*Fade;
 					S.Layer=ECountyLayer::Gravel;
-					if (Side>0.) S.Quad(P,Q,Toe(B),Toe(A),Gravel);
+					const FVector Profile(Side*County::HalfWidth,Side*6.33,Edge);
+					if (bShowcase && Side>0.) S.Paving(P,Q,Toe(B),Toe(A),Gravel,Profile);
+					else if (bShowcase) S.Paving(Q,P,Toe(A),Toe(B),Gravel,Profile);
+					else if (Side>0.) S.Quad(P,Q,Toe(B),Toe(A),Gravel);
 					else S.Quad(Q,P,Toe(A),Toe(B),Gravel);
+					if (bShowcase && Margin>8.) Detail.Dress(S,Wear,A,B,Edge,Side,Drop,bLocal);
 				}
 			}
 			if (D>=NextReflector && !bDashed && !bDeck)
@@ -380,7 +497,9 @@ void County::BuildRoads(FFlintScene& S)
 	const auto& Map=FCounty::Get();
 	const bool bBefore=S.bCastLandscapeShadows;
 	S.bCastLandscapeShadows=false;
-	for (const auto& Edge : Map.Edges) CountyRoads::Pave(S,Edge);
+	CountyRoads::FSurfaceDetail Detail;
+	for (const auto& Edge : Map.Edges) CountyRoads::Pave(S,Edge,Detail);
+	if (Showcase()) UE_LOG(LogTemp,Display,TEXT("County pavement seals=%d leaves=%d stones=%d"),Detail.Seals,Detail.Leaves,Detail.Stones);
 	for (int32 I=0;I<Map.Nodes.Num();++I) CountyRoads::Intersection(S,Map,I);
 	S.bCastLandscapeShadows=true;
 	for (const auto& Edge : Map.Edges)

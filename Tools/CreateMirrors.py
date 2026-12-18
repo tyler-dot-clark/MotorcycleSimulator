@@ -142,7 +142,28 @@ def rear_surface():
     save(rear)
 
 
-bike_finish()
-instrument_lens()
-rear_surface()
+def rear_fill():
+    # Only attached to the shared rear camera. Preserve the actual road albedo
+    # in fully shadowed pixels without raising the brightness of sunlit areas.
+    mat = new_graph("M_RearFill")
+    mat.set_editor_property("material_domain", u.MaterialDomain.MD_POST_PROCESS)
+    mat.set_editor_property("blendable_location", u.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
+    color = m.create_material_expression(mat, u.MaterialExpressionSceneTexture, -800, -250)
+    color.set_editor_property("scene_texture_id", u.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    base = m.create_material_expression(mat, u.MaterialExpressionSceneTexture, -800, 90)
+    base.set_editor_property("scene_texture_id", u.SceneTextureId.PPI_BASE_COLOR)
+    code = """
+float3 floorLight = Albedo.rgb * float3(.38,.43,.51);
+return max(Lit.rgb, floorLight);
+"""
+    write(mat, formula(mat, code, {"Lit": color, "Albedo": base}, u.CustomMaterialOutputType.CMOT_FLOAT3, 0),
+          u.MaterialProperty.MP_EMISSIVE_COLOR)
+    save(mat)
+
+
+if "-RearFillOnly" not in u.SystemLibrary.get_command_line():
+    bike_finish()
+    instrument_lens()
+    rear_surface()
+rear_fill()
 u.log("County motorcycle finishes ready")

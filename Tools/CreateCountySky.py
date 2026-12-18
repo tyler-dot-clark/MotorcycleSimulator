@@ -7,8 +7,11 @@ root = "/Game/County"
 assets = u.EditorAssetLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 m = u.MaterialEditingLibrary
-src = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_saved_dir())) / "CountyScans/kloofendal_48d_partly_cloudy_4k.exr"
-if hashlib.sha256(src.read_bytes()).hexdigest() != "bf53ca0fcd2ebdba385619a761a966eeee4b7b54c610c375132b00234dcf182b":
+late = "-GoldenHour" in u.SystemLibrary.get_command_line()
+filename, digest = (("qwantani_sunset_puresky_4k.exr", "62cdbdcc2c427a68feb08bce1ca572759d8847305bacab3a2112bb88b914f3a5")
+                    if late else ("kloofendal_48d_partly_cloudy_4k.exr", "bf53ca0fcd2ebdba385619a761a966eeee4b7b54c610c375132b00234dcf182b"))
+src = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_saved_dir())) / "CountyScans" / filename
+if hashlib.sha256(src.read_bytes()).hexdigest() != digest:
     raise ValueError("Unexpected sky content")
 key = root + "/" + src.stem
 if not assets.does_asset_exist(key):
@@ -23,7 +26,7 @@ image.set_editor_property("srgb", False)
 image.set_editor_property("compression_settings",u.TextureCompressionSettings.TC_HDR_COMPRESSED)
 if not assets.save_loaded_asset(image,False):
     raise RuntimeError("Sky import")
-name = "M_CountySky"
+name = "M_GoldenSky" if late else "M_CountySky"
 if assets.does_asset_exist(root+"/"+name):
     mat=assets.load_asset(root+"/"+name)
     m.delete_all_material_expressions(mat)
@@ -51,7 +54,14 @@ def expression(code, args, x, kind):
 # Brightest pixel in 1024 x 512 radiance copy is (614,119). Align disk with
 # the incoming ray at yaw 231 and elevation 27. Never sample the source landscape.
 eye=m.create_material_expression(mat,u.MaterialExpressionCameraVectorWS,-1450,-310)
+# Qwantani peak at (614,238). Low sun appears 19 degrees left of the
+# eastbound road, 9.4 degrees up. Match the direct light in FlintScene.
 coords=expression("""
+float3 ray=-normalize(Eye.xyz);
+float u=atan2(ray.y,ray.x)*.159154943+.65288;
+float angle=atan2(max(0.,ray.z)*.653,max(.0001,length(ray.xy)));
+return float2(u,min(.499,.5-angle*.318309886));
+""" if late else """
 float3 ray=-normalize(Eye.xyz);
 float u=atan2(ray.y,ray.x)*.159154943+.95843;
 float angle=atan2(max(0.,ray.z)*2.175,max(.0001,length(ray.xy)));
@@ -67,6 +77,12 @@ tex.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_LINEAR_
 if not m.connect_material_expressions(coords,"",tex,"UVs"):
     raise RuntimeError("Sky coordinates")
 sky=expression("""
+float z=-Eye.z;
+float3 c=Radiance.rgb*float3(.85,.65,.54);
+float3 haze=float3(.97,.65,.48);
+float3 soft=c/(1.+c*.019);
+return lerp(haze,soft,smoothstep(-.025,.058,z));
+""" if late else """
 float z=-Eye.z;
 float3 hemi=min(Radiance.rgb*float3(1.47,1.69,1.99),float3(15.,14.,12.));
 float3 haze=float3(.51,.688,.91);

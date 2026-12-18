@@ -83,8 +83,9 @@ struct FFlintImpl
 		if (!bArt) return;
 		if (FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
 			Cover.SetNumZeroed(CoverPixels*CoverPixels);
-		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),County::Showcase() ? TEXT("ShowcaseRoad") : TEXT("Asphalt"),TEXT("Gravel"),TEXT("Rock"),
-			TEXT("Water"),TEXT("Wood"),TEXT("Concrete"),TEXT("Brick"),TEXT("Metal")};
+		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),County::Showcase() ? TEXT("ShowcaseRoad") : TEXT("Asphalt"),
+			County::Showcase() ? TEXT("Verge") : TEXT("Gravel"),TEXT("Rock"),
+			County::Showcase() ? TEXT("RiverLight") : TEXT("Water"),TEXT("Wood"),TEXT("Concrete"),TEXT("Brick"),TEXT("Metal")};
 		static_assert(UE_ARRAY_COUNT(Names)==int32(ECountyLayer::Count));
 		for (int32 I=1;I<UE_ARRAY_COUNT(Names);++I)
 		{
@@ -149,7 +150,7 @@ struct FFlintImpl
 			Item.Tangent=Tangent;
 			Item.Color=Tint;
 			// Paving vertices A/B share the left offset and C/D the right.
-			if (Layer==ECountyLayer::Asphalt)
+			if (Layer==ECountyLayer::Asphalt || (Layer==ECountyLayer::Gravel && County::Showcase()))
 				Item.UV1=FVector2D(Section.ProcVertexBuffer.Num()-I<=2 ? Lane.X : Lane.Y,Lane.Z);
 			Item.UV0=FVector2D(V.X-160.*Key.X,V.Y-160.*Key.Y);
 			// Project steep County faces onto their dominant vertical plane.
@@ -246,8 +247,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 				if (Impl.bArt && Color.A<0.f)
 				{
 					const int32 Marker=FMath::RoundToInt(-1.f-Color.A);
-					const int32 Corner=Marker%4, Tile=Marker/4;
-					const float U=Corner==1 || Corner==2 ? .499f : .001f;
+					// Markers 16–31 share the atlas tile and select its central fold.
+					const int32 Corner=Marker%4, Tile=(Marker/4)%4;
+					const float U=Marker>=16 ? .25f : (Corner==1 || Corner==2 ? .499f : .001f);
 					const float VCoord=Corner<2 ? .499f : .001f;
 					UV.Set(ID,0,FVector2f(U+.5f*(Tile%2),VCoord+.5f*(Tile/2)));
 					UV.Set(ID,2,FVector2f(P.Z,Tile==3 ? 1.f : .75f));
@@ -399,7 +401,10 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	const FFlintRoute& Route=FFlintRoute::Get();
 	if (Route.bValley || County::Enabled())
 	{
-		auto* SkyMaterial=Impl.bArt ? LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_CountySky.M_CountySky")) : nullptr;
+		const bool bShow=County::Showcase();
+		const bool bLate=bShow && FParse::Param(FCommandLine::Get(),TEXT("GoldenHour"));
+		const TCHAR* Panorama=bLate ? TEXT("/Game/County/M_GoldenSky.M_GoldenSky") : TEXT("/Game/County/M_CountySky.M_CountySky");
+		auto* SkyMaterial=Impl.bArt ? LoadObject<UMaterialInterface>(nullptr,Panorama) : nullptr;
 		if (SkyMaterial)
 		{
 			auto* Dome=Impl.Part<UStaticMeshComponent>();
@@ -432,23 +437,43 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			// Warm direct light and cooler sky fill. Retain stable exposure through trees.
 			if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
 			{
-				Sun->SetRelativeRotation(FRotator(-27.,51.,0.));
-				Sun->SetLightColor(FLinearColor(1.f,.883f,.751f));
-				Sun->SetLightSourceAngle(.92f);
-				Sun->SetSpecularScale(.73f);
-				Sun->SetIntensity(6.4f);
+				Sun->SetRelativeRotation(bLate ? FRotator(-9.4,161.,0.) : FRotator(-27.,51.,0.));
+				Sun->SetLightColor(bLate ? FLinearColor(1.f,.547f,.263f) : FLinearColor(1.f,.883f,.751f));
+				Sun->SetLightSourceAngle(bLate ? 1.22f : .92f);
+				Sun->SetSpecularScale(bLate ? .49f : .73f);
+				Sun->SetIntensity(bLate ? 11.4f : 6.4f);
+				if (bShow)
+				{
+					auto* Shade=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_CloudShade.M_CloudShade"));
+					if (Shade)
+					{
+						Sun->SetLightFunctionMaterial(Shade);
+						Sun->SetLightFunctionFadeDistance(320000.f);
+						UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),bLate ? TEXT("golden") : TEXT("day"));
+					}
+					else UE_LOG(LogTemp,Error,TEXT("County cloud shade missing"));
+				}
 				Sun->ContactShadowLength=.025f;
 			}
 			if (auto* Sky=Owner.FindComponentByClass<USkyLightComponent>())
 			{
-				Sky->SetLightColor(FLinearColor(1.f,.917f,.856f));
-				Sky->SetIntensity(.39f);
+				Sky->SetLightColor(bLate ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
+				Sky->SetIntensity(bLate ? .33f : .39f);
 				Sky->RecaptureSky();
 			}
 			Fog->SetFogDensity(.0055f);
 			Fog->SetFogHeightFalloff(.19f);
 			Fog->SetFogInscatteringColor(FLinearColor(.38f,.55f,.71f));
 			Fog->SetStartDistance(4800.f);
+			if (bLate)
+			{
+				Fog->SetFogDensity(.0081f);
+				Fog->SetFogHeightFalloff(.34f);
+				Fog->SetFogInscatteringColor(FLinearColor(.52f,.445f,.46f));
+				Fog->SetDirectionalInscatteringExponent(11.f);
+				Fog->SetDirectionalInscatteringStartDistance(1200.f);
+				Fog->SetDirectionalInscatteringColor(FLinearColor(2.36f,1.02f,.286f));
+			}
 			auto* Grade=NewObject<UPostProcessComponent>(&Owner);
 			Grade->SetupAttachment(Owner.GetRootComponent());
 			Grade->bUnbound=true;
@@ -469,6 +494,24 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Settings.BloomIntensity=.225f;
 			Settings.bOverride_MotionBlurAmount=true;
 			Settings.MotionBlurAmount=0.f;
+			if (bShow)
+			{
+				Settings.bOverride_ReflectionMethod=true;
+				Settings.ReflectionMethod=EReflectionMethod::ScreenSpace;
+				Settings.bOverride_ScreenSpaceReflectionQuality=true;
+				Settings.ScreenSpaceReflectionQuality=78.f;
+				Settings.bOverride_ScreenSpaceReflectionMaxRoughness=true;
+				Settings.ScreenSpaceReflectionMaxRoughness=.55f;
+				Settings.bOverride_ScreenSpaceReflectionIntensity=true;
+				Settings.ScreenSpaceReflectionIntensity=95.f;
+				Settings.ColorSaturation=FVector4(1.,.92,.97,bLate ? .91 : .86);
+				Settings.ColorContrast=FVector4(1.,1.,1.,1.023);
+				Settings.bOverride_ColorGainShadows=true;
+				Settings.ColorGainShadows=FVector4(.968,1.,1.031,1.083);
+				Settings.VignetteIntensity=.235f;
+				Settings.BloomIntensity=bLate ? .379f : .235f;
+				Settings.AutoExposureBias=bLate ? .59f : .74f;
+			}
 			Grade->RegisterComponent();
 		}
 	}

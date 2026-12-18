@@ -68,7 +68,26 @@ namespace BikeArt
 		Capture->LODDistanceFactor=2.5f;
 		Capture->CaptureSource=SCS_SceneColorHDRNoAlpha;
 		Capture->HiddenActors.Add(Chassis->GetOwner());
-		Capture->ShowFlags.SetPostProcessing(false);
+		// Under a canopy the low-cost capture can lose all diffuse light.
+		// Fill only the rear feed from its own base color before the glass tint.
+		if (auto* Fill=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_RearFill.M_RearFill")))
+		{
+			Capture->CaptureSource=SCS_FinalColorHDR;
+			// Manual CaptureScene has no view state by default. UE requires
+			// one to bind the post-process material between 20 Hz samples.
+			Capture->bAlwaysPersistRenderingState=true;
+			Capture->PostProcessBlendWeight=1.f;
+			auto& Settings=Capture->PostProcessSettings;
+			Settings.AddBlendable(Fill,1.f);
+			Settings.bOverride_AutoExposureBias=true;
+			Settings.AutoExposureBias=0.f;
+			Settings.bOverride_BloomIntensity=true;
+			Settings.BloomIntensity=0.f;
+			Settings.bOverride_VignetteIntensity=true;
+			Settings.VignetteIntensity=0.f;
+			UE_LOG(LogTemp,Display,TEXT("County rear shadow fill ready"));
+		}
+		else UE_LOG(LogTemp,Error,TEXT("County rear shadow fill missing"));
 		Capture->ShowFlags.SetAntiAliasing(false);
 		Capture->ShowFlags.SetDynamicShadows(false);
 		Capture->ShowFlags.SetLumenGlobalIllumination(false);

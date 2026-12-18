@@ -6,6 +6,7 @@ param(
     [switch]$Soak,
     [ValidateSet('High','Performance','Showcase')][string]$Quality='High',
     [string]$Engine=$env:UE59_ROOT,
+    [switch]$GoldenHour,
     [switch]$TerrainViews
 )
 $ErrorActionPreference='Stop'
@@ -27,6 +28,11 @@ $extra=if ($Profile -or $Short) {
 if ($Soak) { $extra+='-CountySoak' }
 if ($Short) { $extra+='-CountyShort' }
 if ($suffix) { $extra+="-County$Quality" }
+if ($GoldenHour) {
+    if ($Quality -ne 'Showcase') {throw 'Golden hour requires Showcase'}
+    $extra+='-GoldenHour'
+    $log=$log.Replace('.log','-Golden.log')
+}
 $started=Get-Date
 & $editor $project /Game/Maps/FlintBend -game -ManualRide -WheelRide -BalanceRide -County -CountyTest -unattended -NoLiveCoding -nop4 -nosplash "-abslog=$log" @extra
 $status=$LASTEXITCODE
@@ -48,6 +54,12 @@ if ($Quality -eq 'Performance') {
         throw 'Missing County ground shading or sky'
     }
     if (!($results -match 'County thickets=[1-9]\d* riverbank=[1-9]\d*')) { throw 'Missing planted verges or riverbanks' }
+    if ($Quality -eq 'Showcase') {
+        $light=if ($GoldenHour) { 'golden' } else { 'day' }
+        if ($rendered -and !($results -match 'County rear shadow fill ready')) { throw 'Missing rear view shadow fill' }
+        if (!($results -match "County cloud shade active sun=$light") -or !($results -match 'County Showcase understory=[1-9]') -or
+            !($results -match 'County pavement seals=[1-9]')) {throw 'Missing County lighting, planting or road surface detail'}
+    }
     if ($Quality -eq 'Showcase' -and !($results -match 'County Showcase detail twigs and worn pavement')) { throw 'Missing Showcase detail pass' }
 }
 if ($Views) {
@@ -67,6 +79,7 @@ if ($Views) {
                         }
                     }
                     $range=$values | Measure-Object -Maximum -Minimum
+                    if ($range.Maximum-$range.Minimum -le 20) { throw "Nearly flat rear pane x=$x at $($file.Name)" }
                     if ($range.Maximum-$range.Minimum -gt 40) { $detailed++ }
                 } finally { $image.Dispose() }
             }
@@ -74,7 +87,11 @@ if ($Views) {
             if ($detailed -lt 8) { throw 'Check mirror sampler and capture' }
         }
     }
-    if (@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\County*.png') | Where-Object LastWriteTime -ge $started).Count -lt 21) { throw 'Missing views' }
+    $fresh=@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\County*.png') | Where-Object LastWriteTime -ge $started)
+    foreach ($prefix in @('CountyAtlas') + @(15..23 | ForEach-Object { "CountyPreview$_" })) {
+        if (!($fresh.BaseName -like "$prefix*")) { throw "Missing $prefix" }
+    }
+    if (@($fresh.BaseName -like 'CountyRoad*').Count -ne 15) { throw 'Expected 15 helmet stations' }
 }
 if ($TerrainViews) {
     $captures=@(foreach ($line in $results) {

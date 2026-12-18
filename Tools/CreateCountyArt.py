@@ -211,8 +211,51 @@ return c*(.21+.79*detail);
     s.save()
 
 
-def river():
-    s = Surface("Water")
+def verge():
+    s = Surface("Verge")
+    lane = s.coord(1)
+    grit, n, rough = s.scan("gravel_ground_01",s.uv_math("return UV.xy/3.4;",UV=s.uv))
+    grass, gn = s.scan("leafy_grass",s.uv_math("return P.xy*.0021;",P=s.pos),("diff","nor_dx"))
+    road, rn = s.scan("asphalt_04",s.uv_math("return P.xy*.0035;",P=s.pos),("diff","nor_dx"))
+    detritus, = s.scan("leaves_forest_ground",s.uv_math("return P.xy*.00431;",P=s.pos),("diff",))
+    weights=s.math("Edge ravelling, broken gravel and volunteer grass","""
+float edge=abs(Lane.x)-Lane.y-.115;
+float2 p=P.xy*.01;
+float shift=.16*sin(dot(p,float2(.57,.35)))+.13*sin(dot(p,float2(.21,-.43)))+.056*sin(p.x*2.49+p.y*1.48);
+float fleck=clamp((G.g-.22)*1.33-(Grass.g-.16)*.87,-.48,.48);
+float bitumen=1.-smoothstep(.036,.49,edge+fleck*.69+shift);
+float turf=smoothstep(4.55,5.99,abs(Lane.x)+shift+fleck*2.15);
+float dust=smoothstep(.14,.52,edge+shift)*(1.-turf)*saturate(.37+.23*sin(p.x*.96+p.y*.28)+.31*cos(p.y*.64));
+return float3(bitumen,turf,dust)*step(.1,Lane.y);
+""",3,-790,Lane=lane,G=grit,Grass=grass,P=s.pos)
+    s.output("BASE_COLOR",s.math("Graded verge, earth and leaf litter","""
+float3 gravel=Gravel.rgb*float3(.62,.64,.66);
+float3 shoulder=lerp(lerp(gravel,Litter.rgb*.80,.64*M.z),Road.rgb*float3(.48,.51,.55),M.x);
+float3 grass=clamp(.21+3.3*Grass.rgb,.31,1.51)*float3(.093,.134,.035);
+return lerp(shoulder,grass,M.y);
+""",Gravel=grit,Road=road,Litter=detritus,Grass=grass,M=weights))
+    s.output("NORMAL",s.math("Aggregate relief","return normalize(float3(lerp(lerp(A.xy,B.xy,M.x),C.xy,M.y)*.91,1.));",A=n,B=rn,C=gn,M=weights))
+    s.output("ROUGHNESS",s.math("Stone","return .49+.42*R.r;",1,R=rough))
+    s.save()
+
+
+def cloud_shade():
+    s=Surface("CloudShade")
+    s.mat.set_editor_property("material_domain",u.MaterialDomain.MD_LIGHT_FUNCTION)
+    # Project broad, slowly drifting breaks across all sunlit surfaces, including
+    # the road and the cockpit. Same patch in the rear camera at the same time.
+    s.output("EMISSIVE_COLOR",s.math("Broken summer cloud shadow","""
+float2 p=(P.xy*.01 + P.z*.01*float2(-.89,-1.19) + TimeS*float2(1.63,.89));
+float a=sin(dot(p,float2(.028,.019)))+.78*cos(p.y*.048-p.x*.021)+.48*sin(p.x*.067+.61*sin(p.y*.09));
+float b=.34*sin(p.x*.13+p.y*.072)+.19*cos(p.y*.24-.09*p.x);
+float shadow=smoothstep(.19,1.88,a+b);
+return float3(1.,1.,1.)-.44*shadow;
+""",P=s.pos,TimeS=s.node(u.MaterialExpressionTime)))
+    s.save()
+
+
+def river(fine=False):
+    s = Surface("RiverLight" if fine else "Water")
     clock = s.node(u.MaterialExpressionTime)
     eye = s.node(u.MaterialExpressionCameraVectorWS)
     # UV1 holds depth in metres and local turbulence from piers and the spillway.
@@ -230,6 +273,30 @@ float strength=.014+.083*Bed.y;
 return float3(float2(s+t+.54*crest,c+t-.7*s)*strength,
 saturate(Bed.y*(.57+.24*crest+.24*t+.18*c)+.27*saturate(1.-Bed.x)*saturate(t+c)));
 """,3,-895,P=s.pos,TimeS=clock,Bed=layers)
+    if fine:
+        # Slow competing ripples broken by advection. Avoid a line of identical
+        # highlights on the distant water when the camera moves.
+        waves=s.math("Wind shadow and cross current","""
+float2 p=P.xy*.01;
+float dist=length(float2(length(ddx(p)),length(ddy(p))));
+float bend=sin(.68*p.y+.23*p.x+sin(.72*p.x-.33*T));
+float r=.008*sin(21.*p.x+3.7*p.y+1.84*T+2.*bend);
+float c=.013*cos(4.5*p.x-19.*p.y+1.79*T+sin(p.y*1.39));
+float wind=.62+.26*cos(.23*p.x+.42*p.y+.17*T);
+float2 slopes=wind*(Wave.xy+float2(r,c))*(1.-.86*smoothstep(.11,.68,dist));
+return float3(slopes,Wave.z);
+""",Wave=waves,P=s.pos,T=clock)
+        s.output("SPECULAR",s.math("Water interface","return .28+.06*W.z;",1,W=waves))
+        s.output("BASE_COLOR",s.math("Streambed, suspended silt, current and foam","""
+float3 bottom=lerp(float3(.13,.084,.038),float3(.012,.048,.033),smoothstep(.12,1.94,Bed.x));
+float3 pool=lerp(bottom,float3(.005,.026,.024),smoothstep(1.93,4.,Bed.x));
+float ripple=.77+.19*sin(.017*P.y+.013*P.x+W.x*123.);
+return lerp(pool*ripple,float3(.52,.53,.48),smoothstep(.38,.88,W.z));
+""",Bed=layers,W=waves,P=s.pos))
+        s.output("NORMAL",s.math("Ripples","return normalize(float3(W.xy,1.));",W=waves))
+        s.output("ROUGHNESS",s.math("Wind gloss","return .102+.53*W.z+.26*saturate(1.-Bed.x);",1,W=waves,Bed=layers))
+        s.save()
+        return
     s.output("NORMAL",s.math("Ripples","return normalize(float3(W.xy,1.));",W=waves))
     s.output("BASE_COLOR",s.math("Shallows, deep pool and froth","""
 float3 lake=lerp(float3(.116,.131,.064),float3(.009,.047,.045),smoothstep(.1,3.9,Bed.x));
@@ -265,7 +332,7 @@ float3 blade=color*float3(1.17,.81,1.21)*tint;
 return Role.y<.1 ? bark : (Role.y<.49 ? tint : blade);
 """,3,Tint=s.tint,Bark=a,Leaf=sheet,Role=role))
     s.output("SUBSURFACE_COLOR",s.math("Green light transmission","""
-return (Role.y<.49) ? float3(0.,0.,0.) : Leaf.rgb*float3(.51,.39,.21)*Tint.rgb;
+return Role.y<.1 ? float3(0.,0.,0.) : (Role.y<.49 ? Tint.rgb*float3(.18,.24,.09) : Leaf.rgb*float3(.49,.37,.21)*Tint.rgb);
 """,Leaf=sheet,Tint=s.tint,Role=role))
     s.output("NORMAL",s.math("Bark relief","return normalize(float3(N.xy*(Role.y<.1 ? .69 : .025),1.));",N=n,Role=role))
     s.output("ROUGHNESS",s.math("Leaf cuticle","return (Role.y<.1) ? .45+.45*R.r : .83;",1,R=r,Role=role))
@@ -280,7 +347,13 @@ return float3(1.,.49,.09)*wave*amount;
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyFineOnly" in args:
+if "-CountyFilmOnly" in args:
+    verge()
+    cloud_shade()
+    river(True)
+    foliage(True)
+    foliage()
+elif "-CountyFineOnly" in args:
     asphalt(True)
     foliage(True)
 elif "-CountyGroundOnly" in args:
@@ -299,7 +372,10 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         solid("Brick","brick_wall_04",2.3,6.3)
         solid("Metal","rusty_metal_02",2.45,2.5,.7,.34)
         river()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly")):
+        river(True)
+        verge()
+        cloud_shade()
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

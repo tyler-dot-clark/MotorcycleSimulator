@@ -1,4 +1,5 @@
 #include "Valley.h"
+#include "County.h"
 
 namespace FlintHomes { void WesternLots(FFlintScene& S); }
 
@@ -67,6 +68,84 @@ namespace ValleyFarms
 		}
 	}
 
+	// Restrict additional service-station details to the existing solid
+	// islands and the covered porch. No new collision or roadside exclusion.
+	void PostFinishes(FFlintScene& S,FVector Origin,double Island)
+	{
+		auto Box=[&](FVector P,FVector Extent,FLinearColor Paint)
+		{
+			S.Box(Origin+P,Extent,Paint);
+		};
+		// Display sills, oxidized trim and the split lights in the shop doors.
+		Box({0.,16.51,.871},{22.72,.141,.105},Zinc);
+		Box({0.,16.25,.56},{1.87,.056,.177},Steel);
+		for (double Side : {-1.,1.})
+		{
+			Box({.45*Side,16.312,1.61},{.732,.055,1.46},Window);
+			Box({.178*Side,16.21,1.35},{.055,.16,.48},Zinc);
+			for (int32 J=1;J<6;++J)
+			{
+				const double X=Side*1.87*(J+.5);
+				Box({X,16.621,2.764},{1.735,.079,.409},Window*2.f);
+				Box({X,16.618,1.059},{1.734,.077,.209},Window*.62f);
+				Box({X,16.511,1.722},{.068,.072,1.44},Zinc);
+				if (J%2==0)
+					for (int32 I=0;I<6;++I)
+						Box({X,16.61,2.35-.116*I},{1.718,.059,.068},Steel);
+			}
+			// Diagonal steel porch braces, brick veneer piers and downspouts.
+			for (int32 J=1;J<=3;++J)
+			{
+				const double X=Side*3.74*J;
+				S.Beam(Origin+FVector(X,14.99,2.48),Origin+FVector(X,15.91,3.31),.091,.108,Steel);
+				Box({X,14.99,.536},{.303,.302,.667},Steel);
+			}
+			{
+				TGuardValue<ECountyLayer> Finish(S.Layer,ECountyLayer::Brick);
+				Box({11.894*Side,16.867,2.029},{1.16,.416,3.85},Cream);
+			}
+			S.Rod(Origin+FVector(Side*12.41,16.59,.062),Origin+FVector(Side*12.41,16.59,3.99),.089,Zinc);
+			for (double Z : {.79,2.68,3.681})
+				Box({Side*12.41,16.64,Z},{.205,.233,.075},Steel);
+			// Price windows, push buttons, nozzle holsters and enamel kick plates.
+			for (double Sign : {-1.,1.})
+			{
+				const double X=5.25*Side+1.14*Sign;
+				Box({X,Island,.281},{.799,.638,.152},Charcoal);
+				Box({X,Island-.354,1.609},{.433,.035,.133},Window*2.4f);
+				for (int32 Grade=-1;Grade<=1;++Grade)
+				{
+					Box({X+.17*Grade,Island-.344,1.252},{.142,.059,.126},Charcoal);
+					Box({X+.17*Grade,Island-.382,1.252},{.104,.036,.087},Grade ? Cream : RoadGold);
+				}
+				Box({X+.367*Sign,Island-.236,1.063},{.112,.149,.301},Charcoal);
+				for (int32 L=0;L<4;++L)
+					Box({X,Island-.31,.44+L*.066},{.563,.034,.027},Steel);
+			}
+			// Island number boards face the forecourt, inside the
+			// V-shaped canopy. Keep their upper edges below the support braces.
+			const double X=5.25*Side;
+			Box({X,Island-.222,3.003},{1.197,.18,.97},Cream);
+			Box({X,Island-.331,3.003},{1.094,.081,.872},Flame);
+			S.Text(Origin+FVector(X,Island-.397,3.003),-90.,.717,Side<0. ? TEXT("1") : TEXT("2"),Cream);
+			for (double Z : {.231,.559,2.216,3.61})
+				S.Cylinder(Origin+FVector(X,Island,Z),.193,.066,Zinc);
+			// Narrow raised seams at the fascia give the long steel canopy a
+			// repeating structural rhythm without changing the original roof.
+			for (int32 I=0;I<8;++I)
+			{
+				const double T=(I+.5)/8.;
+				Box({10.62*T*Side,Island-4.045,4.85+1.05*T},{.047,.059,.583},Steel);
+			}
+			for (int32 I=0;I<=3;++I)
+			{
+				const double A=(I+.05)/4., B=(I+.95)/4.;
+				S.Beam(Origin+FVector(10.62*A*Side,Island-4.027,4.7+1.05*A),
+					Origin+FVector(10.62*B*Side,Island-4.027,4.7+1.05*B),.044,.092,Charcoal);
+			}
+		}
+	}
+
 	void TradingPost(FFlintScene& S, FVector Origin, bool bCounty)
 	{
 		// The opening straight runs due east. Ground and deck are level here.
@@ -121,6 +200,7 @@ namespace ValleyFarms
 
 		// An upswept canopy over the two islands.
 		const double Island=bCounty ? 9.91 : 5.91;
+		if (bCounty && County::Showcase()) PostFinishes(S,Origin,Island);
 		for (double Side : {-1.,1.})
 		{
 			const FVector Root=Origin+FVector(5.25*Side,Island,0);

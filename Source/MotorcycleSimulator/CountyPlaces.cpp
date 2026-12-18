@@ -160,7 +160,36 @@ namespace CountyPlaces
 				Lot.Box({X,35.61,Z},{1.58,.16,2.46},Glass);
 				Lot.Box({X,35.49,Z},{.089,.085,2.48},Chalk);
 				Lot.Box({X,35.49,Z},{1.55,.085,.08},Chalk);
+				if (County::Showcase())
+				{
+					Lot.Box({X,35.64,Z-1.35},{2.17,.67,.169},Stone);
+					Lot.Box({X,35.67,Z+1.374},{2.03,.53,.18},Stone);
+					for (double Offset : {-.406,.406})
+					{
+						Lot.Box({X+Offset,35.501,Z},{.05,.069,2.42},Chalk);
+						Lot.Box({X,35.497,Z+Offset*1.56},{1.53,.061,.048},Chalk);
+					}
+					if (Bay<3)
+						Lot.Box({X+1.48,35.886,Z},{.45,.58,4.82},Brick);
+				}
 			}
+		if (County::Showcase())
+		{
+			for (double Side : {-1.,1.})
+			{
+				for (double Y : {37.42,40.51,43.6,46.69})
+				for (double Z : {2.74,7.65})
+				{
+					Lot.Box({10.73*Side,Y,Z},{.18,2.02,2.64},Stone);
+					Lot.Box({10.842*Side,Y,Z},{.075,1.71,2.37},Glass);
+					Lot.Box({10.89*Side,Y,Z},{.07,.079,2.37},Chalk);
+					Lot.Box({10.89*Side,Y,Z},{.07,1.74,.072},Chalk);
+					Lot.Box({10.748*Side,Y,Z-1.29},{.52,2.17,.16},Stone);
+				}
+				for (int32 I=-13;I<=13;++I)
+					Lot.Beam({I*.82,42.,14.422},{I*.82,42.+6.72*Side,9.922},.061,.091,Zinc);
+			}
+		}
 		Lot.Box({0.,35.55,5.22},{15.2,.49,1.85},Timber);
 		Lot.Name({0.,35.26,5.22},1.14,TEXT("FLINT  RIVER  GRIST  MILL"),Chalk);
 		// The wheel sits over a stone-lined headrace. The rim faces the yard.
@@ -227,13 +256,105 @@ namespace CountyPlaces
 		}
 	}
 
+	// Street-level shop finishes. Reuse the tint palette across the
+	// businesses, with dark recessed sashes, brighter transoms and blind slats.
+	void Storefront(const FFrontage& Lot,double X,double Span,double Height,FLinearColor Trim,bool bGarage)
+	{
+		// Limestone cornice, dentils, coping and the shadow line under the sign.
+		Lot.Box({X,34.27,Height-.25},{2.*Span,.54,.22},Stone);
+		Lot.Box({X,34.13,Height-.15},{2.*Span,.43,.1},Chalk);
+		Lot.Box({X,34.05,5.887},{2.*Span-.12,.28,.125},Iron);
+		Lot.Box({X,34.04,4.115},{2.*Span-.12,.29,.095},Stone);
+		const int32 Teeth=FMath::FloorToInt(2.*Span/.44);
+		if (Height>6.3)
+		{
+			for (int32 I=0;I<Teeth;++I)
+				Lot.Box({X-Span+(I+.5)*2.*Span/Teeth,34.197,Height-.49},{.211,.21,.29},Stone);
+		}
+		// Steel firewalls and parapets cast a different roof silhouette per building.
+		for (double Side : {-1.,1.})
+		{
+			const double End=X+Side*(Span-.29);
+			Lot.Box({End,40.,Height+.28},{.43,11.14,.39},Stone);
+			Lot.Box({End,40.,Height+.506},{.51,11.22,.089},Iron);
+			Lot.Box({End,34.26,.58},{.57,.4,1.1},Stone);
+			Lot.Box({End,34.22,3.906},{.58,.41,.26},Stone);
+			const double Mid=X+Side*(Span+1.)*.5;
+			if (bGarage)
+			{
+				// Divided glazed strip and rails in the sectional overhead door.
+				for (int32 J=-2;J<=2;++J)
+					Lot.Box({Mid+J*(Span-.94)*.19,34.098,2.52},{.092,.068,.34},Iron);
+				for (double Edge : {-1.,1.})
+					Lot.Box({Mid+Edge*(Span-.86)*.5,34.081,2.04},{.119,.104,3.76},Iron);
+				Lot.Box({Mid,34.08,.248},{Span-.84,.103,.104},Iron);
+			}
+			else
+			{
+				const double W=Span-1.6;
+				Lot.Box({Mid,34.184,.837},{W+.17,.391,.128},Stone);
+				for (double Edge : {-1.,1.})
+					Lot.Box({Mid+Edge*W*.5,34.182,1.96},{.092,.142,2.26},Trim);
+				for (int32 I=0;I<4;++I)
+				{
+					const double Pane=Mid+(I-1.5)*W*.25;
+					Lot.Box({Pane,34.232,2.766},{W*.25-.074,.073,.454},Glass*1.64f);
+					Lot.Box({Pane,34.226,1.11},{W*.25-.057,.063,.376},Glass*.44f);
+					// Show a mix of lowered and raised blinds behind the divided lights.
+					const int32 Count=(I+int32(FMath::Abs(X))+int32(Side+1))%3==0 ? 8 : 3;
+					for (int32 K=0;K<Count;++K)
+						Lot.Box({Pane,34.233,2.36-.104*K},{W*.25-.079,.059,.067},Glass*2.12f);
+				}
+			}
+			// Six small gooseneck shades sit above each painted fascia.
+			for (int32 K=0;K<3;++K)
+			{
+				const double L=X+Side*Span*(.18+.32*K);
+				Lot.Beam({L,34.05,5.86},{L,33.6,6.023},.052,.052,Iron);
+				Lot.Beam({L,33.6,6.023},{L,33.43,5.85},.052,.052,Iron);
+				Lot.S.Cylinder(Lot.At({L,33.43,5.81}),.101,.121,Iron);
+				Lot.S.Cylinder(Lot.At({L,33.43,5.738}),.181,.052,Iron);
+				Lot.S.Cylinder(Lot.At({L,33.43,5.702}),.139,.037,Chalk);
+			}
+		}
+		if (!bGarage)
+		{
+			for (double Side : {-1.,1.})
+			{
+				Lot.Box({X+Side*.44,33.964,.562},{.78,.065,.411},Iron);
+				Lot.Box({X+Side*.149,33.913,1.37},{.057,.113,.51},Zinc);
+			}
+			Lot.Box({X,34.07,2.99},{1.98,.14,.196},Trim);
+			Lot.Box({X,33.819,.204},{2.15,.553,.045},Stone);
+		}
+		if (Height>8.)
+		{
+			for (int32 I=-2;I<=2;++I)
+			{
+				const double Bay=X+I*Span*.36;
+				Lot.Box({Bay,34.196,6.457},{2.26,.58,.18},Stone);
+				Lot.Box({Bay,34.12,7.82},{1.7,.233,.086},Chalk);
+				for (double Offset : {-.424,.424})
+					Lot.Box({Bay+Offset,34.05,7.689},{.052,.063,2.256},Iron);
+				if (I%2==0)
+					for (int32 K=0;K<6;++K)
+						Lot.Box({Bay,34.064,8.779-.139*K},{1.66,.054,.09},Glass*2.12f);
+				if (Height>9.3) Lot.Box({Bay,34.22,9.028},{2.23,.41,.215},Stone);
+			}
+		}
+		// Roof-mounted air handler, vented shroud and flashing.
+		for (int32 I=0;I<6;++I)
+			Lot.Box({X-1.7,38.969,Height+.32+.097*I},{2.91,.079,.052},Iron);
+		Lot.Box({X-1.7,40.,Height+.962},{3.27,2.21,.084},Iron);
+	}
+
 	void Shop(const FFrontage& Lot,double X, double Width, double Height, FLinearColor Wall,
 		FLinearColor Trim, const TCHAR* Name, bool bGarage=false)
 	{
 		const double Span=Width*.5;
 		Lot.S.Reserve(Lot.At({X,40.,0.}),Span+6.);
 		Lot.Box({X,40.,(Height-1.5)*.5},{Width,11.,Height+1.5},Wall,true);
-		Lot.Box({X,40.,Height},{Width+.34,11.37,.39},Chalk);
+		Lot.Box({X,40.,Height},{Width+(County::Showcase() ? 0. : .34),11.37,.39},Chalk);
 		Lot.Box({X,40.,.36},{Width+.13,11.22,.94},Stone);
 		Lot.Box({X,34.36,4.99},{Width-.17,.5,1.75},Trim);
 		Lot.Box({X,34.06,4.2},{Width,.13,.12},Chalk);
@@ -272,6 +393,7 @@ namespace CountyPlaces
 				Lot.Box({Bay,33.23,3.14},{Width/20.,.13,.23},Paint);
 			}
 		}
+		if (County::Showcase()) Storefront(Lot,X,Span,Height,Trim,bGarage);
 		if (Height>8.)
 		{
 			for (int32 I=-2;I<=2;++I)
@@ -443,15 +565,47 @@ namespace CountyPlaces
 				const FVector Tip=Root+Up*10.4;
 				S.Cylinder(Root+Up*5.,.137,10.5,Timber);
 				S.Box(Tip-Up*.33,{.19,3.1,.18},Timber,P.T.Rotation().Yaw);
+				if (County::Showcase())
+				{
+					for (double Sign : {-1.,1.})
+					{
+						const FVector Pin=Tip+P.R*(Sign*1.38);
+						S.Cylinder(Pin-Up*.139,.056,.29,Iron);
+						for (int32 I=0;I<3;++I) S.Cylinder(Pin-Up*(.04+.054*I),.11,.031,Chalk);
+						S.Beam(Tip-Up*1.21,Pin-Up*.35,.059,.07,Iron);
+					}
+					if (FMath::Fmod(D-Start-27.,172.)<1.)
+					{
+						const FVector Can=Tip-Up*1.42-P.R*.418;
+						S.Cylinder(Can,.31,.997,Zinc);
+						S.Cylinder(Can+Up*.493,.337,.093,Iron);
+						S.Rod(Can+Up*.51,Tip-P.R*.89-Up*.32,.024,Iron);
+						S.Beam(Can,Tip-Up*1.42,.168,.28,Iron);
+					}
+				}
 				if (!Previous.IsNearlyZero())
 				{
 					for (double Side : {-1.,1.})
 					{
 						const FVector A=Previous+PreviousRight*(1.38*Side);
 						const FVector B=Tip+P.R*(1.38*Side);
-						const FVector Mid=(A+B)*.5-Up*1.42;
-						S.Beam(A,Mid,.056,.056,Iron);
-						S.Beam(Mid,B,.056,.056,Iron);
+						if (County::Showcase())
+						{
+							FVector Last=A;
+							for (int32 Seg=1;Seg<=7;++Seg)
+							{
+								const double U=Seg/7.;
+								const FVector Next=FMath::Lerp(A,B,U)-Up*(5.68*U*(1.-U));
+								S.Rod(Last,Next,.018,Iron);
+								Last=Next;
+							}
+						}
+						else
+						{
+							const FVector Mid=(A+B)*.5-Up*1.42;
+							S.Beam(A,Mid,.056,.056,Iron);
+							S.Beam(Mid,B,.056,.056,Iron);
+						}
 					}
 				}
 				Previous=Tip;

@@ -208,7 +208,7 @@ namespace CountyTest
 			{
 				const TCHAR* Shots[]={TEXT("AB"),TEXT("BN"),TEXT("NC"),TEXT("NJ"),TEXT("CJ"),TEXT("JD"),
 					TEXT("BK"),TEXT("KL"),TEXT("LA"),TEXT("WH"),TEXT("SJ"),TEXT("SF"),TEXT("CD"),TEXT("BC"),TEXT("ES"),
-					TEXT("AB"),TEXT("NC"),TEXT("BN"),TEXT("JD"),TEXT("AB")};
+					TEXT("AB"),TEXT("NC"),TEXT("BN"),TEXT("JD"),TEXT("AB"),TEXT("AB"),TEXT("WH"),TEXT("EF"),TEXT("SF")};
 				if (!Phase) { Tap(EKeys::M); Tap(EKeys::G); }
 				else if (Phase==1)
 				{
@@ -224,6 +224,7 @@ namespace CountyTest
 					const auto& Road=Map.Edges[Id];
 					if (Phase%2)
 					{
+						Bike->SetActorTickEnabled(true);
 						double D=Road.bLot ? 25. : .45*Road.Length;
 						if (Road.Id==TEXT("SF")) D=885.;
 						if (Road.Id==TEXT("BC")) D=Road.Length-82.;
@@ -233,10 +234,21 @@ namespace CountyTest
 						if (Index==17) D=Road.Length-63.;
 						if (Index==18) D=132.;
 						if (Index==19) { Tap(EKeys::H); D=Road.Length-89.; }
+						if (Index==20) Tap(EKeys::H);
+						if (Index>=20) D=Index==22 ? 905. : Index==23 ? 885. : 64.;
 						Ride.Reset(Map.Spawn(Id,D,Index==18 ? -1 : 1));
 					}
 					else
 					{
+						if (Index>=20 && Bike->IsActorTickEnabled())
+						{
+							auto* Camera=Bike->FindComponentByClass<UCameraComponent>();
+							if (!Camera || !Camera->IsActive()) return Finish(TEXT("side camera"));
+							Bike->SetActorTickEnabled(false);
+							Camera->SetWorldRotation(FRotator(-3.,Road.At(Pos.D).T.Rotation().Yaw+(Index>=22 ? 72. : 90.),0.));
+							Time=0.;
+							return;
+						}
 						const FString Name=Index<15 ? TEXT("CountyRoad")+Road.Id :
 							FString::Printf(TEXT("CountyPreview%d"),Index);
 						FScreenshotRequest::RequestScreenshot(Name,false,true);
