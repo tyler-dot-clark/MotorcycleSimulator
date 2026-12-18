@@ -13,6 +13,21 @@ Start one profile per session. All three use the manual bike, the Sprint 12 heig
 
 Advanced use with `-County` supports `-CountyShowcase` or `-CountyPerformance`. Add `-GoldenHour` to Showcase for low sun. Performance wins if both are present. `-CountyMirrors` enables the shared capture on High. `-NoCountyMirrors` suppresses it on either enhanced profile. Leave ray tracing and Lumen off for comparable timing.
 
+## Sight distance
+
+High and both Showcase launchers request 16× anisotropic filtering and 0.42 tonemapper sharpening. Both Showcase launchers request 112% linear resolution with dynamic resolution off. This adds about 25% more internal pixels than native resolution. Golden Hour limits sky highlights separately from the sun and uses lighter fog starting at 115 m, lower bloom and more skylight in shade.
+
+| Plant group | Previous cutoff | High and Showcase fade interval |
+| --- | ---: | ---: |
+| Grass | 85 m | 95–145 m |
+| Shrubs | 160 m | 195–305 m |
+| Roadside trees | 375 m | 440–640 m |
+| Far trees | 750 m | 950–1,400 m |
+| Canopy | 1,800 m | 2,500–3,500 m |
+| Outer forest groups | None | 4,000–5,400 m |
+
+These are configured culling ranges. Terrain, screen size and renderer settings affect visibility. The outer forest uses three kinds of simplified crown clusters without dynamic shadows. Nearer the roads, field margins and upland growth supplement the original planting. The Performance preset keeps shorter plant ranges. All profiles share the larger junction boards.
+
 ## Source register
 
 These eleven texture sets are from [Poly Haven](https://polyhaven.com/license) under CC0. Each set uses the 1K JPEG color, DirectX normal and roughness images. The [SHA-256 manifest](../Tools/CountyScans.sha256) identifies the 33 exact inputs. Authored Unreal textures and materials are included for offline riding. Source JPEGs remain under ignored Saved storage. No user photographs, Google imagery, proprietary motorcycle models or audio recordings are part of this art import.
@@ -44,6 +59,8 @@ The original 1024 × 512 Radiance copy measured its peak at (614,119) from the u
 M_Verge blends existing scans and fine debris beside the road. Folded cards reuse the branch atlas and share a center UV seam. M_RiverLight uses screen-space reflections with wind-driven surface normals. Objects outside the image cannot contribute to those reflections. County signage, storefronts and canopies are generated locally. No third-party vehicle or rider models are used.
 
 ## Rebuild the art
+
+For a targeted rebuild with existing source textures, use the same commandlet setup below with CreateCountyArt.py -CountyDistanceOnly for M_Ground, M_Leaves and M_Twigs, then CreateCountySky.py -GoldenHour for M_GoldenSky. Sprint 16 reuses the existing licensed scans and sky.
 
 No generation step is needed to ride. For development only, start in a clean project checkout with the Editor closed. From PowerShell at the project root set UE59_ROOT to the engine installation if needed. Rebuilding replaces the generated graph contents. Commit any intentional edits first. The texture importer keeps existing packages.
 

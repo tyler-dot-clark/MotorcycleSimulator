@@ -1,4 +1,12 @@
-# Sprint 15 · Flint County from the saddle
+# Sprint 16 · Flint County sight distance
+
+**Goal.** Keep the same map, road network, bike, controls and saves. Improve road sign legibility, tree draw distance and ridge detail. Hold back the golden glare and fog.
+
+**Acceptance.** Capture matching 1080p views of the Fire Tower approach from 90 m and closer, Skyline Drive, Spillway Drive, open country and the bridge. Inspect for striping, coverage, exposure and legible route names. Build Development Editor and repeat the terrain survey, 60 Hz ride checks and 1080p climb diagnostic. Aim for 60 FPS and p95 below 20 ms. Keep in-motion rider review separate.
+
+**Delivery.** The [build, images and ride checks](DEVELOPMENT_LOG.md) passed. Inspected the Fire Tower sign at 128, 98 and 73 m before the junction. Skyline Drive shows wooded ridges and clearer evening light. Golden Hour averaged 86.52 FPS with 16.711 ms p95 in the short climb at 1080p. Review transitions and sign readability in motion on the demo display before closing E03.
+
+## Sprint 15 · Flint County from the saddle
 
 **Goal.** Keep hands, gloves and rider geometry out of the helmet view. Improve close foliage, buildings, road edges and river light, and offer a late sun ride alongside summer daylight. Keep the same roads, inputs, saves and bike dynamics.
 
