@@ -47,5 +47,7 @@ if ($Views) {
     throw 'Missing engine audio evidence'
 } elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Preview.wav").LastWriteTime -lt $started) {
     throw 'Missing engine preview'
+} elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Coast.wav").LastWriteTime -lt $started) {
+    throw 'Missing in-gear engine braking preview'
 }
 "Trace checked $($rows.Count) samples"

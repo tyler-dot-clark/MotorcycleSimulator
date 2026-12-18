@@ -10,6 +10,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio.h"
 #include "ManualDrive.h"
+#include "MT07Reference.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -75,7 +76,7 @@ namespace EngineVoice
 		float Rpm = 0.f, Throttle = 0.f, Load = 0.f, Gain = 0.f;
 		float Breath = 0.f, Air = 0.f, Wind = 0.f, DC = 0.f, Floor = 0.f;
 		float SlowThrottle = 0.f, ReturnKick = 0.f, CutSeconds = 0.f;
-		float Pressure = 0.f;
+		float Pressure = 0.f, StrokeStrength = 0.f;
 		uint32 LastCut = 0;
 		bool bCutting = false;
 		bool bSilent = true;
@@ -86,9 +87,9 @@ namespace EngineVoice
 
 		FGenerator(TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> InFeed, float InRate)
 			: Feed(InFeed), Rate(FMath::Max(InRate, 8000.f)),
-			Chest(Rate, 73.f, .020f), Pipe(Rate, 163.f, .011f), Header(Rate, 262.f, .005f),
-			Intake(Rate, 485.f, .004f), SnarlMode(Rate, 780.f, .0028f),
-			Bark(Rate, 1210.f, .0021f), Tick(Rate, 2740.f, .0011f),
+			Chest(Rate, 73.f, .016f), Pipe(Rate, 163.f, .008f), Header(Rate, 262.f, .0045f),
+			Intake(Rate, 420.f, .0028f), SnarlMode(Rate, 710.f, .0017f),
+			Bark(Rate, 1390.f, .00125f), Tick(Rate, 2610.f, .0011f),
 			TurbulenceScale(FMath::Sqrt(48000.f / Rate)) {}
 
 		virtual int32 GetNumChannels() const override { return 1; }
@@ -136,7 +137,12 @@ namespace EngineVoice
 				SlowThrottle += (NewThrottle - SlowThrottle) * (9.f / Rate);
 				const float Attack = FMath::Max(0.f, Throttle - SlowThrottle);
 				const float Lift = FMath::Max(0.f, SlowThrottle - Throttle);
-				const float Power = FMath::Clamp(.76f * Throttle + .31f * Load, 0.f, 1.f);
+				// Torque changes sign in gear on a closed throttle. The wheel is now
+				// driving the crank. Keep that sound until torque or shaft speed falls.
+				const float Power = FMath::Clamp(.76f * Throttle + .31f * FMath::Max(0.f, Load), 0.f, 1.f);
+				const float Speed = FMath::Clamp((Rpm - 1500.f) / 8000.f, 0.f, 1.f);
+				const float BackDrive = FMath::Clamp(-4.f * Load, 0.f, 1.f) * (1.f - Throttle);
+				const float Overrun = BackDrive * Speed;
 				// Suppress individual combustion events. Leave the pipe ringing through the cut.
 				// The first firing on resumption has a short, pressure-rich attack.
 				const bool bSkip = bCut || CutSeconds > 0.f;
@@ -165,16 +171,28 @@ namespace EngineVoice
 					ReturnKick = 0.f;
 				}
 				else if (bIgnition) ++Skipped;
+				if (bIgnition) StrokeStrength = Pulse;
 
-				// Rough gas flow drives the low modes between the two unequal cylinder hits.
-				// Without it a periodic impulse train drops the bass as harmonics sweep past.
+				// One smooth compression/expansion wave per firing. Width is measured
+				// in crank angle, so its fundamental and harmonics descend together.
+				// More room for expansion after the second cylinder (450° gap).
+				// Both lobes reach zero before the next event, including at a cut.
+				const float Age = float(Cycle >= .375 ? Cycle - .375 : Cycle);
+				const float Width = Cycle >= .375 ? .465f : .345f;
+				const float X = FMath::Min(1.f, Age * (2.f / Width) - 1.f);
+				const float Stroke = -3.5f * X * FMath::Square(1.f - X*X) * StrokeStrength;
+
+				// Fade from the idle pipe modes to the pitched pressure wave as
+				// firing rate increases. Drive both with the same cylinder amplitude.
 				Breath -= Breath * (145.f / Rate);
 				Pressure -= Pressure * (22.f / Rate);
 				const float Flow = White * TurbulenceScale * Breath;
-				const float Low = Chest.Step(Pulse + .063f * Flow);
-				const float Throat = Pipe.Step(Pulse + .072f * Flow);
-				const float Upper = Header.Step(Pulse + .064f * Flow);
-				const float Body = .36f * Low + .40f * Throat + .195f * Upper;
+				const float Turbulence = Flow * (1.f - .52f * Speed);
+				const float Low = Chest.Step(Pulse + .065f * Turbulence);
+				const float Throat = Pipe.Step(Pulse + .073f * Turbulence);
+				const float Upper = Header.Step(Pulse + .064f * Turbulence);
+				const float Body = .41f * Low * (1.f - .35f * Speed) + .435f * Throat * (1.f - .56f * Speed)
+					+ .19f * Upper + Stroke * Speed * (.425f + .125f * BackDrive);
 
 				// A separate airbox growl and brief broadband edge open up under load.
 				Air += (White - Air) * FMath::Min(1.f, 17500.f / Rate);
@@ -184,14 +202,15 @@ namespace EngineVoice
 				const float Snarl = SnarlMode.Step(Pulse + .12f * Flow);
 				const float Crack = Bark.Step(Pulse + .20f * Flow);
 				const float Edge = Tick.Step(Pulse + .21f * Flow);
-				const float Snap = .022f + .43f * Power * Rev + 1.08f * Pressure + .13f * Lift;
-				const float Bite = .044f + .245f * Power + .38f * Pressure + .09f * Rev;
+				const float Snap = .023f + .36f * Power * Rev + .96f * Pressure + .11f * Lift
+					+ .073f * Speed + .13f * Overrun;
+				const float Bite = .041f + .20f * Power + .32f * Pressure + .08f * Rev + .09f * Overrun;
 				// Intake and valve train stay in motion when combustion is interrupted.
 				const float Angle = float(Cycle) * (2.f * UE_PI);
 				const float Mechanical = Rev * (.038f + .044f * Throttle) *
 					(FMath::Sin(3.f * Angle) + .56f * FMath::Sin(8.f * Angle + .26f * Wind));
-				const float Exhaust = Body * (.72f + .64f * Power + .82f * Attack) +
-					Growl * Bite + (.48f * Snarl + .91f * Crack + .48f * Edge + Rasp) * Snap + Mechanical;
+				const float Exhaust = Body * (.72f + .61f * Power + .82f * Attack + .115f * Overrun) +
+					Growl * Bite + (.31f * Snarl + .61f * Crack + .56f * Edge + .76f * Rasp) * Snap + Mechanical;
 				// Remove sub-bass and boost the leading pressure change. Saturate before rider gain.
 				DC += (Exhaust - DC) * (220.f / Rate);
 				Floor += (Exhaust - DC - Floor) * (215.f / Rate);
@@ -250,6 +269,97 @@ void UEngineVoice::EndPlay(const EEndPlayReason::Type Reason)
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+namespace EngineVoice
+{
+	// Third gear through the limiter, five seconds of engine braking, then pull
+	// the lever. Engine and road speed remain coupled until the clutch opens.
+	static bool VerifyCoast(const FString& Folder)
+	{
+		constexpr int32 Rate = 48000, Block = Rate / 60;
+		constexpr int32 LiftFrame = 210, PullFrame = LiftFrame + 300;
+		FManualDrive Bike;
+		auto& S = Bike.State;
+		S.Gear = 3;
+		S.Rpm = 7500.;
+		S.Omega = S.Rpm * UE_DOUBLE_PI / 30.;
+		double V = S.Omega / MT07::RadPerMetre(S.Gear);
+		FRiderCommands Rider;
+		Rider.bValid = true;
+		auto Feed = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+		FGenerator Voice(Feed, Rate);
+		TArray<int16> PCM;
+		PCM.Reserve((PullFrame + 210) * Block);
+		bool bOk = true;
+		double Energy = 0., EdgeEnergy = 0., Previous = 0.;
+		double Phase = 0., Cosine = 0., Sine = 0., TrackedEnergy = 0.;
+		double PullLevel = 0., PullEdge = 0., MinCoastEdge = 1.;
+		double LiftMph = 0., LiftRpm = 0., LastRpm = 0.;
+		for (int32 Frame = 0; Frame < PullFrame + 210; ++Frame)
+		{
+			Rider.Throttle = Frame < LiftFrame ? 1.f : 0.f;
+			Rider.Clutch = FMath::Clamp((Frame - PullFrame + 1) / 4.5f, 0.f, 1.f);
+			for (int32 Step = 0; Step < 2; ++Step) V = Bike.Step(V, Rider);
+			if (Frame == LiftFrame)
+			{
+				LiftMph = V / .44704;
+				LiftRpm = S.Rpm;
+				bOk &= S.CutSerial > 0 && LiftMph > 80.;
+			}
+			if (Frame >= LiftFrame && Frame < PullFrame)
+			{
+				bOk &= S.bLocked && S.ClutchNm < 0. && S.DriveNm == 0. && S.Rpm < LastRpm;
+			}
+			LastRpm = S.Rpm;
+			Feed->Send(float(FMath::RoundToInt(S.Rpm)), Rider.Throttle, float(S.ClutchNm/68.),
+				S.bRunning, false, .65f, S.bCut, S.CutSerial);
+			float Out[Block];
+			Voice.OnGenerateAudio(Out, Block);
+			const bool bMeasure = Frame >= LiftFrame - 180; // Skip the initial half-second in the metrics.
+			for (float Sample : Out)
+			{
+				if (!FMath::IsFinite(Sample) || FMath::Abs(Sample) >= 1.f) return false;
+				PCM.Add(int16(FMath::RoundToInt(Sample * 32767.f)));
+				if (!bMeasure) continue;
+				Energy += Sample * Sample;
+				EdgeEnergy += FMath::Square(double(Sample) - Previous);
+				Previous = Sample;
+				// Track a prominent harmonic at 3 cycles per 720 degrees against
+				// the *shaft*, independently of the smoothed audio oscillator.
+				Phase += S.Omega * 1.5 / Rate;
+				Cosine += Sample * FMath::Cos(Phase);
+				Sine += Sample * FMath::Sin(Phase);
+			}
+			if ((Frame + 1) % 10 == 0)
+			{
+				TrackedEnergy += 2. * (Cosine * Cosine + Sine * Sine) / (10 * Block);
+				Cosine = Sine = 0.;
+			}
+			if (bMeasure && (Frame + 1 - LiftFrame) % 60 == 0)
+			{
+				const int32 Second = (Frame + 1 - LiftFrame) / 60;
+				const double Level = FMath::Sqrt(Energy/Rate);
+				const double Edge = FMath::Sqrt(EdgeEnergy/Rate); // First differences emphasize lost upper detail.
+				const double Tracked = TrackedEnergy / FMath::Max(Energy, 1.e-9);
+				UE_LOG(LogTemp, Display, TEXT("EngineVoice coast t=%d rpm=%.0f clutchNm=%.2f rms=%.4f diff=%.5f tracked=%.3f"),
+					Second, S.Rpm, S.ClutchNm, Level, Edge, Tracked);
+				if (Second == -1) { PullLevel = Level; PullEdge = Edge; }
+				if (Second >= 1 && Second <= 5)
+				{
+					bOk &= Level > PullLevel * .4 && Level < PullLevel && Edge > PullEdge * .20 && Tracked > .08;
+					MinCoastEdge = FMath::Min(MinCoastEdge, Edge);
+				}
+				if (Second == 8) bOk &= MinCoastEdge > 3. * Edge;
+				Energy = EdgeEnergy = TrackedEnergy = 0.;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("EngineVoice lift mph=%.1f rpm=%.0f cuts=%u finalRpm=%.0f"), LiftMph, LiftRpm, S.CutSerial, S.Rpm);
+		TArray<uint8> Wav;
+		SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * sizeof(int16), 1, Rate);
+		return FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("MT07Coast.wav"))) &&
+			bOk && S.Rpm < 1450. && S.Rpm > 1250. && S.ClutchNm == 0.;
+	}
+}
+
 bool VerifyEngineVoice()
 {
 	constexpr int32 Rate = 48000, Block = Rate / 120;
@@ -291,7 +401,7 @@ bool VerifyEngineVoice()
 	const int32 Before = int32(Generator.Pulses);
 	const double Pull = Segment(120, 6000, 6000, .6f, 1, true, false);
 	const int32 PullPulses = int32(Generator.Pulses) - Before;
-	const double Overrun = Segment(90, 6000, 6000, .6f, -1, true, false);
+	const double Overrun = Segment(90, 6000, 6000, 0.f, -.25f, true, false);
 	Segment(16, 6000, 4100, 0, 0, true, false);
 	Segment(106, 4100, 8200, 1, 1, true, false);
 	Segment(120, 8200, 450, 0, -.6f, true, false);
@@ -306,6 +416,7 @@ bool VerifyEngineVoice()
 	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Automation");
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	bOk &= FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("EngineVoice.wav")));
+	bOk &= EngineVoice::VerifyCoast(Folder);
 
 	const int32 FixtureSamples = PCM.Num();
 	// Drive a second, listenable fixture from the actual neutral manual shaft.

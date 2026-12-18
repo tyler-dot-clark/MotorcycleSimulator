@@ -17,7 +17,7 @@ Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For
 
 The manual ride stores its own 31 settings and notes in `Saved/Tuning/Manual/LastSession.json` with named presets in `Saved/Tuning/Manual/Presets`. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
 
-**Quick sound check.** In neutral, let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, repeated ignition cuts and a falling note. The reference clip guided the timbre. All sound is synthesized. Use **F2 → Clutch** to set the level.
+**Quick sound check.** In neutral, let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, repeated ignition cuts and a falling note. The reference clip guided the timbre. All sound is synthesized. Use **F2 → Clutch** to set the level. In a manual ride, let go of W while staying in gear. Listen for the pitch to follow RPM down with the road speed. Pull C and listen for a quicker drop to idle. The [manual test](Docs/TEST_PLAN.md#manual-ride-and-audio) also writes a 12-second third-gear example to `Saved/Automation/MT07Coast.wav`.
 
 **Read the amber dash.** MPH is on the right. A dash in the center and a green lamp mean neutral. The red lamp indicates zero engine RPM. The lower bar reads in thousands of RPM. The left side shows engine RPM and session miles. The trip continues across resets and excludes checkpoint jumps.
 
