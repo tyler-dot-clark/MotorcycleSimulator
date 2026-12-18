@@ -22,7 +22,7 @@ The [2019 Yamaha specification](https://cdn2.yamaha-motor.eu/prod/product-assets
 
 ## Engine sound
 
-[Yamaha's MT-07 ABS description](https://global.yamaha-motor.com/news/2015/1028/tms-03.html) identifies a 270° crank. EngineVoice uses a provisional 270°/450° pulse pattern over two turns. The synthesis uses original resonances and noise. It has no recorded sample, matched exhaust spectrum or measured sound level from a 2019 US bike.
+[Yamaha's MT-07 ABS description](https://global.yamaha-motor.com/news/2015/1028/tms-03.html) identifies a 270° crank. EngineVoice uses a provisional 270°/450° pulse pattern over two turns. The synthesis uses original resonances and noise. The rider's separate phone recording supplies optional private startup, idle and shutdown layers in the [shared voice](ARCHITECTURE.md#manual-drivetrain-and-audio). The loop speed is estimated by waveform repetition. Neither absolute level nor exhaust spectrum has been calibrated.
 
 The rider's short aftermarket-exhaust cold-start reference guided the bass and transient balance. In several near-idle windows the recording showed prominent components around 65–80 and 140–190 Hz. Throttle blips added substantial upper-midrange energy. These observations inform the sound design only. Microphone response, gain processing, RPM, load and exhaust details are uncontrolled. The supplied clip and dash images stay outside the repository. The stock performance targets are unchanged.
 

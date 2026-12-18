@@ -6,7 +6,7 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Manual MT-07
 
-Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. Click the window and release all controls. The engine idles in neutral. This mode keeps assisted steering and balance. The drivetrain and synthetic engine sound are provisional.
+Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. Click the window and release all controls. The engine idles in neutral. This mode keeps assisted steering and balance. The drivetrain and engine sound are provisional.
 
 1. **Select first.** Hold **C** to pull the clutch. Give it a tenth of a second, then tap **Q**. The pull takes about 75 ms plus frame rounding. Pressing both keys together can miss the shift. Look for **G1**. Keep C held until you are ready.
 2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. While the marker is moving, hold **X** to pause the keyboard release. Watch for **X HELD** and an amber pause marker. Release X to continue. A tap with the lever already released only shows a hint. X has no effect on an assigned USB clutch. Press C to pull the lever again. **W** requests full throttle.
@@ -17,9 +17,11 @@ Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For
 
 The manual ride stores its own 31 settings and notes in `Saved/Tuning/Manual/LastSession.json` with named presets in `Saved/Tuning/Manual/Presets`. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
 
-**Quick sound check.** In neutral, let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, repeated ignition cuts and a falling note. The reference clip guided the timbre. All sound is synthesized. Use **F2 → Clutch** to set the level. In a manual ride, let go of W while staying in gear. Listen for the pitch to follow RPM down with the road speed. Pull C and listen for a quicker drop to idle. The [manual test](Docs/TEST_PLAN.md#manual-ride-and-audio) also writes a 12-second third-gear example to `Saved/Automation/MT07Coast.wav`.
+**Quick sound check.** In neutral, press **K** to hear shutdown. Release all controls. Tap and release **I** to rearm, then tap **I** again to start. Let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, repeated ignition cuts and a falling note. The optional local recording supplies the starter, first firing, idle and shutdown. Higher revs and the fallback voice use synthesis. Use **F2 → Clutch** to set the level. In a manual ride, let go of W while staying in gear. Listen for the pitch to follow RPM down with the road speed. Pull C and listen for a quicker drop to idle. The [manual test](Docs/TEST_PLAN.md#manual-ride-and-audio) also writes a 12-second third-gear example to `Saved/Automation/MT07Coast.wav`.
 
-**Read the amber dash.** MPH is on the right. A dash in the center and a green lamp mean neutral. The red lamp indicates zero engine RPM. The lower bar reads in thousands of RPM. The left side shows engine RPM and session miles. The trip continues across resets and excludes checkpoint jumps.
+For an 11-second preview of the local mix, play `Saved/Automation/MT07Ignition.wav` after the manual test. Keep `Saved/EngineAudio/MT07-v1.wav` when cleaning generated files. It contains private audio and is absent from Git. See [audio setup](Docs/ARCHITECTURE.md#manual-drivetrain-and-audio).
+
+**Read the blue-violet dash.** Speed in mph is on the right. A center dash and green lamp mean neutral. The red lamp indicates zero engine RPM. The bottom bar reads in thousands of RPM. The HUD retains numeric RPM. The left side shows local time and session trip miles. The trip continues across resets and excludes checkpoint jumps. The full fuel bars are decorative.
 
 ## Flint Bend
 
@@ -54,7 +56,7 @@ Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click 
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
 3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
 
-This mode uses synthetic engine audio without a wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for the MT-07 ride. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
+This mode uses the shared MT-07 sound without a wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for the MT-07 ride. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
 
 ## Ride
 
