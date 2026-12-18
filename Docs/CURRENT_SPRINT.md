@@ -1,4 +1,12 @@
-# Sprint 05 · Wheel dynamics, traction and weight transfer
+# Sprint 06 · Countersteering, lean and balance
+
+**D02 software checkpoint 9746154.** [Manual.cmd](../README.md#try-countersteering) uses the dynamic bike by default. See [the model](PHYSICS_SPEC.md#countersteering-and-balance), [tests](TEST_PLAN.md#countersteering-and-balance) and [measurements](DEVELOPMENT_LOG.md). The [previous wheel model](../README.md#try-wheel-dynamics) remains selectable.
+
+**D02 software gate.** Preserve Sprint 05 with `Manual.cmd wheels`. Require a measured opposite bar and steering torque before the intended lean and turn at 30 and 60 mph, direct steering at 5 mph, mirrored left and right responses, stable assisted release and a comparison with assistance at zero. A short high-speed tap should demand less lean than a hold. Test discrete input loss, measured bar bypass, combined braking on two surfaces, unsupported wheels, a latched fall and recovery with R. Record actual tire, motion and assistance traces. Check the possessed Flint Bend ride at 30/60/120 Hz, rendered cockpit, mixer, tuning and comparison modes before handoff. Rider review, hardware and real-bike validation remain open.
+
+**Next.** Compare quick inputs, sustained turns and the return to upright from the helmet. Save a v5 preset with notes. Prioritize [H01](CONTROLLER_BUILD.md#first-power-up) when the first order arrives. D03 requires independent measurements. Until then use D04 for further tire and steering work. Keep KI-12 open for contact and validation.
+
+## Sprint 05 · Wheel dynamics, traction and weight transfer
 
 **D01 software checkpoint 33df8ae.** [Manual.cmd](../README.md#try-wheel-dynamics) selects the new wheel model on Flint Bend. The previous manual model remains available with `Manual.cmd classic`. Test the same controls in both. See the [simulation assumptions](PHYSICS_SPEC.md#wheel-dynamics), [acceptance checks](TEST_PLAN.md#wheel-dynamics) and [results](DEVELOPMENT_LOG.md).
 

@@ -1,5 +1,29 @@
 # Development log
 
+## 2026-12-17 — Sprint 06 countersteering, lean and balance
+
+**D02 software checkpoint 9746154.** [Manual.cmd](../Manual.cmd) selects the dynamic bike. Use wheels or classic for comparison. [RiderBalance.cpp](../Source/MotorcycleSimulator/RiderBalance.cpp) integrates the bars, slip and lateral forces, side velocity, yaw and roll. The [movement component](../Source/MotorcycleSimulator/AssistedRide.cpp) sweeps the resulting velocity and heading. The fork and helmet follow the completed state. [F3](../Source/MotorcycleSimulator/PracticeGameMode.cpp) shows bar and lean angles, slip, rates and assistance. F2 adds eight handling values in the separate v5 profile. See the [model and limits](PHYSICS_SPEC.md#countersteering-and-balance) and [replay commands](TEST_PLAN.md#countersteering-and-balance).
+
+**Build.** UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<project path> -WaitMutex -MaxParallelActions=4 succeeded. First build ran 19 actions. After checkpoint, the working set changed and four actions compiled the unity module, linked the library and DLL and wrote target metadata. Incremental builds, no clean rebuild. MSVC 14.52 remains newer than preferred and Fab warns about its ToolsetRegistry dependency. Platform validation notices for other targets remain. Only Win64 exercised.
+
+**Isolated verification.** [BalanceChecks.cpp](../Source/MotorcycleSimulator/BalanceChecks.cpp) passed 7,311 simulated steps alongside 16,931 wheel steps. Static loads at 265 kg with grip 1.05, full right for 0.75 s then release for 3 s. Left mirrored within tolerance. Positive values mean right. Early bar is the extreme in the first 150 ms.
+
+| Simulated speed | Early bar | Lean at release | Yaw at release | Lean after recovery |
+| --- | --- | --- | --- | --- |
+| 5 mph | +7.092° | +4.712° | +0.484 rad/s | +0.0008° |
+| 30 mph | −2.373° | +28.583° | +0.458 rad/s | +0.0001° |
+| 60 mph | −0.805° | +27.349° | +0.226 rad/s | +0.0084° |
+
+- At 30 and 60 mph the opposite torque and bar motion appeared on step 1. Lean crossed 1° on steps 19 and 21. Right yaw exceeded 0.02 rad/s on steps 51 and 57. Peak artificial roll support reached 767 N·m at 60 mph. With both aids off at 30 mph a 100 ms right press produced −2.642 N·m, −1.53° bars and +0.055° lean.
+- At 5, 30 and 60 mph 100 ms intent reached 38.64%, 33.03% and 28.10%. All three reached at least 99.99% after 3 s. Sustained reversals and invalid-input recovery passed. At 60 mph a 100 ms tap peaked at 4.70° lean. Scripted angle replay bypassed response settings. A parked 6° perturbation recovered to 0.0002° with support and crossed the fall limit at step 130 without. Sustained loss of both contacts latched.
+- In 250 ms of combined braking after corner entry the speed losses were 2.004 m/s on grip 1.05 and 0.823 m/s on 0.35. Both tires locked in the latter. The first integrated low-grip trial spun out under engine braking before brake application. Limiting assisted lean by both remaining budgets and correcting rear slip brought the same turn and release back under control.
+
+**Runtime.** Serial unattended Development game on Flint Bend. VerifyManual.ps1 -BalanceRide at 30/60/120 Hz passed with 2,852/2,818/2,807 trace rows, no lost rows or capped frames. Two normal cycles, low-grip steering, braking and a third launch with support disabled. The bike reached 55° at 0.667/0.650/0.642 s after the steering command. Starter inhibition, R and parked recovery passed. VerifyManual.ps1 -Lap completed all eight sectors with continuous automated inputs in second. At 30/60 Hz elapsed simulated time from handover was 375.00/374.98 s, maximum lane error 0.491/0.498 m, peak 13.699 m/s and 17.453° lean, no dropped steps.
+
+**Presentation and comparisons.** The initial fall screenshot coincided with a starter tap and recovery timed out with invalid input. Kept that tap in non-capture runs to avoid a stale edge during readback. Repeat -Views passed with 2,739 rows and 1,227 callbacks. Visually checked the helmet lean, balance panel and bike-down prompt at 1600 × 900. Thirteen capped frames including four at startup. Separate -Mixer passed with 2,806 rows, 1,175 callbacks and four capped frames, all at startup. F2 -Tuning -ManualRide -WheelRide with and without -BalanceRide passed at 30 Hz, including named and session import, malformed input rejection and source preservation. At 60 Hz VerifyManual.ps1 -WheelRide and classic passed with 2,204 and 1,848 rows. VerifyRide.ps1 default and -Inputs passed. Profiles, recordings and captures stay local.
+
+**Open.** No foreground rider test, physical controller run, road comparison, human listening assessment, physical validation or crash contact test. The lap controller uses continuous input. Keyboard feel remains a rider judgment. The roll support, passive steering, lateral tire model, upright box and fall cutoffs are provisional. See KI-11 and KI-12.
+
 ## 2026-12-17 — Sprint 05 wheel dynamics and traction
 
 **D01 at 33df8ae.** [Manual.cmd](../README.md#try-wheel-dynamics) now selects independent rotating wheels on the manual MT-07. Classic mode keeps the previous rolling constraint. A bounded implicit impulse solve couples the engine to the rear tire, with separate brake demands, per-wheel support, sprung load transfer and limited lateral grip. [Physics assumptions](PHYSICS_SPEC.md#wheel-dynamics) include the artificial steering and balance assists. F3, fork, swingarm and helmet reflect the completed state. F2 gives wheel mode eight extra controls and a separate preset directory. No changes to rider files, engine installation or the local voice recording.

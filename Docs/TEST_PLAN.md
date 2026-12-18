@@ -106,6 +106,25 @@ Run serially with the Development Editor target. The rendered run starts in the 
 - Both tuning runs must reproduce factory values after changing the tune and repossessing. The legacy pass includes original v1 named and session fixtures and intentionally warns about invalid, newer and mismatched files. Check byte preservation. Never run these fixtures against rider files.
 - Physical H01 checks require the board. Follow the [wiring guide](CONTROLLER_BUILD.md#first-power-up) and [F4 procedure](../README.md#controller-bench). Record the exposed axis and switch numbers, stable center, noise, usable range, repeats, simultaneous actions, session reload, task switching, actual disconnect and reconnect with controls held. Measure input latency independently of poll age. Keep failures open until the actual device passes.
 
+## Countersteering and balance
+
+Use the Win64 Development Editor build. Run serially. Each fixed-rate or lap run includes the [isolated D02 suite](../Source/MotorcycleSimulator/BalanceChecks.cpp) plus the earlier mechanical checks. The [ride harness](../Source/MotorcycleSimulator/ManualVerification.cpp) uses the possessed bike on Flint Bend.
+
+```powershell
+foreach ($hz in 30,60,120) { .\Tools\VerifyManual.ps1 -BalanceRide -Rate $hz }
+.\Tools\VerifyManual.ps1 -Lap -Rate 30
+.\Tools\VerifyManual.ps1 -Lap -Rate 60
+.\Tools\VerifyManual.ps1 -BalanceRide -Views
+.\Tools\VerifyManual.ps1 -BalanceRide -Mixer
+.\Tools\VerifyRide.ps1 -Tuning -ManualRide -WheelRide -BalanceRide -Rate 30
+```
+
+- At 5, 30 and 60 mph apply mirrored 0.75 s pulses on level static loads. At 5 mph expect direct bars. At 30 and 60 require opposite net hand and assist torque and bar angle by step 18 before 1° lean and 0.02 rad/s intended yaw. Require matching magnitudes within 1e−7 in SI. After 3 s release require under 2° roll, 1° bar angle, 0.03 rad/s yaw and 0.2 m/s sideways speed. Check a 100 ms tap, 3 s full travel both ways and invalid input recovery.
+- Compare raw torque signs and zero assistance. Apply 6° roll at rest with and without aid. Require recovery with aid and a latched fall without. Check brief and sustained loss of both patches, fall reset, no stationary motion and angle input under two response settings. Brake mid-turn on grip 1.05 and 0.35. Verify load transfer, combined force, lock and speed loss.
+- Require two manual cycles, a low-grip D press and release before combined braking, then an unassisted third launch, fall and R recovery to parked neutral. Check fresh `Saved/Automation/BalanceRide.csv` (`mt07-balance-1`) for steering, roll, yaw, slip, support, assistance and fall state. Normal supported rows obey wheel constraints. Fallen rows require stopped drive and an actual reset afterward. Require zero fixed-rate step loss. Check separate Lean and Fall images in addition to the wheel views. Compare capture and mixer hitches.
+- The separate lap uses start, launch and shift inputs followed by continuous automated steering and throttle from second gear. No pose corrections. Require one ordered lap, under 1.75 m lateral error, no fall, stalls, collisions, shortcuts or dropped steps. Measure time from handover after the shift. This checks route and control integration. Evaluate helmet feel with the rider separately.
+- In F2 check all 38 settings, independent v5 storage, complete v4 session and named imports, malformed input rejection, unchanged sources and pause behavior. Repeat the v4 tuning check, earlier manual modes, assisted course and input tests. No physical controller or real-world validation implied.
+
 ## Wheel dynamics
 
 Build the Development Editor and run one process at a time. Use the factory wheel setup and isolated automation profiles.

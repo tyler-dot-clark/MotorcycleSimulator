@@ -1,6 +1,6 @@
 # Product roadmap
 
-**v0.3 in progress.** [Sprint 05](CURRENT_SPRINT.md) integrates D01 on the [manual MT-07](../README.md#try-wheel-dynamics). The engine, six-speed gearbox and independent brakes now drive a pair of rotating wheels with load transfer and a limited grip budget. Retain the Sprint 04 ideal rolling comparison, the neutral bench, assisted MT-07 and legacy ride. D02 steering and balance remain open. Continue H01 as hardware arrives. The [backlog](BACKLOG.md) and [known issues](KNOWN_ISSUES.md) distinguish software checks from rider evaluation and physical validation.
+**v0.3 in progress.** [Sprint 06](CURRENT_SPRINT.md) adds D02 to the [manual MT-07](../README.md#try-countersteering). Simulated bar torque, tire slip angles, yaw and roll now interact with D01 wheel loads and braking. The virtual rider is adjustable. Falls end the attempt. Preserve the Sprint 05 wheel and Sprint 04 ideal rolling comparisons. Next test H01 as hardware arrives. D03 and D04 cover measured tires, full contact and steering fidelity. See the [backlog](BACKLOG.md) and [known issues](KNOWN_ISSUES.md) for open evidence.
 
 [Flint Bend](../README.md#flint-bend) brings an early part of R01 forward to support sustained speed, braking and steering comparisons in v0.2. Keep the parking lot for low-speed work. Free-roam networks and traffic remain in v0.7.
 

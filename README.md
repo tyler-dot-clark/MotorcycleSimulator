@@ -6,7 +6,7 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Manual MT-07
 
-Double-click [Manual.cmd](Manual.cmd) for the **manual bike with wheel dynamics on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. The bike starts in neutral with the **engine off**. Click the window, release the controls and **tap I once**. Wait for the engine to catch and the HUD to show NEUTRAL. This mode keeps assisted steering and balance. The drivetrain and engine sound are provisional. Use `.\Manual.cmd classic` or `.\Manual.cmd classiclot` for the Sprint 04 comparison with ideal rolling.
+Double-click [Manual.cmd](Manual.cmd) for the **manual MT-07 with countersteering and balance on Flint Bend**. For the parking lot run `.\Manual.cmd lot` from PowerShell. The bike starts in neutral with the **engine off**. Click the window, release the controls and **tap I once**. Wait for the engine to catch and the HUD to show NEUTRAL. For Sprint 05 steering use `.\Manual.cmd wheels` or `.\Manual.cmd wheelslot`. For Sprint 04 ideal rolling use `.\Manual.cmd classic` or `.\Manual.cmd classiclot`.
 
 1. **Select first.** Hold **C** to pull the clutch. Give it a tenth of a second, then tap **Q**. The pull takes about 75 ms plus frame rounding. Pressing both keys together can miss the shift. Look for **G1**. Keep C held until you are ready.
 2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. While the marker is moving, hold **X** to pause the keyboard release. Watch for **X HELD** and an amber pause marker. Release X to continue. A tap with the lever already released only shows a hint. X has no effect on an assigned USB clutch. Press C to pull the lever again. **W** requests full throttle.
@@ -15,13 +15,22 @@ Double-click [Manual.cmd](Manual.cmd) for the **manual bike with wheel dynamics 
 5. **Restart.** After a stall hold C and tap **I**. After **K** (kill), release all controls, tap and release I to rearm, then tap I again to start. Hold C for the second tap if in gear. **R** returns to neutral. It restores idle after riding or stalling and leaves a parked or killed engine off. **Home** on Flint Bend starts a fresh run.
 6. **Tune.** Open **F2 → Clutch** to change first bite, full capacity, torque limit, stall threshold, digital release time and engine volume. The percentages are lever pull, with 100% fully pulled. **F3** shows clutch torque and slip RPM. Release the controls after leaving a menu. Pull C again to reconnect drive if the HUD says INHIBITED.
 
-The wheel ride starts with factory settings and keeps 39 settings and notes under `Saved/Tuning/Wheels`. To bring over a previous setup, use **F2 → Presets → Import last manual session** or choose a named classic manual preset. The eight wheel settings start at factory values on import. Check the result before resuming or saving a new preset. The 31-setting classic manual files in `Saved/Tuning/Manual` stay untouched. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
+Sprint 06 keeps 38 settings and notes under `Saved/Tuning/Balance`. Use **F2 → Presets → Import last wheel session** or import a named Sprint 05 setup. This copies 30 shared settings and notes, starts the eight new handling settings at factory values and leaves the original alone. Save under a new name to compare changes.
+
+The Sprint 05 comparison starts with factory settings and keeps 39 settings and notes under `Saved/Tuning/Wheels`. To bring over a previous setup, use **F2 → Presets → Import last manual session** or choose a named classic manual preset. The eight wheel settings start at factory values on import. Check the result before resuming or saving a new preset. The 31-setting classic manual files in `Saved/Tuning/Manual` stay untouched. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
 
 **Quick sound check.** Once idling in neutral, press **K** to hear shutdown. Release all controls. Tap and release **I** to rearm, then tap **I** again to start. Let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, a repeating strong and soft note at the limiter and a falling note. The optional local recording supplies the starter, first firing, idle and shutdown. Higher revs and the fallback voice use synthesis. Use **F2 → Clutch** to set the level. In a manual ride, let go of W while staying in gear. Listen for the pitch to follow RPM down with the road speed. Pull C and listen for a quicker drop to idle. The [manual test](Docs/TEST_PLAN.md#manual-ride-and-audio) also writes a 12-second third-gear example to `Saved/Automation/MT07Coast.wav`.
 
 For an 11-second preview of the local mix, play `Saved/Automation/MT07Ignition.wav` after the manual test. Keep `Saved/EngineAudio/MT07-v1.wav` when cleaning generated files. It contains private audio and is absent from Git. See [audio setup](Docs/ARCHITECTURE.md#manual-drivetrain-and-audio).
 
 **Read the blue-violet dash.** Speed in mph is on the right. A center dash and green lamp mean neutral. The red lamp indicates zero engine RPM. The bottom bar reads in thousands of RPM. The HUD retains numeric RPM. The left side shows local time and session trip miles. The trip continues across resets and excludes checkpoint jumps. The full fuel bars are decorative.
+
+### Try countersteering
+
+1. Start with **Balance assist** at 100%. Press **F3** to see separate Bars and Lean markers. Positive means right. At walking speed **A/D** turn the bars directly. At about 30 mph on Winchester Road, briefly press **D**. Look for the bars to move left first, then the bike to lean and turn right. **A** mirrors this. The virtual rider manages the initial push and the steering correction.
+2. Try a short tap, a longer hold and a release. A tap gives a smaller request at higher speed. A hold still reaches full intent. Actual lean and path depend on speed, available grip and braking. The bar marker magnifies the first 10° either way. Read the number for larger angles.
+3. **F2 → Handling** separates turn response, release response, parking steer and lean request. Reduce assistance in small steps. At zero, the keys request steering torque and the virtual rider stops catching the bike. You may need opposite input to recover. This is experimental.
+4. **BIKE DOWN** stops the attempt. Release all controls, press and release **R**, then tap **I** to start again. If the HUD requests rearming, follow that prompt first. The tip limit, slide cutoff and automated support are simulator aids.
 
 ### Try wheel dynamics
 
@@ -30,7 +39,7 @@ For an 11-second preview of the local mix, play `Saved/Automation/MT07Ignition.w
 3. On the Winchester straight, compare **Space**, **S** and both together from the same indicated speed with the clutch pulled. Watch front load and fork compression rise. Negative slip indicates braking. A LOCK alert means that wheel has stopped rotating while the bike is still moving.
 4. Stop and open **F2 → Wheels**. Save the current setup, change **Road grip** from **1.05** to **0.35** and repeat. This changes the whole surface. Try a gentle turn, then add braking to see the remaining grip for steering decrease. Restore your setup afterward. The session saves on resume.
 
-This is a [provisional model](Docs/PHYSICS_SPEC.md#wheel-dynamics) with assisted steering and balance. There is no ABS, traction control, terrain change, fall or crash simulation. Simulated stopping distances are unsuitable for real-world decisions.
+The [tire model](Docs/PHYSICS_SPEC.md#wheel-dynamics) and [balance model](Docs/PHYSICS_SPEC.md#countersteering-and-balance) are provisional. There is no ABS, traction control, grade change or impact physics. Simulated stopping distances are unsuitable for real-world decisions.
 
 ## Flint Bend
 
