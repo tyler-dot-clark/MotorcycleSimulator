@@ -116,7 +116,17 @@ struct FFlintImpl
 			{
 				const bool bSteep=FMath::Abs(N.Z)<.64;
 				const bool bYZ=bSteep && FMath::Abs(N.X)>FMath::Abs(N.Y);
-				Item.UV0=FVector2D(bYZ ? V.Y : V.X,bSteep ? -V.Z : V.Y);
+				// Mesh UVs can be packed as half floats. At county distances adjacent
+				// shoulder vertices then quantize to one texel. Rebase the whole face
+				// by integer repeats to preserve world phase, even across tile borders.
+				// Metres per repeat match the two solid() graphs in CreateCountyArt.py.
+				const double Period=Layer==ECountyLayer::Rock ? 4.2 : 3.4;
+				auto Local=[Period](double Coord,double Anchor)
+				{
+					return Coord-Period*FMath::FloorToDouble(Anchor/Period);
+				};
+				Item.UV0=FVector2D(bYZ ? Local(V.Y,A.Y) : Local(V.X,A.X),
+					bSteep ? Local(-V.Z,-A.Z) : Local(V.Y,A.Y));
 				Item.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(bYZ ? FVector::RightVector : FVector::ForwardVector,N).GetSafeNormal(),false);
 			}
 			Section.SectionLocalBox+=Item.Position;
