@@ -32,6 +32,9 @@ void UAssistedRide::Reset(const FTransform& Start)
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
 	bBlocked = false;
+	bLeftPavement = false;
+	if (bCounty)
+		CountyPose=FCounty::Get().Locate(Start.GetLocation()*.01-FVector(0,0,.96),Start.GetRotation().GetForwardVector(),{});
 	GetOwner()->SetActorTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
@@ -148,7 +151,20 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			FRotator Next(0., Heading.Yaw + Yaw, 0.);
 			FVector Delta = FRotator(bGrades ? Heading.Pitch : 0., Heading.Yaw + Yaw * .5, 0.).RotateVector(
 				FVector(Speed, UsesBalance() ? Balance().SideMps : 0., 0.)) * (Step * 100.);
-			if (bGrades)
+			FCountyPosition Proposed;
+			if (bCounty)
+			{
+				Proposed=FCounty::Get().Locate((From+Delta)*.01-FVector(0,0,.96),Next.Vector(),CountyPose);
+				if (!Proposed.bValid)
+				{
+					bLeftPavement=true;
+					StopOffRoad();
+					break;
+				}
+				Delta.Z=Proposed.Z*100.+96.-From.Z;
+				Next.Pitch=FMath::RadiansToDegrees(FMath::Atan(Proposed.Grade));
+			}
+			else if (bGrades)
 			{
 				const auto& Route=FFlintRoute::Get();
 				const auto Point=Route.Nearest((From+Delta)*.01);
@@ -163,6 +179,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				FHitResult Hit;
 				Bike->SetActorLocationAndRotation(From + Delta, Next, true, &Hit);
 				bBlocked = Hit.bBlockingHit;
+				if (bCounty && !bBlocked) CountyPose=Proposed;
 				TravelCm += FVector::Dist2D(From, Bike->GetActorLocation());
 			}
 			if (bBlocked)

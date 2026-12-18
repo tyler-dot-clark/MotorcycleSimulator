@@ -147,9 +147,8 @@ namespace ValleyRoad
 		}
 	}
 
-	void Bridge(FFlintScene& S,double Y,bool bTruss)
+	void BridgeDeck(FFlintScene& S,FVector Center,bool bTruss,const TCHAR* Name)
 	{
-		const FVector Center=FFlintRoute::Get().Nearest({0.,Y,0.}).P;
 		S.Box(Center-Up*.385,{111.,10.95,.711},Cement);
 		for (double X : {-49.,-28.,0.,28.,49.})
 		{
@@ -200,10 +199,15 @@ namespace ValleyRoad
 			for (double V : {-1.1,1.1}) S.Box(Label+FVector(0.,V,-1.42),{.086,.086,2.67},Zinc);
 			S.Box(Label,{.084,3.13,.847},Paint);
 			S.Box(Label+FVector(-Side*.048,0.,0.),{.028,3.054,.773},{.013f,.139f,.075f});
-			S.Text(Label+FVector(-Side*.077,0.,.015),Side>0. ? 180. : 0.,.438,TEXT("Flint River"),Paint);
+			S.Text(Label+FVector(-Side*.077,0.,.015),Side>0. ? 180. : 0.,.438,Name,Paint);
 			S.Reserve(Label,1.8);
 		}
 		if (bTruss) Truss(S,Center);
+	}
+
+	void Bridge(FFlintScene& S,double Y,bool bTruss)
+	{
+		BridgeDeck(S,FFlintRoute::Get().Nearest({0.,Y,0.}).P,bTruss,TEXT("Flint River"));
 	}
 
 	void Chevron(FFlintScene& S, const FFlintPoint& Site, double Outside)

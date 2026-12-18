@@ -1,0 +1,58 @@
+#pragma once
+#include "FlintScene.h"
+
+// Metres, X east, Y south. Sample tangents are unit length in plan view.
+struct FCountyEdge
+{
+	FString Id; // two letters e.g. AB. Travel A to B increases D.
+	FString Name;
+	int32 A=0, B=0;
+	double Length=0.;
+	TArray<FFlintPoint> Samples;
+	FFlintPoint At(double D) const;
+	double Grade(double D) const;
+	int32 Other(int32 Node) const { return Node==A ? B : A; }
+	FFlintPoint Out(int32 Node,double Distance) const; // points away from Node
+	bool bLot=false; // paved apron at A end, right of road
+	bool bBridge=false; // centered at X=0
+};
+struct FCountyNode
+{
+	FString Id; // single letter
+	FString Name;
+	FVector P;
+	TArray<int32> Edges;
+	TArray<FVector> Polygon;
+};
+struct FCountyPosition
+{
+	int32 Edge=0, Node=INDEX_NONE, Direction=1;
+	double D=0., Offset=0., Z=0., Grade=0.;
+	bool bValid=false, bLot=false;
+};
+struct FCounty
+{
+	TArray<FCountyNode> Nodes;
+	TArray<FCountyEdge> Edges;
+	double Length=0.;
+	static const FCounty& Get();
+	FCounty();
+	int32 FindEdge(const TCHAR* Id) const;
+	int32 FindNode(const TCHAR* Id) const;
+	FCountyPosition Locate(FVector P,FVector Heading,const FCountyPosition& Last) const;
+	FTransform Spawn(int32 Edge,double Distance,int32 Direction=1) const;
+	double Ground(FVector P) const;
+	double Clearance(FVector P) const;
+private:
+	TMap<FIntPoint,TArray<FIntPoint>> Grid;
+	FCountyPosition Nearest(FVector P, bool bSurface, int32 Prefer) const;
+};
+namespace County
+{
+	constexpr double Cut=18., HalfWidth=5.5;
+	bool Enabled();
+	void BuildRoads(FFlintScene& S);
+	void BuildPlaces(FFlintScene& S);
+	void BuildTerrain(FFlintScene& S);
+	void BuildForest(FFlintScene& S);
+}

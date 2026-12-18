@@ -1,0 +1,326 @@
+#include "County.h"
+
+namespace ValleyRoad
+{
+	void BridgeDeck(FFlintScene& S,FVector Center,bool bTruss,const TCHAR* Name);
+}
+
+namespace CountyRoads
+{
+	const FVector Up=FVector::UpVector;
+	const FLinearColor White(.786f,.766f,.712f);
+	const FLinearColor Gold(.873f,.499f,.036f);
+	const FLinearColor Tar(.119f,.119f,.115f);
+	const FLinearColor Black(.015f,.019f,.021f);
+	const FLinearColor Green(.009f,.131f,.062f);
+	const FLinearColor Blue(.009f,.072f,.169f);
+	const FLinearColor Zinc(.285f,.302f,.324f);
+	const FLinearColor Rim(.458f,.479f,.502f);
+
+	void Pave(FFlintScene& S,const FCountyEdge& Road)
+	{
+		FRandomStream Noise(7645+Road.Samples.Num());
+		const bool bLocal=Road.Id==TEXT("WH") || Road.Id==TEXT("LG") || Road.Id==TEXT("BK");
+		const bool bTown=Road.Id==TEXT("AW") || Road.Id==TEXT("WG");
+		double NextReflector=32.;
+		for (int32 I=1;I<Road.Samples.Num();++I)
+		{
+			const FFlintPoint& A=Road.Samples[I-1];
+			const FFlintPoint& B=Road.Samples[I];
+			if (A.D<County::Cut-.001 || B.D>Road.Length-County::Cut+.001) continue;
+			const double D=.5*(A.D+B.D);
+			const bool bDeck=Road.bBridge && FMath::Abs(A.P.X+B.P.X)<108.;
+			const double Margin=FMath::Min(D,Road.Length-D)-County::Cut;
+			const double Blend=FMath::SmoothStep(0.,45.,Margin);
+			const float Fade=Noise.FRandRange(.857f,.997f);
+			const FLinearColor Asphalt=bDeck ? FLinearColor(.254f,.242f,.214f) :
+				bLocal ? FLinearColor(.159f,.152f,.131f) : A.P.Z>25. ? FLinearColor(.093f,.098f,.101f) : Tar;
+			const FLinearColor Base=FMath::Lerp(Tar,Asphalt,float(Blend))*float(.985+.031*FMath::Sin(.051*D)+Noise.FRand()*.027);
+			// Contiguous paint and tire tracks stay in the pavement plane, including on the grades.
+			auto Strip=[&](double L,double R,FLinearColor Color,double ZL=0.,double ZR=0.)
+			{
+				S.Quad(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,Color);
+			};
+			const double Edge=bLocal ? 3.36 : 3.81;
+			const bool bDashed=bLocal && !bDeck && Margin>33.;
+			if (bDashed) Strip(-.17,.17,I%4==1 ? Gold*Fade : Base);
+			else
+			{
+				Strip(-.17,-.055,Gold*Fade);
+				Strip(-.055,.055,Base*.84f);
+				Strip(.055,.17,Gold*Fade);
+			}
+			for (double Side : {-1.,1.})
+			{
+				const bool bApron=Road.bLot && Side>0. && D>36. && D<92.;
+				auto Lane=[&](double L,double R,FLinearColor Color,double Drop=0.)
+				{
+					if (Side>0.) Strip(L,R,Color,0.,Drop);
+					else Strip(-R,-L,Color,Drop,0.);
+				};
+				Lane(.17,2.43,Base);
+				Lane(2.43,2.86,Base*.887f);
+				Lane(2.86,Edge,Base);
+				Lane(Edge,Edge+.115,bApron || bDashed ? Base : White*Fade);
+				if (bDeck || bTown || bApron)
+					Lane(Edge+.115,County::HalfWidth,Base*1.048f);
+				else
+				{
+					Lane(Edge+.115,County::HalfWidth,FLinearColor(.221f,.19f,.151f)*Fade,-.04*FMath::SmoothStep(0.,3.,Margin));
+				}
+			}
+			if (D>=NextReflector && !bDashed && !bDeck)
+			{
+				S.Box(A.P+.012*Up,{.128,.082,.018},Black,A.T.Rotation().Yaw);
+				S.Box(A.P+.021*Up,{.136,.067,.014},Gold,A.T.Rotation().Yaw);
+				NextReflector=D+14.;
+			}
+		}
+	}
+
+	void Arrow(FFlintScene& S,FVector P,FVector Along,FVector Facing)
+	{
+		const FVector W=FVector::CrossProduct(Facing,Along);
+		S.Quad(P-Along*.28-W*.053,P+Along*.05-W*.053,P+Along*.05+W*.053,P-Along*.28+W*.053,White);
+		S.Tri(P-W*.196,P+Along*.308,P+W*.196,White);
+	}
+
+	void Stop(FFlintScene& S,const FFlintPoint& Out)
+	{
+		const FVector T=Out.T, R=Out.R;
+		const FVector Bar=Out.P+Up*.009;
+		S.Quad(Bar-R*3.77,Bar-R*3.77+T*.425,Bar-R*.21+T*.425,Bar-R*.21,White);
+		const FVector P=Out.P-R*5.92+Up*2.06;
+		S.Box(P-Up*1.03,{.078,.078,2.7},Zinc);
+		const double Yaw=T.Rotation().Yaw;
+		for (int32 I=0;I<8;++I)
+		{
+			const double A=(I+.5)*.25*UE_DOUBLE_PI;
+			const double B=A+.25*UE_DOUBLE_PI;
+			const FVector U=R*FMath::Cos(A)+Up*FMath::Sin(A);
+			const FVector V=R*FMath::Cos(B)+Up*FMath::Sin(B);
+			const FVector Face=P+T*.067;
+			const FVector Inner=Face+T*.009;
+			S.Tri(Face,Face+U*.575,Face+V*.575,White);
+			S.Tri(Inner,Inner+U*.534,Inner+V*.534,{.66f,.012f,.009f});
+		}
+		S.Text(P+T*.095,Yaw,.316,TEXT("STOP"),White);
+		S.Reserve(P,1.1);
+	}
+
+	// One roadside guide in advance of each decision, in both directions of travel.
+	// Arrows use the actual angle at the mouth so a fork reads differently from a T.
+	void Sign(FFlintScene& S,const FCounty& Map,int32 NodeIndex,int32 Inbound)
+	{
+		const auto& Node=Map.Nodes[NodeIndex];
+		const auto& Approach=Map.Edges[Inbound];
+		const auto At=Approach.Out(NodeIndex,38.);
+		const FVector P=At.P-At.R*8.86;
+		const FVector T=At.T;
+		const FVector R=-At.R;
+		const double Yaw=T.Rotation().Yaw;
+		struct FExit
+		{
+			double Angle;
+			int32 Node;
+			double Miles;
+		};
+		TArray<FExit,TInlineAllocator<4>> Exits;
+		for (int32 I : Node.Edges)
+		{
+			if (I==Inbound) continue;
+			const auto& Edge=Map.Edges[I];
+			const FVector Heading=Edge.Out(NodeIndex,County::Cut).T;
+			const double Theta=FMath::Atan2(Heading.Dot(R),Heading.Dot(-T));
+			Exits.Add(FExit{Theta,Edge.Other(NodeIndex),Edge.Length/1609.344});
+		}
+		Exits.Sort([](const FExit& A,const FExit& B) { return A.Angle<B.Angle; });
+		const double Height=.87+Exits.Num()*.825;
+		const FVector Center=P+Up*(1.76+Height*.5);
+		for (double Y : {-2.45,2.45})
+		{
+			S.Box(Center+R*Y-T*.135-Up*1.13,{.16,.13,Height+2.09},Zinc,Yaw);
+			S.Box(P+R*Y+Up*.124,{.29,.28,.41},Rim,Yaw);
+		}
+		S.Box(Center,{.145,6.49,Height+.09},White,Yaw);
+		S.Box(Center+T*.079,{.035,6.38,Height},Green,Yaw);
+		const FVector Header=Center+Up*(Height*.5-.406);
+		S.Box(Header+T*.105,{.028,6.38,.813},Blue,Yaw);
+		S.Text(Header+T*.139,Yaw,.566,Node.Name.ToUpper(),White);
+		for (int32 I=0;I<Exits.Num();++I)
+		{
+			const FExit& Exit=Exits[I];
+			const FVector Row=Header+T*.126-Up*((I+1)*.825);
+			S.Text(Row-R*.25,Yaw,.527,Map.Nodes[Exit.Node].Name,White);
+			S.Text(Row+R*2.485,Yaw,.415,FString::Printf(TEXT("%.1f mi"),Exit.Miles),White);
+			Arrow(S,Row-R*2.73,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T);
+		}
+		S.Reserve(P,4.);
+	}
+
+	void Intersection(FFlintScene& S,const FCounty& Map,int32 Index)
+	{
+		const auto& Node=Map.Nodes[Index];
+		for (int32 I=0;I<Node.Polygon.Num();++I)
+		{
+			const FVector A=Node.Polygon[I];
+			const FVector B=Node.Polygon[(I+1)%Node.Polygon.Num()];
+			S.Tri(Node.P,A,B,Tar);
+		}
+		// Leave the most nearly straight pair uninterrupted. Use an all-way stop
+		// at a true Y, where no two arms form an obvious priority road.
+		int32 MainA=INDEX_NONE, MainB=INDEX_NONE;
+		double Best=-.63;
+		for (int32 A : Node.Edges)
+		{
+			const FVector Forward=Map.Edges[A].Out(Index,County::Cut).T;
+			for (int32 B : Node.Edges)
+			{
+				const double Alignment=Forward.Dot(Map.Edges[B].Out(Index,County::Cut).T);
+				if (Alignment<Best)
+				{
+					Best=Alignment;
+					MainA=A;
+					MainB=B;
+				}
+			}
+		}
+		for (int32 I : Node.Edges)
+		{
+			const auto& Edge=Map.Edges[I];
+			if (Node.Edges.Num()>2)
+			{
+				Sign(S,Map,Index,I);
+				if (I!=MainA && I!=MainB) Stop(S,Edge.Out(Index,20.));
+			}
+			if (Node.Id!=TEXT("W")) continue;
+			const auto Cross=Edge.Out(Index,County::Cut);
+			for (int32 J=-5;J<=5;++J)
+			{
+				const FVector A=Cross.P-Cross.T*2.+Cross.R*(J*.68-.216)+Up*.008;
+				const FVector B=A+Cross.T*1.85;
+				S.Quad(A,B,B+Cross.R*.432,A+Cross.R*.432,White);
+			}
+		}
+	}
+
+	// Two faces on one post. The same outside hazard points right going
+	// one way and left going the other.
+	void Chevron(FFlintScene& S,const FFlintPoint& Site,double Side)
+	{
+		const FVector P=Site.P+Site.R*(Side*5.91)+Up*1.82;
+		const double Yaw=Site.T.Rotation().Yaw;
+		S.Box(P-Up*1.07,{.072,.084,2.35},Zinc,Yaw);
+		S.Box(P,{.114,.782,.983},Black,Yaw);
+		const FVector Out=Site.R*(Side*.295);
+		for (double Face : {-1.,1.})
+		{
+			const FVector Panel=P+Site.T*(Face*.073);
+			S.Box(Panel,{.047,.72,.912},Gold,Yaw);
+			const FVector Tip=Panel-Out+Site.T*(Face*.031);
+			for (double V : {-.437,.437})
+			{
+				const FVector Tail=Tip+Out+Up*V;
+				S.Quad(Tip,Tail,Tail+Out,Tip+Out,Black);
+			}
+		}
+		S.Reserve(P,.86);
+	}
+
+	void Roadside(FFlintScene& S,const FCountyEdge& Edge)
+	{
+		double LastChevron=-80.;
+		for (double D=60.;D<Edge.Length-60.;D+=4.)
+		{
+			const auto A=Edge.At(D);
+			if ((Edge.bBridge && FMath::Abs(A.P.X)<100.) || (Edge.bLot && D<=110.)) continue;
+			const double Curve=Edge.At(D-27.).R.Dot(Edge.At(D+27.).T);
+			const double Magnitude=FMath::Abs(Curve);
+			if (Magnitude>.179 && (A.P.Z>15. || Magnitude>.335))
+			{
+				const double Side=Curve>0. ? -1. : 1.;
+				const auto B=Edge.At(D+4.);
+				const FVector P=A.P+A.R*(Side*5.08)+Up*.546;
+				const FVector Q=B.P+B.R*(Side*5.08)+Up*.546;
+				S.Beam(P,Q,.174,.284,Zinc,true);
+				S.Beam(P+Up*.127,Q+Up*.127,.206,.054,Rim);
+				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw);
+				if (Magnitude>.289 && D-LastChevron>=24.)
+				{
+					Chevron(S,A,Side);
+					LastChevron=D;
+				}
+			}
+			else if (FMath::Fmod(D,60.)==0. && A.P.X>0.)
+			{
+				for (double Side : {-1.,1.})
+				{
+					const FVector P=A.P+A.R*(Side*5.31);
+					const double Yaw=A.T.Rotation().Yaw;
+					S.Box(P+Up*.31,{.07,.093,.869},White,Yaw);
+					S.Box(P+Up*.603,{.083,.109,.215},Black,Yaw);
+					S.Box(P+Up*.602,{.093,.073,.088},White,Yaw);
+				}
+			}
+		}
+	}
+
+	void Bridge(FFlintScene& S,const FCountyEdge& Edge)
+	{
+		// All four bridge centers are straight and level either side of X=0.
+		const bool bMill=Edge.Id==TEXT("KL");
+		const bool bDam=Edge.Id==TEXT("SF");
+		const auto* Mid=Edge.Samples.FindByPredicate([](const FFlintPoint& A) { return FMath::Abs(A.P.X)<12.; });
+		if (!Mid) return;
+		const FVector Center(0.,Mid->P.Y,Mid->P.Z);
+		ValleyRoad::BridgeDeck(S,Center,Edge.Id==TEXT("AB"),
+			bMill ? TEXT("Mill Bridge") : bDam ? TEXT("Lookout Dam") : TEXT("Flint River"));
+		for (double Side : {-1.,1.})
+		{
+			const FVector Rail=Center+FVector(0.,Side*4.64,0.);
+			if (bMill)
+			{
+				const FLinearColor Iron(.047f,.126f,.122f);
+				for (int32 I=-10;I<10;++I)
+				{
+					const FVector A=Rail+FVector(I*5.,0.,1.01);
+					const FVector B=A+FVector(5.,0.,0.);
+					const FVector Crown=(A+B)*.5+Up*1.84;
+					S.Beam(A,Crown,.216,.166,Iron);
+					S.Beam(Crown,B,.216,.166,Iron);
+					S.Beam(A+Up*1.84,B+Up*1.84,.254,.217,Iron);
+					S.Box(Crown,{.468,.286,.264},Iron);
+				}
+			}
+			if (bDam)
+			{
+				for (int32 I=-2;I<=2;++I)
+				{
+					const FVector P=Rail+FVector(I*22.,0.,1.);
+					const FVector Q=P+Up*5.71;
+					const FVector Tip=Q+FVector(0.,-Side*1.43,.36);
+					S.Cylinder(P+Up*2.85,.085,5.74,Zinc);
+					S.Rod(Q,Tip,.057,Zinc);
+					S.Box(Tip,{.36,.74,.188},Black);
+					S.Box(Tip-Up*.102,{.323,.637,.063},White);
+				}
+			}
+		}
+	}
+}
+
+void County::BuildRoads(FFlintScene& S)
+{
+	const auto& Map=FCounty::Get();
+	const bool bBefore=S.bCastLandscapeShadows;
+	S.bCastLandscapeShadows=false;
+	for (const auto& Edge : Map.Edges) CountyRoads::Pave(S,Edge);
+	for (int32 I=0;I<Map.Nodes.Num();++I) CountyRoads::Intersection(S,Map,I);
+	S.bCastLandscapeShadows=true;
+	for (const auto& Edge : Map.Edges)
+	{
+		if (Edge.bBridge) CountyRoads::Bridge(S,Edge);
+		CountyRoads::Roadside(S,Edge);
+	}
+	S.bCastLandscapeShadows=bBefore;
+}

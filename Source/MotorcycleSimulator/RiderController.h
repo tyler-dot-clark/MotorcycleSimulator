@@ -11,6 +11,7 @@ class FRideTuning;
 class SRideTuning;
 class SRiderBench;
 struct FRiderRig;
+struct FCountyMap;
 
 UCLASS()
 class MOTORCYCLESIMULATOR_API ARiderController : public APlayerController
@@ -25,6 +26,9 @@ public:
 	FRiderBuffer Events;
 	TSharedPtr<FRiderRig> Rig;
 	bool IsBenchOpen() const { return Controls.IsValid(); }
+	bool IsMapOpen() const { return bMapOpen; }
+	bool MapNeedsStop() const { return FPlatformTime::Seconds() < MapWarningUntil; }
+	const FCountyMap* GetCountyMap() const { return Atlas.Get(); }
 	void CloseControls(bool bUseDevice);
 	void TickControls();
 	bool UsingUsb() const;
@@ -65,6 +69,9 @@ private:
 	TSharedPtr<SRideTuning> Panel;
 	bool bTelemetry = false;
 	bool bHidePanels = false;
+	bool bMapOpen = false;
+	double MapWarningUntil = 0.;
+	TSharedPtr<FCountyMap> Atlas;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float ThrottleUnitsPerSecond = 9.f;

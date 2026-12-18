@@ -600,6 +600,12 @@ void APracticeGameMode::StartPlay()
 {
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+	{
+		extern void StartCountyVerification(APracticeGameMode* Mode);
+		StartCountyVerification(this);
+		return;
+	}
 	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("ManualTest")))
 	{
 		extern void StartManualVerification(APracticeGameMode* Mode);

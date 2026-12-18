@@ -194,6 +194,21 @@ namespace FlintHomes
 		}
 	};
 
+	void CountyParcel(FFlintScene& S, FFlintPoint P, double Side, int32 Style)
+	{
+		const FParcel Lot{S,P,Side};
+		if (Style<0) Lot.Farm();
+		else Lot.Home(Style,19.+(Style*7)%9);
+		// A closed farm gate distinguishes private driveways from the six public lots.
+		const double X=Style<0 ? 0. : Style%2 ? 8.75 : -8.75;
+		for (double Sign : {-1.,1.})
+		{
+			Lot.Block({X+Sign*2.5,10.,.64},{.19,.19,1.67},Oak);
+			Lot.Block({X,10.,.82+Sign*.36},{5.,.12,.14},Ivory);
+			S.Beam(Lot.At(X+Sign*2.5,10.,.46),Lot.At(X-Sign*2.5,10.,1.18),.08,.08,Ivory);
+		}
+	}
+
 	// Follow the centerline rather than the tangent for extended fences and power runs.
 	double Station(const FFlintScene& Scene, double X, double Y)
 	{

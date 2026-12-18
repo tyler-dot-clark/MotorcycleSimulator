@@ -1,5 +1,6 @@
 #include "FlintScene.h"
 #include "Valley.h"
+#include "County.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "StaticMeshAttributes.h"
 #include "MeshDescription.h"
@@ -262,7 +263,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	// use Chaos collision. A distance limit stops the bike before it can explore off-road.
 	FFlintImpl Impl(Owner,Cube,Cylinder,Base);
 	const FFlintRoute& Route=FFlintRoute::Get();
-	if (Route.bValley)
+	if (Route.bValley || County::Enabled())
 	{
 		auto* Clouds=NewObject<UVolumetricCloudComponent>(&Owner);
 		Clouds->SetupAttachment(Owner.GetRootComponent());
@@ -294,7 +295,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		UE_LOG(LogTemp,Error,TEXT("Flint Bend surface material missing"));
 		return;
 	}
-	if (Route.bValley)
+	if (Route.bValley || County::Enabled())
 	{
 		// A query-only ribbon under both contact patches. Sweeps ignore the ribbon
 		// and still hit the structural barriers. Render geometry stays collision free.
@@ -306,7 +307,40 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		Support->SetCastShadow(false);
 		TArray<FVector> Verts;
 		TArray<int32> Indices;
-		for (const auto& A : Route.Road)
+		if (County::Enabled())
+		{
+			const auto& Map=FCounty::Get();
+			for (const auto& N : Map.Nodes)
+			{
+				const int32 I=Verts.Add(N.P*100.);
+				for (auto V : N.Polygon) Verts.Add(V*100.);
+				for (int32 K=0;K<N.Polygon.Num();++K)
+					Indices.Append({I,I+1+(K+1)%N.Polygon.Num(),I+1+K});
+				S.Reserve(N.P,32.);
+			}
+			for (const auto& E : Map.Edges)
+			{
+				for (int32 J=1;J<E.Samples.Num()-1;++J)
+				{
+					const auto& A=E.Samples[J];
+					const int32 I=Verts.Num();
+					Verts.Add((A.P-A.R*County::HalfWidth)*100.);
+					Verts.Add((A.P+A.R*County::HalfWidth)*100.);
+					if (J>1) Indices.Append({I-2,I-1,I,I,I-1,I+1});
+				}
+				if (E.bLot)
+				{
+					const auto A=E.At(36.), B=E.At(92.);
+					const FVector P=A.P+A.R*5.5, Q=B.P+B.R*5.5, R=B.P+B.R*33., T=A.P+A.R*33.;
+					const int32 I=Verts.Num();
+					Verts.Append({P*100.,Q*100.,R*100.,T*100.});
+					Indices.Append({I,I+2,I+1,I,I+3,I+2});
+					S.Quad(P,Q,R,T,{.156f,.152f,.143f});
+					S.Reserve((P+R)*.5,36.);
+				}
+			}
+		}
+		else for (const auto& A : Route.Road)
 		{
 			const int32 I=Verts.Num();
 			const int32 J=(I+2)%(Route.Road.Num()*2);
@@ -320,6 +354,18 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		if (!Impl.Foliage)
 		{
 			UE_LOG(LogTemp,Error,TEXT("Valley foliage material missing"));
+			return;
+		}
+		if (County::Enabled())
+		{
+			County::BuildTerrain(S);
+			County::BuildRoads(S);
+			S.bCastLandscapeShadows=true;
+			County::BuildPlaces(S);
+			County::BuildForest(S);
+			Impl.Register(Material);
+			UE_LOG(LogTemp,Display,TEXT("County world triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
+				Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Plants.Num(),FPlatformTime::Seconds()-Start);
 			return;
 		}
 		Valley::BuildLand(S);

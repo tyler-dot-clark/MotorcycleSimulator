@@ -67,19 +67,18 @@ namespace ValleyFarms
 		}
 	}
 
-	void TradingPost(FFlintScene& S)
+	void TradingPost(FFlintScene& S, FVector Origin, bool bCounty)
 	{
 		// The opening straight runs due east. Ground and deck are level here.
-		const FVector Origin=Valley::Ground(S.At(43.),5.5);
 		auto Box = [&](FVector Local, FVector Size, FLinearColor Color)
 		{
 			S.Box(Origin+Local,Size,Color);
 		};
 		S.Reserve(Origin+FVector(0,14,0),28.);
 		const FLinearColor Concrete(.315f,.298f,.277f);
-		Box({0,14,-.075},{44,28,.19},Concrete);
-		Marquee(S,Origin+FVector(-15,3.4,0));
-		for (int32 I=-6; I<=6; ++I)
+		if (!bCounty) Box({0,14,-.075},{44,28,.19},Concrete);
+		Marquee(S,Origin+(bCounty ? FVector(-31,-8,0) : FVector(-15,3.4,0)));
+		for (int32 I=-6; !bCounty && I<=6; ++I)
 		{
 			const double X=I*2.86;
 			if (FMath::Abs(I)<2) continue;
@@ -121,10 +120,11 @@ namespace ValleyFarms
 		}
 
 		// An upswept canopy over the two islands.
+		const double Island=bCounty ? 9.91 : 5.91;
 		for (double Side : {-1.,1.})
 		{
-			const FVector Root=Origin+FVector(5.25*Side,5.91,0);
-			S.Box(Root+FVector(0,0,.1),{4.5,1.4,.2},Cream);
+			const FVector Root=Origin+FVector(5.25*Side,Island,0);
+			S.Box(Root+FVector(0,0,.1),{4.5,1.4,.2},Cream,0.,bCounty);
 			S.Cylinder(Root+FVector(0,0,2.67),.16,5.34,Aqua);
 			for (double Sign : {-1.,1.})
 			{
@@ -132,7 +132,7 @@ namespace ValleyFarms
 				S.Cylinder(Root+FVector(1.98*Sign,0,.47),.095,.92,RoadGold);
 				S.Beam(Root+FVector(0,0,3.68),Root+FVector(Sign*2.5,0,5.31+Side*Sign*.27),.14,.19,Aqua);
 			}
-			const FVector A=Origin+FVector(0,5.91,4.85);
+			const FVector A=Origin+FVector(0,Island,4.85);
 			const FVector B=A+FVector(10.62*Side,0,1.05);
 			S.Beam(A,B,8.,.49,Aqua);
 			S.Beam(A,B,8.04,.2,Cream);
@@ -241,7 +241,7 @@ void Valley::BuildFarms(FFlintScene& S)
 	const bool bBefore=S.bCastLandscapeShadows;
 	S.bCastLandscapeShadows=true;
 	FlintHomes::WesternLots(S);
-	ValleyFarms::TradingPost(S);
+	ValleyFarms::TradingPost(S,Valley::Ground(S.At(43.),5.5),false);
 	ValleyFarms::PowerCut(S);
 	ValleyFarms::Hayfield(S);
 	S.bCastLandscapeShadows=bBefore;

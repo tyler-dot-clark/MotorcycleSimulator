@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "EngineBench.h"
 #include "FlintScene.h"
+#include "CountyMap.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "RideTuning.h"
@@ -72,7 +73,12 @@ void APracticeHUD::DrawHUD()
 	}
 #endif
 	const auto& Ride = Bike->GetRide();
-	if (Rider->HidePanels() && !Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
+	if (Rider->IsMapOpen() && Rider->GetCountyMap())
+	{
+		Rider->GetCountyMap()->Draw(*this,*Canvas,*Bike,true);
+		return;
+	}
+	if (Rider->HidePanels() && !Rider->MapNeedsStop() && !Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
 	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);
@@ -295,7 +301,19 @@ void APracticeHUD::DrawHUD()
 
 	FString Prompt = TEXT("01   Right turn");
 	bool bRouteWarning = false;
-	if (bFlint)
+	if (Bike->IsCounty())
+	{
+		Prompt = TEXT("Flint County");
+		if (const auto* Atlas = Rider->GetCountyMap())
+		{
+			Prompt = Atlas->Location(Bike->CountyPosition());
+			if (!Rider->IsTuningOpen() && Canvas->SizeX > 560*S) Atlas->Draw(*this,*Canvas,*Bike,false);
+		}
+		if (Rider->MapNeedsStop()) Prompt = TEXT("Stop to open map");
+		bRouteWarning = Bike->OffRoute() || Rider->MapNeedsStop();
+		if (Bike->OffRoute()) Prompt = TEXT("Off road   /   R  Recover");
+	}
+	else if (bFlint)
 	{
 		const FFlintRoute& Route = FFlintRoute::Get();
 		const double D = Bike->RouteMetres();

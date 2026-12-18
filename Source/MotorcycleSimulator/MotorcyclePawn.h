@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "County.h"
 #include "MotorcyclePawn.generated.h"
 
 class UAssistedRide;
@@ -27,6 +28,8 @@ public:
 	ECourseStage GetStage() const { return Stage; }
 	int32 GetResetCount() const { return ResetCount; }
 	bool IsFlint() const { return bFlint; }
+	bool IsCounty() const { return bCounty; }
+	const FCountyPosition& CountyPosition() const;
 	bool OffRoute() const { return bOffRoute; }
 	double RouteMetres() const { return Progress; }
 	int32 Laps() const { return Completed; }
@@ -89,6 +92,9 @@ private:
 	FTransform Start;
 	void UpdateRoad();
 	bool bFlint = false;
+	bool bCounty = false;
+	int32 CountyStop = 0;
+	FTransform SafePose;
 	bool bOffRoute = false;
 	double Progress = 0.;
 	int32 Completed = 0;

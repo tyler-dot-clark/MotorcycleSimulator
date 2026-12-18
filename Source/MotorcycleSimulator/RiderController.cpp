@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineBench.h"
 #include "AssistedRide.h"
+#include "CountyMap.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
@@ -34,7 +35,7 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 	FString Directory = FPaths::ProjectSavedDir() / TEXT("Tuning");
 	const TCHAR* Args = FCommandLine::Get();
-	if (FParse::Param(Args, TEXT("TuningTest")) || FParse::Param(Args, TEXT("ManualTest")))
+	if (FParse::Param(Args, TEXT("TuningTest")) || FParse::Param(Args, TEXT("ManualTest")) || FParse::Param(Args,TEXT("CountyTest")))
 	{
 		Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Tuning") / FGuid::NewGuid().ToString();
 	}
@@ -51,6 +52,32 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Atlas && !Controls && !IsTuningOpen() && Params.Key != EKeys::F1)
+	{
+		if (Params.Key == EKeys::M && Params.Event == IE_Pressed)
+		{
+			const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+			if (bMapOpen || (Bike && Bike->GetRide().GetSpeedKmh() < .1f))
+			{
+				MapWarningUntil = 0.;
+				bMapOpen = !bMapOpen;
+				RequireNeutral();
+			}
+			else MapWarningUntil = FPlatformTime::Seconds() + 2.;
+			return true;
+		}
+		if (bMapOpen)
+		{
+			if (Params.Key == EKeys::G && Params.Event == IE_Pressed)
+			{
+				Atlas->bHome = !Atlas->bHome;
+				return true;
+			}
+			// Keep actual held levels so the release gate sees them on resume.
+			// Skip rider event queues, jumps and other panels while parked.
+			return Super::InputKey(Params);
+		}
+	}
 	if (Params.Key == EKeys::F1)
 	{
 		if (Params.Event == IE_Pressed)
@@ -174,6 +201,9 @@ void ARiderController::FinishTuning()
 
 void ARiderController::OnUnPossess()
 {
+	Atlas.Reset();
+	bMapOpen = false;
+	MapWarningUntil = 0.;
 	if (Controls) CloseControls(false);
 	Rig.Reset();
 	RequireNeutral();
@@ -373,12 +403,17 @@ bool ARiderController::UsbLost() const { return UsingUsb() && !Rig->bLive; }
 
 void ARiderController::TickControls()
 {
+	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty())
+	{
+		if (!Atlas) Atlas = MakeShared<FCountyMap>();
+		if (!bMapOpen) Atlas->Track(*Bike);
+	}
 	if (bAutoOpen && Rig && !IsTuningOpen())
 	{
 		bAutoOpen = false;
 		OpenControls();
 	}
-	if (Controls || (IsTuningOpen() && UsingUsb())) Rig->Poll();
+	if (Controls || ((IsTuningOpen() || bMapOpen) && UsingUsb())) Rig->Poll();
 }
 
 void ARiderController::OpenControls()

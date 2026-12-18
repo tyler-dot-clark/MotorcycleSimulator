@@ -7,6 +7,7 @@
 #include "ManualDrive.h"
 #include "AssistedSteering.h"
 #include "RideUnits.h"
+#include "County.h"
 #include "AssistedRide.generated.h"
 
 // Four seconds at 30 Hz, independent of rendering and whether telemetry is visible.
@@ -63,6 +64,9 @@ public:
 	const FRiderCommands& GetCommands() const { return Commands; }
 	bool IsBlocked() const { return bBlocked; }
 	void EnableGrades() { bGrades = UsesBalance(); }
+	FCountyPosition CountyPose;
+	bool bCounty = false;
+	bool bLeftPavement = false;
 	void StopOffRoad()
 	{
 		Commands = {};

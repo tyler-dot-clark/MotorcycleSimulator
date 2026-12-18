@@ -16,6 +16,10 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
 set "MODE="
 set "MAP="
 if /I "%~1"=="flint" set "MAP=/Game/Maps/FlintBend"
+if /I "%~1"=="county" (
+    set MODE=-ManualRide -WheelRide -BalanceRide -County -ExecCmds="r.AntiAliasingMethod 2"
+    set "MAP=/Game/Maps/FlintBend"
+)
 if /I "%~1"=="valley" (
     set MODE=-ManualRide -WheelRide -BalanceRide -Valley -ExecCmds="r.AntiAliasingMethod 2"
     set "MAP=/Game/Maps/FlintBend"

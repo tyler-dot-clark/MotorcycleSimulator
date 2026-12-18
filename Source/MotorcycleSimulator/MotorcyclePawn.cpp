@@ -38,7 +38,15 @@ void AMotorcyclePawn::BeginPlay()
 	Super::BeginPlay();
 	Start = GetActorTransform();
 	bFlint = GetWorld()->GetMapName().EndsWith(TEXT("FlintBend"));
-	if (bFlint && FFlintRoute::Get().bValley)
+	bCounty=bFlint && County::Enabled();
+	if (bCounty)
+	{
+		Start=SafePose=FCounty::Get().Spawn(0,25.);
+		Ride->bCounty=true;
+		Ride->EnableGrades();
+		Ride->Reset(Start);
+	}
+	else if (bFlint && FFlintRoute::Get().bValley)
 	{
 		Start = FFlintRoute::Get().Spawn(0.);
 		Ride->EnableGrades();
@@ -63,7 +71,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
 	if (Rider) Rider->TickControls();
-	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen()))
+	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen()))
 	{
 		Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f);
 		return;
@@ -83,7 +91,19 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		if (Bench) *Bench = FNeutralBench{};
 #endif
 		FTransform Restart = Start;
-		if (bFlint)
+		if (bCounty)
+		{
+			if (PendingStation!=INDEX_NONE)
+			{
+				CountyStop=PendingStation;
+				PendingStation=INDEX_NONE;
+				const auto& Graph=FCounty::Get();
+				SafePose=Graph.Spawn(CountyStop,25.);
+			}
+			bOffRoute=false;
+			Restart=SafePose;
+		}
+		else if (bFlint)
 		{
 			const auto& Route = FFlintRoute::Get();
 			if (PendingStation != INDEX_NONE)
@@ -125,14 +145,28 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 #endif
 	const FVector Previous = GetActorLocation();
 	const float TravelCm = bOffRoute ? 0.f : Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr);
-	if (bFlint) UpdateRoad();
+	if (bCounty)
+	{
+		bOffRoute=Ride->bLeftPavement;
+		const auto& Here=Ride->CountyPose;
+		if (Here.bValid && Here.Node==INDEX_NONE && !Here.bLot && !Ride->IsBlocked() && !Ride->IsFallen())
+			SafePose=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
+	}
+	else if (bFlint) UpdateRoad();
 	else UpdateCourse(Previous, DeltaSeconds);
 	UpdateView(DeltaSeconds, TravelCm);
 }
 
+const FCountyPosition& AMotorcyclePawn::CountyPosition() const { return Ride->CountyPose; }
+
 void AMotorcyclePawn::RequestStation(bool bHome)
 {
 	if (!bFlint) return;
+	if (bCounty)
+	{
+		PendingStation=bHome ? 0 : (CountyStop+1)%FCounty::Get().Edges.Num();
+		return;
+	}
 	const auto& Route = FFlintRoute::Get();
 	PendingStation = bHome ? 0 : (Route.Sector(Progress)+1)%Route.Stations.Num();
 }

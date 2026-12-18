@@ -1,4 +1,5 @@
 #include "Valley.h"
+#include "County.h"
 
 namespace ValleyGroves
 {
@@ -195,28 +196,42 @@ namespace ValleyGroves
 		if (Side<0. && X>950. && Patch<-.38) return .018;
 		return FMath::Clamp(.88+.36*Patch,.53,1.);
 	}
+
+	struct FNursery
+	{
+		FPlant NearTrees[3]={FPlant(TEXT("ValleyTreeOak"),141), FPlant(TEXT("ValleyTreeGum"),142),
+			FPlant(TEXT("ValleyTreeHickory"),143)};
+		FPlant FarTrees[3]={FPlant(TEXT("ValleyTreeFarOak"),181), FPlant(TEXT("ValleyTreeFarGum"),182),
+			FPlant(TEXT("ValleyTreeFarHickory"),183)};
+		FPlant Pine{TEXT("ValleyTreePine"),214};
+		FPlant Shrubs[2]={FPlant(TEXT("ValleyShrubBrier"),239),FPlant(TEXT("ValleyShrubLaurel"),240)};
+		FPlant Grass[3]={FPlant(TEXT("ValleyGrassTuft"),301), FPlant(TEXT("ValleyGrassDaisy"),302),
+			FPlant(TEXT("ValleyGrassButtercup"),303)};
+
+		FNursery()
+		{
+			for (int32 I=0; I<3; ++I)
+			{
+				NearTrees[I].Hardwood(I,true);
+				FarTrees[I].Hardwood(I,false);
+				Grass[I].Meadow(I!=0,I==2);
+			}
+			Pine.Pine();
+			Shrubs[0].Shrub(2);
+			Shrubs[1].Shrub(1);
+		}
+	};
 }
 
 void Valley::BuildGroves(FFlintScene& S)
 {
 	using namespace ValleyGroves;
-	FPlant NearTrees[]={FPlant(TEXT("ValleyTreeOak"),141), FPlant(TEXT("ValleyTreeGum"),142),
-		FPlant(TEXT("ValleyTreeHickory"),143)};
-	FPlant FarTrees[]={FPlant(TEXT("ValleyTreeFarOak"),181), FPlant(TEXT("ValleyTreeFarGum"),182),
-		FPlant(TEXT("ValleyTreeFarHickory"),183)};
-	FPlant Pine(TEXT("ValleyTreePine"),214);
-	FPlant Shrubs[]={FPlant(TEXT("ValleyShrubBrier"),239),FPlant(TEXT("ValleyShrubLaurel"),240)};
-	FPlant Grass[]={FPlant(TEXT("ValleyGrassTuft"),301), FPlant(TEXT("ValleyGrassDaisy"),302),
-		FPlant(TEXT("ValleyGrassButtercup"),303)};
-	for (int32 I=0; I<3; ++I)
-	{
-		NearTrees[I].Hardwood(I,true);
-		FarTrees[I].Hardwood(I,false);
-		Grass[I].Meadow(I!=0,I==2);
-	}
-	Pine.Pine();
-	Shrubs[0].Shrub(2);
-	Shrubs[1].Shrub(1);
+	const FNursery Plants;
+	const auto& NearTrees=Plants.NearTrees;
+	const auto& FarTrees=Plants.FarTrees;
+	const auto& Pine=Plants.Pine;
+	const auto& Shrubs=Plants.Shrubs;
+	const auto& Grass=Plants.Grass;
 
 	FRandomStream Stream(821694);
 	auto Range=[&](double A, double B) { return A+(B-A)*Stream.FRand(); };
@@ -298,4 +313,134 @@ void Valley::BuildGroves(FFlintScene& S)
 		WoodLine({970.,1730.+Side*60.,0.},{1760.,1730.+Side*60.,0.});
 	}
 	UE_LOG(LogTemp,Display,TEXT("Valley groves close=%d distant=%d brush=%d tufts=%d"),Close,Distant,Brush,Tufts);
+}
+
+void County::BuildForest(FFlintScene& S)
+{
+	using namespace ValleyGroves;
+	const auto& Map=FCounty::Get();
+	const FNursery Plants;
+	FRandomStream Stream(705377);
+	auto Range=[&](double A, double B) { return A+(B-A)*Stream.FRand(); };
+
+	// Keep each density cap independent of road order. If a category fills
+	// up, later sites can replace earlier ones with equal probability.
+	struct FSite
+	{
+		const FPlant* Model;
+		FVector Root;
+		double Size;
+	};
+	struct FBand
+	{
+		int32 Limit;
+		int32 Seen=0;
+		TArray<FSite> Sites;
+		explicit FBand(int32 Max) : Limit(Max) { Sites.Reserve(Max); }
+	};
+	FBand Close(2350),Far(13900),Brush(6900),Grass(41500);
+	auto Queue=[&](FBand& Band, const FPlant& Model, FVector P, double Size)
+	{
+		++Band.Seen;
+		if (Band.Sites.Num()<Band.Limit) Band.Sites.Add(FSite{&Model,P,Size});
+		else
+		{
+			const int32 I=Stream.RandRange(0,Band.Seen-1);
+			if (I<Band.Limit) Band.Sites[I]={&Model,P,Size};
+		}
+	};
+	auto Dry=[&](const FVector& P)
+	{
+		return FMath::Abs(P.X)>56. && !(P.Y>1880. && P.Y<2695. && FMath::Abs(P.X)<490.) &&
+			!S.Settlement(P);
+	};
+
+	for (const auto& Edge : Map.Edges)
+	{
+		const bool bRidge=Edge.Id==TEXT("NJ") || Edge.Id==TEXT("JD") || Edge.Id==TEXT("SJ");
+		const bool bReservoir=Edge.Id==TEXT("SF") || Edge.Id==TEXT("ES");
+		const bool bTown=Edge.Id==TEXT("AW") || Edge.Id==TEXT("WH");
+		for (double Side : {-1.,1.})
+		{
+			const double Seed=Range(-10.,10.);
+			for (int32 Band=0; Band<6; ++Band)
+			{
+				constexpr double Spacing[]={14.,9.,9.,9.,4.7,1.75};
+				constexpr double From[]={10.,16.,25.,34.,8.,6.1};
+				constexpr double To[]={15.,24.,33.,43.,11.5,7.45};
+				const double Margin=Band==0 ? 90. : Band==5 ? 24. : 60.;
+				for (double D=Margin;D<Edge.Length-Margin;D+=Range(.6,1.4)*Spacing[Band])
+				{
+					const auto A=Edge.At(D);
+					const FVector Across=A.R*Side;
+					const double Distance=Range(From[Band],To[Band]);
+					FVector Root=A.P+Across*Distance;
+					if (Band<5)
+					{
+						// Preserve wide outlooks toward the river from the ridge and
+						// keep the tower visible on its final approaches.
+						const bool bVista=bRidge && (D<155. || D>Edge.Length-185. ||
+							((Across.X<-.32 || (Across.Y>0. && A.P.Y<0.)) && FMath::Sin(.009*D)>.03));
+						if (bVista || (bReservoir && Root.Y>1870. && FMath::Abs(Root.X)<1050. &&
+							Root.SizeSquared2D()<A.P.SizeSquared2D())) continue;
+						const double Patch=.68*FMath::Sin(D*.016+Seed)+.32*FMath::Cos(.052*D-Seed);
+						double Cover=FMath::Clamp(.73+.43*Patch,.12,1.);
+						if (FMath::Abs(A.P.X)<425.) Cover=.91;
+						else if (A.P.X<0.) Cover=Patch>.66 ? .67 : .045;
+						if (bTown) Cover*=.35;
+						if (Stream.FRand()>Cover) continue;
+					}
+					if (!Dry(Root)) continue;
+					const double Gap=Map.Clearance(Root);
+					if (Gap<From[Band]-.1 || Gap>44.) continue;
+					Root.Z=Map.Ground(Root);
+					if (Band==5)
+					{
+						const bool bFlowers=FMath::Sin(.22*D+Seed)>.55 && Stream.FRand()<.45;
+						const int32 Variety=bFlowers ? (Root.X<20. ? 2 : 1) : 0;
+						Queue(Grass,Plants.Grass[Variety],Root,Range(.55,1.25));
+					}
+					else if (Band==4)
+						Queue(Brush,Plants.Shrubs[Stream.RandRange(0,1)],Root,Range(.63,1.53));
+					else
+					{
+						const int32 Kind=Stream.RandRange(0,2);
+						const bool bPine=A.P.Z>30. && Stream.FRand()<.18+.13*FMath::Sin(.025*D);
+						const auto& Tree=bPine ? Plants.Pine : Band==0 ? Plants.NearTrees[Kind] : Plants.FarTrees[Kind];
+						const double Size=FMath::Min(Range(.79,1.32),Root.Z<A.P.Z-.6 ? (Gap-4.)/11. : 1.32);
+						if (Size>.61) Queue(Band==0 ? Close : Far,Tree,Root,Size);
+					}
+				}
+			}
+		}
+	}
+	// Distant hedgerows divide the farms into irregular fields in the west.
+	auto Hedgerow=[&](FVector A,FVector B)
+	{
+		const double Length=FVector::Dist2D(A,B);
+		for (double D=0.; D<Length; D+=Range(4.,8.))
+		{
+			FVector P=FMath::Lerp(A,B,D/Length)+FVector(Range(-5.,5.),Range(-5.,5.),0.);
+			if (!Dry(P) || Map.Clearance(P)<48.) continue;
+			P.Z=Map.Ground(P);
+			Queue(Far,Plants.FarTrees[Stream.RandRange(0,2)],P,Range(.72,1.34));
+		}
+	};
+	Hedgerow({-73.,-1950.,0.},{-75.,1880.,0.});
+	for (double X : {-3170.,-2450.,-1690.,-920.})
+		Hedgerow({X,-1220.,0.},{X+235.,2180.,0.});
+	for (double Y : {-825.,-198.,520.,1240.,1910.})
+		Hedgerow({-3200.,Y,0.},{-115.,Y+76.,0.});
+
+	for (const auto* Band : {&Close,&Far,&Brush,&Grass})
+	{
+		for (const auto& Site : Band->Sites)
+		{
+			const FRotator Rotation(0.,Range(0.,360.),0.);
+			const FVector Scale=FVector(Range(.86,1.12),1.,Range(.83,1.19))*Site.Size;
+			S.Plant(Site.Model->Name,FTransform(Rotation,Site.Root,Scale),Site.Model->Points,Site.Model->Colors);
+		}
+	}
+	UE_LOG(LogTemp,Display,TEXT("County groves close=%d distant=%d brush=%d tufts=%d"),
+		Close.Sites.Num(),Far.Sites.Num(),Brush.Sites.Num(),Grass.Sites.Num());
 }
