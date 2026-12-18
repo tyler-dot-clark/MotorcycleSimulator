@@ -66,6 +66,9 @@ namespace CountyTest
 			auto& Ride=Bike->TestRide();
 			const auto& Map=FCounty::Get();
 			const auto Pos=Bike->CountyPosition();
+			// A fast render frame immediately after Reset can precede the first
+			// fixed step. Contact is populated by that step, never by Reset.
+			if (bProfile && Phase==1 && Time<FEngineModel::StepSeconds) return;
 			if (Ride.IsBlocked() || Ride.IsFallen() || !Pos.bValid || !Ride.Wheels().Front.bContact ||
 				!Ride.Wheels().Rear.bContact) return Finish(TEXT("spawn clearance or support"));
 			if (bProfile)

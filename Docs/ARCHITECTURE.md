@@ -1,5 +1,13 @@
 # Architecture
 
+## Flint County
+
+[County.cmd](../County.cmd) uses the Flint Bend level, `-County -ManualRide -WheelRide -BalanceRide` and a process-local render profile. The older routes have independent launchers. FCounty is an immutable graph built once from named junctions and two-way roads in plan metres. Width is shared. Quadratic bends, eased vertical profiles, trimmed mouths and flat polygonal junctions feed all consumers. CountyRoads draws the pavement, boards, stops and crossings. FlintScene builds the corresponding query-only surface for Chaos and separate blocking structures. CountyTerrain, CountyPlaces and ValleyGroves use the same alignments and clearance. All support is resident. No streaming or external map service is required.
+
+UAssistedRide owns CountyPose. Its 120 Hz step queries a 48 m grid around the proposed position with a vertical tolerance, keeps the incoming identity inside the junction and commits a connected exit on a successful sweep. Heading determines direction. AMotorcyclePawn retains a lane recovery pose only outside conflict areas and lots. No lap state is advanced. See [physics](PHYSICS_SPEC.md#county-roads).
+
+FCounty relaxes two-way distances from Valley Store once. The signs and FCountyMap share that table. The atlas projects sampled polylines and records stable road IDs after 25 m of net travel without a reset, discontinuity, junction or lot. Only IDs go to `Saved/County/Visited-v1.txt`. Unattended checks use a per-process automation directory. M parks the simulation and voice at a stop. The controller inhibits rider events while the map is open and requires neutral input on resume. Navigation has no access to steering commands. Automated path following is confined to development verification.
+
 ## Flint River Valley
 
 [Valley.cmd](../Valley.cmd) selects the Flint Bend level container with -Valley, -ManualRide, -WheelRide and -BalanceRide. The launch profile requests temporal AA for this process. The named level, practice lot and non-Valley launchers keep their existing settings. FFlintRoute selects one immutable route per process and samples cubic spans in plan view. Interpolated horizontal normals invert the lane offset for station selection, reset, grade following and ordered lap scoring. Distance uses plan metres. The river axis for this route is X = 0. Map projection uses the same bounds and stops.

@@ -4,6 +4,15 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
+## Flint County free ride
+
+Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
+
+- **First climb** — go over the red bridge, turn left at East Fork for Copper Gap. At the saddle choose Hickory Rise for a 6-mile return via East Fork or Fire Tower for the long ridge. From the tower take South Mountain to Lookout Dam. [More routes and landmarks](Docs/FLINT_COUNTY.md).
+- **Explore** — **H** hides the HUD. Stop and use **M** to pause the ride and open the county map. **G** on the map toggles directions to Valley Store. **M** resumes. Release the controls to rearm. Gold destinations on roadside boards point toward the store. If the shortest route goes back the way you came, check the map or continue to another junction.
+- **Recover** — **R** restores the last safe lane and direction. **N** cycles 24 road starts. **Home** returns to the trading post. All three park in neutral. Tap I if the engine was off. Riding 25 m along a road earns discovery credit, saved locally under `Saved/County`. Jumps alone give no credit. On a climb, T alone can stall the engine. Hold X partway through the clutch release and add throttle with W before letting the lever all the way out.
+- **Boundaries** — use the paved roads and signed lots. The fields and private drives are scenery. Leaving the modeled surface ends that attempt. There is no traffic, speed enforcement or lap scoring here. The grades and riding physics are provisional.
+
 ## Flint River Valley demo
 
 Double-click [Valley.cmd](Valley.cmd) for the **5.71-mile North Alabama circuit**. Click the window and release the controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q**, hold **T** and release **C** gradually using the automatic keyboard ramp. Steer with **A/D**. [Full manual controls](#manual-mt-07).

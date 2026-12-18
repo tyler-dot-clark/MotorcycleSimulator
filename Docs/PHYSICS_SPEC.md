@@ -2,11 +2,19 @@
 
 **Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
 
+## County roads
+
+County retains the [Valley grade model](#valley-grades), provisional wheel and balance settings, automatic stationary hold and fixed step. The 199 m high point and peak 10.9% absolute grade are fictional. Distance labels measure plan length. The origin follows the deck and pitch uses the heading component along the local rise. Road ends flatten before the last 18 m. Junctions and parking aprons are level. There is no crossfall, free suspension travel, reverse drive or distinct shoulder material.
+
+A proposed move must remain on the active pavement or connect through a junction. Road travel is limited to 5.38 m from the centerline inside a 5.5 m support ribbon. Each signed apron extends to 32.75 m of permitted offset. Rail sweeps can stop the body sooner. Height continuity rejects candidates over 1.5 m away vertically. Recovery recenters to a 1.95 m offset in the last valid direction, at least 23 m from a node. Leaving the modeled area triggers an artificial stop. These boundaries are gameplay decisions without real-world validation.
+
 ## Valley grades
 
 The Sprint 07 demo samples height along the route and holds it constant across each road section. Grade is the centered rise over 4 m of plan distance. Spawn and recovery align to the tangent. Each 120 Hz manual balance step uses the bike's pitch for longitudinal travel, then projects the new position to the road profile with 96 cm vertical clearance to the body origin. Pitch is atan(grade × heading alignment). The rider still owns yaw and roll. The front and rear probes test a ribbon to 5.5 m either side. Stop beyond 5.3 m lateral offset on land or 4.65 m over water. The shoulders have the same grip as asphalt.
 
 Positive pitch θ adds mg sin θ to the longitudinal resistance. Supported normal weight scales by cos θ. The transfer demand uses longitudinal acceleration plus g sin θ. With zero forward speed, suppress downhill drive until a launch. Speed remains nonnegative, with no reverse rolling or side drift due to gravity. These are artificial assists. There is no camber, crest lift, grade-dependent engine calibration, independent vertical rigid body motion or validation against a real hill. The flat comparison routes use zero pitch.
+
+The County hill checks exposed a downhill creep with both wheels stopped. On a descent below 0.03 m/s candidate speed, with zero clutch capacity, both patches supported and both wheels stopped, the wheel solver now tests whether the remaining brake torque and tire grip can arrest the free chassis momentum in one step. If so it assigns opposing impulses in proportion to the available brake impulses and settles at zero. The existing artificial stationary hold then takes over. This low-speed rule also applies to Valley. It has no effect on level ground.
 
 ## Flint Bend test surface
 

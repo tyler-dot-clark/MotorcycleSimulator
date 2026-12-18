@@ -1,6 +1,10 @@
 # Flint County · the roads beyond the Valley
 
-**Proposal for Sprints 08–11.** The director completed the 5.71-mile Valley circuit and singled out the hill climb and mountain roads. Build outward from that experience. Keep [Valley.cmd](../Valley.cmd) as the demo and engineering comparison. No new road in this plan is playable yet.
+**Sprints 08–11 · playable preview.** [Launch County](../County.cmd) for the manual bike in free ride. The plan below records the original creative targets and release gates. [Valley.cmd](../Valley.cmd) remains available as a separate comparison. See [current evidence](DEVELOPMENT_LOG.md) for completed checks and open items.
+
+**Built layout.** The final set of 24 roads measures 31.11 plan miles with 14 junctions, four crossings and 11 independent loops. Spacing for bends, grades and approaches brought the cumulative stages to 9.01, 16.62, 25.46 and 31.11 miles. The County reinterprets the Valley landmarks and roads on a new alignment. The four stages share a single implementation. Cumulative stage checks use subsets of that final graph.
+
+**Reading the roads.** Find a green board before each junction. The blue header names the junction and the rows identify exits with mileage. A gold row points toward Valley Store when that exit is ahead. The map uses the same distances. The six parking areas serve Valley Store, Fire Tower, Canoe Landing, Old Mill, Milltown and Lookout Dam. The M map lists the junctions and elevations. Navigate with G or explore with H hiding the display.
 
 ## The ride we want
 
@@ -34,15 +38,43 @@ The existing aligned circuit is A Valley Store → B East Fork, beyond Flint Cro
 
 Give each district one discovery that is easy to miss and worth stopping for. Start with three usable places to park or turn around at the store, tower and landing. Avoid fake public roads. Close private drives with gates or a visible end. Leave at least one uninterrupted mile of bends between major choices. Preserve isolation on the ridge and put most intersections closer to town.
 
-## Three rides through the same county
+## Four rides through the same county
 
 | Ride | Via | Approximate distance |
 | --- | --- | --- |
-| First climb | Store → East Fork → Copper Gap → Hickory Rise → East Fork → Store | 5.5 mi |
-| Mountain morning | Store → East Fork → Copper Gap → Fire Tower → High Bluff → Mill Descent → Lower Bridge → Cotton Bottom → Old County → Store | 8.9 mi |
-| Three bridges | Store → East Fork → Canoe Landing → Mill Descent → Lower Bridge → Cotton Bottom → Old Mill → Canoe Landing → East Fork → Store | 7.3 mi |
+| First climb | Store → East Fork → Copper Gap → Hickory Rise → East Fork → Store | 6.0 mi |
+| Mountain morning | Store → East Fork → Copper Gap → Fire Tower → High Bluff → Mill Descent → Lower Bridge → Cotton Bottom → Old County → Store | 11.2 mi |
+| Three bridges | Store → East Fork → Canoe Landing → Mill Descent → Lower Bridge → Cotton Bottom → Old Mill → Canoe Landing → East Fork → Store | 6.6 mi |
+| Ridge to reservoir | Store → East Fork → Copper Gap → Fire Tower → Lookout Dam → Lower Bridge → Cotton Bottom → Old Mill → Store | 12.7 mi |
 
-In free ride, road signs give destinations and mileage in both directions. The normal HUD shows the current road and nearest signed destinations. H keeps the existing clean view. A proposed M map opens while stopped, pauses the ride, shows visited roads and an optional route home, and reuses neutral rearming on close. Keep discovery local. No mandatory GPS line, forced direction, lap invalidation warning or collectible checklist. A later guided route can follow a named sequence over the same roads.
+**Road directory.** Use Home, then tap N the listed number of times, allowing each jump to complete. You face the second location. All roads support travel in either direction. Mileages include the distance to the junction centers on the map. The six large lots are beside roads 0, 12, 15, 16, 19 and 23.
+
+| N taps | Road | Direction at jump | Miles |
+| ---: | --- | --- | ---: |
+| 0 | Winchester Pike | Valley Store → East Fork | 1.02 |
+| 1 | Hurricane Creek | East Fork → Hickory Rise | 0.68 |
+| 2 | Cedar Hollow | Hickory Rise → High Bluff | 0.99 |
+| 3 | Bluff Road | High Bluff → Mill Descent | 0.45 |
+| 4 | Lower Bridge Rd | Mill Descent → Lower Bridge | 0.97 |
+| 5 | Cotton Bottom Rd | Lower Bridge → Cotton Bottom | 0.38 |
+| 6 | Orchard Lane | Cotton Bottom → Old County | 0.53 |
+| 7 | Old County Rd | Old County → Valley Store | 0.74 |
+| 8 | Copper Gap Rd | East Fork → Copper Gap | 1.88 |
+| 9 | Chestnut Pass | Copper Gap → Hickory Rise | 1.38 |
+| 10 | Skyline Drive | Copper Gap → Fire Tower | 3.23 |
+| 11 | Rattlesnake Cut | Hickory Rise → Fire Tower | 2.38 |
+| 12 | Overlook Road | Fire Tower → High Bluff | 2.00 |
+| 13 | Sycamore Bank | East Fork → Canoe Landing | 0.57 |
+| 14 | Riverton Rd | Canoe Landing → Mill Descent | 0.74 |
+| 15 | Mill Bridge Rd | Canoe Landing → Old Mill | 0.61 |
+| 16 | Gristmill Lane | Old Mill → Valley Store | 0.65 |
+| 17 | Tanyard Rd | Old Mill → Cotton Bottom | 0.72 |
+| 18 | Market Street | Valley Store → Milltown | 1.56 |
+| 19 | Depot Street | Milltown → Old County | 1.35 |
+| 20 | Pasture Road | Milltown → Cotton Bottom | 2.63 |
+| 21 | Lake Approach | Mill Descent → Lookout Dam | 0.83 |
+| 22 | Spillway Drive | Lookout Dam → Lower Bridge | 1.80 |
+| 23 | South Mountain | Lookout Dam → Fire Tower | 3.02 |
 
 ## Engineering sequence and release gates
 
