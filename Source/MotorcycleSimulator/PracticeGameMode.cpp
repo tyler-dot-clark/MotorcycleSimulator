@@ -122,10 +122,10 @@ void APracticeHUD::DrawHUD()
 		const FLinearColor Pale(.57f,.71f,.79f);
 		const FLinearColor Coral(1.f,.28f,.18f);
 		const bool bStop = !Shaft.bRunning && !Shaft.CrankSteps;
-		const TCHAR* Status = Shaft.CrankSteps ? TEXT("STARTING") : bStop ? (Shaft.bKilled ? TEXT("ENGINE OFF") : TEXT("STALLED")) :
+		const TCHAR* Status = Shaft.CrankSteps ? TEXT("STARTING") : bStop ? (Shaft.bStalled ? TEXT("STALLED") : TEXT("ENGINE OFF")) :
 			Shaft.bNeedClutch ? TEXT("INHIBITED") : !Shaft.Gear ? TEXT("NEUTRAL") : Shaft.ShiftSteps ? TEXT("SHIFTING") :
 			Shaft.bCut ? TEXT("RPM CUT") : Shaft.bLocked ? TEXT("LOCKED") : Shaft.CapacityNm > 0. ? TEXT("SLIPPING") : TEXT("OPEN");
-		const FLinearColor Accent = bStop ? Coral : (Shaft.bNeedClutch || Shaft.bCut || Shaft.SlipJ>0.) ? Amber : Mint;
+		const FLinearColor Accent = Shaft.bStalled || Shaft.bKilled ? Coral : (Shaft.bNeedClutch || Shaft.bCut || Shaft.SlipJ>0.) ? Amber : Mint;
 		DrawRect(Dark,24*S,Y*S,244*S,126*S);
 		DrawRect(Accent,24*S,Y*S,4*S,126*S);
 		Label(Status,X,Y+10,Accent,1.f);
@@ -146,7 +146,9 @@ void APracticeHUD::DrawHUD()
 		Label(TEXT("Released"),205,Y+51,Pale,.8f);
 		const TCHAR* Hint = Ride.IsBlocked() ? TEXT("R   Recover motorcycle") :
 			Rider->Events.NeedsArm() ? TEXT("Release all, tap I to rearm") :
-			bStop ? (Shaft.Gear ? TEXT("Hold C, tap I to restart") : TEXT("Tap I to restart")) :
+			Rider->IsAwaitingNeutral() ? TEXT("Release all controls") :
+			bStop ? (Shaft.Gear ? TEXT("Hold C, tap I to start") : TEXT("Tap I to start engine")) :
+			Shaft.CrankSteps ? (Shaft.Gear ? TEXT("Keep clutch pulled") : TEXT("Cranking in neutral")) :
 			Shaft.bNeedClutch ? TEXT("Pull clutch to reconnect") :
 			!Shaft.Gear ? TEXT("Hold C, tap Q for first") :
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");

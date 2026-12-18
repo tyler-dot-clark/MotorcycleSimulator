@@ -27,6 +27,7 @@ struct FManualState
 	int32 Gear = 0, ShiftSteps = 0, CrankSteps = 0, StallSteps = 0, Rejected = 0;
 	uint32 CutSerial = 0, IdleStep = 0;
 	bool bRunning = true, bLocked = false, bCut = false, bNeedClutch = false, bKilled = false;
+	bool bStalled = false;
 };
 
 struct FManualDrive
@@ -35,6 +36,8 @@ struct FManualDrive
 	FManualState State;
 
 	void Reset() { State = {}; }
+	void ResetOff(bool bKilled = false);
+	void Recover();
 	// Road speed remains with the common movement owner. One fixed step, never a device poll.
 	double Step(double SpeedMps, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events = {});
 private:

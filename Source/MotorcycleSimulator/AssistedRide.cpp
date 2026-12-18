@@ -8,6 +8,7 @@ UAssistedRide::UAssistedRide()
 	bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
 	bManual = bMT07 && FParse::Param(FCommandLine::Get(), TEXT("ManualRide")) &&
 		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
+	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
 		DriveAcceleration = 9.f;
@@ -22,7 +23,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 {
 	Commands = {};
 	MT07.Reset();
-	Manual.Reset();
+	Manual.Recover();
 	Steering.Reset();
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
@@ -88,7 +89,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		{
 			Speed = 0.f;
 			MT07.Reset();
-			Manual.Reset();
+			Manual.Recover();
 		}
 		else if (bManual)
 		{
@@ -140,7 +141,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			{
 				Speed = 0.f;
 				MT07.Reset();
-				Manual.Reset();
+				Manual.Recover();
 			}
 		}
 #if WITH_DEV_AUTOMATION_TESTS

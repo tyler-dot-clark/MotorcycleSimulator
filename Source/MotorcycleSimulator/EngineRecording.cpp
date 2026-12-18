@@ -81,23 +81,25 @@ namespace EngineVoice
 				Result = (.12f + .045f*FMath::Cos(42.f*T)) * FMath::Sin(Shaft)
 					+ .13f*FMath::Sin(410.f*T)*FMath::Exp(-16.f*T);
 			}
+			Result *= 1.32f; // +2.4 dB for the starter only.
 		}
 		else if (Phase == EVoicePhase::Running)
 		{
 			Result = Dry;
+			const float Window = FMath::Clamp((Rpm-750.f)/450.f,0.f,1.f)
+				* FMath::Clamp((2200.f-Rpm)/700.f,0.f,1.f)
+				* FMath::Clamp(1.f-4.f*Throttle,0.f,1.f);
 			if (bLocal)
 			{
 				// One loop contains 36 two-turn cycles. Keep it phase-continuous
 				// through idle wander, then let the synthesized exhaust take over.
-				const float Window = FMath::Clamp((Rpm-750.f)/450.f,0.f,1.f)
-					* FMath::Clamp((2200.f-Rpm)/700.f,0.f,1.f)
-					* FMath::Clamp(1.f-4.f*Throttle,0.f,1.f);
 				IdleWeight += (.89f * Window - IdleWeight) * (65.f/Rate);
 				const float Idle = Recording.Read(IdleStart + IdleIndex,TailStart,IdleStart);
 				IdleIndex += (SourceRate / double(Rate)) * FMath::Clamp(Rpm / 1728.f,.4f,1.4f);
 				if (IdleIndex >= TailStart-IdleStart) IdleIndex -= TailStart-IdleStart;
 				Result = Dry * FMath::Sqrt(1.f-IdleWeight*IdleWeight) + Idle * IdleWeight;
 			}
+			Result *= 1.f + .26f * Window; // +2 dB at settled idle on either voice.
 			if (bCaught && T < .7f)
 			{
 				// A throttle blip or immediate launch should override the start tail.

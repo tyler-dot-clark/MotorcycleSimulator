@@ -124,13 +124,16 @@ namespace ManualChecks
 				Tick();
 				Low = S.Rpm < 700. ? Low + 1 : 0;
 			}
-			Expect(!S.bRunning && Low == 12, TEXT("12-step stall dwell"));
+			Expect(!S.bRunning && S.bStalled && Low == 12, TEXT("12-step stall dwell"));
+			FManualDrive Recovery = Model;
+			Recovery.Recover();
+			Expect(Recovery.State.bRunning && !Recovery.State.bStalled && !Recovery.State.Gear, TEXT("quick recovery after stall"));
 			Tap(ERiderEvent::Start);
 			Hold(48);
 			Expect(!S.bRunning && !S.CrankSteps, TEXT("reject in-gear starter"));
 			Input.Clutch = 1.f;
 			Tap(ERiderEvent::Start);
-			Expect(S.CrankSteps > 0 && !S.bRunning, TEXT("cranking"));
+			Expect(S.CrankSteps > 0 && !S.bRunning && !S.bStalled, TEXT("cranking"));
 			Hold(34);
 			Expect(!S.bRunning && S.CrankSteps == 1, TEXT("35 steps into restart"));
 			Tick();
@@ -144,6 +147,17 @@ namespace ManualChecks
 		void CheckInhibit()
 		{
 			const auto& S = Model.State;
+			Reset();
+			Model.ResetOff();
+			Tap(ERiderEvent::Start);
+			Hold(10);
+			Expect(S.CrankSteps > 0 && S.Rpm > 0., TEXT("parked crank"));
+			Model.Recover();
+			Hold(40);
+			Expect(!S.bRunning && !S.bStalled && !S.CrankSteps && S.Rpm == 0., TEXT("recovery cancels crank"));
+			Tap(ERiderEvent::Kill);
+			Model.Recover();
+			Expect(S.bKilled && !S.bRunning && !S.bStalled && S.Rpm == 0., TEXT("recovery preserves kill"));
 			FirstGear();
 			Input.Throttle = std::numeric_limits<float>::quiet_NaN();
 			Input.Clutch = 0.f;

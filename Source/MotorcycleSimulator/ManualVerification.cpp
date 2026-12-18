@@ -27,7 +27,7 @@ namespace ManualTest
 
 	struct FRun
 	{
-		enum class EPhase { Init, Pull, First, Feed, Feather, Open, Up, Second, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Complete };
+		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Complete };
 		EPhase Phase = EPhase::Init;
 		int32 Loops = 0;
 		double Time = 0.;
@@ -105,7 +105,8 @@ namespace ManualTest
 			switch (Phase)
 			{
 			case EPhase::Init:
-				if (S.Gear || V || !S.bRunning || !U.bValid || !PC->GetTuning()) return Finish(TEXT("initial neutral"));
+				if (S.Gear || V || S.bRunning || S.bKilled || S.bStalled || S.CrankSteps || S.Rpm || S.Omega ||
+					!U.bValid || PC->Events.NeedsArm() || !PC->GetTuning()) return Finish(TEXT("initial off neutral"));
 				if (bLive)
 				{
 					auto* View = W->GetGameViewport();
@@ -137,8 +138,50 @@ namespace ManualTest
 					for (int32 I=0; I<Row.Count; ++I) Row.Edges[I] = Edges[I];
 				};
 				UE_LOG(LogTemp, Display, TEXT("ManualTest manual FlintBend balance=1 steeringAssist=1 dt=%.5f callbacks=%d"), Dt, Bike->VoiceCallbacks());
-				Capture(TEXT("ManualReady"));
-				Key(EKeys::C,true); Next(EPhase::Pull); break;
+				Capture(TEXT("ManualOff"));
+				if (bLive) { Next(EPhase::Release); break; }
+				Key(EKeys::W,true); Next(EPhase::Off); break;
+			case EPhase::Off:
+				if (S.Rpm || S.bRunning || S.CrankSteps || S.DriveNm || S.IdleNm || S.StarterNm || V)
+					return Finish(TEXT("throttle started parked bike"));
+				if (U.Throttle > .5f)
+				{
+					Key(EKeys::W,false);
+					Key(EKeys::R,true); Next(EPhase::Release);
+				}
+				break;
+			case EPhase::Release:
+				if (!bLive && !Bike->GetResetCount()) break;
+				if (!bLive) Key(EKeys::R,false);
+				if (S.bRunning || S.Rpm || S.Gear || S.CrankSteps || V) return Finish(TEXT("reset started parked bike"));
+				if (U.bValid && !U.Throttle && Time > .3)
+				{
+					Tap(EKeys::I); Next(EPhase::Crank);
+				}
+				break;
+			case EPhase::Crank:
+				if (S.Gear || V || S.bKilled || S.bStalled) return Finish(TEXT("neutral start disturbed parked bike"));
+				if (S.bRunning)
+				{
+					int32 Starts = 0, Powered = 0;
+					for (const auto& Row : Rows)
+					{
+						if (Row.State.StarterNm > 0.) ++Powered;
+						for (int32 J=0; J<Row.Count; ++J) if (Row.Edges[J] == ERiderEvent::Start) ++Starts;
+					}
+					UE_LOG(LogTemp,Display,TEXT("ManualTest off preStartResets=%d I events=%d starterSteps=%d rpm=%.1f"),Bike->GetResetCount(),Starts,Powered,S.Rpm);
+					if (Starts != 1 || Powered != 36 || S.CrankSteps || S.Rpm < 1200.) return Finish(TEXT("single press start"));
+					Next(EPhase::Ready);
+				}
+				break;
+			case EPhase::Ready:
+				if (Time > .6)
+				{
+					Tap(EKeys::X);
+					Capture(TEXT("ManualReady"));
+					Key(EKeys::C,true); Next(EPhase::Pull);
+				}
+				break;
 			case EPhase::Pull:
 				if (FirstPull == 0.f && U.Clutch > 0.f) FirstPull = U.Clutch;
 				if (U.Clutch == 1.f)
@@ -224,7 +267,7 @@ namespace ManualTest
 				}
 				break;
 			case EPhase::Reset:
-				if (Bike->GetResetCount()>Loops)
+				if (Bike->GetResetCount()>Loops+(bLive ? 0 : 1))
 				{
 					Key(EKeys::R,false);
 					if (U.bValid && !S.Gear && !V && FMath::Abs(S.Rpm - 1350.) <= 67.5)

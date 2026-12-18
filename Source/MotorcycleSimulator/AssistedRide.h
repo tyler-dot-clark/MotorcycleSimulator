@@ -40,7 +40,7 @@ public:
 		Commands = {};
 		Speed = LeanDegrees = 0.f;
 		MT07.Reset();
-		Manual.Reset();
+		Manual.Recover();
 		Steering.Reset();
 		bBlocked = true;
 	}

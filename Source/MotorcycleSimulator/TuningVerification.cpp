@@ -434,6 +434,9 @@ namespace
 					if (bManual)
 					{
 						Check(FPaths::GetCleanFilename(Tune.Directory()) == TEXT("Manual"), TEXT("manual profile isolation"));
+						Check(!Bike->GetRide().Shaft().bRunning && Bike->GetRide().Shaft().Rpm == 0., TEXT("manual lot engine off"));
+						Key(EKeys::I, true);
+						Key(EKeys::I, false);
 						Key(EKeys::C, true);
 						Next(EPhase::Pull);
 						break;
@@ -443,8 +446,9 @@ namespace
 				}
 				break;
 			case EPhase::Pull:
-				if (Time >= .3)
+				if (Time >= .45)
 				{
+					Check(Bike->GetRide().Shaft().bRunning, TEXT("manual engine started"));
 					Key(EKeys::Q, true);
 					Key(EKeys::Q, false);
 					Next(EPhase::First);

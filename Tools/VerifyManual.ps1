@@ -39,7 +39,7 @@ foreach ($row in $rows) {
 if ($Views) {
     $images=Get-ChildItem "$root\Saved\Screenshots" -Recurse -Filter 'Manual*.png' |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
-    foreach ($label in 'Ready','Bite','Second','Stall') {
+    foreach ($label in 'Off','Ready','Bite','Second','Stall') {
         if (!($images.Name -like "Manual$label*.png")) { throw "Missing $label view" }
     }
     $images.FullName

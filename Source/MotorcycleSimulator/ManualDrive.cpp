@@ -11,6 +11,7 @@ namespace ManualGearbox
 		if (Event == ERiderEvent::Kill)
 		{
 			S.bKilled = true;
+			S.bStalled = false;
 			S.bRunning = false;
 			S.CrankSteps = S.StallSteps = 0;
 			S.Omega = S.Rpm = 0.;
@@ -24,6 +25,7 @@ namespace ManualGearbox
 			{
 				S.CrankSteps = StarterDuration;
 				S.bKilled = false;
+				S.bStalled = false;
 			}
 			else ++S.Rejected;
 			return;
@@ -45,13 +47,29 @@ namespace ManualGearbox
 	}
 }
 
+void FManualDrive::ResetOff(bool bKilled)
+{
+	Reset();
+	State.bRunning = false;
+	State.bKilled = bKilled;
+	State.Omega = State.Rpm = 0.;
+}
+
+void FManualDrive::Recover()
+{
+	// Keep quick retries after riding or stalling. Repositioning must never
+	// start a parked or killed bike, or turn an unfinished crank into a start.
+	if (State.bRunning || State.bStalled) Reset();
+	else ResetOff(State.bKilled);
+}
+
 double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events)
 {
 	using namespace ManualGearbox;
 	constexpr double Dt = FEngineModel::StepSeconds;
 	FManualState& S = State;
 	const FManualSettings& P = Settings;
-	if (!FMath::IsFinite(V) || V < 0.) { Reset(); return 0.; }
+	if (!FMath::IsFinite(V) || V < 0.) { Recover(); return 0.; }
 	for (float Value : {Input.Throttle, Input.Clutch, Input.FrontBrake, Input.RearBrake})
 	{
 		if (!(Value >= 0.f && Value <= 1.f)) return Step(V, FRiderCommands{}, Events);
@@ -134,6 +152,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	S.StallSteps = S.bRunning && S.Rpm < P.StallRpm ? S.StallSteps + 1 : 0;
 	if (S.StallSteps >= StallDuration || (!S.bRunning && !bStarting))
 	{
+		if (S.StallSteps >= StallDuration) S.bStalled = true;
 		S.bRunning = S.bLocked = false;
 		S.Omega = S.Rpm = 0.;
 		S.SlipRadSec = -K * Next;

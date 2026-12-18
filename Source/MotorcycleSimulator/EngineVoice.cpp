@@ -151,7 +151,7 @@ namespace EngineVoice
 				const float Speed = FMath::Clamp((Rpm - 1500.f) / 8000.f, 0.f, 1.f);
 				const float BackDrive = FMath::Clamp(-4.f * Load, 0.f, 1.f) * (1.f - Throttle);
 				const float Overrun = BackDrive * Speed;
-				// Suppress individual combustion events. Leave the pipe ringing through the cut.
+				// Skip combustion during cuts, but the spinning engine still pumps air.
 				// The first firing on resumption has a short, pressure-rich attack.
 				const bool bSkip = bCut || CutSeconds > 0.f;
 				CutSeconds = FMath::Max(0.f, CutSeconds - 1.f / Rate);
@@ -175,11 +175,20 @@ namespace EngineVoice
 					Pulse = (bSecond ? .89f : 1.f) + (.31f - .17f * Power + .39f * Lift) * White;
 					Pressure = FMath::Max(Pressure, Attack);
 					Pulse *= 1.f + .75f * ReturnKick;
-					Breath = Pulse;
+					StrokeStrength = Breath = Pulse;
 					ReturnKick = 0.f;
 				}
-				else if (bIgnition) ++Skipped;
-				if (bIgnition) StrokeStrength = Pulse;
+				else if (bIgnition && Phase == EVoicePhase::Running)
+				{
+					++Skipped;
+					// Motored strokes keep the crank-synchronous rumble and induction
+					// noise, with much less excitation of the bright exhaust modes.
+					const float Pump = (bSecond ? .89f : 1.f) * (.42f + .13f * Throttle + .04f * White);
+					StrokeStrength = Pump;
+					Breath = .74f * Pump;
+					Pulse = .42f * Pump;
+				}
+				else if (bIgnition) StrokeStrength = 0.f;
 
 				// One smooth compression/expansion wave per firing. Width is measured
 				// in crank angle, so its fundamental and harmonics descend together.
@@ -296,7 +305,7 @@ namespace EngineVoice
 		TArray<int16> PCM;
 		PCM.Reserve(Rate * 11);
 		const ERiderEvent Start[] = { ERiderEvent::Start }, Kill[] = { ERiderEvent::Kill };
-		Bike.Step(0.,Input,Kill);
+		Bike.ResetOff();
 		double Crank = 0., Catch = 0., Idle = 0., Stop = 0., Peak = 0.;
 		int32 CrankSteps = 0;
 		constexpr int32 StartAt = 60, StopAt = 1200;
@@ -368,7 +377,8 @@ namespace EngineVoice
 		double Energy = 0., EdgeEnergy = 0., Previous = 0.;
 		double Phase = 0., Cosine = 0., Sine = 0., TrackedEnergy = 0.;
 		double PullLevel = 0., PullEdge = 0., MinCoastEdge = 1.;
-		double LiftMph = 0., LiftRpm = 0., LastRpm = 0.;
+		double LiftMph = 0., LiftRpm = 0., LastRpm = 0., QuietestCut = 1.;
+		int32 CutFrames = 0;
 		for (int32 Frame = 0; Frame < PullFrame + 210; ++Frame)
 		{
 			Rider.Throttle = Frame < LiftFrame ? 1.f : 0.f;
@@ -389,6 +399,13 @@ namespace EngineVoice
 				S.bRunning ? EVoicePhase::Running : EVoicePhase::Stopped, .65f, S.bCut, S.CutSerial);
 			float Out[Block];
 			Voice.OnGenerateAudio(Out, Block);
+			if (Frame < LiftFrame && S.bCut)
+			{
+				double Power = 0.;
+				for (float Sample : Out) Power += Sample * Sample;
+				QuietestCut = FMath::Min(QuietestCut, FMath::Sqrt(Power / Block));
+				++CutFrames;
+			}
 			const bool bMeasure = Frame >= LiftFrame - 180; // Skip the initial half-second in the metrics.
 			for (float Sample : Out)
 			{
@@ -427,7 +444,9 @@ namespace EngineVoice
 				Energy = EdgeEnergy = TrackedEnergy = 0.;
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("EngineVoice lift mph=%.1f rpm=%.0f cuts=%u finalRpm=%.0f"), LiftMph, LiftRpm, S.CutSerial, S.Rpm);
+		bOk &= CutFrames > 0 && QuietestCut > .30 * PullLevel;
+		UE_LOG(LogTemp, Display, TEXT("EngineVoice lift mph=%.1f rpm=%.0f cuts=%u finalRpm=%.0f cutFrames=%d minCut=%.4f"),
+			LiftMph, LiftRpm, S.CutSerial, S.Rpm, CutFrames, QuietestCut);
 		TArray<uint8> Wav;
 		SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * sizeof(int16), 1, Rate);
 		return FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("MT07Coast.wav"))) &&
@@ -504,7 +523,7 @@ bool VerifyEngineVoice()
 	Feed->Recording.Load();
 	EngineVoice::FGenerator Preview(Feed, Rate);
 	PCM.Reset();
-	double FireEnergy = 0., CutEnergy = 0.;
+	double FireEnergy = 0., CutEnergy = 0., Quietest = 1.;
 	int32 FireSamples = 0, CutSamples = 0;
 	float PreviewPeak = 0.f;
 	for (int32 Frame = 0; Frame < 330; ++Frame)
@@ -516,14 +535,22 @@ bool VerifyEngineVoice()
 		Feed->Send(float(Shaft.Rpm), Rider.Throttle, 0.f, EVoicePhase::Running, .65f, Shaft.bCut, Shaft.CutSerial);
 		float Output[Block * 4];
 		Preview.OnGenerateAudio(Output, UE_ARRAY_COUNT(Output));
+		double WindowEnergy = 0.;
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Output); ++I)
 		{
 			const float Value = Output[I];
 			if (!FMath::IsFinite(Value) || FMath::Abs(Value) >= 1.f) return false;
 			PreviewPeak = FMath::Max(PreviewPeak, FMath::Abs(Value));
 			PCM.Add(int16(FMath::RoundToInt(Value * 32767.f)));
-			if (Frame >= 174 && Frame < 231 && I >= 2 * Block)
+			if (Frame >= 174 && Frame < 231)
 			{
+				WindowEnergy += Value * Value;
+				if ((I+1) % (2*Block) == 0)
+				{
+					Quietest = FMath::Min(Quietest, FMath::Sqrt(WindowEnergy / (2*Block)));
+					WindowEnergy = 0.;
+				}
+				if (I < 2 * Block) continue;
 				(Shaft.bCut ? CutEnergy : FireEnergy) += Value * Value;
 				++(Shaft.bCut ? CutSamples : FireSamples);
 			}
@@ -532,12 +559,13 @@ bool VerifyEngineVoice()
 	const double FireRms = FMath::Sqrt(FireEnergy / FMath::Max(FireSamples, 1));
 	const double CutRms = FMath::Sqrt(CutEnergy / FMath::Max(CutSamples, 1));
 	bOk &= Preview.CutCount == Bike.State.CutSerial && Preview.CutCount >= 20 && Preview.Skipped > 0
-		&& FireRms > .05 && CutSamples > 0 && CutRms < FireRms * .65;
+		&& FireRms > .05 && CutSamples > 0 && Quietest > FireRms * .30
+		&& CutRms > FireRms * .45 && CutRms < FireRms * .70;
 	Wav.Reset();
 	SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * sizeof(int16), 1, Rate);
 	bOk &= FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("MT07Preview.wav")));
-	UE_LOG(LogTemp, Display, TEXT("EngineVoice preview peak=%.4f cuts=%u rendered=%u skipped=%u RMS firing=%.4f cut=%.4f"),
-		PreviewPeak, Bike.State.CutSerial, Preview.CutCount, Preview.Skipped, FireRms, CutRms);
+	UE_LOG(LogTemp, Display, TEXT("EngineVoice preview peak=%.4f cuts=%u rendered=%u skipped=%u RMS firing=%.4f cut=%.4f min16ms=%.4f"),
+		PreviewPeak, Bike.State.CutSerial, Preview.CutCount, Preview.Skipped, FireRms, CutRms, Quietest);
 	UE_LOG(LogTemp, Display, TEXT("EngineVoice ok=%d samples=%d peak=%.4f pulses1350_2s=%d pulses6000_1s=%d RMS idle=%.4f pull=%.4f overrun=%.4f stop=%.4f restart=%.4f pause=%.4f"),
 		bOk, FixtureSamples, Peak, IdlePulses, PullPulses, Idle, Pull, Overrun, Stopped, Restart, Paused);
 	return bOk;
