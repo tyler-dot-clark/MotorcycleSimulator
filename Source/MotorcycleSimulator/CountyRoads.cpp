@@ -78,11 +78,11 @@ namespace CountyRoads
 		}
 	}
 
-	void Arrow(FFlintScene& S,FVector P,FVector Along,FVector Facing)
+	void Arrow(FFlintScene& S,FVector P,FVector Along,FVector Facing,FLinearColor Ink)
 	{
 		const FVector W=FVector::CrossProduct(Facing,Along);
-		S.Quad(P-Along*.28-W*.053,P+Along*.05-W*.053,P+Along*.05+W*.053,P-Along*.28+W*.053,White);
-		S.Tri(P-W*.196,P+Along*.308,P+W*.196,White);
+		S.Quad(P-Along*.28-W*.053,P+Along*.05-W*.053,P+Along*.05+W*.053,P-Along*.28+W*.053,Ink);
+		S.Tri(P-W*.196,P+Along*.308,P+W*.196,Ink);
 	}
 
 	void Stop(FFlintScene& S,const FFlintPoint& Out)
@@ -150,10 +150,13 @@ namespace CountyRoads
 		for (int32 I=0;I<Exits.Num();++I)
 		{
 			const FExit& Exit=Exits[I];
+			const int32 Home=Map.HomeEdge[NodeIndex];
+			const bool bReturn=Home!=INDEX_NONE && Map.Edges[Home].Other(NodeIndex)==Exit.Node;
+			const FLinearColor Ink=bReturn ? FLinearColor(1.f,.54f,.016f) : White;
 			const FVector Row=Header+T*.126-Up*((I+1)*.825);
-			S.Text(Row-R*.25,Yaw,.527,Map.Nodes[Exit.Node].Name,White);
+			S.Text(Row-R*.25,Yaw,.527,Map.Nodes[Exit.Node].Name,Ink);
 			S.Text(Row+R*2.485,Yaw,.415,FString::Printf(TEXT("%.1f mi"),Exit.Miles),White);
-			Arrow(S,Row-R*2.73,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T);
+			Arrow(S,Row-R*2.73,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T,Ink);
 		}
 		S.Reserve(P,4.);
 	}

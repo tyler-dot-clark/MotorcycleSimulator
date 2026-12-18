@@ -139,11 +139,18 @@ void County::BuildTerrain(FFlintScene& S)
 				{
 					for (int32 J=0;J<3;++J)
 					{
-						const FVector P=A.P+A.R*(9.+J*1.1)+FVector(0,0,.65+J*.86);
-						const FVector U=P-A.T*2., V=P+A.T*2.1, W=A.R*.4+FVector(0,0,R.FRandRange(.82f,1.18f));
-						const FLinearColor Rock=FLinearColor(.226f,.186f,.156f)*R.FRandRange(.75f,1.15f);
-						S.Quad(U,V,V+W,U+W,Rock);
-						S.Quad(U+W,V+W,V+W+A.R*5.,U+W+A.R*5.,Rock*1.1f);
+						// Each bed extends below grade with closed end faces. Vary
+						// the strike gently, keeping every layer embedded in the bank.
+						const double Height=1.61+J*.89+.21*FMath::Sin(A.D*.27+J);
+						const FVector P=A.P+A.R*(8.6+J*1.1+.29*FMath::Cos(A.D*.6+J))+FVector(0,0,Height);
+						const FVector Ridge=A.R*4.5-FVector(0,0,1.);
+						const FVector Foot=-A.R*.34-FVector(0,0,Height+.65);
+						const FVector U=P-A.T*1.94, V=P+A.T*1.94;
+						const FLinearColor Rock=FLinearColor(.209f,.176f,.155f)*R.FRandRange(.75f,1.15f);
+						S.Quad(U+Foot,V+Foot,V,U,Rock);
+						S.Quad(U,V,V+Ridge,U+Ridge,Rock*1.23f);
+						S.Quad(U,U+Ridge,U+Ridge+Foot,U+Foot,Rock*.78f);
+						S.Quad(V+Foot,V+Ridge+Foot,V+Ridge,V,Rock*.86f);
 					}
 				}
 			}

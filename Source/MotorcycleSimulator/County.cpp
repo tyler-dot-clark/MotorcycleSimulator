@@ -211,6 +211,27 @@ FCounty::FCounty()
 	Road(TEXT("SF"),TEXT("Spillway Drive"),{{590,2640,0},{-604,2640,0},{-942,2340,0},{-650,1990,0}});
 	Road(TEXT("SJ"),TEXT("South Mountain"),{{1540,2640,0},{1870,2180,0},{2340,2340,0},{2670,1790,0},{3040,2040,0},{3470,1490,0},{3980,1490,0},{3800,865,0},{4180,640,0}});
 	for (int32 I=0;I<Nodes.Num();++I) County::Patch(Nodes[I],I,Edges);
+	// All roads are two-way. Relax distances outwards from Valley Store once.
+	ToHome.Init(UE_DOUBLE_BIG_NUMBER,Nodes.Num());
+	HomeEdge.Init(INDEX_NONE,Nodes.Num());
+	ToHome[0] = 0.;
+	for (int32 Pass=1; Pass<Nodes.Num(); ++Pass)
+	{
+		bool bChanged = false;
+		for (int32 I=0; I<Edges.Num(); ++I)
+		{
+			const auto& E = Edges[I];
+			for (int32 From : {E.A,E.B})
+			{
+				const double Distance = E.Length + ToHome[E.Other(From)];
+				if (Distance >= ToHome[From]) continue;
+				ToHome[From] = Distance;
+				HomeEdge[From] = I;
+				bChanged = true;
+			}
+		}
+		if (!bChanged) break;
+	}
 	UE_LOG(LogTemp,Display,TEXT("County network edges=%d nodes=%d miles=%.3f"),Edges.Num(),Nodes.Num(),Length/1609.344);
 }
 
@@ -280,7 +301,8 @@ FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition&
 			FCountyPosition Bay;
 			Bay.Edge=Index; Bay.bValid=Bay.bLot=true;
 			Bay.Offset=Right; Bay.D=D; Bay.Z=First.P.Z;
-			Bay.Direction=Last.bValid ? Last.Direction : 1;
+			const double Along=First.T.Dot(Heading);
+			Bay.Direction=FMath::Abs(Along)<.1 && Last.bValid ? Last.Direction : (Along<0. ? -1 : 1);
 			return Bay;
 		}
 	}

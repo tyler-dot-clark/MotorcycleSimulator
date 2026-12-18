@@ -25,8 +25,6 @@ private:
 	};
 	TArray<FChartRoad> Roads;
 	FBox2D Bounds = FBox2D(ForceInit);
-	TArray<double> ToHome;
-	TArray<int32> HomeEdge;
 	FString File;
 	int32 Discovered = 0;
 	int32 LastReset = INDEX_NONE;

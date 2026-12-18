@@ -33,28 +33,6 @@ FCountyMap::FCountyMap()
 			Bounds += P;
 		}
 	}
-
-	// All roads are two-way. Relax distances outwards from Valley Store once.
-	ToHome.Init(UE_DOUBLE_BIG_NUMBER,Map.Nodes.Num());
-	HomeEdge.Init(INDEX_NONE,Map.Nodes.Num());
-	ToHome[0] = 0.;
-	for (int32 Pass=1; Pass<Map.Nodes.Num(); ++Pass)
-	{
-		bool bChanged = false;
-		for (int32 I=0; I<Map.Edges.Num(); ++I)
-		{
-			const auto& E = Map.Edges[I];
-			for (int32 From : {E.A,E.B})
-			{
-				const double Distance = E.Length + ToHome[E.Other(From)];
-				if (Distance >= ToHome[From]) continue;
-				ToHome[From] = Distance;
-				HomeEdge[From] = I;
-				bChanged = true;
-			}
-		}
-		if (!bChanged) break;
-	}
 }
 
 void FCountyMap::Track(const AMotorcyclePawn& Bike)
@@ -101,12 +79,12 @@ int32 FCountyMap::HomeNode(const FCountyPosition& P) const
 	const auto& Map = FCounty::Get();
 	if (Map.Nodes.IsValidIndex(P.Node))
 	{
-		const int32 Next = HomeEdge[P.Node];
+		const int32 Next = Map.HomeEdge[P.Node];
 		return Next == INDEX_NONE ? P.Node : Map.Edges[Next].Other(P.Node);
 	}
 	if (!Map.Edges.IsValidIndex(P.Edge)) return 0;
 	const auto& E = Map.Edges[P.Edge];
-	return P.D + ToHome[E.A] <= E.Length - P.D + ToHome[E.B] ? E.A : E.B;
+	return P.D + Map.ToHome[E.A] <= E.Length - P.D + Map.ToHome[E.B] ? E.A : E.B;
 }
 
 void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, bool bExpanded) const
@@ -119,8 +97,9 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 	const int32 Forward = P.Direction > 0 ? Road.B : Road.A;
 	const int32 Target = bHome ? HomeNode(P) : bJunction ? P.Node : Forward;
 	const double Approach = bJunction ? 0. : Target == Road.A ? P.D : Road.Length-P.D;
-	const double Distance = Approach + (bHome ? ToHome[bJunction ? P.Node : Target] : 0.);
+	const double Distance = Approach + (bHome ? Map.ToHome[bJunction ? P.Node : Target] : 0.);
 	const auto& Place = Map.Nodes[Target];
+	const bool bArrived = bHome && (P.Node==0 || (P.Edge==0 && P.D<=94. && !bJunction));
 	const bool bBehind = bHome && !bJunction && Target != Forward;
 	const auto& Nodes = Map.Nodes;
 	const float Scale = bExpanded ? FMath::Min(Canvas.SizeX/1160.f,Canvas.SizeY/674.f)
@@ -149,8 +128,8 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 		HUD.DrawLine(float(A.X+X)*Scale,float(A.Y+Y)*Scale,float(B.X+X)*Scale,float(B.Y+Y)*Scale,Ink,Width*Scale);
 	};
 	const double W = bExpanded ? 800. : 215.;
-	const double H = bExpanded ? 454. : 107.;
-	const FVector2D Center = bExpanded ? FVector2D(424.,315.) : FVector2D(122.,86.);
+	const double H = bExpanded ? 408. : 107.;
+	const FVector2D Center = bExpanded ? FVector2D(424.,295.) : FVector2D(122.,86.);
 	const double Zoom = FMath::Min(W/Bounds.GetSize().X,H/Bounds.GetSize().Y);
 	auto Project = [&](FVector2D World) { return Center + (World-Bounds.GetCenter())*Zoom; };
 	const FString Progress = FString::Printf(TEXT("%d / %d"),Discovered,Map.Edges.Num());
@@ -207,6 +186,7 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 		Line({355.,546.},{386.,546.},Gold,4.f);
 		Text(bHome ? TEXT("To store") : TEXT("Current road"),397,537,White,.95f);
 		Text(TEXT("You"),745,537,White,.95f);
+		Text(TEXT("Gold arrow to store"),546,537,Gold,.92f);
 		Rect(727,542,9,9,White);
 	}
 
@@ -237,9 +217,9 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 	{
 		if (!bJunction) Trace(P.Edge,Gold,Weight,Target);
 		int32 Next = bJunction ? P.Node : Target;
-		for (int32 I=0; I<Nodes.Num() && HomeEdge[Next]!=INDEX_NONE; ++I)
+		for (int32 I=0; I<Nodes.Num() && Map.HomeEdge[Next]!=INDEX_NONE; ++I)
 		{
-			const int32 Edge = HomeEdge[Next];
+			const int32 Edge = Map.HomeEdge[Next];
 			Trace(Edge,Gold,Weight);
 			Next = Map.Edges[Edge].Other(Next);
 		}
@@ -266,11 +246,19 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 	const float InfoY = bExpanded ? 587.f : 154.f;
 	const float InfoX = bExpanded ? 830.f : 14.f;
 	const FString Via = bBehind ? TEXT("Turn back") : bHome ? TEXT("Via") : bJunction ? TEXT("At") : TEXT("Next");
-	if (bExpanded && !bHome)
+	if (bArrived)
+	{
+		Text(TEXT("Valley Store"),InfoX,InfoY,Gold);
+		Text(TEXT("Trading post parking"),InfoX,InfoY+18,Muted,.88f);
+	}
+	else if (bExpanded && !bHome)
 		Text(FString::Printf(TEXT("Altitude   %.0f ft"),P.Z/.3048),InfoX,InfoY,Muted);
 	else
 	{
-		Text(Via+TEXT("   ")+Place.Name,InfoX,InfoY,bHome ? Gold : White,.95f);
+		const bool bExit = bHome && !bJunction && !bBehind && Approach<165. && Map.HomeEdge[Target]!=INDEX_NONE;
+		const FString Guide = bExit ? TEXT("Take   ")+Nodes[Map.Edges[Map.HomeEdge[Target]].Other(Target)].Name
+			: Via+TEXT("   ")+Place.Name;
+		Text(Guide,InfoX,InfoY,bHome ? Gold : White,.95f);
 		if (bHome || !bJunction)
 		{
 			const FString Miles = FString::Printf(TEXT("%.2f mi%s"),Distance/1609.344,bHome ? TEXT(" to store") : TEXT(""));

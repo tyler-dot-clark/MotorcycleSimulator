@@ -3,6 +3,7 @@
 #include "AssistedRide.h"
 #include "CountyMap.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
 #include "PracticeGameMode.h"
@@ -10,6 +11,7 @@
 #include "UnrealClient.h"
 
 bool VerifyCountyGeometry(UWorld& World);
+TFunction<int32(AMotorcyclePawn&)> MakeCountyDrive();
 
 namespace CountyTest
 {
@@ -17,8 +19,15 @@ namespace CountyTest
 	{
 		bool bViews=FParse::Param(FCommandLine::Get(),TEXT("CountyViews"));
 		int32 Phase=0;
+		int32 Resets=0;
+		bool bReleased=false;
 		double Time=0.;
 		bool bDone=false;
+		TFunction<int32(AMotorcyclePawn&)> Drive;
+		bool bProfile=FParse::Param(FCommandLine::Get(),TEXT("CountyProfile"));
+		int32 Pass=0;
+		double Clock=0., LastFrame=0., Worst=0.;
+		TArray<double> Frames;
 
 		void Finish(const TCHAR* Error=nullptr)
 		{
@@ -40,7 +49,13 @@ namespace CountyTest
 			Time+=Dt;
 			auto* PC=Cast<ARiderController>(World->GetFirstPlayerController());
 			auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
-			if (Time<(Phase==0 ? 2. : bViews ? 1.25 : .33)) return;
+			if (Drive && Bike)
+			{
+				const int32 Status=Drive(*Bike);
+				if (Status) Finish(Status<0 ? TEXT("dynamic county ride") : nullptr);
+				return;
+			}
+			if ((!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : .33)) return;
 			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesBalance() || !PC->GetCountyMap())
 				return Finish(TEXT("map or possession"));
 			auto Key=[&](FKey K,bool bDown)
@@ -53,10 +68,71 @@ namespace CountyTest
 			const auto Pos=Bike->CountyPosition();
 			if (Ride.IsBlocked() || Ride.IsFallen() || !Pos.bValid || !Ride.Wheels().Front.bContact ||
 				!Ride.Wheels().Rear.bContact) return Finish(TEXT("spawn clearance or support"));
+			if (bProfile)
+			{
+				// Three repeats up Copper Gap on the live pawn. Use the real clutch,
+				// event queue, wheel contacts, HUD and audio. Only intent and gas are analog.
+				const int32 Edge=Map.FindEdge(TEXT("BN"));
+				if (!Phase)
+				{
+					Ride.Reset(Map.Spawn(Edge,25.));
+					Bike->RoadTestInput=FVector2D::ZeroVector;
+					Time=0.; Phase=1;
+				}
+				else if (Phase==1 && Time>.6)
+				{
+					if (!Ride.Shaft().bRunning) Tap(EKeys::I);
+					Key(EKeys::C,true); Phase=2; Time=0.;
+				}
+				else if (Phase==2 && Time>1.)
+				{
+					if (!Ride.Shaft().bRunning) return Finish(TEXT("crank"));
+					Tap(EKeys::Q); Phase=3; Time=0.;
+				}
+				else if (Phase==3 && Time>.22)
+				{
+					if (Ride.GetGear()!=1) return Finish(TEXT("first"));
+					Key(EKeys::C,false);
+					Phase=4; Time=0.; Worst=0.; Frames.Reset();
+					if (Pass) GEngine->Exec(World,TEXT("csvprofile start"));
+					Clock=LastFrame=FPlatformTime::Seconds();
+				}
+				else if (Phase==4)
+				{
+					const auto& E=Map.Edges[Edge];
+					const auto Here=E.At(Pos.D);
+					const double V=Ride.GetSpeedKmh()/3.6;
+					const FVector Velocity=Bike->GetActorForwardVector()*V+Bike->GetActorRightVector()*Ride.Balance().SideMps;
+					const double K=(E.At(Pos.D+V*.8+6.).T-E.At(Pos.D+V*.8-6.).T).Dot(Here.R)/12.;
+					const double Error=Pos.Offset-1.95;
+					Worst=FMath::Max(Worst,FMath::Abs(Error));
+					const double A=V*V*K-.55*Error-1.14*Velocity.Dot(Here.R);
+					const double Demand=FMath::Atan(A/9.81)/FMath::DegreesToRadians(double(Ride.BalanceSetup().LeanDeg));
+					Bike->RoadTestInput=FVector2D(FMath::Clamp(.15+(14.-V)*.25,0.,Time<1.4 ? .25 : .6),FMath::Clamp(Demand,-1.,1.));
+					const double Now=FPlatformTime::Seconds();
+					Frames.Add((Now-LastFrame)*1000.);
+					LastFrame=Now;
+					if (Time>4. && (!Ride.Shaft().bRunning || V<3. || Edge!=Pos.Edge)) return Finish(TEXT("profile drive"));
+					if (Now-Clock>=(Pass ? 120. : 60.))
+					{
+						if (Pass) GEngine->Exec(World,TEXT("csvprofile stop"));
+						Frames.Sort();
+						const auto Memory=FPlatformMemory::GetStats();
+						UE_LOG(LogTemp,Display,TEXT("CountyTest profile pass=%d frames=%d seconds=%.3f fps=%.2f p95ms=%.3f maxMs=%.3f memoryMB=%llu station=%.1f Z=%.1f errorM=%.2f cappedTotal=%d"),
+							Pass,Frames.Num(),Now-Clock,Frames.Num()/(Now-Clock),Frames[FMath::CeilToInt(.95*Frames.Num())-1],Frames.Last(),
+							uint64(Memory.UsedPhysical/1048576),Pos.D,Pos.Z,Worst,Ride.GetDroppedFrames());
+						if (++Pass==4 || FParse::Param(FCommandLine::Get(),TEXT("CountyShort"))) { Phase=5; Time=0.; }
+						else Phase=0;
+					}
+				}
+				else if (Phase==5 && Time>4.) return Finish();
+				return;
+			}
 			if (bViews)
 			{
 				const TCHAR* Shots[]={TEXT("AB"),TEXT("BN"),TEXT("NC"),TEXT("NJ"),TEXT("CJ"),TEXT("JD"),
-					TEXT("BK"),TEXT("KL"),TEXT("LA"),TEXT("WH"),TEXT("SJ"),TEXT("SF"),TEXT("CD"),TEXT("BC"),TEXT("ES")};
+					TEXT("BK"),TEXT("KL"),TEXT("LA"),TEXT("WH"),TEXT("SJ"),TEXT("SF"),TEXT("CD"),TEXT("BC"),TEXT("ES"),
+					TEXT("AB"),TEXT("NC"),TEXT("BN"),TEXT("JD"),TEXT("AB")};
 				if (!Phase) { Tap(EKeys::M); Tap(EKeys::G); }
 				else if (Phase==1)
 				{
@@ -76,11 +152,17 @@ namespace CountyTest
 						if (Road.Id==TEXT("SF")) D=885.;
 						if (Road.Id==TEXT("BC")) D=Road.Length-82.;
 						if (Road.Id==TEXT("CD")) D=930.;
-						Ride.Reset(Map.Spawn(Id,D));
+						if (Index==15) D=1075.;
+						if (Index==16) D=Road.Length-67.;
+						if (Index==17) D=Road.Length-63.;
+						if (Index==18) D=132.;
+						if (Index==19) { Tap(EKeys::H); D=Road.Length-89.; }
+						Ride.Reset(Map.Spawn(Id,D,Index==18 ? -1 : 1));
 					}
 					else
 					{
-						const FString Name=TEXT("CountyRoad")+Road.Id;
+						const FString Name=Index<15 ? TEXT("CountyRoad")+Road.Id :
+							FString::Printf(TEXT("CountyPreview%d"),Index);
 						FScreenshotRequest::RequestScreenshot(Name,false,true);
 						UE_LOG(LogTemp,Display,TEXT("CountyTest capture %s Z=%.2f"),*Name,Pos.Z);
 					}
@@ -94,13 +176,21 @@ namespace CountyTest
 			else if (Phase==1)
 			{
 				if (!PC->IsMapOpen() || !PC->GetCountyMap()->bHome) return Finish(TEXT("map toggle"));
-				Tap(EKeys::N); Tap(EKeys::I);
+				Tap(EKeys::N); Tap(EKeys::I); Key(EKeys::W,true);
 				Tap(EKeys::M);
+			}
+			else if (Phase==2 && !bReleased)
+			{
+				if (!PC->IsAwaitingNeutral() || Ride.GetCommands().bValid || Ride.GetCommands().Throttle) return Finish(TEXT("map rearm"));
+				Key(EKeys::W,false);
+				bReleased=true;
+				Time=0.;
+				return;
 			}
 			else if (Phase<=25)
 			{
 				const int32 Id=Phase-2;
-				if (PC->IsMapOpen() || Pos.Edge!=Id || Ride.GetSpeedKmh() || Ride.Shaft().bRunning ||
+				if (PC->IsMapOpen() || PC->IsAwaitingNeutral() || Pos.Edge!=Id || Ride.GetSpeedKmh() || Ride.Shaft().bRunning ||
 					PC->GetCountyMap()->Count()!=0) return Finish(TEXT("map pause or station"));
 				Tap(Id==23 ? EKeys::Home : EKeys::N);
 			}
@@ -109,13 +199,57 @@ namespace CountyTest
 				if (Pos.Edge!=0) return Finish(TEXT("home"));
 				Ride.Reset(Map.Spawn(Map.FindEdge(TEXT("BN")),670.,-1));
 			}
-			else if (Phase==27) Tap(EKeys::R);
+			else if (Phase==27)
+			{
+				Resets=Bike->GetResetCount();
+				Key(EKeys::R,true);
+			}
+			else if (Phase==28)
+			{
+				Key(EKeys::R,false);
+				if (Bike->GetResetCount()!=Resets+1 || Pos.Direction!=-1 || Pos.Edge!=Map.FindEdge(TEXT("BN")) || FMath::Abs(Pos.D-670.)>.1 ||
+					Pos.Offset>0.) return Finish(TEXT("reverse grade reset"));
+				Ride.Reset(Map.Spawn(0,Map.Edges[0].Length-32.));
+			}
+			else if (Phase==29)
+			{
+				const auto& Fork=Map.Nodes[Map.FindNode(TEXT("B"))];
+				Ride.Reset(FTransform(Fork.P*100.+FVector(0,0,96.)));
+				Tap(EKeys::I);
+			}
+			else if (Phase==30)
+			{
+				if (Pos.Node!=Map.FindNode(TEXT("B"))) return Finish(TEXT("junction position"));
+				Key(EKeys::C,true);
+				Key(EKeys::SpaceBar,true);
+				Key(EKeys::S,true);
+			}
+			else if (Phase==31) Tap(EKeys::Q);
+			else if (Phase==32) Key(EKeys::C,false);
+			else if (Phase==33)
+			{
+				if (Time<2.) return;
+				if (!Ride.Shaft().bStalled || Ride.GetGear()!=1) return Finish(TEXT("junction stall"));
+				Key(EKeys::C,true);
+			}
+			else if (Phase==34) Tap(EKeys::I);
+			else if (Phase==35)
+			{
+				if (Time<.75) return;
+				if (!Ride.Shaft().bRunning || Pos.Node!=Map.FindNode(TEXT("B"))) return Finish(TEXT("junction restart"));
+				Key(EKeys::C,false);
+				Key(EKeys::SpaceBar,false);
+				Key(EKeys::S,false);
+				Key(EKeys::R,true);
+			}
 			else
 			{
-				if (Pos.Direction!=-1 || Pos.Edge!=Map.FindEdge(TEXT("BN")) || FMath::Abs(Pos.D-670.)>.1 ||
-					Pos.Offset>0.) return Finish(TEXT("reverse grade reset"));
-				UE_LOG(LogTemp,Display,TEXT("CountyTest 24 stops, atlas, Home, reverse R passed"));
-				return Finish();
+				Key(EKeys::R,false);
+				if (Bike->GetResetCount()!=Resets+2 || Pos.Edge!=0 || Pos.Node!=INDEX_NONE ||
+					FMath::Abs(Pos.D-Map.Edges[0].Length+32.)>.1 || Ride.GetGear()) return Finish(TEXT("junction recovery"));
+				UE_LOG(LogTemp,Display,TEXT("CountyTest 24 stops, atlas, Home, reverse R, East Fork stall/restart and approach recovery passed"));
+				Bike->SetActorTickEnabled(false);
+				Drive=MakeCountyDrive();
 			}
 			Time=0.; ++Phase;
 		}

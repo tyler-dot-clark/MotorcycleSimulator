@@ -158,8 +158,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		Group->SetStaticMesh(Asset);
 		Group->SetVisibleInRayTracing(false);
 		const FString Key=Model.ToString();
-		Group->SetCullDistances(0,Key.StartsWith(TEXT("ValleyGrass")) ? 8500 :
-			Key.StartsWith(TEXT("ValleyShrub")) ? 16000 : 75000);
+		const bool Grass=Key.StartsWith(TEXT("ValleyGrass"));
+		if (County::Enabled() && Grass) Group->SetCastShadow(false);
+		Group->SetCullDistances(0,Grass ? 8500 : Key.StartsWith(TEXT("ValleyShrub")) ? 16000 :
+			County::Enabled() && !Key.StartsWith(TEXT("ValleyTreeFar")) ? 37500 : 75000);
 	}
 	FTransform Frame=Transform;
 	Frame.ScaleTranslation(100.);

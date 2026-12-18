@@ -427,6 +427,25 @@ void County::BuildForest(FFlintScene& S)
 		}
 	};
 	Hedgerow({-73.,-1950.,0.},{-75.,1880.,0.});
+	Hedgerow({74.,-1850.,0.},{82.,1820.,0.});
+	Hedgerow({-572.,1940.,0.},{-539.,2530.,0.});
+	Hedgerow({571.,2020.,0.},{514.,2550.,0.});
+	Hedgerow({-604.,2780.,0.},{-80.,2800.,0.});
+	Hedgerow({80.,2800.,0.},{972.,2710.,0.});
+	// Frame the high junctions without obscuring a guide board, the
+	// inside of a turn or the tower forecourt. Stay on the level shelf.
+	for (const auto& N : Map.Nodes)
+	{
+		if (N.P.Z<45.) continue;
+		for (int32 I=0;I<39;++I)
+		{
+			const double Angle=I*(2.*UE_DOUBLE_PI/39.)+Range(-.05,.05);
+			const FVector Root=N.P+Horizontal(Angle)*Range(34.,43.);
+			if (!Dry(Root) || Map.Clearance(Root)<17. || FMath::Sin(Angle*3.)<-.7) continue;
+			Queue(Far,Plants.FarTrees[Stream.RandRange(0,2)],Root-Up*.23,Range(.8,1.28));
+			Queue(Brush,Plants.Shrubs[0],Root-Up*.21,Range(.94,1.64));
+		}
+	}
 	for (double X : {-3170.,-2450.,-1690.,-920.})
 		Hedgerow({X,-1220.,0.},{X+235.,2180.,0.});
 	for (double Y : {-825.,-198.,520.,1240.,1910.})

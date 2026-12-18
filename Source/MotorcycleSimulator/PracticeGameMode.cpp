@@ -78,7 +78,8 @@ void APracticeHUD::DrawHUD()
 		Rider->GetCountyMap()->Draw(*this,*Canvas,*Bike,true);
 		return;
 	}
-	if (Rider->HidePanels() && !Rider->MapNeedsStop() && !Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
+	if (Rider->HidePanels() && !Rider->MapNeedsStop() && !Rider->IsAwaitingNeutral() && !Rider->UsbLost() &&
+		!Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
 	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);

@@ -225,6 +225,12 @@ namespace CountyChecks
 			Topology(13,10);
 			Topology(21,13);
 			Topology(24,14);
+			for (int32 N=1;N<Map.Nodes.Num();++N)
+			{
+				const int32 Next=Map.HomeEdge[N];
+				Expect(Map.Nodes[N].Edges.Contains(Next) && Map.ToHome[Map.Edges[Next].Other(N)]<Map.ToHome[N],
+					TEXT("home directions"),Map.Nodes[N].Id);
+			}
 			for (int32 I=0;I<Map.Edges.Num();++I) Lanes(I);
 			Stacked();
 			for (int32 Hz : {30,60,120})

@@ -178,8 +178,25 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 		if ((Mid-FreeV)*Mass < Trial.Front.Impulse + Trial.Rear.Impulse) Low = Mid;
 		else High = Mid;
 	}
-	const double Next = High < 1.e-7 ? 0. : .5 * (Low+High);
-	const FResult Result = bHold ? FResult{{0.,-Push},{0.,Push},StaticClutch,StaticDrive} : Solve(Next);
+	double Next = High < 1.e-7 ? 0. : .5 * (Low+High);
+	FResult Result = bHold ? FResult{{0.,-Push},{0.,Push},StaticClutch,StaticDrive} : Solve(Next);
+	// On a descent the compliant tire law can balance gravity at a tiny
+	// positive speed even with both wheels stopped. Capture rest only if
+	// the brake and grip left after stopping each wheel can stop the bike
+	// in this step. The existing stationary hold owns subsequent steps.
+	if (Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
+		!Result.Front.Omega && !Result.Rear.Omega && Contact.Front && Contact.Rear)
+	{
+		const double F=FMath::Clamp(-Front.Momentum/Front.Radius,0.,Front.MaxImpulse);
+		const double R=FMath::Clamp(-Rear.Momentum/Rear.Radius,0.,Rear.MaxImpulse);
+		const double Need=Mass*FreeV;
+		if (F+R>=Need)
+		{
+			Next=0.;
+			Result.Front.Impulse=-Need*F/(F+R);
+			Result.Rear.Impulse=-Need*R/(F+R);
+		}
+	}
 	const double Raw = FreeV + (Result.Front.Impulse + Result.Rear.Impulse) / Mass;
 	S.LimitJ = Raw > Limit ? .5 * Mass * (Raw*Raw - Limit*Limit) : 0.;
 	S.ClutchNm = Result.ClutchImpulse / Dt;
