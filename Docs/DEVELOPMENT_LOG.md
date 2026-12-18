@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-12-17 — Sprint 05 wheel dynamics and traction
+
+**D01 at 33df8ae.** [Manual.cmd](../README.md#try-wheel-dynamics) now selects independent rotating wheels on the manual MT-07. Classic mode keeps the previous rolling constraint. A bounded implicit impulse solve couples the engine to the rear tire, with separate brake demands, per-wheel support, sprung load transfer and limited lateral grip. [Physics assumptions](PHYSICS_SPEC.md#wheel-dynamics) include the artificial steering and balance assists. F3, fork, swingarm and helmet reflect the completed state. F2 gives wheel mode eight extra controls and a separate preset directory. No changes to rider files, engine installation or the local voice recording.
+
+**Isolated checks.** [WheelChecks](../Source/MotorcycleSimulator/WheelChecks.cpp) passed 16,931 fixed steps per run. Half front braking gave 3.2566 m/s² deceleration vs 3.2528 by the ideal rolling estimate. Measured front transfer was 368.79 N vs 369.85 from the steady moment balance. Deflections were +14.77 / −10.55 mm. The original tire plateau gave 43.041 / 90.839 m with both brakes. Added a provisional 15% loss at high slip, a static front brake hold, slide recovery checks, six locked reductions, an overspeed guard test and two parameter-limit sweeps. Final 60 mph stops on level ground in neutral, excluding reaction time, were as follows.
+
+| Peak grip | Front only | Rear only | Both | Lock with both | Peak front compression with both |
+| --- | ---: | ---: | ---: | --- | ---: |
+| 1.05 | 54.047 m | 97.896 m | 43.832 m | Rear | 38.4 mm |
+| 0.35 | 168.915 m | 203.101 m | 104.197 m | Both | 17.8 mm |
+
+Both hard launch trials registered spin. At 1.5 s after starting lever release the dry bike reached 8.752 m/s and the low-grip bike 2.024 m/s. Repeating low grip gave identical speed. At 20 m/s with low grip and a 0.5 rad/s request, assisted yaw was 0.1722 rad/s coasting and dropped to zero during hard braking. Both wheels recovered on release. These compare simulation runs only.
+
+**Runtime.** Tools/VerifyManual.ps1 -WheelRide passed two controller-driven Flint Bend cycles at each -Rate 30, 60 and 120 with 2,224 / 2,200 / 2,195 samples and zero loss. The low-grip turn at 60 Hz measured 11.98 m/s, yaw 0.261 rad/s and 488.0 / 340.9 N lateral forces before braking. -Views passed with 2,153 samples, seven captures and 989 callbacks. -Mixer passed with 2,192 samples and 933 callbacks. Both loaded the rider audio with muted final output. Inspected the instrument panel, dive and the exterior skid at 24 mph with front wheel 0 RPM, rear 204 RPM and front lock alert. Views capped eleven frames including four at startup and the first pull took 199 ms around capture. Mixer capped four at startup. KI-01 remains open.
+
+**Tuning.** Tools/VerifyRide.ps1 -Rate 30 -Tuning -ManualRide -WheelRide on the lot initially failed a Sprint 04 assertion that road speed must always fall on resume. The rear was spinning. Kept the zero clutch torque check and required decreasing translational plus wheel energy and a return to rolling. In the final run road speed rose from 18.105 to 18.552 km/h while rear rotation fell from 58.81 to 16.63 rad/s and combined energy from 4,727.2 to 3,706.3 J. The 39-field check passed including unit conversions, manual import with originals byte-identical, malformed rejection, reset and 2.000 m/s² and 21.600 km/h caps. Inspected the Wheels tab at 1600 × 900.
+
+**Build and regression.** UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex -MaxParallelActions=4` compiled and linked. Corrected the initial matching-header diagnostic and shadow warnings. A four-action unity rebuild after the code checkpoint repeated the 60 Hz pass with 2,200 samples. Existing MSVC preference, Fab and non-Windows SDK notices remain. Tools/VerifyManual.ps1 -Rate 60 passed classic with 1,846 samples. Tools/VerifyRide.ps1 passed classic manual tuning at 30 Hz, assisted, legacy and input checks at 60 Hz. Tools/VerifyEngine.ps1 passed 2,880 steps. Automated inputs used standalone Unreal processes. Interactive riding, hardware, real-world braking and suspension validation, endurance, full course performance and packaging remain open. D02 covers steering and balance. No ABS or crash behavior is claimed.
+
 ## 2026-12-17 — Manual ignition and limiter feedback
 
 **M08 and E02 follow-up c722025.** The manual MT-07 now spawns parked in neutral and waits for a starter command. Repositioning preserves the off state, cancels an unfinished crank and retains quick idle recovery after riding or stalling. The HUD distinguishes parked from stalled. The neutral bench and automatic ride keep their prior startup. [Audio changes](ARCHITECTURE.md#manual-drivetrain-and-audio) leave the torque cut and RPM thresholds unchanged.

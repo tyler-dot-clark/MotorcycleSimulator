@@ -1,10 +1,20 @@
-# Sprint 04 · Manual MT-07 and engine audio
+# Sprint 05 · Wheel dynamics, traction and weight transfer
+
+**D01 software checkpoint 33df8ae.** [Manual.cmd](../README.md#try-wheel-dynamics) selects the new wheel model on Flint Bend. The previous manual model remains available with `Manual.cmd classic`. Test the same controls in both. See the [simulation assumptions](PHYSICS_SPEC.md#wheel-dynamics), [acceptance checks](TEST_PLAN.md#wheel-dynamics) and [results](DEVELOPMENT_LOG.md).
+
+- Close the longitudinal software gate with independent wheel inertia, clutch coupling, brake hold, load transfer, slip, friction limits and zero tire forces without support.
+- Run matched 60 mph simulated stops and open-throttle launches, a steering and braking check on low grip, release and recovery, parameter extremes and two complete ride cycles at three rates. Exercise the 39-field tuning panel and classic preset import.
+- Keep rider checks open for launch feel, front dive, grip changes, skid cues, helmet motion and frame pacing. Record settings and notes with F2. The model uses estimated loads and a uniform road. No real-bike validation or physical controller is required to repeat the software tests.
+
+**Next.** D02 should replace assisted yaw with a lateral, yaw and roll model behind a comparison mode. Start with a repeatable steering pulse at two speeds, verify symmetry, phase and recovery, then evaluate balance and falls. Keep H01 device bring-up independent. See KI-11 for missing physical evidence.
+
+## Sprint 04 · Manual MT-07 and engine audio
 
 **Software checkpoint 54da64f.** [Manual MT-07](../README.md#manual-mt-07) delivers M05–M08 and the engine portion of E02. See the [test plan](TEST_PLAN.md#manual-ride-and-audio) and [results](DEVELOPMENT_LOG.md). Scope includes isolated clutch and braking checks, all six ratios, two manual cycles through the possessed controller, F2 v3 presets, synthesized sound and a live mixer check. Balance and steering remain assisted.
 
 **Ride feedback.** F1 restores normal lighting. The keyboard clutch gauge shows when X pauses release. [Recovery and hold checks](DEVELOPMENT_LOG.md) passed. The subsequent engine and instrument update adds idle variation, stronger cut feedback, a 75 ms digital pull and a blue-violet instrument panel based on the rider's bike. The [audio checks](TEST_PLAN.md#manual-ride-and-audio) now include third-gear engine braking and a local starter, catch, idle and shutdown mix. The manual bike now waits for one tap of I in neutral. The starter and idle are louder, and the limiter retains a quieter pumping note through each cut. Check these levels with the rider. Keep matched sound calibration in v0.4 E02.
 
-**Next.** Keep H01 bench bring-up independent. When the first order arrives, test the knob and two switches with F4 before using the manual ride. Keep lever feel, reference-bike measurements, listening judgments and foreground frame pacing open. Start D01 with straight-line wheel inertia, tire forces and load transfer before revisiting lean or balance. Preserve the manual and assisted modes for comparison.
+**Sprint 04 handoff.** Keep H01 bench bring-up independent. When the first order arrives, test the knob and two switches with F4 before using the manual ride. Keep lever feel, reference-bike measurements, listening judgments and foreground frame pacing open. Start D01 with straight-line wheel inertia, tire forces and load transfer before revisiting lean or balance. Preserve the manual and assisted modes for comparison.
 
 ## Sprint 03 · Rider inputs and controller bench
 

@@ -92,6 +92,28 @@ For the analytical check disable drive, drag, idle and limiter and apply externa
 
 First bite defaults to 75% pull (50–95%), full capacity at 25% (5–45%), crank-equivalent capacity 100 N·m (50–160, displayed in lb-ft), stall threshold 700 RPM (400–1,000), digital release 1.2 s (0.08–4) and gain 45% (0–100%). The model uses the assisted MT-07 rider, brake, coast, torque scale and practice limit settings as independent manual defaults. Digital pull takes 75 ms for full travel (class default range 0.07–1 s, separate from F2). The keyboard T shortcut requests 25% and X holds release. Physical clutch travel bypasses those digital lever aids. No sensor or friction calibration is implied.
 
+## Wheel dynamics
+
+Sprint 05 D01 uses the manual engine, gears, controls and 120 Hz clock above. [WheelDynamics.cpp](../Source/MotorcycleSimulator/WheelDynamics.cpp) replaces the ideal rolling constraint. All quantities below are provisional. The [reference](MT07_REFERENCE.md) supplies gearing, 183 kg curb mass, wheelbase and tire sizes. Loaded radii, spring response, grip, inertia and center of mass need independent measurement. The wheel solver has no battery, temperature, ABS, traction control or fall model.
+
+| F2 setting | Factory | Bounds in solver units |
+| --- | --- | --- |
+| Uniform peak friction coefficient | 1.05 | 0.20–1.50 |
+| Fraction of weight on front tire at rest | 0.48 | 0.40–0.60 |
+| Combined center of mass above plane | 0.60 m | 0.40–0.85 m |
+| Front / rear wheel inertia | 0.55 / 0.75 kg m² | 0.30–1.50 / 0.40–2.00 |
+| Front / rear equivalent vertical rate at wheel | 25,000 / 35,000 N/m | 15,000–50,000 / 20,000–70,000 |
+| Damping ratio for each end | 0.75 | 0.45–1.30 |
+
+### One wheel step
+
+1. Sample flat support at ±0.70 m from the collision center. Mass m is curb plus rider (265 kg by default). The old 12 kg equivalent remains in the conversion from F2 brake and coast settings to demands for compatibility. Only the actual two inertias appear in the wheel solve. Rolling radii are 0.295 m front and 0.310 m rear. Tire angular speed is positive forward.
+2. Use the last completed acceleration a for load transfer. Front demand above static load is −m a h / 1.40, bounded to prevent negative target loads. Rear demand has the opposite sign. At each end use the static share of m as sprung mass M, damping c = 2ζ√(kM) and implicit velocity u′ = [M u + dt(demand − k x)] / [M + dt(c + k dt)]. Integrate displacement from loaded sag, limiting compression to 65 mm and extension to the lesser of 65 mm and static sag. Zero the rate at a travel stop. Split the difference of the two spring plus damper forces equally about the static loads and bound to [0, mg]. One supported patch takes the whole load. With no support both forces vanish and the isolated body coasts under drag. This approximates transient pitch and conserves supported weight. There is no vertical or pitch rigid-body integration.
+3. For a trial end speed v, signed slip is (rω′ − v) / max(1.5 m/s, incoming speed). Use a linear tire response reaching the available longitudinal force at 10% slip. From 10% to 50% absolute previous slip, a smooth cubic reduces the available coefficient to 85% of peak, held thereafter. The one-step delay keeps the trial solve monotone. Slip can exceed 100% under power. At zero normal load the tire contributes no impulse. At rest allow the front brake to oppose clutch creep within both tire budgets. Static brake hold does no work. No rolling backward.
+4. A tire impulse p adds p to body momentum and subtracts rp from wheel angular momentum. Solve the linear slip law implicitly using the end angular velocity, clamp the impulse and enforce a one-way brake stop. Try a locked rear drive using the free crank momentum and reflected inertia, retaining 92% efficiency in the power direction. If the necessary clutch impulse exceeds lever capacity, re-solve using the limited impulse. Locked crank speed equals rear angular speed times total reduction. Downshift protection checks both road and rear wheel speed. Bracket body speed with total available traction and solve longitudinal momentum balance by up to 26 bisections. Keep practice speed and acceleration caps as external constraints. Snap residual speeds below 0.0000001 m/s to zero.
+5. Give longitudinal force priority. Request m v × assisted yaw rate laterally, split by static weight. Bound each signed demand to ±√max(0, (μ effective × load)² − longitudinal force²). Sum delivered lateral forces and divide by m v for actual yaw, zero near rest. Apply existing assisted lean and balance. There is no steering torque, lateral velocity, sideslip or free yaw moment yet. A saturated tire can remove turning authority abruptly. F3 grip used is relative to the current sliding or peak budget.
+6. Integrate wheel angle with mean angular speed. Trace kinetic energy of crank, wheels and chassis, nonnegative clutch slip estimate, brake work from applied impulse and average wheel speed, and tire loss from longitudinal impulse times end slip velocity. These diagnostics omit suspension energy, solver damping and other losses. They are unsuitable for a closed energy balance. Change physical settings at rest for comparable runs.
+
 ## Further v0.2 validation
 
 **Review criteria.** Keep the current direct drive available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
@@ -105,7 +127,7 @@ Use the [mechanics checks](TEST_PLAN.md#mechanical-simulation) as software crite
 ## Later models and evidence
 
 1. **Powertrain refinement.** Source a torque map indexed by RPM and throttle. Use the [stock ratios and mass](MT07_REFERENCE.md) for drivetrain development. Compare loaded launches, shifts, stall and restart against independent data when available.
-2. **Tires and suspension.** Add front and rear contact, travel, spring and damper forces, wheel inertia, load transfer, slip and combined longitudinal and lateral grip. Bound near-zero slip calculations. Check that contact forces disappear when unsupported and that braking dissipates energy. Avoid adding tire forces twice through Chaos friction and custom forces.
+2. **Tires and suspension.** Compare D01 with measured axle loads, spring travel, slip and braking. Resolve tire relaxation, steering slip angles, camber, vertical travel and lift before trusting combined maneuvers. Keep one force owner per contact.
 3. **Steering and falls.** Progress from assisted intent to steering torque, countersteering, roll and rider mass effects. Reduce assistance only behind explicit modes. Verify turn initiation, low-speed recovery, loss of grip, ground contact, falls and reset before adding crash consequences.
 
 For any physical claim identify the reference bike, load, surface, gear, control history and independent measured data. Predeclare tolerances, hold back comparison runs from tuning, log simulated traces and report residuals and uncertainty by condition. Without comparable evidence retain the provisional label. Never use prototype thresholds as real-world riding guidance.

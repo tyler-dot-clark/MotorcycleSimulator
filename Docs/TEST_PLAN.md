@@ -106,6 +106,23 @@ Run serially with the Development Editor target. The rendered run starts in the 
 - Both tuning runs must reproduce factory values after changing the tune and repossessing. The legacy pass includes original v1 named and session fixtures and intentionally warns about invalid, newer and mismatched files. Check byte preservation. Never run these fixtures against rider files.
 - Physical H01 checks require the board. Follow the [wiring guide](CONTROLLER_BUILD.md#first-power-up) and [F4 procedure](../README.md#controller-bench). Record the exposed axis and switch numbers, stable center, noise, usable range, repeats, simultaneous actions, session reload, task switching, actual disconnect and reconnect with controls held. Measure input latency independently of poll age. Keep failures open until the actual device passes.
 
+## Wheel dynamics
+
+Build the Development Editor and run one process at a time. Use the factory wheel setup and isolated automation profiles.
+
+```powershell
+foreach ($hz in 30,60,120) { .\Tools\VerifyManual.ps1 -WheelRide -Rate $hz }
+.\Tools\VerifyManual.ps1 -WheelRide -Views
+.\Tools\VerifyManual.ps1 -WheelRide -Mixer
+.\Tools\VerifyRide.ps1 -Tuning -ManualRide -WheelRide -Rate 30
+```
+
+- [Isolated model](../Source/MotorcycleSimulator/WheelChecks.cpp) at 120 Hz. Compare half front brake with the effective rolling mass reference within 5%, steady transfer within 40 N and deflections within 3 mm. Check each end against the friction budget, the sum of supported loads within 1 N and no force without contact. Verify all six locked reductions, overspeed protection, drive cut on invalid input, brake hold against clutch drag and simultaneous drive and braking.
+- From 60 mph in neutral, require both brakes to stop sooner than either alone and each low-grip stop to be longer. Require no kinetic energy gain from braking or reversal and a stable rest. Compare hard launches on both surfaces and exact repeat on low grip. Verify saturation in both turn directions, reduced turn rate under braking, both wheels locked, and rolling and steering recovery. Sweep opposing parameter extremes through intermittent loss of support.
+- Repeat the classic cycle below on Flint Bend with the new solver. In the second cycle select grip 0.35 in second gear, steer right, brake and verify front lock. Check the new ManualBrake and ManualSkid captures along with the original five. The preallocated trace writes Saved/Automation/WheelRide.csv (mt07-wheel-1). Check both measured wheel speeds, travel, load, tire forces, signed slip, grip used, contact, skid flags, yaw, acceleration and tire loss. Check crank lock against rear wheel speed. No contact with obstacles or lost samples.
+- Verify 39 tuning values, US units, paused energy, resume with no clutch torque, decreasing chassis plus wheel kinetic energy, cap response, session persistence, isolated named imports from v3, byte preservation and rejection of partial presets. A spinning wheel can temporarily raise road speed after drive disconnects.
+- Repeat the prior manual, neutral, input and assisted ride checks for regressions. The measured runs test software only.
+
 ## Manual ride and audio
 
 Run serially after building the Development Editor. All profile fixtures and recordings stay under Saved.
