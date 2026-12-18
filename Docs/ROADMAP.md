@@ -1,6 +1,6 @@
 # Product roadmap
 
-**v0.3 in progress.** [Sprint 06](CURRENT_SPRINT.md) adds D02 to the [manual MT-07](../README.md#try-countersteering). Simulated bar torque, tire slip angles, yaw and roll now interact with D01 wheel loads and braking. The virtual rider is adjustable. Falls end the attempt. Preserve the Sprint 05 wheel and Sprint 04 ideal rolling comparisons. Next test H01 as hardware arrives. D03 and D04 cover measured tires, full contact and steering fidelity. See the [backlog](BACKLOG.md) and [known issues](KNOWN_ISSUES.md) for open evidence.
+**v0.3 in progress.** [Sprint 06](CURRENT_SPRINT.md) adds D02 to the [manual MT-07](../README.md#try-countersteering). Simulated bar torque, tire slip angles, yaw and roll now interact with D01 wheel loads and braking. The virtual rider is adjustable. [Trail braking](../README.md#try-trail-braking-in-the-simulator) adds progressive controls, shared tire grip and a four-second pressure and lean display. Falls end the attempt. Preserve the Sprint 05 wheel and Sprint 04 ideal rolling comparisons. Next test H01 as hardware arrives. D03 and D04 cover measured tires, full contact and steering fidelity. See the [backlog](BACKLOG.md) and [known issues](KNOWN_ISSUES.md) for open evidence.
 
 [Flint Bend](../README.md#flint-bend) brings an early part of R01 forward to support sustained speed, braking and steering comparisons in v0.2. Keep the parking lot for low-speed work. Free-roam networks and traffic remain in v0.7.
 

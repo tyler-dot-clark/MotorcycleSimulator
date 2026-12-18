@@ -15,7 +15,7 @@ Double-click [Manual.cmd](Manual.cmd) for the **manual MT-07 with countersteerin
 5. **Restart.** After a stall hold C and tap **I**. After **K** (kill), release all controls, tap and release I to rearm, then tap I again to start. Hold C for the second tap if in gear. **R** returns to neutral. It restores idle after riding or stalling and leaves a parked or killed engine off. **Home** on Flint Bend starts a fresh run.
 6. **Tune.** Open **F2 → Clutch** to change first bite, full capacity, torque limit, stall threshold, digital release time and engine volume. The percentages are lever pull, with 100% fully pulled. **F3** shows clutch torque and slip RPM. Release the controls after leaving a menu. Pull C again to reconnect drive if the HUD says INHIBITED.
 
-Sprint 06 keeps 38 settings and notes under `Saved/Tuning/Balance`. Use **F2 → Presets → Import last wheel session** or import a named Sprint 05 setup. This copies 30 shared settings and notes, starts the eight new handling settings at factory values and leaves the original alone. Save under a new name to compare changes.
+Sprint 06 keeps 41 settings and notes under `Saved/Tuning/Balance`. Use **F2 → Presets → Import last wheel session** or import a named Sprint 05 setup. This copies 30 shared settings and notes, starts the eight handling and three brake key settings at factory values and leaves the original alone. Save under a new name to compare changes. Earlier 38-setting Sprint 06 presets retain their existing values and notes.
 
 The Sprint 05 comparison starts with factory settings and keeps 39 settings and notes under `Saved/Tuning/Wheels`. To bring over a previous setup, use **F2 → Presets → Import last manual session** or choose a named classic manual preset. The eight wheel settings start at factory values on import. Check the result before resuming or saving a new preset. The 31-setting classic manual files in `Saved/Tuning/Manual` stay untouched. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
 
@@ -24,6 +24,16 @@ The Sprint 05 comparison starts with factory settings and keeps 39 settings and 
 For an 11-second preview of the local mix, play `Saved/Automation/MT07Ignition.wav` after the manual test. Keep `Saved/EngineAudio/MT07-v1.wav` when cleaning generated files. It contains private audio and is absent from Git. See [audio setup](Docs/ARCHITECTURE.md#manual-drivetrain-and-audio).
 
 **Read the blue-violet dash.** Speed in mph is on the right. A center dash and green lamp mean neutral. The red lamp indicates zero engine RPM. The bottom bar reads in thousands of RPM. The HUD retains numeric RPM. The left side shows local time and session trip miles. The trip continues across resets and excludes checkpoint jumps. The full fuel bars are decorative.
+
+### Try trail braking in the simulator
+
+[Manual.cmd](Manual.cmd) uses progressive keyboard brakes on both maps. Watch the front and rear percentages in the top left.
+
+- Hold **Space** for front brake or **S** for rear. Each builds independently from zero to full in 0.45 s. A shorter tap requests less pressure.
+- While holding a brake, press **Shift** to ease toward 25%. You can also start with **Shift + Space** or **Shift + S** to go directly toward light pressure. The modifier applies to both keyboard brakes.
+- Try holding that light pressure while steering with **A/D**. Release the **brake key first** to taper to zero. Releasing Shift first while holding the brake builds back toward full pressure. The default full-to-zero time is 0.40 s, so 25% takes about 0.10 s to release.
+- **F3** shows the last four seconds of front and rear commands above absolute lean angle. The right edge is now. Vertical lines mark seconds. The traces show requested pressure, not measured hydraulic force. Use the tire panel to check grip and lock.
+- **F2 → Drive & brakes** lets you change both times and the light pressure. The analog front trigger and mapped USB axes follow their own inputs directly. Full braking or an abrupt analog input can still produce a skid and a steering correction.
 
 ### Try countersteering
 

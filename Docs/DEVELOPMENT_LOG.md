@@ -1,5 +1,33 @@
 # Development log
 
+## 2026-12-17 — Sprint 06 trail braking follow-up
+
+**KI-13.** The director reported that both brakes seemed to straighten the bars. In an isolated copy of the previous solver run with stand-in Unreal math types at about 30 mph in second, a right turn with an immediate full front or rear step produced −8.02° or −17.79° bars after 0.5 s. The rear lean request fell to zero. A ramp alone still produced reversals. These exploratory probes are local. The following acceptance measurements use the actual UE module.
+
+**Build.** UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<project path> -WaitMutex -MaxParallelActions=4 succeeded. First incremental build ran 12 actions. After code checkpoint d39b92d, four actions compiled the unity module, linked the library and DLL and wrote target metadata. MSVC 14.52 remains newer than preferred, Fab still warns about ToolsetRegistry and validation notices for other platforms persist. No clean build or other target.
+
+**Implementation.** [Digital pressures](../Source/MotorcycleSimulator/RiderController.cpp) build and ease separately. Shift holds a tunable light target. A trigger or mapped physical axis bypasses digital shaping. [Shared grip](../Source/MotorcycleSimulator/WheelDynamics.cpp) apportions force using prior slip. [Balance control](../Source/MotorcycleSimulator/RiderBalance.cpp) separates requested lean from the instantaneous axle reserve, uses nominal cornering stiffness and eases the rear-slip correction in near saturation. F3 plots four seconds of commands and absolute lean. [Ride guide](../README.md#try-trail-braking-in-the-simulator) and [replay instructions](TEST_PLAN.md#countersteering-and-balance).
+
+**Turn comparison.** [BalanceChecks](../Source/MotorcycleSimulator/BalanceChecks.cpp) closed the throttle from the same established turn, applied one brake over the default 0.45 s full stroke, held until 0.5 s and tapered off. Left and right passed, including steering sign, grip limits and recovery. At 0.5 s in the right turn the course change included both heading and sideslip.
+
+| Input | Speed (mph) | Bar angle | Lean | Course change |
+| --- | --- | --- | --- | --- |
+| Coast | 27.94 | +3.43° | 34.04° | 14.75° |
+| Front 25% | 26.72 | +3.77° | 34.08° | 15.10° |
+| Front 50% | 25.78 | +3.60° | 34.21° | 14.98° |
+| Front 100% | 24.80 | +1.42° | 34.44° | 13.79° |
+| Rear 25% | 27.44 | +3.57° | 34.06° | 14.87° |
+| Rear 50% | 27.10 | +2.53° | 34.20° | 14.31° |
+| Rear 100% | 27.03 | +1.92° | 34.29° | 13.92° |
+
+**Runtime.** VerifyManual.ps1 -BalanceRide passed at 30/60/120 Hz with 3,156/3,110/3,096 rows and no dropped fixed steps. 10,407 balance steps and 16,931 wheel steps passed in each run. Both tires still locked under hard combined braking on grip 0.35. Speed loss over 250 ms was 0.795 m/s versus 1.988 m/s at grip 1.05. On Flint Bend the controller went from 66.7/63.0/61.1% front pressure to 25% while turning, reached 19.74/19.72/19.27° lean at the hold check and released to zero with positive yaw. Shift + S, a simulated trigger step, brake isolation and the history reset passed. The injected right turn on the straight runs onto the shoulder. Use the lap for lane tracking.
+
+**Orchard bend.** VerifyManual.ps1 -Lap at 30 and 60 Hz used continuous automated steering with actual controller brake inputs. Space rose to 51.9%, Shift reduced it to 25% while leaning left up to 6.44°/6.42°, then releasing the brake brought it to zero. Speed dropped from 13.70 to 11.17 m/s. Lateral offset at release was −0.143/−0.149 m. Both runs completed the full loop in 375.20 simulated seconds from handover, maximum lane error 0.491/0.498 m with no dropped steps.
+
+**Presentation and regression.** The first -Views readback delayed one frame 181 ms while the digital ramp advanced at most 66.7 ms. The trail exit check initially failed because it used uncapped frame time. Timed the check against the same capped time as the controller. Repeat passed, 2,982 samples, 1,336 mixer callbacks and 14 capped frames including four startup frames. Inspected ManualTrail and ManualBrake captures for pressure, lean and the four-second graph. VerifyRide.ps1 -Tuning -ManualRide -WheelRide with and without -BalanceRide passed at 30 Hz, covering v5 originals, new saves, prior wheel profiles and partial-profile rejection. At 60 Hz the prior wheel and classic manual cycles passed with 2,204 and 1,848 samples. Assisted course and -Inputs also passed.
+
+**Limits.** The digital ramp, combined-slip split, nominal stiffness and rider corrections are provisional. An abrupt analog application or prolonged high pressure can cause opposite steering, sideslip and falls. The automated turn comparison does not establish a safe braking envelope. No physical lever, rider assessment, real-world validation, standalone no-capture mixer run or graphical crash test in this follow-up. Personal setups, images, traces and temporary probe programs stay local.
+
 ## 2026-12-17 — Sprint 06 countersteering, lean and balance
 
 **D02 software checkpoint 9746154.** [Manual.cmd](../Manual.cmd) selects the dynamic bike. Use wheels or classic for comparison. [RiderBalance.cpp](../Source/MotorcycleSimulator/RiderBalance.cpp) integrates the bars, slip and lateral forces, side velocity, yaw and roll. The [movement component](../Source/MotorcycleSimulator/AssistedRide.cpp) sweeps the resulting velocity and heading. The fork and helmet follow the completed state. [F3](../Source/MotorcycleSimulator/PracticeGameMode.cpp) shows bar and lean angles, slip, rates and assistance. F2 adds eight handling values in the separate v5 profile. See the [model and limits](PHYSICS_SPEC.md#countersteering-and-balance) and [replay commands](TEST_PLAN.md#countersteering-and-balance).
