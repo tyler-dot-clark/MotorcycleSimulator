@@ -23,6 +23,8 @@
 
 namespace
 {
+	constexpr const TCHAR* DigitalBrakeFields[] = {TEXT("BrakeApplySeconds"), TEXT("BrakeReleaseSeconds"), TEXT("TrailPressure")};
+
 	TSharedPtr<SWidget> FindControl(const TSharedRef<SWidget>& Root, FName Tag)
 	{
 		if (Root->GetTag() == Tag) return Root;
@@ -118,6 +120,8 @@ namespace
 				&& FMath::IsNearlyEqual(Slider->GetValue(), bMT07 ? 19.8f : 13.3f, .001f), TEXT("slider midpoint in ft/s²"));
 			Check(Find(TEXT("RiderKg")).IsValid() == bMT07 && Find(TEXT("DrivePercent")).IsValid() == bMT07
 				&& Find(TEXT("TaperPercent")).IsValid() != bMT07, TEXT("drive fields for selected bike"));
+			for (const TCHAR* Key : DigitalBrakeFields)
+				Check(Find(Key).IsValid() == bBalance, TEXT("digital brake fields for selected bike"));
 			Name->SetText(FText::FromString(TEXT("Widget test")));
 			Note->SetText(FText::FromString(TEXT("Adjusted in panel")));
 			Save->SimulateClick();
@@ -172,6 +176,44 @@ namespace
 			Tune.Revert();
 		}
 
+		void CheckBalanceUpgrade(FRideTuning& Tune)
+		{
+			const FTuningStore Store(Tune.Directory(), Tune.GetSchema());
+			FTuningPreset Old = InitialFactory;
+			Old.Name = TEXT("Earlier balance");
+			Old.Notes = TEXT("Preserve the lean setup");
+			for (const TCHAR* Key : DigitalBrakeFields) Old.Values.Remove(Key);
+			const auto Defaults = Old.Values;
+			Old.Values.FindChecked(TEXT("LeanDeg")) = 26.f;
+			FString Error;
+			Check(Old.Values.Num() == 38 && Store.Save(Old, false, Error) && Store.SaveSession(Old, Defaults, Error),
+				TEXT("old v5 fixtures"));
+			auto Matches = [&]()
+			{
+				return Tune.Current().Values.Num() == 41 && Tune.Changes() == 1 && Tune.Get(TEXT("LeanDeg")) == 26.f
+					&& Tune.Current().Notes == Old.Notes && Tune.Get(TEXT("BrakeApplySeconds")) == .45f
+					&& Tune.Get(TEXT("BrakeReleaseSeconds")) == .40f && Tune.Get(TEXT("TrailPressure")) == .25f;
+			};
+			Tune.Set(TEXT("TrailPressure"), .5f);
+			Check(Tune.Load(Old.Name) && Matches(), TEXT("old v5 named preset migration"));
+			Tune.Set(TEXT("BrakeApplySeconds"), 1.f);
+			Check(Tune.RestoreSession() && Matches(), TEXT("old v5 session migration"));
+			FTuningPreset Source;
+			Check(Store.Load(Old.Name, Source, Error) && Source.Values.OrderIndependentCompareEqual(Old.Values)
+				&& Store.LoadSession(Source, Error) && Source.Values.OrderIndependentCompareEqual(Old.Values),
+				TEXT("old v5 migration only in memory"));
+			const auto Previous = Tune.Current().Values;
+			Old.Name = TEXT("Incomplete brake upgrade");
+			Old.Values.Add(TEXT("TrailPressure"), .5f);
+			Check(Store.Save(Old, false, Error) && !Tune.Load(Old.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Previous), TEXT("partial v5 brake upgrade rejected"));
+			Old.Name = TEXT("Missing prior setting");
+			Old.Values.Remove(TEXT("LeanDeg"));
+			Check(Store.Save(Old, false, Error) && !Tune.Load(Old.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Previous), TEXT("mixed 38-field shape rejected"));
+			Tune.Revert();
+		}
+
 		void CheckPreviousImport(FRideTuning& Tune)
 		{
 			const FString PreviousPath = FPaths::GetPath(Tune.Directory()) / (bBalance ? TEXT("Wheels") : TEXT("Manual"));
@@ -183,6 +225,7 @@ namespace
 				if (F.Page == (bBalance ? ETuningPage::Handling : ETuningPage::Wheels)) Classic.Values.Remove(F.Key);
 			if (bBalance)
 			{
+				for (const TCHAR* Key : DigitalBrakeFields) Classic.Values.Remove(Key);
 				Classic.Values.Add(TEXT("TurnRadiusM"), 6.f);
 				Classic.Values.Add(TEXT("YawLimitDegPerSec"), 48.f);
 				Classic.Values.Add(TEXT("SteeringPerSecond"), 5.f);
@@ -205,7 +248,11 @@ namespace
 			Check(FFileHelper::LoadFileToArray(SessionBytes, *Session) && FFileHelper::LoadFileToArray(NamedBytes, *Named),
 				TEXT("read original previous fixtures"));
 			Tune.Set(TEXT("Grip"), .35f);
-			if (bBalance) Tune.Set(TEXT("BalanceAssist"), 0.f);
+			if (bBalance)
+			{
+				Tune.Set(TEXT("BalanceAssist"), 0.f);
+				Tune.Set(TEXT("TrailPressure"), .5f);
+			}
 			Check(Tune.ImportPrevious() && Tune.Get(TEXT("Grip")) == (bBalance ? .7f : Tune.Default(TEXT("Grip")))
 				&& (bBalance ? Tune.Get(TEXT("BalanceAssist")) == 1.f : Tune.Get(TEXT("SteeringPerSecond")) == 4.25f)
 				&& Tune.Changes() == 1, TEXT("previous session import"));
@@ -227,6 +274,11 @@ namespace
 				Bad.Values.Add(TEXT("BalanceAssist"), 0.f);
 				Check(Old.Save(Bad, false, Error) && !Tune.ImportPrevious(Bad.Name)
 					&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("extra v5 field rejected"));
+				Bad = Classic;
+				Bad.Name = TEXT("Foreign brake controls");
+				for (const TCHAR* Key : DigitalBrakeFields) Bad.Values.Add(Key, .5f);
+				Check(Old.Save(Bad, false, Error) && !Tune.ImportPrevious(Bad.Name)
+					&& Tune.Current().Values.OrderIndependentCompareEqual(Imported), TEXT("v4 with all v5 brake fields rejected"));
 			}
 			Classic.Name = TEXT("Incomplete");
 			Classic.Values.Remove(TEXT("TopSpeedKmh"));
@@ -257,6 +309,9 @@ namespace
 				Edit(TEXT("DrivePercent"), 85.f, 85.f);
 				if (bBalance)
 				{
+					Edit(TEXT("BrakeApplySeconds"), .72f, .72f);
+					Edit(TEXT("BrakeReleaseSeconds"), .26f, .26f);
+					Edit(TEXT("TrailPressure"), 36.f, .36f);
 					Edit(TEXT("BalanceAssist"), 75.f, .75f);
 					Edit(TEXT("LeanDeg"), 29.f, 29.f);
 					Edit(TEXT("ParkingDeg"), 16.f, 16.f);
@@ -275,7 +330,7 @@ namespace
 			}
 			if (bManual)
 			{
-				Check(Tune.Fields().Num() == (bBalance ? 38 : bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
+				Check(Tune.Fields().Num() == (bBalance ? 41 : bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
 					&& Tune.Get(TEXT("FullPullPercent")) == 25.f, TEXT("manual factory friction zone"));
 				Edit(TEXT("BitePullPercent"), 67.f, 67.f);
 				Edit(TEXT("FullPullPercent"), 30.f, 30.f);
@@ -326,6 +381,7 @@ namespace
 		void CheckPresets(FRideTuning& Tune)
 		{
 			if (Tune.GetSchema() == ETuningSchema::MT07V2) CheckSteeringUpgrade(Tune);
+			if (bBalance) CheckBalanceUpgrade(Tune);
 			if (bWheels) CheckPreviousImport(Tune);
 			CheckUnits(Tune);
 			const FTuningPreset Factory = Tune.Current();
@@ -344,7 +400,11 @@ namespace
 				Tune.Set(TEXT("EngineVolumePercent"), 27.f);
 				Tune.Set(TEXT("BitePullPercent"), 82.f);
 				if (bWheels) Tune.Set(TEXT("Grip"), .85f);
-				if (bBalance) Tune.Set(TEXT("LeanDeg"), 28.f);
+				if (bBalance)
+				{
+					Tune.Set(TEXT("LeanDeg"), 28.f);
+					Tune.Set(TEXT("TrailPressure"), .32f);
+				}
 			}
 			const FString Name = TEXT("Slow loop");
 			const FString Notes = TEXT("Run 1\nReduced speed, \"wide\" turn.");
@@ -735,7 +795,7 @@ namespace
 					Tune.Factory();
 					{
 						const FRideTuning Reloaded(*Bike, *PC, Tune.Directory());
-						Check(!Reloaded.HasError() && Reloaded.Changes() == (bBalance ? 8 : bWheels ? 7 : bManual ? 6 : 3) &&
+						Check(!Reloaded.HasError() && Reloaded.Changes() == (bBalance ? 9 : bWheels ? 7 : bManual ? 6 : 3) &&
 							Reloaded.Current().Values.OrderIndependentCompareEqual(Expected.Values) &&
 							Reloaded.Current().Notes == Expected.Notes && FMath::IsNearlyEqual(Camera->FieldOfView, 80.f),
 							TEXT("automatic startup restore"));

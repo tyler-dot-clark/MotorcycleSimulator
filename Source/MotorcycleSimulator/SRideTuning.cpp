@@ -173,6 +173,11 @@ void SRideTuning::Construct(const FArguments& Args)
 								return FText::FromString(FString::Printf(TEXT("Full steering    /    %.1f ft radius up to %.1f mph    /    %.2f s to full lock"),
 									Radius * RideUnits::FeetPerMetre, 3.6f * Radius * FMath::DegreesToRadians(Limit) * RideUnits::MphPerKmh, 1.f / Model->Get(TEXT("SteeringPerSecond"))));
 							}
+							if (Model->GetSchema() == ETuningSchema::BalanceV5)
+							{
+								return FText::FromString(FString::Printf(TEXT("Hold Shift with Space or S for %.0f%% brake pressure. Release the brake key to ease off."),
+									Model->Get(TEXT("TrailPressure")) * 100.f));
+							}
 							return FText::FromString(FString::Printf(TEXT("Full throttle in %.2f s    /    Brake demand %.2f ft/s²    /    Speed limit %.1f mph"),
 								1.f / Model->Get(TEXT("ThrottlePerSecond")),
 								(Model->Get(TEXT("FrontBrakeMps2")) + Model->Get(TEXT("RearBrakeMps2"))) * RideUnits::FeetPerMetre,
@@ -347,7 +352,7 @@ void SRideTuning::ShowPresets()
 	if (bPreviousSession || PreviousNames.Num())
 	{
 		List->AddSlot().Padding(0,14,0,6)[ Label(bBalance
-			? TEXT("Import from Sprint 05   /   Handling returns to factory values.")
+			? TEXT("Import from Sprint 05   /   Handling and brake key settings return to factory values.")
 			: TEXT("Import from classic manual   /   Wheel settings return to factory values."), 10, Soft) ];
 		if (bPreviousSession)
 		{

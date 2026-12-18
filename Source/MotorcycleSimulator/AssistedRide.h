@@ -9,6 +9,25 @@
 #include "RideUnits.h"
 #include "AssistedRide.generated.h"
 
+// Four seconds at 30 Hz, independent of rendering and whether telemetry is visible.
+struct FBrakeHistory
+{
+	struct FPoint { float Front, Rear, LeanDeg; };
+	static constexpr int32 Intervals = 120;
+	FPoint Samples[Intervals+1] = {};
+	int32 Head = 0, Phase = 0;
+
+	void Record(const FRiderCommands& Input, float Lean)
+	{
+		if (++Phase != 4) return;
+		Phase = 0;
+		Head = (Head+1) % UE_ARRAY_COUNT(Samples);
+		Samples[Head] = {Input.FrontBrake, Input.RearBrake, Lean};
+	}
+
+	const FPoint& At(int32 Index) const { return Samples[(Head+1+Index) % UE_ARRAY_COUNT(Samples)]; }
+};
+
 /** Flat-course motion. Only this component moves the upright collision box. */
 UCLASS()
 class MOTORCYCLESIMULATOR_API UAssistedRide : public UActorComponent
@@ -24,6 +43,7 @@ public:
 	bool IsFallen() const { return UsesBalance() && Balance().bFallen; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
+	const FBrakeHistory& BrakeHistory() const { return History; }
 	const FWheelState& Wheels() const { return Manual.Wheels; }
 	const FWheelSettings& WheelSetup() const { return Manual.WheelSetup; }
 	bool IsCutting() const { return bManual ? Shaft().bCut : MT07.IsCutting(); }
@@ -61,6 +81,7 @@ private:
 	bool bMT07 = true;
 	bool bManual = false;
 	FManualDrive Manual;
+	FBrakeHistory History;
 	float Volume = .45f;
 	FMT07Drive MT07;
 	FAssistedSteering Steering;

@@ -77,6 +77,18 @@ private:
 	bool bHoldRelease = false;
 	float ClutchHintSeconds = 0.f;
 
+	// Full-stroke digital brake times. Each end keeps its own pressure.
+	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.1", ClampMax="1.5", Units="s"))
+	float BrakeApplySeconds = .45f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.08", ClampMax="1.5", Units="s"))
+	float BrakeReleaseSeconds = .40f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.05", ClampMax="0.6"))
+	float TrailPressure = .25f;
+	float KeyFrontPressure = 0.f;
+	float KeyRearPressure = 0.f;
+
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float SteerUnitsPerSecond = 10.f;
 
@@ -91,6 +103,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> FrontBrakeAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> FrontTriggerAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RearBrakeAction;

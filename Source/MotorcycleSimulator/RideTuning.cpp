@@ -38,6 +38,12 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 	}
 	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), Ride.UsesWheels() ? TEXT("Space demand. Limited by front grip.") : TEXT("Stopping strength on Space."), Ride.FrontDeceleration, DefaultRide.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), Ride.UsesWheels() ? TEXT("S demand. Limited by rear grip.") : TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, DefaultRide.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	if (Ride.UsesBalance())
+	{
+		Bind(Drive, TEXT("BrakeApplySeconds"), TEXT("Brake key apply time"), TEXT("s"), TEXT("Time to build from zero to full brake pressure."), Controller.BrakeApplySeconds, DefaultController.BrakeApplySeconds, .1f, 1.5f, .01f);
+		Bind(Drive, TEXT("BrakeReleaseSeconds"), TEXT("Brake key release time"), TEXT("s"), TEXT("Time to ease from full pressure to zero."), Controller.BrakeReleaseSeconds, DefaultController.BrakeReleaseSeconds, .08f, 1.5f, .01f);
+		Bind(Drive, TEXT("TrailPressure"), TEXT("Trail brake pressure"), TEXT("%"), TEXT("Hold Shift with Space or S for light braking."), Controller.TrailPressure, DefaultController.TrailPressure, .05f, .6f, 1.f, 1.f, 100.f);
+	}
 
 	if (Ride.UsesWheels())
 	{
@@ -197,9 +203,18 @@ int32 FRideTuning::Changes() const
 
 bool FRideTuning::Apply(const FTuningPreset& Preset)
 {
-	// The original 22-field MT-07 v2 snapshot predates the steering assist controls.
-	// Upgrade only the complete old shape in memory. Validate every key and value below.
+	// Upgrade only complete old profiles in memory. Validate every key and value below.
 	FTuningPreset Candidate = Preset;
+	// Earlier balance profiles and validated wheel imports lack all three digital brake controls.
+	if (GetSchema() == ETuningSchema::BalanceV5 && Candidate.Values.Num() == 38)
+	{
+		for (const TCHAR* Key : {TEXT("BrakeApplySeconds"), TEXT("BrakeReleaseSeconds"), TEXT("TrailPressure")})
+		{
+			if (Candidate.Values.Contains(Key)) return Report(false, TEXT("Incomplete balance preset. Settings unchanged."));
+			Candidate.Values.Add(Key, Default(Key));
+		}
+	}
+	// The original 22-field MT-07 v2 snapshot predates the steering assist controls.
 	if (GetSchema() == ETuningSchema::MT07V2 && Candidate.Values.Num() == 22)
 	{
 		for (const TCHAR* Key : {TEXT("CenteringPerSecond"), TEXT("ParkingBoostPercent"), TEXT("SteeringFadeKmh")})
@@ -286,6 +301,7 @@ bool FRideTuning::ImportPrevious(const FString& Name)
 
 	if (GetSchema() == ETuningSchema::BalanceV5)
 	{
+		if (Copy.Values.Num() != 39) return Report(false, TEXT("Incompatible wheel preset. Import canceled."));
 		// Validate even the retired v4 fields. Their values have no v5 equivalent.
 		struct FRetired { const TCHAR* Key; float Min, Max; };
 		static constexpr FRetired Retired[] = {
@@ -307,7 +323,7 @@ bool FRideTuning::ImportPrevious(const FString& Name)
 			if (Copy.Values.Contains(Field.Key)) return Report(false, TEXT("Unexpected balance setting in wheel preset."));
 			Copy.Values.Add(Field.Key, Default(Field.Key));
 		}
-		return Apply(Copy) && Report(true, TEXT("Imported wheel setup with factory balance settings."));
+		return Apply(Copy) && Report(true, TEXT("Imported wheel setup with factory handling and brake key settings."));
 	}
 
 	// Only a complete manual snapshot may gain the new fields. Apply validates

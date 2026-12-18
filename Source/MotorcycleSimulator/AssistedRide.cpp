@@ -27,6 +27,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 	MT07.Reset();
 	Manual.Recover();
 	Steering.Reset();
+	History = {};
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
 	bBlocked = false;
@@ -163,7 +164,11 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				Manual.Recover();
 			}
 		}
-		if (UsesBalance()) LeanDegrees = float(FMath::RadiansToDegrees(Balance().RollRad));
+		if (UsesBalance())
+		{
+			LeanDegrees = float(FMath::RadiansToDegrees(Balance().RollRad));
+			if (!bBlocked && !IsFallen()) History.Record(Commands,LeanDegrees);
+		}
 #if WITH_DEV_AUTOMATION_TESTS
 		if (ManualRecorder && bManual)
 		{

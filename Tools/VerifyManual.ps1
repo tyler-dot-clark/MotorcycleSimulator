@@ -38,7 +38,8 @@ $results=Select-String -LiteralPath $log -Pattern "LogTemp: .*(BalanceTest|Wheel
 $results
 if ($Lap) {
     if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
-        !($results -match 'BalanceTest lap=1 .*dropped=0') -or !($results -match 'ManualTest PASSED failures=0') -or
+        !($results -match 'BalanceTest orchard pressure=') -or !($results -match 'BalanceTest lap=1 .*dropped=0') -or
+        !($results -match 'ManualTest PASSED failures=0') -or
         (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed')) {
         throw "Balance lap failed or incomplete. See $log"
     }
@@ -58,6 +59,7 @@ if ($WheelRide) {
 }
 if ($BalanceRide) {
     $config='mt07-balance-1'
+    if (!($results -match 'BalanceTest trail .*hold=0.250')) { throw 'Missing trail brake input check' }
     $csv=Join-Path $root 'Saved\Automation\BalanceRide.csv'
     if (!$Views -and !$Mixer -and !($results -match 'BalanceTest steps=\d+ failures=0')) { throw 'Missing balance checks' }
 }
@@ -106,6 +108,7 @@ if ($Views) {
     }
     if ($BalanceRide -and (!($images.Name -like 'ManualLean*.png') -or !($images.Name -like 'ManualFall*.png'))) { throw 'Missing dynamic views' }
     $images.FullName
+    if ($BalanceRide -and !($images.Name -like 'ManualTrail*.png')) { throw 'Missing trail braking view' }
     if ($WheelRide -and !($images.Name -like 'ManualBrake*.png')) { throw 'Missing wheel brake view' }
     if ($WheelRide -and !($images.Name -like 'ManualSkid*.png')) { throw 'Missing wheel skid view' }
 } elseif (!$Mixer -and (!($results -match 'EngineVoice ok=1') -or (Get-Item "$root\Saved\Automation\EngineVoice.wav").LastWriteTime -lt $started)) {

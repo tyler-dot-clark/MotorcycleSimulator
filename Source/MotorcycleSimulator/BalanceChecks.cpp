@@ -1,4 +1,5 @@
 #include "ManualDrive.h"
+#include "MT07Reference.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace BalanceChecks
@@ -244,6 +245,74 @@ namespace BalanceChecks
 			Feet.Model.State.RollRad/Degree, FallStep, Gap.Model.State.bFallen);
 	}
 
+	// Reproduce the reported turn before varying only the selected brake. Compare
+	// actual travel direction as well as yaw, since the chassis can slide sideways.
+	void CornerPressure(FBench& Test, float Sign)
+	{
+		FManualDrive Entry;
+		Entry.bUseBalance = Entry.bUseWheels = true;
+		double V = 30.*Mph;
+		Entry.State.Gear = 2;
+		Entry.State.Omega = MT07::RadPerMetre(2)*V;
+		Entry.State.Rpm = Entry.State.Omega*30./UE_DOUBLE_PI;
+		Entry.Wheels.Front.Omega = V/WheelDynamics::FrontRadiusM;
+		Entry.Wheels.Rear.Omega = V/MT07::RadiusM;
+		FRiderCommands Input;
+		Input.bValid = Input.bSteeringValid = true;
+		Input.Steer = Sign;
+		for (int32 I=0; I<300; ++I)
+		{
+			Input.Throttle = FMath::Clamp(.17f+float(30.*Mph-V)*.3f,0.f,.6f);
+			V = Entry.Step(V,Input);
+			Test.Inspect(Entry.Balance.State,Entry.Wheels);
+		}
+		Test.Expect(Sign*Entry.Balance.State.RollRad > 30.*Degree && FMath::Abs(V/Mph-30.) < 1.,TEXT("second gear corner entry"));
+		Input.Throttle = 0.f;
+		for (bool bFront : {true,false})
+		{
+			double Coast = 0.;
+			for (float Pressure : {0.f,.25f,.5f,1.f})
+			{
+				auto Bike = Entry;
+				const auto& S = Bike.Balance.State;
+				double Speed = V, Heading = -FMath::Atan(S.SideMps/V), MinBar = 90.;
+				for (int32 I=1; I<=60; ++I)
+				{
+					const float Level = FMath::Min(Pressure,I/54.f);
+					Input.FrontBrake = bFront ? Level : 0.f;
+					Input.RearBrake = bFront ? 0.f : Level;
+					Speed = Bike.Step(Speed,Input);
+					Test.Inspect(S,Bike.Wheels);
+					Heading += S.YawRate*FEngineModel::StepSeconds;
+					MinBar = FMath::Min(MinBar,Sign*S.BarRad/Degree);
+					Test.Expect(Sign*S.TargetRollRad > 33.*Degree && !S.bFallen, TEXT("brake erased corner request"));
+					if (Pressure <= .5f)
+						Test.Expect(Sign*S.RollRad > 28.*Degree && Sign*S.YawRate > .2, TEXT("moderate brake interrupted turn"));
+				}
+				const double Course = Sign*(Heading+FMath::Atan(S.SideMps/FMath::Max(.01,Speed)))/Degree;
+				if (!Pressure) Coast = Speed;
+				else Test.Expect(Speed < Coast-.1,TEXT("brake must reduce speed relative to coast"));
+				Test.Expect(MinBar > 0. && Course > 8.,TEXT("unexpected bar reversal or loss of travel direction"));
+				if (Sign > 0.f)
+					UE_LOG(LogTemp,Display,TEXT("BalanceTest pressure %s=%.2f mph=%.2f bar=%.2f minBar=%.2f roll=%.2f course=%.2f"),
+						bFront ? TEXT("front") : TEXT("rear"),Pressure,Speed/Mph,S.BarRad/Degree,MinBar,S.RollRad/Degree,Course);
+				// Ease off over the full-stroke release interval while holding the same line request.
+				for (int32 I=1; I<=96; ++I)
+				{
+					const float Level = FMath::Max(0.f,Pressure-I/48.f);
+					Input.FrontBrake = bFront ? Level : 0.f;
+					Input.RearBrake = bFront ? 0.f : Level;
+					Speed = Bike.Step(Speed,Input);
+					Test.Inspect(S,Bike.Wheels);
+					Test.Expect(!S.bFallen && Sign*S.RollRad > 24.*Degree && Sign*S.YawRate > .1,
+						TEXT("turn interrupted while easing off"));
+				}
+				Test.Expect(!Bike.State.FrontNm && !Bike.State.RearNm && Sign*S.BarRad > 0.,
+					TEXT("settled turn after pressure release"));
+			}
+		}
+	}
+
 	// Exercise the actual D01 longitudinal solve and weight transfer while leaned over.
 	double BrakeInTurn(FBench& Test, float Grip)
 	{
@@ -291,6 +360,8 @@ bool VerifyBalanceDynamics()
 	DirectionChange(Test);
 	Controls(Test);
 	Recovery(Test);
+	CornerPressure(Test,1.f);
+	CornerPressure(Test,-1.f);
 	const double Dry = BrakeInTurn(Test, 1.05f);
 	const double Slick = BrakeInTurn(Test, .35f);
 	Test.Expect(Dry > Slick, TEXT("grip-dependent braking while turning"));

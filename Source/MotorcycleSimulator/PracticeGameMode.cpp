@@ -106,7 +106,12 @@ void APracticeHUD::DrawHUD()
 	else Label(TEXT("ASSIST ON"), 166, 48, Mint);
 	auto Meter = [&](const TCHAR* Name, float X, float Value, FLinearColor Ink)
 	{
-		Label(Name, X, 77, White, .85f);
+		if (Ride.UsesBalance())
+		{
+			Label(Name, X, 69, White, .78f);
+			Label(FString::Printf(TEXT("%.0f%%"),100.f*Value), X, 82, Ink, .82f);
+		}
+		else Label(Name, X, 77, White, .85f);
 		DrawRect(FLinearColor(.13f,.18f,.22f), X*S, 99*S, 60*S, 4*S);
 		DrawRect(Ink, X*S, 99*S, 60*S*Value, 4*S);
 	};
@@ -395,6 +400,40 @@ void APracticeHUD::DrawHUD()
 				Ride.Shaft().ClutchNm*.737562, FMath::Abs(Ride.Shaft().SlipRadSec)*30./UE_DOUBLE_PI) :
 				Input.bMeasuredBars ? FString::Printf(TEXT("Bar input   %+.1f deg"), Input.BarDegrees) :
 				TEXT("Requests only   /   auto shifts"), 40, 367, Mint, .9f);
+			if (Ride.UsesBalance() && !Tune->HasError() && !Rider->IsTuningOpen() && Canvas->SizeY/S >= 735.f)
+			{
+				const auto& History = Ride.BrakeHistory();
+				const FLinearColor Grid(.12f,.20f,.26f), Muted(.57f,.71f,.79f);
+				DrawRect(Dark,24*S,402*S,244*S,172*S);
+				Label(TEXT("BRAKING"),40,412,White,.95f);
+				Label(TEXT("LAST 4 s"),193,412,Muted,.82f);
+				Label(TEXT("Front"),40,434,Mint,.86f);
+				Label(TEXT("Rear"),105,434,Amber,.86f);
+				Label(TEXT("100%"),215,434,Muted,.8f);
+				Label(TEXT("Lean"),40,506,White,.86f);
+				Label(TEXT("55°"),229,506,Muted,.8f);
+				for (int32 I=0; I<=4; ++I)
+				{
+					DrawRect(Grid,(40+53*I)*S,454*S,S,46*S);
+					DrawRect(Grid,(40+53*I)*S,525*S,S,34*S);
+				}
+				for (int32 Y : {454,477,500,525,559})
+					DrawRect(Grid,40*S,Y*S,212*S,S);
+				for (int32 I=1; I<=FBrakeHistory::Intervals; ++I)
+				{
+					const auto& A = History.At(I-1);
+					const auto& B = History.At(I);
+					constexpr float Dx = 212.f/FBrakeHistory::Intervals;
+					const float X = 40+I*Dx;
+					auto Trace = [&](float From, float To, float Base, float Gain, FLinearColor Ink)
+					{
+						if (From || To) DrawLine((X-Dx)*S,(Base-From*Gain)*S,X*S,(Base-To*Gain)*S,Ink,1.6f*S);
+					};
+					Trace(A.Front,B.Front,500,46,Mint);
+					Trace(A.Rear,B.Rear,500,46,Amber);
+					Trace(FMath::Abs(A.LeanDeg),FMath::Abs(B.LeanDeg),559,34.f/55.f,White);
+				}
+			}
 		}
 		if (Tune->HasError() && !Rider->IsTuningOpen())
 		{

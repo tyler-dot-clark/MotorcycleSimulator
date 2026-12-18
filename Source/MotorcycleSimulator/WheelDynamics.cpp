@@ -52,11 +52,22 @@ namespace WheelDynamics
 
 	struct FTire
 	{
-		double Radius, Inertia, Momentum, MaxImpulse, Slope;
+		double Radius, Inertia, Momentum, MaxImpulse, Slope, TotalImpulse;
 
 		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference)
 			: Radius(R), Inertia(I), Momentum(End.Omega * I - Dt * BrakeNm),
-			MaxImpulse(Dt * Mu * End.LoadN * GripFactor(End.Slip)), Slope(MaxImpulse / (PeakSlip * Reference)) {}
+			MaxImpulse(Dt * Mu * End.LoadN * GripFactor(End.Slip)), Slope(MaxImpulse / (PeakSlip * Reference)),
+			TotalImpulse(MaxImpulse) {}
+
+		void ShareGrip(const FWheelEnd& End, double SideDemand)
+		{
+			// Freeze the combined slip direction for this longitudinal solve. Rolling
+			// tires share peak force. As longitudinal sliding grows, steering fades.
+			if (TotalImpulse <= 0. || End.bLocked) return;
+			const double X = FMath::Max(1., FMath::Abs(End.Slip)/PeakSlip);
+			const double Y = Dt * SideDemand / TotalImpulse;
+			MaxImpulse = TotalImpulse * X / FMath::Sqrt(X*X + Y*Y);
+		}
 
 		// Implicit tire impulse at the candidate road speed. Solving against
 		// end-of-step wheel speed avoids sign chatter as speed approaches zero.
@@ -95,7 +106,7 @@ namespace WheelDynamics
 		TireLoss += Spin.Impulse * Delta;
 		End.bLocked = End.bContact && Speed > .7 && End.Omega < .05;
 		End.bSpinning = End.Slip > PeakSlip && Delta > .5;
-		const double Budget = Tire.MaxImpulse / Dt;
+		const double Budget = Tire.TotalImpulse / Dt;
 		End.BudgetN = Budget;
 		return FMath::Sqrt(FMath::Max(0., Budget*Budget - End.LongN*End.LongN));
 	}
@@ -117,8 +128,16 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	const double Mass = MT07::CurbKg + Settings.RiderKg;
 	UpdateLoads(W, P, Contact, Mass);
 	const double Ref = FMath::Max(MinSpeed, V);
-	const FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref);
-	const FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref);
+	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref);
+	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref);
+	if (bUseBalance && V > 0.)
+	{
+		const auto& B = Balance.State;
+		const double Camber = .3*B.RollRad*V/Ref;
+		const double K = Balance.Setup.Cornering;
+		Front.ShareGrip(W.Front,Mass*Gravity*P.FrontFraction*(K*B.FrontSlipRad+Camber));
+		Rear.ShareGrip(W.Rear,Mass*Gravity*(1.-P.FrontFraction)*(K*B.RearSlipRad+Camber));
+	}
 	const double J = Engine.InertiaKgM2;
 	const double Capacity = S.CapacityNm * Dt;
 	const auto Solve = [&](double Speed)

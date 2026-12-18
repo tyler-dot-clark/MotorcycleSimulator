@@ -14,9 +14,11 @@ namespace RiderBalance
 		return End.bContact ? FMath::Sqrt(FMath::Max(0., End.BudgetN*End.BudgetN - End.LongN*End.LongN)) : 0.;
 	}
 
-	void Lateral(FWheelEnd& End, double Coefficient, double Available)
+	void Lateral(FWheelEnd& End, double NominalLoad, double Coefficient, double Available)
 	{
-		End.LateralN = FMath::Clamp(End.LoadN * Coefficient, -Available, Available);
+		// Separate cornering stiffness at static sag from the instantaneous grip ceiling.
+		// Scaling both by pitch transfer created a yaw impulse even at small slip angles.
+		End.LateralN = FMath::Clamp(NominalLoad * Coefficient, -Available, Available);
 		End.Usage = End.BudgetN > 0. ? FMath::Min(1., FMath::Sqrt(
 			End.LongN*End.LongN + End.LateralN*End.LateralN) / End.BudgetN) : 0.;
 	}
@@ -27,7 +29,7 @@ namespace RiderBalance
 		// This is a bar servo only. No chassis state is assigned to its reference.
 		const double Correction = 20.*(S.RollRad-S.TargetRollRad) + 5.*S.RollRate;
 		const double Aim = (G*FMath::Tan(S.RollRad) + Correction) / Reference;
-		const double Road = WheelDynamics::WheelbaseM*Aim/Reference + .13*(Aim-S.YawRate) - 1.5*Skid;
+		const double Road = WheelDynamics::WheelbaseM*Aim/Reference + .13*(Aim-S.YawRate) - Skid;
 		const double Desired = FMath::Lerp(Parking, FMath::Clamp(Road,-.31,.31), Blend);
 		const double Passive = -20.*S.BarRad - 2.*S.BarRate;
 		const double Servo = 160.*(Desired-S.BarRad) - 8.*S.BarRate;
@@ -75,17 +77,17 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 	const double Parking = S.bMeasured ? S.BarRad : FMath::DegreesToRadians(double(Setup.ParkingDeg))*S.Intent;
 	const double WalkingLean = FMath::Atan(V*V*FMath::Tan(Parking)/(G*WheelDynamics::WheelbaseM));
 	const double Lean = FMath::DegreesToRadians(double(Setup.LeanDeg));
-	// Leave a reserve on BOTH axles. Engine braking can exhaust rear grip even without pedal input.
+	// Keep the rider's request independent of short-lived changes in load or slip.
 	const double Front = Spare(W.Front), Rear = Spare(W.Rear);
-	const double Reserve = FMath::Min(Front/P.FrontFraction,Rear/(1.-P.FrontFraction))/(Mass*G);
-	const double Limit = FMath::Min(Lean,FMath::Atan(.80*Reserve));
+	const double FrontStatic = Mass*G*P.FrontFraction, RearStatic = Mass*G-FrontStatic;
+	const double Limit = FMath::Min(Lean,FMath::Atan(.80*P.Grip));
 	S.TargetRollRad = FMath::Clamp(FMath::Lerp(WalkingLean,Lean*S.Intent,Blend),-Limit,Limit);
 	S.RiderNm = Setup.TorqueNm*S.Intent*(1.-2.*Blend);
 	const double A = (1.-P.FrontFraction)*WheelDynamics::WheelbaseM;
 	const double B = P.FrontFraction*WheelDynamics::WheelbaseM;
 	const double H = P.HeightM;
 	const double RollInertia = Mass*(H*H+.19);
-	const double RearThreshold = .82*Rear/(Setup.Cornering*FMath::Max(1.,W.Rear.LoadN));
+	const double RearThreshold = Rear/(Setup.Cornering*RearStatic);
 	const bool bGround = W.Front.bContact || W.Rear.bContact;
 	S.AirSteps = bGround ? 0 : S.AirSteps+1;
 	const double Aid = bGround ? Setup.BalanceAssist : 0.;
@@ -95,15 +97,21 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 		{
 			// Ease the bars toward the slide as the rear tire starts to saturate.
 			const double Slip = (B*S.YawRate-S.SideMps+.3*S.RollRad*V/Setup.Cornering)/Reference;
-			Steer(S,Parking,Blend,Reference,Aid,Slip-FMath::Clamp(Slip,-RearThreshold,RearThreshold));
+			// Blend into the correction over the last 10% of reserve and the
+			// first 10% of overload. Match both slopes at the ends of the blend.
+			const double Width = .1*RearThreshold;
+			const double Excess = FMath::Abs(Slip)-RearThreshold;
+			const double Skid = Excess <= -Width ? 0. : Excess >= Width ? Excess :
+				FMath::Square(Excess+Width)/(4.*Width);
+			Steer(S,Parking,Blend,Reference,Aid,Slip < 0. ? -Skid : Skid);
 		}
 
 		// Single-track small-angle slip. Fade steering and camber near rest.
 		S.FrontSlipRad = (V*S.BarRad - S.SideMps - A*S.YawRate)/Reference;
 		S.RearSlipRad = (B*S.YawRate - S.SideMps)/Reference;
 		const double Camber = .3*S.RollRad*V/Reference;
-		Lateral(W.Front, Setup.Cornering*S.FrontSlipRad + Camber, Front);
-		Lateral(W.Rear, Setup.Cornering*S.RearSlipRad + Camber, Rear);
+		Lateral(W.Front, FrontStatic, Setup.Cornering*S.FrontSlipRad + Camber, Front);
+		Lateral(W.Rear, RearStatic, Setup.Cornering*S.RearSlipRad + Camber, Rear);
 		const double Ay = (W.Front.LateralN + W.Rear.LateralN)/Mass;
 		const double SideAccel = Ay - V*S.YawRate;
 		S.SideMps += Dt*SideAccel;

@@ -35,18 +35,24 @@ namespace ManualTest
 
 	struct FRun
 	{
-		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Turn, BrakeView, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Settle, Drop, Down, Upright, Lap, Done, Complete };
+		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Turn, BrakeView, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Settle, Drop, Down, Upright, Lap, Done, Complete,
+			Apply, Trail, EaseOut, RearLight, RearRelease, Trigger, TriggerOff };
 		EPhase Phase = EPhase::Init;
 		int32 Loops = 0;
 		double Time = 0.;
 		bool bSlip = false;
 		float HeldPull = 0.f;
 		float FirstPull = 0.f;
+		float PeakPressure = 0.f;
+		bool bEasing = false;
 		const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("ManualViews"));
 		const bool bWheels = FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 		const bool bBalance = FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
 		const bool bLap = FParse::Param(FCommandLine::Get(), TEXT("BalanceLap"));
 		double LaneError = 0., PeakRoll = 0., PeakSpeed = 0.;
+		enum class EBrake { Approach, Squeeze, Trail, Release, Complete };
+		EBrake Brake = EBrake::Approach;
+		double EntryMps = 0., TrailLean = 0.;
 		const bool bCapture = !FParse::Param(FCommandLine::Get(), TEXT("NoCaptures"));
 		int32 InitialHitches = 0;
 		TArray<FRow> Rows;
@@ -122,7 +128,9 @@ namespace ManualTest
 
 		void Tick(UWorld* World, float Dt)
 		{
-			Time += Dt;
+			// Screenshot readback can stall a frame. Count only the time the
+			// capped digital brake ramp actually advances when timing its release.
+			Time += Phase == EPhase::EaseOut ? FMath::Min(Dt,8.f/120.f) : Dt;
 			if (Phase == EPhase::Complete || (Phase == EPhase::Init && Time < 2.)) return;
 			auto* PC = Cast<ARiderController>(World->GetFirstPlayerController());
 			auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
@@ -228,8 +236,44 @@ namespace ManualTest
 				{
 					Tap(EKeys::X);
 					Capture(TEXT("ManualReady"));
+					if (bBalance && !bLive)
+					{
+						Key(EKeys::LeftShift,true);
+						Key(EKeys::S,true);
+						Next(EPhase::RearLight);
+						break;
+					}
 					Key(EKeys::C,true); Next(EPhase::Pull);
 				}
+				break;
+			case EPhase::RearLight:
+				if (U.FrontBrake || U.RearBrake > .251f) return Finish(TEXT("rear pressure isolation"));
+				if (Time > .18)
+				{
+					if (U.RearBrake != .25f || S.RearNm <= 0.) return Finish(TEXT("light rear pressure"));
+					Key(EKeys::S,false);
+					Key(EKeys::LeftShift,false);
+					Next(EPhase::RearRelease);
+				}
+				break;
+			case EPhase::RearRelease:
+				if (U.RearBrake > 0.f && U.RearBrake < .25f) bEasing = true;
+				if (Time > .15)
+				{
+					if (U.RearBrake || !bEasing) return Finish(TEXT("rear pressure release"));
+					bEasing = false;
+					PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftTriggerAxis,IE_Axis,.525f));
+					Next(EPhase::Trigger);
+				}
+				break;
+			case EPhase::Trigger:
+				if (U.FrontBrake < .49f || U.FrontBrake > .51f || U.RearBrake) return Finish(TEXT("analog pressure bypass"));
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftTriggerAxis,IE_Axis,0.f));
+				Next(EPhase::TriggerOff);
+				break;
+			case EPhase::TriggerOff:
+				if (U.FrontBrake) return Finish(TEXT("analog release"));
+				Key(EKeys::C,true); Next(EPhase::Pull);
 				break;
 			case EPhase::Pull:
 				if (FirstPull == 0.f && U.Clutch > 0.f) FirstPull = U.Clutch;
@@ -310,6 +354,12 @@ namespace ManualTest
 					Tap(EKeys::F3);
 					if (!PC->ShowTelemetry()) return Finish(TEXT("telemetry toggle"));
 					Capture(TEXT("ManualSecond"));
+					if (bBalance && Loops == 0)
+					{
+						Key(EKeys::T,false); Key(EKeys::SpaceBar,true);
+						Next(EPhase::Apply);
+						break;
+					}
 					if (bWheels && Loops == 1)
 					{
 						PC->GetTuning()->Set(TEXT("Grip"), .35f);
@@ -319,6 +369,43 @@ namespace ManualTest
 						break;
 					}
 					Key(EKeys::T,false); Key(EKeys::SpaceBar,true); Key(EKeys::S,true); Next(bWheels ? EPhase::BrakeView : EPhase::Stop);
+				}
+				break;
+			case EPhase::Apply:
+				if (U.RearBrake || U.FrontBrake >= .90f) return Finish(TEXT("front pressure step"));
+				if (U.FrontBrake >= .6f)
+				{
+					PeakPressure = U.FrontBrake;
+					Key(EKeys::LeftShift,true); Key(EKeys::D,true);
+					Next(EPhase::Trail);
+				}
+				break;
+			case EPhase::Trail:
+				if (U.FrontBrake > PeakPressure || U.FrontBrake < .249f || U.RearBrake || !U.bValid)
+					return Finish(TEXT("trail pressure isolation"));
+				if (U.FrontBrake < PeakPressure && U.FrontBrake > .251f && U.Steer > .9f) bEasing = true;
+				if (Time > .52)
+				{
+					UE_LOG(LogTemp,Display,TEXT("BalanceTest trail peak=%.3f hold=%.3f lean=%.2f yaw=%.3f v=%.2f"),
+						PeakPressure,U.FrontBrake,Ride.GetLeanDegrees(),Ride.Wheels().YawRate,V);
+					if (!bEasing || U.FrontBrake != .25f || S.FrontNm <= 0. || U.Steer < .9f ||
+						Ride.GetLeanDegrees() < 5.f || Ride.Wheels().YawRate <= .01 || Ride.IsFallen())
+						return Finish(TEXT("trail entry"));
+					const auto& Recent = Ride.BrakeHistory().At(FBrakeHistory::Intervals);
+					if (Recent.Front != .25f || Recent.Rear || Recent.LeanDeg < 3.f)
+						return Finish(TEXT("brake history"));
+					Capture(TEXT("ManualTrail"));
+					Key(EKeys::SpaceBar,false); Key(EKeys::LeftShift,false);
+					Next(EPhase::EaseOut);
+				}
+				break;
+			case EPhase::EaseOut:
+				if (Time > .15)
+				{
+					if (U.FrontBrake || S.FrontNm || Ride.GetLeanDegrees() < 8.f || Ride.Wheels().YawRate < .05)
+						return Finish(TEXT("trail exit"));
+					Key(EKeys::D,false);
+					Next(EPhase::Settle);
 				}
 				break;
 			case EPhase::Turn:
@@ -343,12 +430,12 @@ namespace ManualTest
 				if (!bBalance || Time > 1.35)
 				{
 					Key(EKeys::SpaceBar,true); Key(EKeys::S,true);
-					if (bLive && bCapture) Tap(EKeys::V);
+					if (Loops && bLive && bCapture) Tap(EKeys::V);
 					Next(EPhase::BrakeView);
 				}
 				break;
 			case EPhase::BrakeView:
-				if (Time > .35)
+				if (Time > (bBalance ? .65 : .35))
 				{
 					if (Ride.Wheels().Front.CompressionM <= .001 || Ride.Wheels().AccelMps2 >= 0.)
 						return Finish(TEXT("missing front dive"));
@@ -386,6 +473,9 @@ namespace ManualTest
 					Key(EKeys::R,false);
 					if (U.bValid && !S.Gear && !V && FMath::Abs(S.Rpm - 1350.) <= 67.5)
 					{
+						if (bBalance)
+							for (const auto& Point : Ride.BrakeHistory().Samples)
+								if (Point.Front || Point.Rear || Point.LeanDeg) return Finish(TEXT("pressure after reset"));
 						if (++Loops<2) { bSlip=false; Key(EKeys::C,true); Next(EPhase::Pull); break; }
 						Tap(EKeys::K);
 						Next(EPhase::Kill);
@@ -444,7 +534,8 @@ namespace ManualTest
 				break;
 			case EPhase::Lap:
 			{
-				// Preview upcoming curvature. Feed only continuous throttle and steering intent.
+				// Preview curvature and supply continuous intent. Exercise the actual brake
+				// key ramp into the first orchard bend without correcting the bike's pose.
 				const auto& Road = FFlintRoute::Get();
 				const double D = Bike->RouteMetres();
 				const auto Here = Road.At(D);
@@ -453,7 +544,50 @@ namespace ManualTest
 				const double Curvature = (Road.At(D+V*.8+6.).T-Road.At(D+V*.8-6.).T).Dot(Here.R)/12.;
 				const double Acceleration = V*V*Curvature - .55*Offset - 1.14*Velocity.Dot(Here.R);
 				const double Intent = FMath::Atan(Acceleration/9.81)/FMath::DegreesToRadians(double(Ride.BalanceSetup().LeanDeg));
-				Bike->RoadTestInput = FVector2D(FMath::Clamp(.15+(14.-V)*.25,0.,.6),FMath::Clamp(Intent,-1.,1.));
+				const double ToBend = Road.Stations[2]-D;
+				switch (Brake)
+				{
+				case EBrake::Approach:
+					if (ToBend < 5.)
+					{
+						EntryMps = V;
+						Key(EKeys::SpaceBar,true);
+						Brake = EBrake::Squeeze;
+					}
+					break;
+				case EBrake::Squeeze:
+					if (U.FrontBrake >= .5f)
+					{
+						PeakPressure = U.FrontBrake;
+						Key(EKeys::LeftShift,true);
+						Brake = EBrake::Trail;
+					}
+					break;
+				case EBrake::Trail:
+					if (U.FrontBrake == .25f && Ride.Wheels().YawRate < -.01)
+						TrailLean = FMath::Max(TrailLean,-double(Ride.GetLeanDegrees()));
+					if (ToBend < -5.)
+					{
+						Key(EKeys::SpaceBar,false);
+						Key(EKeys::LeftShift,false);
+						Brake = EBrake::Release;
+					}
+					break;
+				case EBrake::Release:
+					if (U.FrontBrake == 0.)
+					{
+						UE_LOG(LogTemp,Display,TEXT("BalanceTest orchard pressure=%.3f->0.250->0 leanDeg=%.2f mps=%.2f->%.2f offset=%.3f"),
+							PeakPressure,TrailLean,EntryMps,V,Offset);
+						if (V > EntryMps-.5 || TrailLean < 2. || S.FrontNm || U.RearBrake)
+							return Finish(TEXT("orchard brake overlap"));
+						Brake = EBrake::Complete;
+					}
+					break;
+				case EBrake::Complete: break;
+				}
+				if (ToBend < -12. && Brake != EBrake::Complete) return Finish(TEXT("missed orchard release"));
+				const bool bDrive = Brake == EBrake::Approach || Brake == EBrake::Complete;
+				Bike->RoadTestInput = FVector2D(bDrive ? FMath::Clamp(.15+(14.-V)*.25,0.,.6) : 0.,FMath::Clamp(Intent,-1.,1.));
 				LaneError = FMath::Max(LaneError,FMath::Abs(Offset));
 				PeakRoll = FMath::Max(PeakRoll,FMath::Abs(double(Ride.GetLeanDegrees())));
 				PeakSpeed = FMath::Max(PeakSpeed,V);
