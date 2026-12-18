@@ -2,6 +2,8 @@
 
 **Software checkpoint 54da64f.** [Manual MT-07](../README.md#manual-mt-07) delivers M05–M08 and the engine portion of E02. See the [test plan](TEST_PLAN.md#manual-ride-and-audio) and [results](DEVELOPMENT_LOG.md). Scope includes isolated clutch and braking checks, all six ratios, two manual cycles through the possessed controller, F2 v3 presets, synthesized sound and a live mixer check. Balance and steering remain assisted.
 
+**Ride feedback.** F1 restores normal lighting. The keyboard clutch gauge shows when X pauses release. [Recovery and hold checks](DEVELOPMENT_LOG.md) passed.
+
 **Next.** Keep H01 bench bring-up independent. When the first order arrives, test the knob and two switches with F4 before using the manual ride. Keep lever feel, reference-bike measurements, listening judgments and foreground frame pacing open. Start D01 with straight-line wheel inertia, tire forces and load transfer before revisiting lean or balance. Preserve the manual and assisted modes for comparison.
 
 ## Sprint 03 · Rider inputs and controller bench

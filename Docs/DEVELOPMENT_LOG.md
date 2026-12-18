@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 — View recovery and keyboard clutch feedback
+
+The rider reported getting stuck in wireframe and seeing no effect from tapping X. The session log showed Wireframe and ShaderComplexity. Unreal's F3 lighting shortcut conflicted with telemetry. Removed the inherited F1–F5 view bindings in project input config. F1 now restores Lit. The manual HUD shows a two-second tip on X and an amber pause marker during a hold. Clutch dynamics and USB priority are unchanged.
+
+- UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex -MaxParallelActions=4` succeeded in seven actions including linking. Existing newer MSVC, Fab toolset and non-Windows SDK notices remain.
+- `Tools/VerifyManual.ps1 -Views` on Flint Bend forced wireframe. Injected F1 restored Lit and repeated F1 then F5 retained Lit. X held pull at 0.5898 for 0.203 s and release resumed. Inspected ManualReady and ManualBite for the tap hint and hold marker. Two cycles passed with 1,670 samples and none lost. Eight frames hit the catch-up cap, four during startup.
+- `Tools/VerifyManual.ps1 -Rate 60` passed two cycles with 1,678 samples, none lost, no capped frames and a 0.5833 hold for 0.200 s. `Tools/VerifyRide.ps1 -Tuning -ManualRide -Rate 30` passed with 31 fields and zero menu drift. `Tools/VerifyRide.ps1 -Inputs -Rate 60` passed with 24 calibration cases and 43 buffer checks. These tests exercised game input events. Physical keyboard delivery and a real USB lever were not tested.
+
 ## 2026-12-17 — Sprint 04 manual ride and engine sound
 
 **Scope.** 54da64f implements [Manual.cmd](../Manual.cmd) on Flint Bend and the practice lot. M05–M08 add a provisional 120 Hz drivetrain, adjustable clutch, six forward gears, neutral, stalling, starter, simultaneous drive and independent brake torques. The assisted steering, balance, flat support and collision sweep are shared. E02 brings synthetic engine sound forward. See [assumptions](PHYSICS_SPEC.md#manual-mt-07--mt07-manual-1) and [commands and tolerances](TEST_PLAN.md#manual-ride-and-audio).

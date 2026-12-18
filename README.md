@@ -9,7 +9,7 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. Click the window and release all controls. The engine idles in neutral. This mode keeps assisted steering and balance. The drivetrain and synthetic engine sound are provisional.
 
 1. **Select first.** Hold **C** to pull the clutch, then tap **Q**. Look for **G1**. Keep C held until you are ready.
-2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. Hold **X** to pause the release at any point. Release X to continue. Press C to pull the lever again. **W** requests full throttle.
+2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. While the marker is moving, hold **X** to pause the keyboard release. Watch for **X HELD** and an amber pause marker. Release X to continue. A tap with the lever already released only shows a hint. X has no effect on an assigned USB clutch. Press C to pull the lever again. **W** requests full throttle.
 3. **Shift.** Let off the throttle, hold C, tap **E** to shift up or **Q** to shift down, then release C. At less than 4.5 mph a step up from first or down from second selects neutral. At higher speeds the same step shifts directly between first and second. N on Flint Bend still jumps to the next section.
 4. **Stop.** Use **Space** for front brake and **S** for rear. Pull C before the engine stalls. To hear a stall, try stopping in gear with the clutch released.
 5. **Restart.** After a stall hold C and tap **I**. After **K** (kill), release all controls, tap and release I to rearm, then pull C and tap I again. **R** resets to running neutral. **Home** on Flint Bend starts a fresh run.
@@ -69,6 +69,7 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Look, release to center | Arrow keys | Right stick |
 | Cycle helmet, side, front and rear views | V | Keyboard |
 | Reset to start in lot or recover nearby on Flint Bend | R | Top face button |
+| Restore normal lighting during a ride | F1 | Keyboard |
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
 | Controller bench | F4 | Keyboard and mouse |

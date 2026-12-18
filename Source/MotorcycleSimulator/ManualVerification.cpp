@@ -2,6 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
 #include "EngineVoice.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
@@ -31,6 +32,7 @@ namespace ManualTest
 		int32 Loops = 0;
 		double Time = 0.;
 		bool bSlip = false;
+		float HeldPull = 0.f;
 		const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("ManualViews"));
 		const bool bCapture = !FParse::Param(FCommandLine::Get(), TEXT("NoCaptures"));
 		int32 InitialHitches = 0;
@@ -103,6 +105,21 @@ namespace ManualTest
 			{
 			case EPhase::Init:
 				if (S.Gear || V || !S.bRunning || !U.bValid || !PC->GetTuning()) return Finish(TEXT("initial neutral"));
+				if (bLive)
+				{
+					auto* View = W->GetGameViewport();
+					if (!View) return Finish(TEXT("missing viewport"));
+					View->SetViewMode(VMI_Wireframe);
+					if (View->ViewModeIndex != VMI_Wireframe) return Finish(TEXT("wireframe setup"));
+					Tap(EKeys::F1);
+					if (View->ViewModeIndex != VMI_Lit) return Finish(TEXT("F1 did not restore lighting"));
+					Tap(EKeys::F1);
+					Tap(EKeys::F5);
+					if (View->ViewModeIndex != VMI_Lit) return Finish(TEXT("debug shortcut changed view"));
+					UE_LOG(LogTemp, Display, TEXT("ManualTest wireframe to lit via F1, F1 and F5 retained lit"));
+				}
+				Tap(EKeys::X);
+				if (!PC->ShowClutchHint() || PC->IsHoldingClutchRelease()) return Finish(TEXT("X tap hint"));
 				if (!bLive && (!VerifyManualDrive() || !VerifyEngineVoice())) return Finish(TEXT("model checks"));
 				Rows.Reserve(7200);
 				InitialHitches = Ride.GetDroppedFrames();
@@ -133,12 +150,15 @@ namespace ManualTest
 			case EPhase::Feed:
 				if (U.Clutch < .59f && S.ClutchNm > 0. && U.Throttle > .1f)
 				{
+					HeldPull = U.Clutch;
 					Key(EKeys::X,true); Next(EPhase::Feather);
 				}
 				break;
 			case EPhase::Feather:
+				if (!PC->IsHoldingClutchRelease() || U.Clutch != HeldPull) return Finish(TEXT("clutch moved during X hold"));
 				if (Time > .2)
 				{
+					UE_LOG(LogTemp, Display, TEXT("ManualTest X held pull=%.4f duration=%.3f"), HeldPull,Time);
 					if (U.Clutch < .45f || S.SlipJ <= 0. || !S.bRunning) return Finish(TEXT("hold friction zone"));
 					Capture(TEXT("ManualBite"));
 					Key(EKeys::X,false); Next(EPhase::Open);
@@ -149,6 +169,7 @@ namespace ManualTest
 				if (!S.bRunning) return Finish(TEXT("unexpected launch stall"));
 				if (S.bLocked && U.Clutch == 0.f && U.Throttle < .3f)
 				{
+					if (PC->IsHoldingClutchRelease()) return Finish(TEXT("X did not resume"));
 					UE_LOG(LogTemp,Display,TEXT("ManualTest gentleLaunch held=%d rpm=%.1f mps=%.3f"), Loops==0,S.Rpm,V);
 					Key(EKeys::T,false); Key(EKeys::W,true);
 				}

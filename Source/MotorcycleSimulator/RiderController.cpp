@@ -49,6 +49,19 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Key == EKeys::F1)
+	{
+		if (Params.Event == IE_Pressed)
+		{
+			if (auto* Viewport = GetWorld()->GetGameViewport()) Viewport->SetViewMode(VMI_Lit);
+		}
+		return true;
+	}
+	if (Params.Key == EKeys::X && Params.Event == IE_Pressed && !Controls && !IsTuningOpen())
+	{
+		// Leave the cue visible long enough to explain a quick tap at zero pull.
+		ClutchHintSeconds = 2.f;
+	}
 	if (Params.Event == IE_Pressed && Params.Key == EKeys::F4 && !IsTuningOpen() && Rig && !IsInputKeyDown(EKeys::LeftAlt) && !IsInputKeyDown(EKeys::RightAlt))
 	{
 		if (Controls) CloseControls(false);
@@ -239,6 +252,8 @@ void ARiderController::RequireNeutral()
 	KeyMask = PadMask = 0;
 	bResetHeld = false;
 	KeyPull = 0.f;
+	bHoldRelease = false;
+	ClutchHintSeconds = 0.f;
 	Throttle = 0.f;
 	Steer = 0.f;
 }
@@ -274,8 +289,11 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	if (Bike && Bike->GetRide().IsManual())
 	{
 		// Digital lever only. Calibrated hardware replaces this level below.
+		const bool bHoldingX = IsInputKeyDown(EKeys::X);
+		ClutchHintSeconds = FMath::Max(0.f, ClutchHintSeconds - DeltaSeconds);
+		bHoldRelease = !HasUsbClutch() && !Events.Awaiting() && bHoldingX && Commands.Clutch == 0.f && KeyPull > 0.f;
 		if (Commands.Clutch > 0.f) KeyPull = 1.f;
-		else if (!IsInputKeyDown(EKeys::X))
+		else if (!bHoldingX)
 			KeyPull = FMath::Max(0.f, KeyPull - FMath::Min(DeltaSeconds, 8.f/120.f) / ClutchReleaseSeconds);
 		Commands.Clutch = KeyPull;
 		if (IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
@@ -304,6 +322,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 }
 
 bool ARiderController::UsingUsb() const { return Rig && Rig->bDrive; }
+bool ARiderController::HasUsbClutch() const { return UsingUsb() && Rig->Profile.Axes[2].Channel >= 0; }
 bool ARiderController::UsbLost() const { return UsingUsb() && !Rig->bLive; }
 
 void ARiderController::TickControls()

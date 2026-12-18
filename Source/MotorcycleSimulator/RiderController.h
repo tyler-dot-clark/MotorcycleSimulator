@@ -29,6 +29,9 @@ public:
 	void TickControls();
 	bool UsingUsb() const;
 	bool UsbLost() const;
+	bool HasUsbClutch() const;
+	bool IsHoldingClutchRelease() const { return bHoldRelease; }
+	bool ShowClutchHint() const { return ClutchHintSeconds > 0.f; }
 	virtual void FlushPressedKeys() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	bool IsTuningOpen() const { return Panel.IsValid(); }
@@ -67,6 +70,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.08", ClampMax="4"))
 	float ClutchReleaseSeconds = 1.2f;
 	float KeyPull = 0.f;
+	bool bHoldRelease = false;
+	float ClutchHintSeconds = 0.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float SteerUnitsPerSecond = 10.f;

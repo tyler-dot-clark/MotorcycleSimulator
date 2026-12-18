@@ -133,7 +133,14 @@ void APracticeHUD::DrawHUD()
 		DrawRect(FLinearColor(.12f,.19f,.24f),X*S,(Y+38)*S,210*S,7*S);
 		DrawRect(FLinearColor(.04f,.54f,.40f),(X+210*(1-Setup.BitePull))*S,(Y+38)*S,
 			210*(Setup.BitePull-Setup.FullPull)*S,7*S);
-		DrawRect(White,(X+210*(1-Input.Clutch)-1.5f)*S,(Y+34)*S,3*S,15*S);
+		const bool bHolding = Rider->IsHoldingClutchRelease() && Input.bValid && !Ride.IsBlocked();
+		const float Pointer = X+210*(1-Input.Clutch);
+		if (bHolding)
+		{
+			DrawRect(Amber,(Pointer-4)*S,(Y+33)*S,3*S,17*S);
+			DrawRect(Amber,(Pointer+1)*S,(Y+33)*S,3*S,17*S);
+		}
+		else DrawRect(White,(Pointer-1.5f)*S,(Y+34)*S,3*S,15*S);
 		Label(TEXT("Pulled"),X,Y+51,Pale,.8f);
 		Label(TEXT("Friction zone"),110,Y+51,Mint,.8f);
 		Label(TEXT("Released"),205,Y+51,Pale,.8f);
@@ -144,7 +151,11 @@ void APracticeHUD::DrawHUD()
 			!Shaft.Gear ? TEXT("Hold C, tap Q for first") :
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
 		Label(Hint,X,Y+76,White,.95f);
-		Label(TEXT("T   Light throttle      X   Hold pull"),X,Y+99,Pale,.86f);
+		const bool bExplain = !Rider->HasUsbClutch() && Rider->ShowClutchHint() && !bHolding;
+		const TCHAR* Cue = Rider->HasUsbClutch() ? TEXT("USB clutch    /    Lever control") :
+			bHolding ? TEXT("X HELD    /    Let go to resume") :
+			bExplain ? TEXT("Hold X as you release C") : TEXT("T   Light throttle    X   Pause release");
+		Label(Cue,X,Y+99,bHolding || bExplain ? Amber : Pale,.86f);
 	}
 
 	FString Prompt = TEXT("01   Right turn");
