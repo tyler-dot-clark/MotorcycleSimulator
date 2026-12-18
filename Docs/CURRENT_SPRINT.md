@@ -1,4 +1,12 @@
-# Sprint 12 · Flint County terrain
+# Sprint 13 · Flint County graphics
+
+**Intent.** Preserve the playable road graph and manual bike. Bring summer afternoon light, scanned surfaces, varied woodland, river motion, rural landmarks and cockpit finishes to the full County. Keep Performance as the existing fallback. Make High the normal ride and test Showcase separately with rear visibility.
+
+**Acceptance.** Check asset provenance and licensing, compile Win64 Development Editor, inspect the same helmet stations across all 24 roads, run the geometry and riding checks, verify Performance and Showcase startup and test High on the three warmed 1080p Copper Gap climbs. Require 60 FPS and p95 at or below 20 ms in each. Target 75–90 FPS or better. Recheck the original courses. Leave human comfort and presentation display approval open.
+
+**Delivery.** Sprint 13 is ready for a director ride. a6b1bda supplies the scans and material graphs, 91bfbba implements the [three profiles](COUNTY_ART.md) and bbd5ddf corrects gravel and rock texture precision. High measured 85.08–85.92 FPS on the three climbs before that last UV change. The corrected build passed the 120-view sweep and 60 Hz riding checks. See the [development log](DEVELOPMENT_LOG.md) for test boundaries. Review mirror motion, foliage transitions and sign readability on the demo display, then continue H01 when the hardware is available.
+
+## Sprint 12 · Flint County terrain
 
 **Goal.** Rebuild the entire county landscape for future art passes. Preserve the road graph, road contact, navigation, discovery, bike setup and existing rides.
 

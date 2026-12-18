@@ -1,5 +1,7 @@
 # Product roadmap
 
+**Sprint 13 · [County graphics](COUNTY_ART.md).** E01, E03 and E04 bring surface, woodland, river, lighting, cockpit and roadside detail forward for the demo. Keep the three profiles on a common road and simulation model. Next assess motion and legibility on the intended display, especially the mountain descents and live mirror view. H01 remains available on hardware arrival. Dynamic weather, traffic and calibrated rear visibility remain separate work.
+
 **Sprint 12 · Flint County landscape.** E03 and R01 now share a continuous county heightfield, surveyed against the playable roads and lots. Preserve this surface and the repeatable viewpoint set for the next material, foliage, lighting and water passes. Require an in-motion ride and a performance comparison on the presentation machine before demo sign-off.
 
 **Sprints 08–11 · [Flint County](FLINT_COUNTY.md).** R01 brings free exploration forward with 24 two-way roads, Copper Gap, Fire Tower Ridge, multiple river crossings, Milltown and Lookout Dam. Preserve Valley for a repeatable circuit. Prioritize a rider review of junction visibility, hill comfort, pacing and navigation before adding roads. H01 can resume on hardware arrival. E03 continues district polish and presentation testing. R02 and R03 still require traffic and event systems.

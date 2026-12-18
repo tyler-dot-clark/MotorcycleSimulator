@@ -2,6 +2,10 @@
 
 ## Flint County
 
+- For [graphics profiles](COUNTY_ART.md) use `-Quality High` (default), `-Quality Performance` or `-Quality Showcase`. Check the matching profile log and loaded finishes. Reject shader errors, missing art, gray fallback surfaces, blank mirrors or obscured signage. Start each profile separately. Keep the same controls and discovery format.
+- Use `-Views -Quality Showcase` to check both panes on the straight-ahead road images. Require a green-channel range above 40 in each mirror at eight or more stations. This detects a flat render target. Compare the scenes against known forward and rear landmarks to assess orientation and freshness. Check the tank, switchgear, instruments and foliage through full sun and deep shade.
+- Inspect the High terrain sweep on all roads, especially exposed ridges, shaded cuts, field approaches, reservoir edges and the underside of the forest canopy. Time High with `-Profile` and compare Showcase with `-Short`. The short run is a diagnostic only. In particular, inspect the near gravel at NJ heading 1 and the South Mountain rock cut. Watch for bands stretched across a full polygon.
+
 Build the Win64 Development Editor. Run [VerifyCounty.ps1](../Tools/VerifyCounty.ps1) serially. Require a current log, a possessed manual balance bike on Flint Bend with the County flag, a clean exit and an explicit pass.
 
 - Sprint 12 checks every terrain triangle for finite geometry and a gradient under 0.95. Check the submitted shared border positions, normals, colors and UVs for exact agreement. Require terrain queries at the tested triangle centers to agree within 0.000001 m. Probe every segment at both ends and halfway across seven offsets, sample junction fans and each apron, and require nominal road elevation to exceed the field by more than 0.045 m. Limit the gap to 0.32 m outside the river corridor. Confirm all four crossings have a bed over 2 m below water. These bounds apply to the fictional landscape and nominal pavement plane.

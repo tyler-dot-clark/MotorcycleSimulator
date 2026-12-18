@@ -2,11 +2,19 @@
 
 ## Flint County
 
+### Presentation contract
+
+[County profiles](COUNTY_ART.md) are chosen once at startup. County::Enhanced and County::Showcase affect presentation only. FFlintScene carries an explicit surface layer through generation. Its mesh builder batches tiles by XY, finish and shadow flag and instances by finish, tint, shape and collision flag. Negative tile Z is reserved for the shared indexed ground. Disabled finishes fold back into the existing material batches. Road supports, block responses, dynamics and save data have no dependency on scan availability.
+
+[Surface graphs](../Tools/CreateCountyArt.py) use linear vertex tints recovered from the encoded procedural color buffer. Ground UV1 supplies forest and exposed rock weights. The subdivided water mesh uses UV1 for local depth and pier turbulence. Plant UV0 supplies bark or leaf coordinates, UV1 marks triangle edges, and UV2 stores local height in metres and a class for bark, ground cover, sprays or dense crowns. Disable wind displacement beyond 42 m. Generate roadside props once during world setup and reserve their footprints before distributing vegetation. Gravel and rock use a common origin per face, offset by whole repeats from world coordinates to preserve fractional precision in half-float UVs. Their periods of 3.4 m and 4.2 m must match CreateCountyArt.py.
+
+[BikeVisuals](../Source/MotorcycleSimulator/BikeVisuals.cpp) owns the optional rear capture through the pawn. Schedule at most one deferred capture per update with a 50 ms interval or a large change in station. Two tinted panes sample reversed regions of a shared HDR image. Never feed the image or capture time back to the solver.
+
 ### Landscape contract
 
 [CountyTerrain.cpp](../Source/MotorcycleSimulator/CountyTerrain.cpp) builds one immutable field from the complete road graph on first use. The road generator must finish before any scenery query. The solver starts with warped ridges, hollows and a low western floodplain. It fixes road elevations below the pavement, gives junctions and lots level support, and excavates a continuous river and reservoir. Opposing minimum and maximum sweeps propagate cut and fill constraints beyond the nearest road. Ten smoothing passes leave every fixed sample in place. The outer watershed uses the same field as the road region.
 
-The grid uses metres in plan. Rows and columns cross tile boundaries without changing vertex order. Samples are 5 m apart near the climbs, 10 m across the western flats in X and up to 80 m at the outer margin. Render sections group up to 48 × 48 cells, use indexed triangles, share the NW–SE diagonal with terrain queries and use global neighbours for smooth normals. UV0 holds world XY in metres. UV1 holds forest cover and rock exposure in the 0–1 range for future materials. Vertex color supplies current surface tint. The masks are art controls, independent of tire grip.
+The grid uses metres in plan. Rows and columns cross tile boundaries without changing vertex order. Samples are 5 m apart near the climbs, 10 m across the western flats in X and up to 80 m at the outer margin. Render sections group up to 48 × 48 cells, use indexed triangles, share the NW–SE diagonal with terrain queries and use global neighbours for smooth normals. UV0 holds world XY in metres. UV1 holds forest cover and rock exposure in the 0–1 range for the ground material. Vertex color supplies current surface tint. The masks are art controls, independent of tire grip.
 
 Use FCounty::Ground for the triangle height under a point and County::Slope for rise per unit run. Pass the sampled height to County::ForestCover. The graph, thresholds and field are deterministic and resident. Ground queries clamp outside the field. CountyRock fits layers against the high side of a cut and reserves footprints before County vegetation placement. Ground, rocks, water and growth are visual only. Keep collision, grade, navigation and tire support on the separate road contract below.
 
