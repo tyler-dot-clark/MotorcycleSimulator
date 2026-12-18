@@ -8,6 +8,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class UProceduralMeshComponent;
 class UTexture2D;
+struct FWheelState;
 
 /** Cosmetic rig with the origin on the ground, halfway between the contact patches. */
 UCLASS()
@@ -19,7 +20,8 @@ public:
 	UBikeVisuals();
 
 	/** Travel since last frame in cm. Positive roll and steering move the rider right. */
-	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear);
+	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
+		const FWheelState* Wheels);
 
 protected:
 	virtual void BeginPlay() override;
@@ -41,6 +43,12 @@ private:
 	TObjectPtr<USceneComponent> Steering;
 
 	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> ForkSlider;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> Swingarm;
+
+	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> FrontWheel;
 
 	UPROPERTY(Transient)
@@ -58,6 +66,7 @@ private:
 	void UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear);
 	TArray<FVector> Segments;
 	double TripCm = 0.;
+	FVector RestOrigin = FVector::ZeroVector;
 
 	float FrontDegrees = 0.f;
 	float RearDegrees = 0.f;

@@ -8,6 +8,7 @@ UAssistedRide::UAssistedRide()
 	bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
 	bManual = bMT07 && FParse::Param(FCommandLine::Get(), TEXT("ManualRide")) &&
 		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
+	Manual.bUseWheels = bManual && FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
@@ -53,7 +54,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	const UBoxComponent* Body = CastChecked<UBoxComponent>(Bike->GetRootComponent());
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RideSupport), false, Bike);
 	const FVector Start = Bike->GetActorLocation();
-	const bool bSupported = GetWorld()->LineTraceTestByChannel(Start,
+	const bool bSupported = UsesWheels() || GetWorld()->LineTraceTestByChannel(Start,
 		Start - FVector(0, 0, Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
 	const float Braking = Commands.FrontBrake * FrontDeceleration + Commands.RearBrake * RearDeceleration;
 	const double YawLimit = FMath::DegreesToRadians(double(MaxYawRate));
@@ -93,6 +94,21 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		}
 		else if (bManual)
 		{
+			if (UsesWheels())
+			{
+				// Probe at the two contact patches on the flat courses, including
+				// bridge decks. Keep Chaos queries separate from custom tire force.
+				const FVector Center = Bike->GetActorLocation();
+				const FVector Offset = Bike->GetActorForwardVector() * (50. * WheelDynamics::WheelbaseM);
+				const auto Supported = [&](const FVector& P)
+				{
+					return GetWorld()->LineTraceTestByChannel(P - FVector(0,0,70),
+						P - FVector(0,0,Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
+				};
+				Manual.Contact.Front = Supported(Center + Offset);
+				Manual.Contact.Rear = Supported(Center - Offset);
+				Manual.Contact.YawDemand = Steering.Step(Commands.Steer, Speed, TurnRadius, YawLimit);
+			}
 			const TConstArrayView<ERiderEvent> Edges = Index == 0 && Events ?
 				TConstArrayView<ERiderEvent>(Events->Last, Events->LastCount) : TConstArrayView<ERiderEvent>();
 			Speed = float(Manual.Step(Speed, Commands, Edges));
@@ -117,7 +133,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		}
 
 		// The cockpit and path use the same completed steering state.
-		const double YawRate = bMT07
+		const double YawRate = UsesWheels() ? Manual.Wheels.YawRate : bMT07
 			? Steering.Step(Commands.bSteeringValid ? Commands.Steer : 0.f, Speed, TurnRadius, YawLimit)
 			: Commands.Steer * FMath::Min(double(Speed) / TurnRadius, YawLimit);
 		const double Yaw = FMath::RadiansToDegrees(Step * YawRate);

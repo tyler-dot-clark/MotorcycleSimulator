@@ -16,6 +16,7 @@ namespace TuningStore
 {
 const TCHAR* ModelId(ETuningSchema Schema)
 {
+	if (Schema == ETuningSchema::WheelsV4) return TEXT("mt07-us-2019-wheels");
 	return Schema == ETuningSchema::ManualV3 ? TEXT("mt07-us-2019-manual") : TEXT("mt07-us-2019");
 }
 constexpr int32 MaxNotes = 4096;

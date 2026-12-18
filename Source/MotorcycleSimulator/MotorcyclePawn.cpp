@@ -217,7 +217,8 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		Gear = 0;
 	}
 #endif
-	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
+	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear,
+		Ride->UsesWheels() ? &Ride->Wheels() : nullptr);
 	if (DeltaSeconds > 0.f && Ride->IsMT07())
 		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Ride->AudioVolume(), bCut, CutSerial);
 	if (ViewIndex)
@@ -234,7 +235,11 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
 	const double Angle = FMath::DegreesToRadians(double(Roll));
 	const double Offset = EyeHeight - 30.;
+	// Keep the rider's gaze partly level while following the sprung chassis at the seat.
+	const double Pitch = Ride->UsesWheels() ? Bike->GetRelativeRotation().Pitch : 0.;
+	const double Heave = Ride->UsesWheels() ? Bike->GetRelativeLocation().Z + OriginHeight : 0.;
+	const double SeatZ = Heave + EyeForward * FMath::Sin(FMath::DegreesToRadians(Pitch));
 	Helmet->SetRelativeLocationAndRotation(
-		FVector(EyeForward, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - OriginHeight),
-		FRotator(ViewPitch + HeadPitch, HeadYaw, Roll * RollFraction));
+		FVector(EyeForward, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - OriginHeight + .65*SeatZ),
+		FRotator(ViewPitch + HeadPitch + .42*Pitch, HeadYaw, Roll * RollFraction));
 }

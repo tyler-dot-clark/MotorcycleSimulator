@@ -1,4 +1,5 @@
 #include "BikeVisuals.h"
+#include "WheelDynamics.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -18,6 +19,16 @@ namespace BikeArt
 	const FVector Headstock(42, 0, 100);
 	const FVector FrontHub(70, 0, FrontRadius);
 	const FVector RearHub(-70, 0, RearRadius);
+	const FVector ArmPivot(-23, 0, 40);
+
+	// Vertical extent of the rounded tread in Wheel() when the axle is banked.
+	double TreadHeight(double AxleZ, double Radius, double HalfWidth)
+	{
+		const double Radial = FMath::Sqrt(FMath::Max(0., 1.-AxleZ*AxleZ));
+		const double Side = FMath::Abs(AxleZ)*HalfWidth;
+		return FMath::Max(FMath::Max(Radius*Radial, (Radius-.2)*Radial+.25*Side),
+			FMath::Max((Radius-.8)*Radial+.52*Side, (Radius-2.)*Radial+.78*Side));
+	}
 	const FColor Rubber(23, 25, 29);
 	const FColor Graphite(50, 56, 65);
 	const FColor Alloy(168, 182, 194);
@@ -326,14 +337,11 @@ namespace BikeArt
 					Tube(Brass,Pipe[I-1],Pipe[I],4.3);
 					Add(Ball,Brass,Pipe[I],{4.3,4.3,4.3});
 				}
-				// Structural tubes, footrest plates and braced swingarm.
+				// Structural tubes and footrest plates.
 				Tube(Graphite,{-23,S*13,40},{-28,S*14,70},4);
 				Tube(Rubber,{-23,S*13,40},{-5,S*17,68},5);
 				Tube(Rubber,{-5,S*17,68},{39,S*6,85},5);
 				Tube(Graphite,{-28,S*14,70},{-64,S*9,82},4);
-				Tube(Graphite,{-23,S*13,40},{-70,S*12,RearRadius},7);
-				Tube(Graphite,{-31,S*13,50},{-64,S*12,33},4);
-				Tube(Graphite,{-25,S*13,39},{-31,S*13,50},6);
 				Tube(Alloy,{-23,S*12,38},{-23,S*18,38},8);
 				Tube(Rubber,{-26,S*13,34},{-26,S*26,34},3.5);
 				Tube(Alloy,{-47,S*14,53},{-60,S*12,77},2);
@@ -342,9 +350,6 @@ namespace BikeArt
 				Tube(Rubber,{-99,0,68},{-99,S*15,68},1.6);
 				Add(Ball,Amber,{-99,S*15,68},{5,6,3});
 			}
-			Tube(Graphite,{-69,-10,RearRadius},{-69,-10.7,RearRadius},21);
-			Tube(Alloy,{-70,-11,42},{-20,-11,45},1.6);
-			Tube(Alloy,{-70,-11,21},{-20,-11,31},1.6);
 			Tube(Graphite,{-50,0,58},{-20,0,63},9);
 			for (int32 I=0; I<9; ++I)
 				Tube(Red,{-46.+2*I,0,59.+I*.33},{-45.+2*I,0,59.15+I*.33},10);
@@ -356,14 +361,45 @@ namespace BikeArt
 			Flush();
 		}
 
+		// Kept in chassis coordinates so a single transform pivots the complete assembly.
+		void RearArm()
+		{
+			for (double S : {-1.,1.})
+			{
+				Tube(Graphite,{-23,S*13,40},{-70,S*12,RearRadius},7);
+				Tube(Graphite,{-31,S*13,50},{-64,S*12,33},4);
+				Tube(Graphite,{-25,S*13,39},{-31,S*13,50},6);
+			}
+			Tube(Graphite,{-69,-10,RearRadius},{-69,-10.7,RearRadius},21);
+			Tube(Alloy,{-70,-11,42},{-20,-11,45},1.6);
+			Tube(Alloy,{-70,-11,21},{-20,-11,31},1.6);
+		}
+
+		// Lower fork, fender and calipers follow axle travel, independently of wheel spin.
+		void Sliders()
+		{
+			Shell(Frost,{{3,1,-42,-41},{9,15,-41,-38},{17,16,-38,-34},{28,16,-36,-33},
+				{40,16,-38,-35},{48,14,-41,-39},{51,2,-41,-40}});
+			for (double S : {-1.,1.})
+			{
+				const FVector Axle(28,S*10,FrontRadius-100.);
+				Tube(Graphite,Axle-FVector(-1,0,3),{15,S*10,-37},6.4);
+				Tube(Rubber,{15,S*10,-37},{14,S*10,-34},6.7);
+				Tube(Graphite,{16,S*10,-38},{8,S*9,-39},3);
+				Tube(Alloy,Axle-FVector(0,S*2,0),Axle+FVector(0,S*3.5,0),4);
+				Add(Block,Rubber,{17,S*8,-63},{7,5,12},FRotator(19,0,0));
+				for (double Z : {-65.,-60.})
+					Tube(Graphite,{17,S*8,Z},{17,S*11,Z},4);
+			}
+			Flush();
+		}
+
 		// Coordinates relative to the steering head. The lamp tapers towards the chin.
 		void FrontEnd()
 		{
 			const FVector Forward = FVector::ForwardVector;
 			Add(Block,Graphite,{0,0,1},{9,25,4});
 			Add(Block,Graphite,{9,0,-21},{9,25,4});
-			Shell(Frost,{{3,1,-42,-41},{9,15,-41,-38},{17,16,-38,-34},{28,16,-36,-33},
-				{40,16,-38,-35},{48,14,-41,-39},{51,2,-41,-40}});
 			// Lamp surround, light buckets and stacked reflector detail.
 			Add(Block,Rubber,{12,0,-10},{12,19,18},FRotator(-16,0,0));
 			Panel(Graphite,Forward,{{19,0,3},{18,13,1},{18,15,-7},{16,8,-21},{14,0,-25},{16,-8,-21},{18,-15,-7},{18,-13,1}});
@@ -380,16 +416,8 @@ namespace BikeArt
 				Panel(Rubber,{0,S,0},{{6,S*12,1},{18,S*14,3},{19,S*15,-9},{15,S*9,-20},{8,S*11,-16}});
 				Tube(Graphite,{15,S*10,-3},{12,S*21,-3},1.6);
 				Add(Ball,Amber,{12,S*21,-3},{5,7,3});
-				// Conventional forks with black lower sliders and twin front calipers.
-				const FVector Axle(28,S*10,FrontRadius-100.);
-				Tube(Alloy,Axle,{-2,S*10,5},4.1);
-				Tube(Graphite,Axle-FVector(-1,0,3),{15,S*10,-37},6.4);
-				Tube(Rubber,{15,S*10,-37},{14,S*10,-34},6.7);
-				Tube(Graphite,{16,S*10,-38},{8,S*9,-39},3);
-				Tube(Alloy,Axle-FVector(0,S*2,0),Axle+FVector(0,S*3.5,0),4);
-				Add(Block,Rubber,{17,S*8,-63},{7,5,12},FRotator(19,0,0));
-				for (double Z : {-65.,-60.})
-					Tube(Graphite,{17,S*8,Z},{17,S*11,Z},4);
+				// Upper tubes end inside the sliders even at maximum visual compression.
+				Tube(Alloy,{22,S*10,-55},{-2,S*10,5},4.1);
 				Tube(Alloy,{-2,S*10,5},{-2.3,S*10,5.7},4.6);
 				Tube(Rubber,{-2.3,S*10,5.7},{-2.4,S*10,5.9},3.2);
 				Tube(Alloy,{-2.4,S*10,5.9},{-2.5,S*10,6.1},1.8);
@@ -676,12 +704,19 @@ void UBikeVisuals::BeginPlay()
 	Super::BeginPlay();
 
 	using namespace BikeArt;
+	RestOrigin = GetRelativeLocation();
 	Steering = Pivot(this, Headstock);
-	FrontWheel = Pivot(Steering, FrontHub - Headstock);
-	RearWheel = Pivot(this, RearHub);
+	ForkSlider = Pivot(Steering, FVector::ZeroVector);
+	Swingarm = Pivot(this, FVector::ZeroVector);
+	FrontWheel = Pivot(ForkSlider, FrontHub - Headstock);
+	RearWheel = Pivot(Swingarm, RearHub);
 
 	FParts Parts{this, Cube, Cylinder, Sphere, Paint, {}, {}, {}};
 	Parts.Chassis();
+	Parts.Parent = Swingarm;
+	Parts.RearArm();
+	Parts.Parent = ForkSlider;
+	Parts.Sliders();
 	Parts.Parent = Steering;
 	Parts.FrontEnd();
 	Display = Parts.Dashboard(Backlight,White,Segments);
@@ -693,18 +728,54 @@ void UBikeVisuals::BeginPlay()
 	}
 }
 
-void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear)
+void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
+	const FWheelState* Wheels)
 {
 	if (!Steering)
 	{
 		return;
 	}
-	SetRelativeRotation(FRotator(0, 0, LeanDegrees));
-	const FVector Axis = (BikeArt::Headstock - BikeArt::FrontHub).GetSafeNormal();
-	Steering->SetRelativeRotation(FQuat(Axis, FMath::DegreesToRadians(BarDegrees)));
+	using namespace BikeArt;
+	const FVector Axis = (Headstock - FrontHub).GetSafeNormal();
+	const FQuat Bars(Axis, FMath::DegreesToRadians(BarDegrees));
+	Steering->SetRelativeRotation(Bars);
 
-	FrontDegrees = FMath::UnwindDegrees(FrontDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::FrontRadius));
-	RearDegrees = FMath::UnwindDegrees(RearDegrees - FMath::RadiansToDegrees(DistanceCm / BikeArt::RearRadius));
+	if (Wheels)
+	{
+		// Reconstruct the pose from completed state. No suspension forces or time integration here.
+		const double Front = Wheels->Front.CompressionM;
+		const double Rear = Wheels->Rear.CompressionM;
+		const double Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rear-Front, WheelDynamics::WheelbaseM)), -4.5, 4.5);
+		const double Heave = FMath::Clamp(-50.*(Front+Rear), -4., 4.);
+		const FQuat Body = FRotator(Pitch, 0., LeanDegrees).Quaternion();
+		SetRelativeLocationAndRotation(RestOrigin + FVector(0.,0.,Heave), Body);
+
+		// Ground the hubs on the flat course by sliding along the fork and rotating
+		// the swingarm around its pin. Up is the ground normal in chassis coordinates.
+		const FVector Up = Body.UnrotateVector(FVector::UpVector);
+		const FVector ForkUp = Bars.UnrotateVector(Up);
+		const double FrontZ = TreadHeight(ForkUp.Y, FrontRadius, 6.);
+		ForkSlider->SetRelativeLocation(Axis*((FrontZ-Heave-Up.Dot(FrontHub))/Up.Dot(Axis)));
+
+		const FVector Arm = RearHub-ArmPivot;
+		const double RearZ = TreadHeight(Up.Y, RearRadius, 9.);
+		const double Radius = Arm.Size()*FMath::Sqrt(Up.X*Up.X+Up.Z*Up.Z);
+		const double ArmAngle = FMath::Atan2(Up.Dot(Arm), Up.X*Arm.Z-Up.Z*Arm.X)
+			- FMath::Asin(FMath::Clamp((RearZ-Heave-Up.Dot(ArmPivot))/Radius, -1., 1.));
+		const FQuat Swing = FRotator(FMath::RadiansToDegrees(ArmAngle),0.,0.).Quaternion();
+		Swingarm->SetRelativeLocationAndRotation(ArmPivot-Swing.RotateVector(ArmPivot), Swing);
+
+		// Cancel the moving parent's pitch so a locked wheel stays locked during dive.
+		const FVector ArmUp = Swing.UnrotateVector(Up);
+		FrontDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ForkUp.X,ForkUp.Z)-Wheels->Front.Angle));
+		RearDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ArmUp.X,ArmUp.Z)-Wheels->Rear.Angle));
+	}
+	else
+	{
+		SetRelativeRotation(FRotator(0, 0, LeanDegrees));
+		FrontDegrees = FMath::UnwindDegrees(FrontDegrees - FMath::RadiansToDegrees(DistanceCm / FrontRadius));
+		RearDegrees = FMath::UnwindDegrees(RearDegrees - FMath::RadiansToDegrees(DistanceCm / RearRadius));
+	}
 	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
 	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
 
@@ -714,7 +785,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 
 void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
 {
-	// Trip counts wheel travel in this session, excluding resets and station jumps.
+	// Trip counts actual distance, excluding wheelspin, resets and station jumps.
 	const int32 Trip = int32(TripCm / 16093.44) % 10000;
 	const int32 Bars = FMath::Clamp(Rpm/250,0,48);
 	int32 Clock = DisplayedClock;

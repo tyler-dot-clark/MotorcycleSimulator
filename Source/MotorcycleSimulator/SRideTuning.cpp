@@ -72,11 +72,12 @@ void SRideTuning::Construct(const FArguments& Args)
 	using namespace RidePanel;
 	Model = Args._Model;
 	Rider = Args._Rider;
-	const bool bManual = Model->GetSchema() == ETuningSchema::ManualV3;
+	const bool bWheels = Model->GetSchema() == ETuningSchema::WheelsV4;
+	const bool bManual = bWheels || Model->GetSchema() == ETuningSchema::ManualV3;
 	auto Tabs = SNew(SHorizontalBox);
 	auto Tab = [&](const TCHAR* Title, ETuningPage Page, bool bPresets = false)
 	{
-		Tabs->AddSlot().FillWidth(1).Padding(0,0,4,0)
+		Tabs->AddSlot().FillWidth(bWheels && Page == ETuningPage::Drive && !bPresets ? 1.5f : 1.f).Padding(0,0,4,0)
 		[
 			SNew(SButton).Tag(FName(Title)).ButtonStyle(Style(false)).ContentPadding(FMargin(bManual ? 3 : 8,8)).HAlign(HAlign_Center)
 			.OnClicked_Lambda([this, Page, bPresets]
@@ -96,6 +97,7 @@ void SRideTuning::Construct(const FArguments& Args)
 	};
 	Tab(TEXT("Drive & brakes"), ETuningPage::Drive);
 	if (bManual) Tab(TEXT("Clutch"), ETuningPage::Clutch);
+	if (bWheels) Tab(TEXT("Wheels"), ETuningPage::Wheels);
 	Tab(TEXT("Handling"), ETuningPage::Handling);
 	Tab(TEXT("Helmet"), ETuningPage::Helmet);
 	Tab(TEXT("Presets"), ETuningPage::Drive, true);
@@ -116,7 +118,7 @@ void SRideTuning::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Label(bManual ? TEXT("MT-07 manual tuning") :
+							+ SVerticalBox::Slot().AutoHeight()[ Label(bWheels ? TEXT("MT-07 wheel dynamics") : bManual ? TEXT("MT-07 manual tuning") :
 								Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 							[
@@ -140,6 +142,12 @@ void SRideTuning::Construct(const FArguments& Args)
 						.Text_Lambda([this]
 						{
 							if (bLibrary) return FText::FromString(TEXT("Named presets keep a copy of all settings and your notes."));
+							if (CurrentPage == ETuningPage::Wheels)
+							{
+								const float Front = 100.f * Model->Get(TEXT("FrontFraction"));
+								return FText::FromString(FString::Printf(TEXT("Static load    /    %.1f%% front    /    %.1f%% rear    /    F3 shows load transfer in motion"),
+									Front, 100.f - Front));
+							}
 							if (CurrentPage == ETuningPage::Clutch)
 							{
 								const float Span = Model->Get(TEXT("BitePullPercent")) - Model->Get(TEXT("FullPullPercent"));
@@ -160,7 +168,7 @@ void SRideTuning::Construct(const FArguments& Args)
 								return FText::FromString(FString::Printf(TEXT("Full steering    /    %.1f ft radius up to %.1f mph    /    %.2f s to full lock"),
 									Radius * RideUnits::FeetPerMetre, 3.6f * Radius * FMath::DegreesToRadians(Limit) * RideUnits::MphPerKmh, 1.f / Model->Get(TEXT("SteeringPerSecond"))));
 							}
-							return FText::FromString(FString::Printf(TEXT("Full throttle in %.2f s    /    Both brakes %.2f ft/s²    /    Speed limit %.1f mph"),
+							return FText::FromString(FString::Printf(TEXT("Full throttle in %.2f s    /    Brake demand %.2f ft/s²    /    Speed limit %.1f mph"),
 								1.f / Model->Get(TEXT("ThrottlePerSecond")),
 								(Model->Get(TEXT("FrontBrakeMps2")) + Model->Get(TEXT("RearBrakeMps2"))) * RideUnits::FeetPerMetre,
 								Model->Get(TEXT("TopSpeedKmh")) * RideUnits::MphPerKmh));
@@ -328,7 +336,25 @@ void SRideTuning::ShowPresets()
 		List->AddSlot().Padding(0,0,0,6)
 		[ Button(Name, [this, Name] { if (Model->Load(Name)) RefreshText(); }) ];
 	}
-	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::ManualV3
+	const auto ManualNames = Model->ManualPresets();
+	const bool bManualSession = Model->HasManualSession();
+	if (bManualSession || ManualNames.Num())
+	{
+		List->AddSlot().Padding(0,14,0,6)[ Label(TEXT("Import from classic manual   /   Wheel settings return to factory values."), 10, Soft) ];
+		if (bManualSession)
+		{
+			List->AddSlot().Padding(0,0,0,6)
+			[ Button(TEXT("Import last manual session"), [this] { if (Model->ImportManual()) RefreshText(); }) ];
+		}
+		for (const FString& Name : ManualNames)
+		{
+			List->AddSlot().Padding(0,0,0,6)
+			[ Button(TEXT("Import   /   ") + Name, [this, Name] { if (Model->ImportManual(Name)) RefreshText(); }) ];
+		}
+	}
+	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::WheelsV4
+		? TEXT("Session file    /    Saved/Tuning/Wheels/LastSession.json")
+		: Model->GetSchema() == ETuningSchema::ManualV3
 		? TEXT("Session file    /    Saved/Tuning/Manual/LastSession.json")
 		: Model->GetSchema() == ETuningSchema::MT07V2
 		? TEXT("Session file    /    Saved/Tuning/MT07/LastSession.json")

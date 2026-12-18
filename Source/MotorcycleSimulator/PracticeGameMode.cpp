@@ -113,6 +113,77 @@ void APracticeHUD::DrawHUD()
 	Meter(TEXT("FRONT"), 115, Input.FrontBrake, Amber);
 	Meter(TEXT("REAR"), 190, Input.RearBrake, Amber);
 
+	if (Ride.UsesWheels() && !Rider->IsTuningOpen())
+	{
+		const auto& Wheels = Ride.Wheels();
+		const auto& Front = Wheels.Front;
+		const auto& Rear = Wheels.Rear;
+		const FLinearColor Coral(1.f,.28f,.18f);
+		const FLinearColor Pale(.57f,.71f,.79f);
+		const FLinearColor Rail(.13f,.18f,.22f);
+		const float Width = Canvas->SizeX/S;
+		const float Height = Canvas->SizeY/S;
+		// Keep short tire warnings clear of the road, clutch prompts and map.
+		const auto Warning = [&](const FWheelEnd& End, const TCHAR* Name, float X)
+		{
+			if (!End.bContact || (!End.bLocked && !End.bSpinning)) return;
+			const FLinearColor Ink = End.bLocked ? Coral : Amber;
+			DrawRect(Dark,X*S,24*S,122*S,33*S);
+			DrawRect(Ink,X*S,24*S,122*S,3*S);
+			Label(FString::Printf(TEXT("%s  %s"),Name, End.bLocked ? TEXT("LOCK") : TEXT("SPIN")),X+13,33,Ink,.96f);
+		};
+		if (Width >= 800 && !Ride.IsBlocked())
+		{
+			Warning(Front,TEXT("FRONT"),Width*.5f-125);
+			Warning(Rear,TEXT("REAR"),Width*.5f+3);
+		}
+
+		const float X = Width-268.f;
+		const float Y = bFlint ? 247.f : 24.f;
+		if (Rider->ShowTelemetry() && Width > 560 && Height >= Y+225)
+		{
+			DrawRect(Dark,X*S,Y*S,244*S,225*S);
+			Label(TEXT("TIRES"),X+14,Y+10,Mint);
+			Label(FString::Printf(TEXT("Grip   %.2f"), Ride.WheelSetup().Grip),X+158,Y+10,White,.95f);
+			const double Load = Front.LoadN+Rear.LoadN;
+			const float Split = Load > 0. ? float(Front.LoadN/Load) : 0.f;
+			auto Field = [&](const TCHAR* Text, float Row)
+			{
+				Label(Text,X+14,Y+Row,Pale,.87f);
+			};
+			Field(TEXT("Load    lbf"),55);
+			Field(TEXT("Wheel rpm"),96);
+			Field(TEXT("Slip"),117);
+			Field(TEXT("Travel    in"),138);
+			Field(TEXT("Grip used"),159);
+			Field(TEXT("Contact"),197);
+			DrawRect(Rail,(X+14)*S,(Y+79)*S,216*S,5*S);
+			if (Load > 0.)
+			{
+				DrawRect(Mint,(X+14)*S,(Y+79)*S,216*Split*S,5*S);
+				DrawRect(Amber,(X+14+216*Split)*S,(Y+79)*S,216*(1-Split)*S,5*S);
+			}
+			const auto Column = [&](const FWheelEnd& End, const TCHAR* Name, float Offset, FLinearColor Ink)
+			{
+				const float Left = X+Offset;
+				const FLinearColor Limit = End.Usage >= .98 ? Coral : Ink;
+				Label(Name,Left,Y+35,Ink,.88f);
+				Label(FString::Printf(TEXT("%.0f"),End.LoadN*.224809),Left,Y+55,White);
+				Label(FString::Printf(TEXT("%.0f"),End.Omega*30./UE_DOUBLE_PI),Left,Y+96,White,.92f);
+				Label(FString::Printf(TEXT("%+.0f%%"),End.Slip*100.),Left,Y+117,White,.92f);
+				Label(FString::Printf(TEXT("%+.2f"),End.CompressionM*100.*RideUnits::InchesPerCm),Left,Y+138,White,.92f);
+				Label(FString::Printf(TEXT("%.0f%%"),End.Usage*100.),Left,Y+159,Limit,.92f);
+				DrawRect(Rail,Left*S,(Y+181)*S,53*S,4*S);
+				DrawRect(Limit,Left*S,(Y+181)*S,53*S*float(End.Usage),4*S);
+				const TCHAR* State = !End.bContact ? TEXT("OFF") : End.bLocked ? TEXT("LOCK") :
+					End.bSpinning ? TEXT("SPIN") : TEXT("ON");
+				Label(State,Left,Y+197,(!End.bContact || End.bLocked || End.bSpinning) ? Coral : White,.87f);
+			};
+			Column(Front,TEXT("FRONT"),102,Mint);
+			Column(Rear,TEXT("REAR"),177,Amber);
+		}
+	}
+
 	if (Ride.IsManual() && !Rider->IsTuningOpen())
 	{
 		const auto& Shaft = Ride.Shaft();
@@ -124,7 +195,8 @@ void APracticeHUD::DrawHUD()
 		const bool bStop = !Shaft.bRunning && !Shaft.CrankSteps;
 		const TCHAR* Status = Shaft.CrankSteps ? TEXT("STARTING") : bStop ? (Shaft.bStalled ? TEXT("STALLED") : TEXT("ENGINE OFF")) :
 			Shaft.bNeedClutch ? TEXT("INHIBITED") : !Shaft.Gear ? TEXT("NEUTRAL") : Shaft.ShiftSteps ? TEXT("SHIFTING") :
-			Shaft.bCut ? TEXT("RPM CUT") : Shaft.bLocked ? TEXT("LOCKED") : Shaft.CapacityNm > 0. ? TEXT("SLIPPING") : TEXT("OPEN");
+			Shaft.bCut ? TEXT("RPM CUT") : Shaft.bLocked ? (Ride.UsesWheels() ? TEXT("CLUTCH LOCK") : TEXT("LOCKED")) :
+			Shaft.CapacityNm > 0. ? TEXT("SLIPPING") : TEXT("OPEN");
 		const FLinearColor Accent = Shaft.bStalled || Shaft.bKilled ? Coral : (Shaft.bNeedClutch || Shaft.bCut || Shaft.SlipJ>0.) ? Amber : Mint;
 		DrawRect(Dark,24*S,Y*S,244*S,126*S);
 		DrawRect(Accent,24*S,Y*S,4*S,126*S);

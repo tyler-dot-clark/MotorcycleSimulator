@@ -1,12 +1,14 @@
 #include "RideTuning.h"
 
 #include "AssistedRide.h"
+#include "Misc/Paths.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "RideUnits.h"
 
 FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, const FString& Root)
-	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().IsManual() ? ETuningSchema::ManualV3 :
+	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().UsesWheels() ? ETuningSchema::WheelsV4 :
+		Bike.GetRide().IsManual() ? ETuningSchema::ManualV3 :
 		Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
 {
 	auto& Ride = *Bike.Ride;
@@ -33,8 +35,24 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 		Bind(Drive, TEXT("TaperPercent"), TEXT("Power taper"), TEXT("%"), TEXT("Last part of the speed range where drive fades."), Ride.TaperFraction, DefaultRide.TaperFraction, 5, 80, 1, 100);
 		Bind(Drive, TEXT("CoastMps2"), TEXT("Coast drag"), TEXT("ft/s²"), TEXT("Slowdown with all controls released."), Ride.CoastDeceleration, DefaultRide.CoastDeceleration, 0, 3, .05f, 1.f, RideUnits::FeetPerMetre);
 	}
-	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, DefaultRide.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
-	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, DefaultRide.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), Ride.UsesWheels() ? TEXT("Space demand. Limited by front grip.") : TEXT("Stopping strength on Space."), Ride.FrontDeceleration, DefaultRide.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), Ride.UsesWheels() ? TEXT("S demand. Limited by rear grip.") : TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, DefaultRide.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+
+	if (Ride.UsesWheels())
+	{
+		auto& W = Ride.Manual.WheelSetup;
+		const auto& D = DefaultRide.Manual.WheelSetup;
+		constexpr float LbFt2PerKgM2 = RideUnits::FeetPerMetre * RideUnits::FeetPerMetre / .45359237f;
+		constexpr float LbfPerInPerNPerM = .0254f / 4.448221615f;
+		Bind(Wheels, TEXT("Grip"), TEXT("Road grip"), TEXT("x"), TEXT("Try 0.35 for a low-grip run."), W.Grip, D.Grip, .2f, 1.5f, .01f);
+		Bind(Wheels, TEXT("FrontFraction"), TEXT("Front weight"), TEXT("%"), TEXT("Share of weight on front tire at rest."), W.FrontFraction, D.FrontFraction, .4f, .6f, .5f, 1.f, 100.f);
+		Bind(Wheels, TEXT("HeightM"), TEXT("Center of mass height"), TEXT("in"), TEXT("Higher transfers more load under braking."), W.HeightM, D.HeightM, .4f, .85f, .25f, 1.f, RideUnits::InchesPerCm * 100.f);
+		Bind(Wheels, TEXT("FrontInertiaKgM2"), TEXT("Front wheel inertia"), TEXT("lb·ft²"), TEXT("Higher slows changes in wheel speed."), W.FrontInertia, D.FrontInertia, .3f, 1.5f, .25f, 1.f, LbFt2PerKgM2);
+		Bind(Wheels, TEXT("RearInertiaKgM2"), TEXT("Rear wheel inertia"), TEXT("lb·ft²"), TEXT("Higher resists sudden spin under power."), W.RearInertia, D.RearInertia, .4f, 2.f, .25f, 1.f, LbFt2PerKgM2);
+		Bind(Wheels, TEXT("FrontSpringNPerM"), TEXT("Front spring rate"), TEXT("lb/in"), TEXT("Higher reduces dive under braking."), W.FrontSpring, D.FrontSpring, 15000, 50000, 1, 1.f, LbfPerInPerNPerM);
+		Bind(Wheels, TEXT("RearSpringNPerM"), TEXT("Rear spring rate"), TEXT("lb/in"), TEXT("Higher reduces squat under power."), W.RearSpring, D.RearSpring, 20000, 70000, 1, 1.f, LbfPerInPerNPerM);
+		Bind(Wheels, TEXT("DampingRatio"), TEXT("Damping ratio"), TEXT("x"), TEXT("1.00 is critical damping."), W.DampingRatio, D.DampingRatio, .45f, 1.3f, .01f);
+	}
 
 	if (Ride.IsManual())
 	{
@@ -220,6 +238,41 @@ bool FRideTuning::Load(const FString& Name)
 	FString Error;
 	if (!Store.Load(Name, Preset, Error)) return Report(false, Error);
 	return Apply(Preset) && Report(true, TEXT("Loaded preset: ") + Name);
+}
+
+FTuningStore FRideTuning::ManualStore() const
+{
+	return FTuningStore(FPaths::GetPath(Folder) / TEXT("Manual"), ETuningSchema::ManualV3);
+}
+
+TArray<FString> FRideTuning::ManualPresets() const
+{
+	return GetSchema() == ETuningSchema::WheelsV4 ? ManualStore().List() : TArray<FString>{};
+}
+
+bool FRideTuning::HasManualSession() const
+{
+	return GetSchema() == ETuningSchema::WheelsV4 && ManualStore().HasSession();
+}
+
+bool FRideTuning::ImportManual(const FString& Name)
+{
+	if (GetSchema() != ETuningSchema::WheelsV4) return false;
+	const FTuningStore Source = ManualStore();
+	FTuningPreset Copy;
+	FString Error;
+	if (!(Name.IsEmpty() ? Source.LoadSession(Copy, Error) : Source.Load(Name, Copy, Error)))
+		return Report(false, Error);
+
+	// Only a complete manual snapshot may gain the new fields. Apply validates
+	// all shared values before making any changes. Saves always target v4.
+	for (const auto& Field : Options)
+	{
+		if (Field.Page != ETuningPage::Wheels) continue;
+		if (Copy.Values.Contains(Field.Key)) return Report(false, TEXT("Unexpected wheel setting in manual preset."));
+		Copy.Values.Add(Field.Key, Default(Field.Key));
+	}
+	return Apply(Copy) && Report(true, TEXT("Imported manual setup with factory wheel settings."));
 }
 
 bool FRideTuning::RestoreSession()

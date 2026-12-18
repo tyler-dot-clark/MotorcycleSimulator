@@ -9,7 +9,7 @@ struct FTuningPreset
 	TMap<FString, float> Values;
 };
 
-enum class ETuningSchema : uint8 { LegacyV1 = 1, MT07V2 = 2, ManualV3 = 3 };
+enum class ETuningSchema : uint8 { LegacyV1 = 1, MT07V2 = 2, ManualV3 = 3, WheelsV4 = 4 };
 
 // The tuning model owns setting names, units and bounds. This store only handles files.
 class FTuningStore

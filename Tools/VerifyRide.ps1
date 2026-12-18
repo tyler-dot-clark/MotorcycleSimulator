@@ -5,6 +5,7 @@ param(
     [switch]$Inputs,
     [switch]$LegacyRide,
     [switch]$ManualRide,
+    [switch]$WheelRide,
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,8 @@ if (($Views -and $Tuning) -or ($Inputs -and $Tuning)) { throw 'Run tuning separa
 $mode = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } elseif ($Views) { 'RideViews' } else { 'RideTest' }
 $marker = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } else { 'RideTest' }
 if ($ManualRide -and (!$Tuning -or $LegacyRide)) { throw 'Use -ManualRide with -Tuning only.' }
-$prefix = if ($LegacyRide) { "$mode-Legacy" } elseif ($ManualRide) { "$mode-Manual" } else { $mode }
+if ($WheelRide -and !$ManualRide) { throw 'Use -WheelRide with -Tuning -ManualRide only.' }
+$prefix = if ($LegacyRide) { "$mode-Legacy" } elseif ($WheelRide) { "$mode-Wheels" } elseif ($ManualRide) { "$mode-Manual" } else { $mode }
 $log = Join-Path $root "Saved\Logs\$prefix-$Rate.log"
 $options = if ($Tuning -or ($Inputs -and $Views)) {
     '-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900', '-seconds=30'
@@ -27,6 +29,7 @@ $options = if ($Tuning -or ($Inputs -and $Views)) {
 }
 if ($LegacyRide) { $options += '-LegacyRide' }
 if ($ManualRide) { $options += '-ManualRide' }
+if ($WheelRide) { $options += '-WheelRide' }
 if ($Inputs -and $Views) { $options += '-ControllerBench' }
 
 $started = Get-Date
@@ -43,6 +46,7 @@ if ($Views -or $Tuning) {
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
     $captures = if ($Inputs) { 'ControllerBench' } elseif ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile', 'BikeFront', 'BikeRear' }
     if ($ManualRide) { $captures = @('TuningMenu','TuningClutch','TuningHandling') }
+    if ($WheelRide) { $captures += 'TuningWheels' }
     foreach ($name in $captures) {
         if (!($images.Name -like "$name*.png")) { throw "Missing $name capture" }
     }

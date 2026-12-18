@@ -8,15 +8,19 @@
 #include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
+#include "RideTuning.h"
 #include "UnrealClient.h"
 
 bool VerifyManualDrive();
+bool VerifyWheelDynamics();
 
 namespace ManualTest
 {
 	struct FRow
 	{
 		FManualState State;
+		FWheelState Wheels;
+		float Grip;
 		FRiderCommands Input;
 		double Speed;
 		int32 Reset;
@@ -27,7 +31,7 @@ namespace ManualTest
 
 	struct FRun
 	{
-		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Complete };
+		enum class EPhase { Init, Off, Release, Crank, Ready, Pull, First, Feed, Feather, Open, Up, Second, Turn, BrakeView, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Complete };
 		EPhase Phase = EPhase::Init;
 		int32 Loops = 0;
 		double Time = 0.;
@@ -35,6 +39,7 @@ namespace ManualTest
 		float HeldPull = 0.f;
 		float FirstPull = 0.f;
 		const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("ManualViews"));
+		const bool bWheels = FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 		const bool bCapture = !FParse::Param(FCommandLine::Get(), TEXT("NoCaptures"));
 		int32 InitialHitches = 0;
 		TArray<FRow> Rows;
@@ -44,6 +49,15 @@ namespace ManualTest
 		bool Save()
 		{
 			FString Csv = TEXT("config,step,time_s,reset,sequence,valid,events,throttle,pull,front,rear,gear,ratio,running,rpm,rad_s,cut,drive_Nm,idle_Nm,starter_Nm,drag_Nm,capacity_Nm,clutch_Nm,slip_rad_s,slip_J,locked,front_Nm,rear_Nm,road_N,brake_J,stored_J,limit_J,speed_m_s,contact\n");
+			if (bWheels)
+			{
+				Csv.RemoveFromEnd(TEXT("\n"));
+				for (const TCHAR* Side : {TEXT("front"),TEXT("rear")})
+					for (const TCHAR* Field : {TEXT("rad_s"),TEXT("angle"),TEXT("load_N"),TEXT("travel_m"),TEXT("slip"),TEXT("fx_N"),
+						TEXT("fy_N"),TEXT("usage"),TEXT("supported"),TEXT("lock"),TEXT("spin")})
+						Csv += FString::Printf(TEXT(",%s_%s"),Side,Field);
+				Csv += TEXT(",accel_m_s2,yaw_rad_s,tire_loss_J,mu\n");
+			}
 			int32 I = 0;
 			for (const auto& Row : Rows)
 			{
@@ -52,13 +66,23 @@ namespace ManualTest
 				FString Events;
 				for (int32 J=0; J<Row.Count; ++J) Events.AppendChar(TEXT("UDIK")[int32(Row.Edges[J])]);
 				++I;
-				Csv += FString::Printf(TEXT("mt07-manual-2,%d,%.8f,%d,%llu,%d,%s,%.6f,%.6f,%.6f,%.6f,%d,%.8f,%d,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d\n"),
-					I, I/120., Row.Reset, U.Sequence, U.bValid, *Events, U.Throttle, U.Clutch, U.FrontBrake, U.RearBrake,
+				Csv += FString::Printf(TEXT("%s,%d,%.8f,%d,%llu,%d,%s,%.6f,%.6f,%.6f,%.6f,%d,%.8f,%d,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d\n"),
+					bWheels ? TEXT("mt07-wheel-1") : TEXT("mt07-manual-2"), I, I/120., Row.Reset, U.Sequence, U.bValid, *Events, U.Throttle, U.Clutch, U.FrontBrake, U.RearBrake,
 					S.Gear, S.Ratio, S.bRunning, S.Rpm, S.Omega, S.bCut, S.DriveNm, S.IdleNm, S.StarterNm,
 					S.DragNm, S.CapacityNm, S.ClutchNm, S.SlipRadSec, S.SlipJ, S.bLocked, S.FrontNm, S.RearNm,
 					S.RoadForceN, S.BrakeJ, S.StoredJ, S.LimitJ, Row.Speed, Row.bContact);
+				if (bWheels)
+				{
+					Csv.RemoveFromEnd(TEXT("\n"));
+					const auto& W = Row.Wheels;
+					for (const auto* End : {&W.Front,&W.Rear})
+						Csv += FString::Printf(TEXT(",%.8f,%.6f,%.5f,%.7f,%.6f,%.5f,%.5f,%.6f,%d,%d,%d"),
+							End->Omega,End->Angle,End->LoadN,End->CompressionM,End->Slip,End->LongN,End->LateralN,
+							End->Usage,End->bContact,End->bLocked,End->bSpinning);
+					Csv += FString::Printf(TEXT(",%.6f,%.6f,%.6f,%.5f\n"),W.AccelMps2,W.YawRate,W.TireLossJ,Row.Grip);
+				}
 			}
-			return FFileHelper::SaveStringToFile(Csv, *(FPaths::ProjectSavedDir()/TEXT("Automation/ManualRide.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			return FFileHelper::SaveStringToFile(Csv, *(FPaths::ProjectSavedDir()/(bWheels ? TEXT("Automation/WheelRide.csv") : TEXT("Automation/ManualRide.csv"))), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		}
 
 		void Finish(const TCHAR* Reason = nullptr)
@@ -76,11 +100,11 @@ namespace ManualTest
 			FPlatformMisc::RequestExitWithStatus(false, Reason ? 1 : 0);
 		}
 
-		void Tick(UWorld* W, float Dt)
+		void Tick(UWorld* World, float Dt)
 		{
 			Time += Dt;
 			if (Phase == EPhase::Complete || (Phase == EPhase::Init && Time < 2.)) return;
-			auto* PC = Cast<ARiderController>(W->GetFirstPlayerController());
+			auto* PC = Cast<ARiderController>(World->GetFirstPlayerController());
 			auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			if (!Bike || !Bike->GetRide().IsManual() || !Bike->IsFlint()) return Finish(TEXT("map, mode or possession"));
 			auto& Ride = Bike->TestRide();
@@ -109,7 +133,7 @@ namespace ManualTest
 					!U.bValid || PC->Events.NeedsArm() || !PC->GetTuning()) return Finish(TEXT("initial off neutral"));
 				if (bLive)
 				{
-					auto* View = W->GetGameViewport();
+					auto* View = World->GetGameViewport();
 					if (!View) return Finish(TEXT("missing viewport"));
 					View->SetViewMode(VMI_Wireframe);
 					if (View->ViewModeIndex != VMI_Wireframe) return Finish(TEXT("wireframe setup"));
@@ -122,7 +146,8 @@ namespace ManualTest
 				}
 				Tap(EKeys::X);
 				if (!PC->ShowClutchHint() || PC->IsHoldingClutchRelease()) return Finish(TEXT("X tap hint"));
-				if (!bLive && (!VerifyManualDrive() || !VerifyEngineVoice())) return Finish(TEXT("model checks"));
+				if (Ride.UsesWheels() != bWheels) return Finish(TEXT("wheel selection"));
+				if (!bLive && (!VerifyManualDrive() || (bWheels && !VerifyWheelDynamics()) || !VerifyEngineVoice())) return Finish(TEXT("model checks"));
 				Rows.Reserve(7200);
 				InitialHitches = Ride.GetDroppedFrames();
 				Ride.ManualRecorder = [this,Bike](const UAssistedRide& R, TConstArrayView<ERiderEvent> Edges)
@@ -130,6 +155,8 @@ namespace ManualTest
 					if (Rows.Num() == 7200) { ++Lost; return; }
 					auto& Row = Rows.AddDefaulted_GetRef();
 					Row.State = R.Shaft();
+					Row.Wheels = R.Wheels();
+					Row.Grip = R.WheelSetup().Grip;
 					Row.Input = R.GetCommands();
 					Row.Speed = R.GetSpeedKmh()/3.6;
 					Row.Reset = Bike->GetResetCount();
@@ -240,12 +267,50 @@ namespace ManualTest
 				if (U.Clutch == 1.f && Time > .12) { Key(EKeys::C,false); Key(EKeys::T,true); }
 				if (S.Gear == 2 && S.bLocked && U.Clutch == 0.f)
 				{
-					if (!bSlip || FMath::Abs(V*S.Ratio/.31 - S.Omega) > .01) return Finish(TEXT("second gear shaft"));
+					const double WheelOmega = bWheels ? Ride.Wheels().Rear.Omega : V/.31;
+					if (!bSlip || FMath::Abs(WheelOmega*S.Ratio - S.Omega) > .01) return Finish(TEXT("second gear shaft"));
 					UE_LOG(LogTemp, Display, TEXT("ManualTest cycle=%d second rpm=%.1f mps=%.3f pos=%.3fm"), Loops+1, S.Rpm, V, Bike->RouteMetres());
 					Tap(EKeys::F3);
 					if (!PC->ShowTelemetry()) return Finish(TEXT("telemetry toggle"));
 					Capture(TEXT("ManualSecond"));
-					Key(EKeys::T,false); Key(EKeys::SpaceBar,true); Key(EKeys::S,true); Next(EPhase::Stop);
+					if (bWheels && Loops == 1)
+					{
+						PC->GetTuning()->Set(TEXT("Grip"), .35f);
+						Key(EKeys::T,false);
+						Key(EKeys::D,true);
+						Next(EPhase::Turn);
+						break;
+					}
+					Key(EKeys::T,false); Key(EKeys::SpaceBar,true); Key(EKeys::S,true); Next(bWheels ? EPhase::BrakeView : EPhase::Stop);
+				}
+				break;
+			case EPhase::Turn:
+				if (Time > .25)
+				{
+					const auto& W = Ride.Wheels();
+					UE_LOG(LogTemp, Display, TEXT("WheelTest turn mps=%.2f yaw=%.3f lateralN=%.1f,%.1f"),
+						V,W.YawRate,W.Front.LateralN,W.Rear.LateralN);
+					if (U.Steer <= 0. || W.YawRate <= .01 || W.YawRate * V > .35*9.81+.01)
+						return Finish(TEXT("low grip steering"));
+					Key(EKeys::D,false);
+					Key(EKeys::SpaceBar,true); Key(EKeys::S,true);
+					if (bLive && bCapture) Tap(EKeys::V);
+					Next(EPhase::BrakeView);
+				}
+				break;
+			case EPhase::BrakeView:
+				if (Time > .35)
+				{
+					if (Ride.Wheels().Front.CompressionM <= .001 || Ride.Wheels().AccelMps2 >= 0.)
+						return Finish(TEXT("missing front dive"));
+					Capture(TEXT("ManualBrake"));
+					if (Loops == 1)
+					{
+						const auto& W = Ride.Wheels();
+						if (!W.Front.bLocked) return Finish(TEXT("low grip front lock"));
+						if (bLive && bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ManualSkid"),false,true);
+					}
+					Next(EPhase::Stop);
 				}
 				break;
 			case EPhase::Stop:

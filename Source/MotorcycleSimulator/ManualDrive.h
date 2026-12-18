@@ -2,6 +2,7 @@
 
 #include "EngineModel.h"
 #include "RiderCommands.h"
+#include "WheelDynamics.h"
 
 struct FManualSettings
 {
@@ -34,12 +35,18 @@ struct FManualDrive
 {
 	FManualSettings Settings;
 	FManualState State;
+	bool bUseWheels = false;
+	FWheelSettings WheelSetup;
+	FWheelState Wheels;
+	FWheelContact Contact;
 
-	void Reset() { State = {}; }
+	void Reset() { State = {}; Wheels = {}; Contact = {}; }
 	void ResetOff(bool bKilled = false);
 	void Recover();
 	// Road speed remains with the common movement owner. One fixed step, never a device poll.
 	double Step(double SpeedMps, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events = {});
 private:
+	double SolveWheels(double SpeedMps, double FreeOmega, double Limit);
+	double SolveIdeal(double SpeedMps, double FreeOmega, double Limit);
 	FEngineParameters Engine;
 };
