@@ -20,6 +20,10 @@ Use the director's **stock, full-power, US-market six-speed manual** as the perf
 
 The [2019 Yamaha specification](https://cdn2.yamaha-motor.eu/prod/product-assets/2019/MT07/Factsheets/2019-MT07_en.pdf#page=4) lists 1,400 mm wheelbase and 120/70 ZR17 front and 180/55 ZR17 rear tires. Nominal unloaded rear radius is 0.315 m from the sidewall and rim dimensions. Use 0.31 m for estimated rolling radius until measured. The [assisted preview](PHYSICS_SPEC.md#assisted-mt-07-ride) does not validate road performance.
 
+## Engine sound
+
+[Yamaha's MT-07 ABS description](https://global.yamaha-motor.com/news/2015/1028/tms-03.html) identifies a 270° crank. EngineVoice uses a provisional 270°/450° pulse pattern over two turns. The synthesis uses original resonances and noise. It has no recorded sample, matched exhaust spectrum or measured sound level from a 2019 US bike.
+
 ## Evidence needed to improve feel
 
 Track each build's response to throttle onset, release and load separately. For neutral calibration seek synchronized throttle and RPM data from comparable stock, warmed machines, including starting speed, clutch position, time base and instrument lag. For road comparisons add gear, speed, load and conditions. Define tolerances before tuning, reserve independent traces for verification and publish residual errors. Rider feedback can guide adjustments while these measurements are unavailable. Record a new configuration ID when parameter changes affect the trace.

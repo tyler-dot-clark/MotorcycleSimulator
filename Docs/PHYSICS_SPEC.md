@@ -1,10 +1,10 @@
 # Physics specification
 
-**Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). Neither model has independent physical validation.
+**Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
 
 ## Flint Bend test surface
 
-Use the same assisted ride as the parking lot. A seamless horizontal support plane underlies pavement, shoulders and grass. No grade, camber, surface-dependent friction, deck joints, water forces or off-road motion model. A 1.95 m right offset defines the reference line for recovery and pursuit. Course distance follows the sampled centerline, not an odometer or survey.
+Use the same selected ride as the parking lot. A seamless horizontal support plane underlies pavement, shoulders and grass. No grade, camber, surface-dependent friction, deck joints, water forces or off-road motion model. A 1.95 m right offset defines the reference line for recovery and pursuit. Course distance follows the sampled centerline, not an odometer or survey.
 
 The existing box sweep blocks on bridge rails and selected solid objects. Other scenery can be crossed. After each movement frame, a centerline offset over 12 m triggers a latched stop, reduced to 4.65 m within 36 m of the river axis in X. Reset clears this inhibit. This artificial boundary clears drive, steering and lean without modeling impact or rider injury. The lap counter allows a local recovery, so it cannot certify a clean run.
 
@@ -73,9 +73,26 @@ Lowering the speed setting during a ride preserves current speed while paused. O
 
 For the analytical check disable drive, drag, idle and limiter and apply external torque to the same integrator. The [test plan](TEST_PLAN.md#mechanical-simulation) defines the independent arithmetic checks and idle tolerance.
 
-## Proposed v0.2 mechanics
+## Manual MT-07 · mt07-manual-1
 
-**Remaining design.** Keep the current direct drive available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
+[FManualDrive](../Source/MotorcycleSimulator/ManualDrive.cpp) is a provisional forward-only, straight-line drivetrain with an ideal rolling constraint. It feeds the existing steering, balance and collision assists. The [reference](MT07_REFERENCE.md) supplies curb mass and stock ratios. MT07Reference.h shares these and the estimated resistance, inertia-equivalent mass, radius and efficiency with the assisted ride. The manual model has no automatic launch or shift. Reset starts in neutral at 1,350 RPM.
+
+### One 1/120 s step
+
+1. Consume edges in order. Below 2 m/s include neutral between first and second. Otherwise skip neutral. From neutral down selects first and up selects second. Reject end stops, an active shift, cranking, insufficient pull or a target above 10,000 road-derived RPM. Select the new ratio immediately, then interrupt coupling for 12 steps including the selection. This simplified policy has no half-click, dog contact, shift shock or clutchless shift.
+2. When running, compute the neutral model's drive, idle helper, drag and hysteretic cut from the prior RPM. Scale net full-load torque by the ride's drive scale. Remove drive on invalid commands. Integrate free crank speed w with inertia J = 0.055 kg·m². A stall requires 12 consecutive steps below the stall threshold. It stops the crank and opens the drive. K stops without the dwell. I in neutral or with sufficient pull cranks from rest for 36 steps, applying drag compensation and a constant helper torque to reach idle. Aborting the pull in gear cancels starting. No battery, bump start or engine compression model.
+3. Let M = 183 kg + rider + 12 kg equivalent wheel inertia. Opposing brake demands at each wheel are M × 0.31 m × brake setting × input. Apply both alongside drive. Free road speed v subtracts brake force, rolling and aerodynamic resistance and optional closed-throttle coast. Zero speed is a one-way constraint. Brake torque readouts are demands at rest, with zero work while held.
+4. Let k be total reduction / 0.31 m. Scale wheel force per crank torque by q = 0.92k for drive or k / 0.92 for overrun. Use the sign of free crank speed minus constrained wheel-equivalent speed. Solve for synchronizing impulse (w − kv)/(1/J + kq/M). Bound the locked candidate road speed by zero, acceleration and speed limits. Reconstruct required crank impulse J × (w − k × candidate). Clamp to ±capacity × dt. Subtract the actual impulse / J from w and add impulse × q/M to v, respecting the same road limits. Free speed crossing zero under braking cannot drag the bike backwards. No speed jump is imposed by the new gear itself.
+5. Capacity is zero in neutral, during shifts or cranking, with the engine off, with invalid controls, or pending deliberate clutch reconnection. Otherwise use peak × clamp((bite − pull)/(bite − full), 0, 1)². A nonzero capacity can lock even partway through lever travel when demand is low. Positive clutch torque drives the rear wheel. Negative torque gives engine braking. A pull at least max(80%, bite) permits shifting, starting in gear and reconnection. A separate I press after a kill rearms the controls before any starter command.
+6. The development trace records slip work from impulse times mean relative speed during the coupling solve. It records brake work using average speed with a shortened final stop step, kinetic energy including crank inertia, and the road speed cap correction. These are diagnostic estimates. External torques, helper and constraint work, numerical integration, the final stall clamp and collision resets preclude interpreting these traces as a closed energy budget.
+
+### Manual F2 ranges
+
+First bite defaults to 75% pull (50–95%), full capacity at 25% (5–45%), crank-equivalent capacity 100 N·m (50–160, displayed in lb-ft), stall threshold 700 RPM (400–1,000), digital release 1.2 s (0.08–4) and gain 45% (0–100%). The model uses the assisted MT-07 rider, brake, coast, torque scale and practice limit settings as independent manual defaults. The keyboard T shortcut requests 25% and X holds release. Physical clutch travel bypasses those digital lever aids. No sensor or friction calibration is implied.
+
+## Further v0.2 validation
+
+**Review criteria.** Keep the current direct drive available. All proposed parameters need units, bounds, provenance and tests. Do not infer inertia, torque curves, gearing, mass or wheel radius from the placeholder mesh or nominal displacement.
 
 - **Engine.** Use angular speed ω in rad/s, inertia J in kg·m² and signed torques in N·m. With positive resisting load, integrate Δω = (drive + idle + starter − drag − load) × Δt / J. Reject nonpositive inertia and nonfinite data. Convert to RPM with 60ω / (2π). Specify idle target, limiter cut and recovery thresholds, stall dwell and restart conditions in the configuration. Label helper torques and numerical clamps in traces.
 - **Coupled path.** Define positive reduction as input speed divided by output speed. Compare signed shaft speeds on the same side of the clutch. Bound transmitted torque by lever-dependent capacity. Slip opposes relative motion and dissipates energy. Fully pulled or neutral transmits zero engine torque to the wheel. Model engine braking on overrun. Test locked ratios and losses separately.

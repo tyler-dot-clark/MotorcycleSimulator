@@ -1,4 +1,10 @@
-# Sprint 03 · Rider inputs and controller bench
+# Sprint 04 · Manual MT-07 and engine audio
+
+**Software checkpoint 54da64f.** [Manual MT-07](../README.md#manual-mt-07) delivers M05–M08 and the engine portion of E02. See the [test plan](TEST_PLAN.md#manual-ride-and-audio) and [results](DEVELOPMENT_LOG.md). Scope includes isolated clutch and braking checks, all six ratios, two manual cycles through the possessed controller, F2 v3 presets, synthesized sound and a live mixer check. Balance and steering remain assisted.
+
+**Next.** Keep H01 bench bring-up independent. When the first order arrives, test the knob and two switches with F4 before using the manual ride. Keep lever feel, reference-bike measurements, listening judgments and foreground frame pacing open. Start D01 with straight-line wheel inertia, tire forces and load transfer before revisiting lean or balance. Preserve the manual and assisted modes for comparison.
+
+## Sprint 03 · Rider inputs and controller bench
 
 **Software gates passed.** M03 and the [controller bench](../README.md#controller-bench) at 5874504, M04 at 4ab5c9e. The director placed the first order. See [measurements](DEVELOPMENT_LOG.md). Next up is an isolated M05 clutch and longitudinal load experiment. Run [H01 bring-up](CONTROLLER_BUILD.md#first-power-up) in parallel once the hardware arrives. A shift event records a request. Manual coupling and gear changes follow in M05 and M06.
 
@@ -37,7 +43,7 @@ Given a recorded throttle sequence, show how a running engine gains and loses RP
 ### Work in order
 
 1. **M01 · Repeatable test.** Define a fixed-step input script, model parameters, trace columns and comparison tolerances. Add a development-only runner in the existing module. Verify the comparison catches a changed input and reports the first differing step.
-2. **M02 · Engine.** Implement a C++ state update driven by throttle and an external test load. Use the [physics proposal](PHYSICS_SPEC.md#proposed-v02-mechanics), bound inputs and reject invalid configuration. Run the constant-torque case before idle and limiter tests.
+2. **M02 · Engine.** Implement a C++ state update driven by throttle and an external test load. Use the [physics proposal](PHYSICS_SPEC.md#further-v02-validation), bound inputs and reject invalid configuration. Run the constant-torque case before idle and limiter tests.
 3. **Observe.** Provide RPM, torque terms and limiter state in a local trace. Expose a minimal development readout for the neutral test. Keep test output isolated from rider presets. No permanent cockpit redesign.
 4. **Protect the ride.** Run the [M01/M02 checks](TEST_PLAN.md#mechanical-simulation), existing factory scripts at all three rates and rendered views and tuning checks. Investigate any change against the [audit measurements](DEVELOPMENT_LOG.md). Track startup hitches under KI-01.
 

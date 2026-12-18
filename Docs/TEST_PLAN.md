@@ -106,6 +106,22 @@ Run serially with the Development Editor target. The rendered run starts in the 
 - Both tuning runs must reproduce factory values after changing the tune and repossessing. The legacy pass includes original v1 named and session fixtures and intentionally warns about invalid, newer and mismatched files. Check byte preservation. Never run these fixtures against rider files.
 - Physical H01 checks require the board. Follow the [wiring guide](CONTROLLER_BUILD.md#first-power-up) and [F4 procedure](../README.md#controller-bench). Record the exposed axis and switch numbers, stable center, noise, usable range, repeats, simultaneous actions, session reload, task switching, actual disconnect and reconnect with controls held. Measure input latency independently of poll age. Keep failures open until the actual device passes.
 
+## Manual ride and audio
+
+Run serially after building the Development Editor. All profile fixtures and recordings stay under Saved.
+
+```powershell
+foreach ($hz in 30,60,120) { .\Tools\VerifyManual.ps1 -Rate $hz }
+.\Tools\VerifyManual.ps1 -Views
+.\Tools\VerifyManual.ps1 -Mixer
+.\Tools\VerifyRide.ps1 -Rate 30 -Tuning -ManualRide
+```
+
+- Fixed-rate runs require ManualChecks.cpp to pass the M05–M07 criteria below. At 60 mph compare coast and braking in neutral with the continuous reference integral for dv/dt = −a − bv². The stop distance is ln(1 + bv²/a)/(2b), with a = brake demands in m/s² plus rolling resistance divided by effective mass, b = aerodynamic drag factor divided by effective mass. Use 0.15 m absolute tolerance and 1 J for brake work against the numerically integrated distance.
+- Require two controller-driven Flint Bend cycles. Select first with C and Q, launch on T with and without a partial X hold, accelerate with W, shift with C and E, toggle F3, brake to a stall, crank with C and I, then reset with R. Check K, separate rearm and neutral restart. Require no collision, trace loss or fixed-rate catch-up drops. Inspect Saved/Automation/ManualRide.csv. Each run replaces this test trace. Verify RPM conversion, shaft closure while locked and nonnegative slip work.
+- The synthetic 48 kHz mono fixture Saved/Automation/EngineVoice.wav must repeat exactly, remain finite below full scale, produce 45 ±1 pulses over two idle seconds and 100 ±1 during one second at 6,000 RPM, respond to load and fall silent after stall and pause. Views and Mixer use live frame timing, a running audio device and muted final output. Require mixer callbacks. Views requires four 1600 × 900 captures. Compare startup and subsequent capped frames to Mixer without capture. Listen separately for pitch tracking, harshness, discontinuities and restart with personal audio settings.
+- The manual tuning run expects 31 settings, manual-only controls and a separate v3 session. Check panel freeze, resume inhibit, US units, changed settings after reload, repossession, preset rejection and a measured capped launch. Repeat the existing neutral, assisted, legacy, controller and tuning tests. Physical lever feel and measured sound comparisons require independent evidence.
+
 ## Mechanical simulation
 
 Run `.\Tools\VerifyEngine.ps1` and then `.\Tools\VerifyEngine.ps1 -Views` with the Development Editor built. M01 and M02 use the [mt07-us-2019-v1 reference](MT07_REFERENCE.md) at 120 Hz. M03–M08 define the remaining software gates for [v0.2](BACKLOG.md).

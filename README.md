@@ -4,6 +4,19 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
+## Manual MT-07
+
+Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. Click the window and release all controls. The engine idles in neutral. This mode keeps assisted steering and balance. The drivetrain and synthetic engine sound are provisional.
+
+1. **Select first.** Hold **C** to pull the clutch, then tap **Q**. Look for **G1**. Keep C held until you are ready.
+2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. Hold **X** to pause the release at any point. Release X to continue. Press C to pull the lever again. **W** requests full throttle.
+3. **Shift.** Let off the throttle, hold C, tap **E** to shift up or **Q** to shift down, then release C. At less than 4.5 mph a step up from first or down from second selects neutral. At higher speeds the same step shifts directly between first and second. N on Flint Bend still jumps to the next section.
+4. **Stop.** Use **Space** for front brake and **S** for rear. Pull C before the engine stalls. To hear a stall, try stopping in gear with the clutch released.
+5. **Restart.** After a stall hold C and tap **I**. After **K** (kill), release all controls, tap and release I to rearm, then pull C and tap I again. **R** resets to running neutral. **Home** on Flint Bend starts a fresh run.
+6. **Tune.** Open **F2 → Clutch** to change first bite, full capacity, torque limit, stall threshold, digital release time and engine volume. The percentages are lever pull, with 100% fully pulled. **F3** shows clutch torque and slip RPM. Release the controls after leaving a menu. Pull C again to reconnect drive if the HUD says INHIBITED.
+
+The manual ride stores its own 31 settings and notes in `Saved/Tuning/Manual/LastSession.json` with named presets in `Saved/Tuning/Manual/Presets`. Assisted and legacy tunes remain separate. A mapped USB clutch replaces the digital release ramp. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
+
 ## Flint Bend
 
 Double-click [FlintBend.cmd](FlintBend.cmd) for a **3.22-mile two-lane loop** inspired by Winchester Road and the Flint River. Click the window, release the controls and use **W** to leave the farm. Steer with **A/D**, brake with **Space** (front) and **S** (rear). Release the controls and tap **I** if the HUD asks you to rearm. This course shares the assisted MT-07 tune and F2 presets with [Ride.cmd](Ride.cmd), which still opens the parking lot.
@@ -19,7 +32,7 @@ The fictional route has flat pavement, static scenery and no traffic. The bridge
 
 Open [Controller.cmd](Controller.cmd) or press **F4** during a ride. The bike and scoring pause. The demo works without hardware. Drag A1 through A5 for steering, throttle, clutch, front brake and rear brake. Try several at once and click **Tap** on the shift rows. Counts in this panel are separate from requests delivered during riding.
 
-**Back to riding.** Choose **Keys / pad** or press F4. Release all controls, tap **I**, then use W. After a kill, focus loss or device change, wait for neutral controls before tapping I. A held starter cannot unlock the bike. **F3** shows clutch pull and delivered switch counts on the assisted ride. Shifting and clutch engagement remain automatic.
+**Back to riding.** Choose **Keys / pad** or press F4. Release all controls, tap **I**, then use W. After a kill, focus loss or device change, wait for neutral controls before tapping I. A held starter cannot unlock the bike. **F3** shows clutch pull and delivered switch counts on the assisted ride. Only Manual.cmd connects these inputs to the gearbox and clutch.
 
 **With the first order.** Follow the [bench wiring and power-up checks](Docs/CONTROLLER_BUILD.md#first-power-up). When Windows sees the controller, open F4 and choose **Scan USB**. Use **Next device** to find the BU0836X if needed. The game never selects hardware for driving on startup.
 
@@ -37,7 +50,7 @@ Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click 
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
 3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
 
-This mode has no engine sound or wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for the MT-07 ride. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
+This mode uses synthetic engine audio without a wheel connection. It bypasses course scoring, F2/F3 and rider presets. Use Ride.cmd for the MT-07 ride. To reproduce the recorded sweep and inspect the CSV, follow the [engine test instructions](Docs/TEST_PLAN.md#mechanical-simulation).
 
 ## Ride
 
@@ -60,7 +73,7 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Toggle ride telemetry | F3 | Keyboard |
 | Controller bench | F4 | Keyboard and mouse |
 
-The MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
+The assisted MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
 
 Follow the mint arrows. Tap W to keep the display around 7–8 mph for the marked route. Tap D through the right bend, then A through the left. Holding a direction gives a 15.7 ft turn radius on the MT-07 factory tune at parking speeds. Steering becomes more gradual above 8 mph. Straighten at the second gate and brake in the amber box. Both brake bars can fill at once. A stop below about 0.45 mph for half a second after gate two scores the bike's center. Press R after a collision or to retry, then release all controls.
 
@@ -119,6 +132,7 @@ Check the exit code, action list and warnings. A zero exit code with "Target is 
 - `Content/Maps/PracticeLot.umap` is the game and editor default. It stores the game mode override, course actor and rider start. Its one-time creation script is in `Tools/`. No regeneration is needed.
 - `Tools/VerifyRide.ps1` runs the [automated game checks](Docs/TEST_PLAN.md). Logs and captures stay under `Saved/`.
 - `Tools/VerifyEngine.ps1` runs the engine checks and verifies the trace at `Saved/Automation/EngineBench/Sweep.csv`.
+- [VerifyManual.ps1](Tools/VerifyManual.ps1) runs the manual mechanical model, ride, trace and audio checks. See the [test plan](Docs/TEST_PLAN.md#manual-ride-and-audio).
 - `.vsconfig` describes requested Visual Studio components. Generated solutions, build output and local backups are ignored. Check binary-only plugins for required vendor files before adding them.
 
 ## Development guide

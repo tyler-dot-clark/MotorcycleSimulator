@@ -1,6 +1,6 @@
 # Product roadmap
 
-**In progress — v0.2 mechanical simulation.** Sprint 02 delivered the neutral engine and repeatable trace. [Sprint 03](CURRENT_SPRINT.md) covers rider commands, calibration, profile protection and early v0.5 controller software. The physical bench can proceed alongside M05 once the first order arrives. Next model the [2019 US MT-07](MT07_REFERENCE.md) clutch under straight-line load. Preserve the automatic and legacy rides for comparison. See the [audit](PROTOTYPE_AUDIT.md) and [ordered backlog](BACKLOG.md).
+**v0.2 software checkpoint.** [Sprint 04](CURRENT_SPRINT.md) adds the [manual MT-07](../README.md#manual-mt-07), adjustable clutch, selectable neutral and six gears, independent brake demands and early E02 engine synthesis. Keep the neutral bench, assisted MT-07 and legacy ride for comparison. The next proposed model is v0.3 D01 wheel forces and load transfer. Continue H01 when the hardware arrives. The [backlog](BACKLOG.md) and [known issues](KNOWN_ISSUES.md) separate software evidence from interactive and real-bike validation.
 
 [Flint Bend](../README.md#flint-bend) brings an early part of R01 forward to support sustained speed, braking and steering comparisons in v0.2. Keep the parking lot for low-speed work. Free-roam networks and traffic remain in v0.7.
 
@@ -23,7 +23,7 @@ Version labels describe scope. The v0.1 assisted ride and v0.2 neutral bench hav
 
 - **Critical now** — physics, engine and drivetrain, input architecture. Test command timing and lost input before transmitting torque. Keep load, steering and grip assumptions explicit.
 - **High now** — helmet camera and visibility. Fix obstructed views as they arise. Revisit head motion once chassis roll exists.
-- **Medium** — motorcycle appearance and sound. Preserve a legible cockpit. Detailed assets and engine audio need stable dimensions and RPM/load data.
+- **Medium** — motorcycle appearance and sound. Preserve a legible cockpit. Review the early engine sound against the rider's feedback. Refine it as references and wheel events become available.
 - **Later** — physical hardware, traffic AI, large environments, graphic crash presentation and interface polish. Keep collision events measurable early. Defer expensive content until movement, repeatable scenarios and performance budgets support it.
 
 ## Review cycle

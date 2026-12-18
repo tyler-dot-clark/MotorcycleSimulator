@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-12-17 — Sprint 04 manual ride and engine sound
+
+**Scope.** 54da64f implements [Manual.cmd](../Manual.cmd) on Flint Bend and the practice lot. M05–M08 add a provisional 120 Hz drivetrain, adjustable clutch, six forward gears, neutral, stalling, starter, simultaneous drive and independent brake torques. The assisted steering, balance, flat support and collision sweep are shared. E02 brings synthetic engine sound forward. See [assumptions](PHYSICS_SPEC.md#manual-mt-07--mt07-manual-1) and [commands and tolerances](TEST_PLAN.md#manual-ride-and-audio).
+
+**Build.** UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<absolute uproject> -WaitMutex -MaxParallelActions=4. Win64 SDK 10.0.26100.0, MSVC 14.52.37032. The first build compiled the source and failed linking IAudioProxyDataFactory. Adding the bundled AudioExtensions dependency resolved it in two actions. Follow-up builds ran seven and six actions. Final unity build after checkpoint ran four actions including module compile and link, exit 0. Newer-than-preferred compiler, Fab dependency, widget registration and unavailable non-Windows SDK notices persisted.
+
+**Model.** First test caught a downshift from first erroneously selecting neutral. After guarding the lower stop, ManualChecks passed 14,692 steps with no failures. The clutch fixture reached 5.4743 m/s with 2,854.3 J estimated slip work during release and −6.207 N·m on overrun. Stall dwell measured 12 steps. Cranking restored 1,350 RPM in 36 steps. All six reductions locked on the bench with maximum fractional error 0.000000000 to log precision. Five invalid shift requests were rejected. Tested simultaneous throttle and braking, invalid signals, reconnection and starter cancellation.
+
+| Neutral stop from 60 mph | Simulated m | Continuous reference m |
+| --- | --- | --- |
+| Coast | 876.1475 | 876.2592 |
+| Front | 53.5587 | 53.5670 |
+| Rear | 96.9582 | 96.9732 |
+| Both | 36.2650 | 36.2707 |
+
+**Standalone.** Tools/VerifyManual.ps1 -Rate 30, 60 and 120 in sequence across separate runs with -nullrhi -benchmark. Each completed two C/Q launches on T, one held X release and one continuous release, W acceleration, E to second, F3 telemetry, two-brake stalls, C/I restarts, R resets and a separate K/rearm/restart test. At 60 Hz, second gear measured 4,048.0 and 4,024.4 RPM at 11.953 and 11.884 m/s. Trace checks passed for 1,708 / 1,678 / 1,673 samples respectively with zero lost rows or capped frames. Frame-timed key ramps and event timing vary across runs. These use injected controls.
+
+**Audio and views.** EngineVoice.wav fixture passed replay, 420,000 samples, peak 0.6273, 46 pulses in two idle seconds and 100 in a second at 6,000 RPM. RMS under load 0.2829, overrun 0.2134, stall and pause zero. Live -RenderOffscreen -muteaudio with -Views completed two cycles and four captures, 783 mixer callbacks, 1,666 rows. Inspected the clutch meter, 27 mph second gear, stall cue and F2 page. Eight capped frames included four during startup, first logged at 0.235 s. Separate -Mixer run without screenshots measured 727 callbacks and four capped frames, all by the two-second startup checkpoint. Keep KI-01 open. Output was muted during tests. Assisted and neutral audio are wired but no separate playback tests were run for them.
+
+**Regression.** Tools/VerifyRide.ps1 -Rate 30 -Tuning in manual (-ManualRide), assisted and -LegacyRide configurations passed. Manual run inspected 31 fields, 0 cm pause drift, 48.1% pull after 0.467 s of a 0.9 s release, 2.000 m/s² cap and 21.600 km/h ceiling. Session isolation, resume inhibit and repossession passed. At -Rate 60 assisted and legacy passed 20 resets each. -Inputs passed 24 calibration and 43 buffer checks including synthetic disconnect. VerifyEngine.ps1 checked 2,880 steps. VerifyFlint.ps1 -Rate 60 completed the assisted lap in 381.53 simulated seconds with 0.190 m maximum lane error and no dropped frames. Saved tuning and controller file hashes unchanged.
+
+**Open.** No physical device enumerated. Manual launch by double-click, rider feel, foreground listening, packaged build, tire forces and independent physical comparisons were not tested. The board can verify signal capture before levers exist. Preserve H01 and KI-10 for later measurements.
+
 ## 2026-12-16 — Flint Bend road environment
 
 **Scope.** [Flint Bend](../README.md#flint-bend) at 7f988b8 brings forward part of R01 for testing. The fictional 5,176.24 m loop follows the visual themes of the director's Winchester Road and Flint River references. No imagery was imported. The separate map, instanced buildings, bridges, groves, surface material, route HUD and recovery controls use the existing assisted MT-07. Ride.cmd still defaults to PracticeLot.

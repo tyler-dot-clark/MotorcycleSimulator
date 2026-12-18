@@ -1,6 +1,6 @@
 # Known issues and verification gaps
 
-Updated for [Sprint 03](CURRENT_SPRINT.md). Observed means a recorded run exhibited the behavior. A source risk is a failure mode inferred from code. A gap lacks evidence. Keep intended model simplifications in the [physics specification](PHYSICS_SPEC.md) and missing features in the [backlog](BACKLOG.md).
+Updated for [Sprint 04](CURRENT_SPRINT.md). Observed means a recorded run exhibited the behavior. A source risk is a failure mode inferred from code. A gap lacks evidence. Keep intended model simplifications in the [physics specification](PHYSICS_SPEC.md) and missing features in the [backlog](BACKLOG.md).
 
 **KI-01 remains open.** A synthetic 234 ms hitch on the neutral bench requested 28 steps, executed eight, discarded 20 and retained 0.08 of a step. The live startup and warmed assisted ride still need profiling. The bench has its own accumulator and bypasses motion and scoring.
 
@@ -15,8 +15,9 @@ Updated for [Sprint 03](CURRENT_SPRINT.md). Observed means a recorded run exhibi
 | KI-07 · Resolved 4ab5c9e | Previously the controller could contribute tuned values to factory defaults. Defaults now come from class templates. | M04 exercised unpossess and possess on the same tuned pawn for both modes and compared every factory value with a fresh session. Retain this regression. |
 | KI-08 · Evidence gap | The [MT-07 reference](MT07_REFERENCE.md) uses two published full-power ratings. US-specific neutral response, inertia, coast drag, partial throttle and ECU cut behavior remain unmeasured. | Compare synchronized throttle and RPM traces on matched warm setups. Reserve independent runs and report rise and decay errors separately. Track loaded tests under M05–M08. |
 | KI-09 · Evidence gap | Flint Bend uses procedural scenery and selective collision. The first offscreen run reported a virtual shadow map marking queue overflow. Limiting shadow casters removed that warning on the repeat capture. | Profile an interactive lap with F3 on this PC, including startup and long views. Check foliage, sign legibility, dashboard glare, contact gaps and frame spikes before expanding R01. |
+| KI-10 · Model and listening gap | The manual mode uses estimated clutch capacity, quadratic engagement, timed stall and cranking, ideal rolling and synthetic audio. The automatic ride and neutral bench use simpler load signals for sound. | Measure lever travel and clutch bite independently. Compare RPM, speed and audio under matched launches and shifts. Listen for unnatural idle, pitch changes, clipping or clicks. Retain separate baselines under M05–M08 and E02. |
 
-**MT-07 limits.** Exterior inspection views can clip through scenery close to walls. Mirrors are decorative. Launch, engine braking, shift assistance, brake strength and drag are provisional. No clutch hardware, manual shift, stall, tire forces or real-world road validation yet.
+**MT-07 limits.** Exterior views can clip scenery and mirrors are decorative. Manual and assisted steering and balance still use the same aids. No physical clutch, tire forces, ABS, load transfer or real-world road validation yet. The assisted bike still prevents stalling.
 
 **Watch list.** The installed MSVC version is newer than preferred and Fab reports an undeclared ToolsetRegistry dependency. Standalone logs contain recurring engine warnings listed in the [log](DEVELOPMENT_LOG.md). These did not block the audited build or scripted runs. Revisit if a failure correlates with them.
 
