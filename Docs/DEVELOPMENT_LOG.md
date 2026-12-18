@@ -1,5 +1,27 @@
 # Development log
 
+## 2026-12-17 — MT-07 sound, idle, clutch pull and amber instruments
+
+**Scope.** 58f4831 follows the input fixes at f464e15. The rider found the keyboard friction zone promising but difficult to assess. Kept its release, capacity and USB behavior. Added a progressive digital pull, torque variation near idle, faster limiter recovery and audible cut events. The new amber display uses MPH, gear, RPM and trip distance. See the [model](PHYSICS_SPEC.md#manual-mt-07--mt07-manual-2), [sound design](ARCHITECTURE.md#manual-drivetrain-and-audio) and [test plan](TEST_PLAN.md#manual-ride-and-audio).
+
+**Build.** UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development "-Project=$project" -WaitMutex -MaxParallelActions=4`. Fixed a C4458 shadowed component member in the display lambda. Four actions then succeeded. The subsequent sound, assisted idle and contrast pass compiled and linked in 13 actions. Post-checkpoint build was up to date with zero actions. Existing newer MSVC, Fab dependency and unavailable non-Windows SDK notices remain.
+
+**Mechanics.** Ran Tools/VerifyEngine.ps1 headless and with -Views. Each passed the 2,880-step replay and CSV reconstruction. The first five seconds ranged from 1,310.91 to 1,395.88 RPM with mean 1,353.35. The sweep peaked at 10,062.42 RPM with 32 cut/resume pairs (previous reference sweep 26). W reached 9,000 RPM in 0.817 s. Manual checks passed 16,029 steps including 10.5 cuts/s in neutral and 7.5 in locked first. Recovery thresholds and idle variation are tuning choices.
+
+**Ride.** Tools/VerifyManual.ps1 ran two launch, shift, stall, restart and reset cycles per configuration on Flint Bend. Every trace passed with zero lost samples. Full pulls showed intermediate travel. The first -Views pull overlapped a blocking screenshot and took 408 ms. Compare the two live pulls without capture. Voice counts are mixer callbacks with output muted.
+
+| Mode | Full pull ms | Trace samples | Capped frames (startup included) | Voice callbacks |
+| --- | --- | --- | --- | --- |
+| -Rate 30 | 100 | 1,724 | 0 | 0 |
+| -Rate 60, repeated after checkpoint | 83.3 | 1,696 | 0 | 0 |
+| -Rate 120 | 75 | 1,691 | 0 | 0 |
+| -Views | 408 / 78 | 1,679 | 8 including 4 startup | 785 |
+| -Mixer | 81 / 75 | 1,692 | 4 at startup | 736 |
+
+**Listening and graphics.** Compared the supplied clip and generated PCM using local 16,384-sample Hann windows at 48 kHz. The original synthetic idle emphasized 91 Hz. The revision emphasized 67 Hz with multiple peaks around 146–179 Hz. At 1.15 s in MT07Preview.wav the 900–2,000 Hz band was about −27 dB relative to total power. At 3.4 s on a blip it reached −11 dB. Auditioned the generated preview, which rendered all 25 cut events and suppressed 254 firings. Firing/cut RMS was 0.3063/0.0776. The separate 420,000-sample deterministic fixture peaked at 0.9033 with settled pause and stop RMS zero. No reference media shipped. Inspected 1600 × 900 final captures at 1,330 RPM neutral with green lamp, 27 mph in second at 4,067 RPM and a stopped engine with red lamp. All matched the HUD.
+
+**Regression and limits.** Tools/VerifyRide.ps1 passed at -Rate 60 in assisted, -LegacyRide and -Inputs runs and at -Rate 30 -Tuning -ManualRide. Personal speaker output, physical controls, session trip rollover, real ECU timing and matched-bike physical performance remain unverified.
+
 ## 2026-12-17 — View recovery and keyboard clutch feedback
 
 The rider reported getting stuck in wireframe and seeing no effect from tapping X. The session log showed Wireframe and ShaderComplexity. Unreal's F3 lighting shortcut conflicted with telemetry. Removed the inherited F1–F5 view bindings in project input config. F1 now restores Lit. The manual HUD shows a two-second tip on X and an amber pause marker during a hold. Clutch dynamics and USB priority are unchanged.
@@ -10,7 +32,7 @@ The rider reported getting stuck in wireframe and seeing no effect from tapping 
 
 ## 2026-12-17 — Sprint 04 manual ride and engine sound
 
-**Scope.** 54da64f implements [Manual.cmd](../Manual.cmd) on Flint Bend and the practice lot. M05–M08 add a provisional 120 Hz drivetrain, adjustable clutch, six forward gears, neutral, stalling, starter, simultaneous drive and independent brake torques. The assisted steering, balance, flat support and collision sweep are shared. E02 brings synthetic engine sound forward. See [assumptions](PHYSICS_SPEC.md#manual-mt-07--mt07-manual-1) and [commands and tolerances](TEST_PLAN.md#manual-ride-and-audio).
+**Scope.** 54da64f implements [Manual.cmd](../Manual.cmd) on Flint Bend and the practice lot. M05–M08 add a provisional 120 Hz drivetrain, adjustable clutch, six forward gears, neutral, stalling, starter, simultaneous drive and independent brake torques. The assisted steering, balance, flat support and collision sweep are shared. E02 brings synthetic engine sound forward. See [assumptions](PHYSICS_SPEC.md#manual-mt-07--mt07-manual-2) and [commands and tolerances](TEST_PLAN.md#manual-ride-and-audio).
 
 **Build.** UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<absolute uproject> -WaitMutex -MaxParallelActions=4. Win64 SDK 10.0.26100.0, MSVC 14.52.37032. The first build compiled the source and failed linking IAudioProxyDataFactory. Adding the bundled AudioExtensions dependency resolved it in two actions. Follow-up builds ran seven and six actions. Final unity build after checkpoint ran four actions including module compile and link, exit 0. Newer-than-preferred compiler, Fab dependency, widget registration and unavailable non-Windows SDK notices persisted.
 

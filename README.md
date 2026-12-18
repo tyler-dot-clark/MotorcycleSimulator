@@ -8,14 +8,18 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 Double-click [Manual.cmd](Manual.cmd) for the **manual bike on Flint Bend**. For the small parking lot run `.\Manual.cmd lot` from PowerShell. Click the window and release all controls. The engine idles in neutral. This mode keeps assisted steering and balance. The drivetrain and synthetic engine sound are provisional.
 
-1. **Select first.** Hold **C** to pull the clutch, then tap **Q**. Look for **G1**. Keep C held until you are ready.
+1. **Select first.** Hold **C** to pull the clutch. Give it a tenth of a second, then tap **Q**. The pull takes about 75 ms plus frame rounding. Pressing both keys together can miss the shift. Look for **G1**. Keep C held until you are ready.
 2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. While the marker is moving, hold **X** to pause the keyboard release. Watch for **X HELD** and an amber pause marker. Release X to continue. A tap with the lever already released only shows a hint. X has no effect on an assigned USB clutch. Press C to pull the lever again. **W** requests full throttle.
 3. **Shift.** Let off the throttle, hold C, tap **E** to shift up or **Q** to shift down, then release C. At less than 4.5 mph a step up from first or down from second selects neutral. At higher speeds the same step shifts directly between first and second. N on Flint Bend still jumps to the next section.
 4. **Stop.** Use **Space** for front brake and **S** for rear. Pull C before the engine stalls. To hear a stall, try stopping in gear with the clutch released.
 5. **Restart.** After a stall hold C and tap **I**. After **K** (kill), release all controls, tap and release I to rearm, then pull C and tap I again. **R** resets to running neutral. **Home** on Flint Bend starts a fresh run.
 6. **Tune.** Open **F2 → Clutch** to change first bite, full capacity, torque limit, stall threshold, digital release time and engine volume. The percentages are lever pull, with 100% fully pulled. **F3** shows clutch torque and slip RPM. Release the controls after leaving a menu. Pull C again to reconnect drive if the HUD says INHIBITED.
 
-The manual ride stores its own 31 settings and notes in `Saved/Tuning/Manual/LastSession.json` with named presets in `Saved/Tuning/Manual/Presets`. Assisted and legacy tunes remain separate. A mapped USB clutch replaces the digital release ramp. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
+The manual ride stores its own 31 settings and notes in `Saved/Tuning/Manual/LastSession.json` with named presets in `Saved/Tuning/Manual/Presets`. Assisted and legacy tunes remain separate. A mapped USB clutch replaces both digital ramps. Verify signals in [F4](#controller-bench) before enabling a device. No physical controller is required for keyboard riding.
+
+**Quick sound check.** In neutral, let the idle settle, tap W twice, then hold W for two seconds and release. Listen for the pulse spacing to tighten, repeated ignition cuts and a falling note. The reference clip guided the timbre. All sound is synthesized. Use **F2 → Clutch** to set the level.
+
+**Read the amber dash.** MPH is on the right. A dash in the center and a green lamp mean neutral. The red lamp indicates zero engine RPM. The lower bar reads in thousands of RPM. The left side shows engine RPM and session miles. The trip continues across resets and excludes checkpoint jumps.
 
 ## Flint Bend
 
@@ -46,7 +50,7 @@ Open [Controller.cmd](Controller.cmd) or press **F4** during a ride. The bike an
 
 Double-click [Neutral.cmd](Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
 
-1. Hold **W** to rev from 1,350 RPM. Try a short tap to judge pickup and coast. Holding W reaches the provisional 10,000 RPM cut and 9,700 RPM recovery cycle. Release W and wait for idle.
+1. Hold **W** to rev from a varying idle around 1,350 RPM. Try a short tap to judge pickup and coast. Holding W reaches the provisional 10,000 RPM cut and 9,800 RPM recovery cycle. Release W and wait for idle.
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
 3. Press **R** to return to idle. Release all controls before revving again. **Alt+F4** closes the bench.
 

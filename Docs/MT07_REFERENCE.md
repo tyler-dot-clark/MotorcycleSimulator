@@ -1,6 +1,6 @@
 # Reference motorcycle · 2019 Yamaha MT-07
 
-Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The first configuration, `mt07-us-2019-v1`, powers [the neutral test](../README.md#try-the-engine-in-neutral). The assisted MT-07 ride uses this map and the stock reductions below. LegacyRide.cmd preserves the former acceleration model.
+Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The revised configuration, `mt07-us-2019-v2`, powers [the neutral test](../README.md#try-the-engine-in-neutral). The assisted MT-07 ride uses this map and the stock reductions below. LegacyRide.cmd preserves the former acceleration model.
 
 ## Engine evidence
 
@@ -8,7 +8,7 @@ Use the director's **stock, full-power, US-market six-speed manual** as the perf
 | --- | --- | --- |
 | 689 cc twin, 68.0 N·m (50.2 lb-ft) at 6,500 RPM and 55.0 kW (73.8 hp) at 9,000 RPM | [Yamaha 2019 full-power European specification, p. 4](https://cdn2.yamaha-motor.eu/prod/product-assets/2019/MT07/Factsheets/2019-MT07_en.pdf#page=4). [US review](https://gorollick.com/articles/consumer/2019-yamaha-mt-07-review-and-test-ride/) reports similar rounded ratings. | Use these two points as provisional net crank output for the US model. A US-specific full-load curve and ECU calibration remain unknown. At 9,000 RPM the torque is 55,000 W divided by shaft speed in rad/s, about 58.36 N·m. |
 | Warm idle 1,250–1,450 RPM with coolant at 85–105 °C | [Service manual, idling condition](https://www.scribd.com/document/776549316/MT07-18-20). [Parts catalog](https://www.revzilla.com/motorcycle/yamaha-service-manual-mt-07-2018-2020) lists LIT-11616-31-60 for 2018–20. | Choose the midpoint of 1,350 RPM. Assume warm operation and use an artificial idle controller. |
-| Tachometer red zone begins at 10,000 RPM | [US MT07K/MT07KC owner's manual, p. 4-5](https://library.ymcapps.net/library/om/contents/pdf/10/B4C-28199-11_02.pdf#page=23) | Use that boundary for the simulated cut and 9,700 RPM for recovery. Actual ECU thresholds, delay and cut pattern remain unknown. |
+| Tachometer red zone begins at 10,000 RPM | [US MT07K/MT07KC owner's manual, p. 4-5](https://library.ymcapps.net/library/om/contents/pdf/10/B4C-28199-11_02.pdf#page=23) | Use that boundary for the simulated cut and 9,800 RPM for recovery (9,900 RPM with a locked manual clutch). Actual ECU thresholds, delay and cut pattern remain unknown. |
 
 [EngineModel.cpp](../Source/MotorcycleSimulator/EngineModel.cpp) interpolates a provisional torque curve. All other knots, part-throttle response, drag and effective inertia are estimates. The [physics specification](PHYSICS_SPEC.md) defines loss accounting. The [software tests](TEST_PLAN.md#mechanical-simulation) guard both peaks and measure response separately for a recorded roll-on and a simulated W press. The W result includes the keyboard ramp. Neither time is a measured Yamaha specification.
 
@@ -23,6 +23,8 @@ The [2019 Yamaha specification](https://cdn2.yamaha-motor.eu/prod/product-assets
 ## Engine sound
 
 [Yamaha's MT-07 ABS description](https://global.yamaha-motor.com/news/2015/1028/tms-03.html) identifies a 270° crank. EngineVoice uses a provisional 270°/450° pulse pattern over two turns. The synthesis uses original resonances and noise. It has no recorded sample, matched exhaust spectrum or measured sound level from a 2019 US bike.
+
+The rider's short aftermarket-exhaust cold-start reference guided the bass and transient balance. In several near-idle windows the recording showed prominent components around 65–80 and 140–190 Hz. Throttle blips added substantial upper-midrange energy. These observations inform the sound design only. Microphone response, gain processing, RPM, load and exhaust details are uncontrolled. The supplied clip and dash images stay outside the repository. The stock performance targets are unchanged.
 
 ## Evidence needed to improve feel
 
