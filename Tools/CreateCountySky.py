@@ -59,6 +59,10 @@ return float2(u,min(.473,.5-angle*.318309886));
 """,{"Eye":eye},-1120,u.CustomMaterialOutputType.CMOT_FLOAT2)
 tex=m.create_material_expression(mat,u.MaterialExpressionTextureSample,-750,0)
 tex.set_editor_property("texture",image)
+# The longitude wraps by one repeat at atan2's branch cut. An implicit
+# derivative there picked the coarsest mip, drawing a thin bright line in the sky.
+tex.set_editor_property("mip_value_mode",u.TextureMipValueMode.TMVM_MIP_LEVEL)
+tex.set_editor_property("const_mip_value",0)
 tex.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
 if not m.connect_material_expressions(coords,"",tex,"UVs"):
     raise RuntimeError("Sky coordinates")

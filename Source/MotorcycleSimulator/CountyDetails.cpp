@@ -136,6 +136,55 @@ namespace CountyDetails
 		}
 	}
 
+	// The public apron ends at 33 m. Fill only the private strip to the
+	// right of the shop. Keep every public bay and turning path available.
+	void ServiceYard(const FSite& V)
+	{
+		FFlintScene& S=V.S;
+		{
+			TGuardValue<ECountyLayer> Surface(S.Layer,ECountyLayer::Concrete);
+			V.Box({20.,38.,-.143},{13.7,10.1,.303},Steel);
+			for (double X : {15.,18.4,21.8,25.2})
+				V.Box({X,38.,.018},{.022,9.96,.013},Slate);
+			for (double X : {16.7,20.1,23.5})
+				V.Box({X,39.7,.084},{1.82,.22,.148},Cream);
+		}
+		Pickup({S,V.At({16.7,37.55,.018}),-V.Y},Fir,false);
+		Pickup({S,V.At({23.5,37.3,.018}),V.Y},Red,true);
+		// Galvanized ice merchandiser on the covered porch.
+		V.Box({-8.,33.97,1.11},{2.65,1.03,1.73},Cream);
+		V.Box({-8.,33.97,2.02},{2.75,1.12,.14},Steel);
+		V.Box({-8.,33.43,1.75},{2.62,.06,.39},Blue);
+		S.Text(V.At({-8.,33.38,1.75}),V.Yaw-90.,.35,TEXT("BAGGED ICE"),Cream);
+		for (double X : {-8.65,-7.35})
+		{
+			V.Box({X,33.43,.97},{1.19,.08,1.08},Slate);
+			V.Box({X,33.38,.97},{1.13,.06,1.02},Steel);
+			V.Rod({X+.42,33.31,.84},{X+.42,33.31,1.13},.029,Slate);
+		}
+		// Lamp standards and conduit at the far end of the parking strip.
+		for (double X : {-25.4,25.4})
+		{
+			V.Rod({X,34.2,-.52},{X,34.2,.68},.26,Steel);
+			V.Rod({X,34.2,.68},{X,34.2,7.51},.086,Slate);
+			V.Beam({X,34.2,7.22},{X,32.68,7.22},.11,.143,Slate);
+			V.Box({X,32.55,7.22},{.61,.94,.19},Slate);
+			V.Box({X,32.55,7.118},{.53,.84,.04},Cream);
+			V.Box({X,34.12,1.15},{.24,.195,.43},Steel);
+			V.Rod({X,34.09,.61},{X,34.09,1.09},.027,Slate);
+		}
+		for (double Side : {-1.,1.})
+		{
+			// Recessed rectangular lamp panels in the canopy soffit.
+			for (double Y : {25.7,30.12})
+			{
+				const FVector Base(5.25*Side,Y,5.08);
+				V.Box(Base,{1.17,.56,.125},Slate);
+				V.Box(Base-Up*.073,{1.08,.47,.026},Cream);
+			}
+		}
+	}
+
 	void Tractor(const FSite& V)
 	{
 		V.Box({0.,0.,.685},{3.545,1.04,.52},Slate);
@@ -531,6 +580,7 @@ void County::BuildDetails(FFlintScene& S)
 				for (double X : {-18.,15.}) Bench({S,V.At({X,35.,0.}),V.X});
 			}
 			if (E.Id==TEXT("WH")) Market(V);
+			if (County::Showcase() && E.Id==TEXT("AB")) ServiceYard(V);
 			if (E.Id==TEXT("SJ")) Kiosk({S,V.At({9.,36.,0.}),V.X},TEXT("LAKE ACCESS"));
 			if (E.Id==TEXT("LA")) Bench({S,V.At({-16.,35.,0.}),V.X});
 			if (E.Id==TEXT("KL")) Bench({S,V.At({-19.,35.,0.}),V.X});

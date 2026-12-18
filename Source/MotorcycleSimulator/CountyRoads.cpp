@@ -41,7 +41,10 @@ namespace CountyRoads
 			const double Edge=bLocal ? 3.36 : 3.81;
 			auto Strip=[&](double L,double R,FLinearColor Color,double ZL=0.,double ZR=0.)
 			{
-				S.Paving(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,Color,{L,R,Edge});
+				// Keep edge grit out of the paved strip beyond the white line on bridges and aprons.
+				const bool bOuter=FMath::Min(FMath::Abs(L),FMath::Abs(R))>Edge+.1;
+				S.Paving(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,
+					Color,{L,R,County::Showcase() && bOuter ? 0. : Edge});
 			};
 			const bool bDashed=bLocal && !bDeck && Margin>33.;
 			if (bDashed) Strip(-.17,.17,I%4==1 ? Gold*Fade : Base);
@@ -261,6 +264,33 @@ namespace CountyRoads
 		S.Reserve(P,.86);
 	}
 
+	// A folded galvanized skin on the road-facing side of the existing
+	// blocking beam. Match the cross section exactly at every four metre join.
+	void GuardFace(FFlintScene& S,FVector P,FVector Q,FVector OutP,FVector OutQ)
+	{
+		constexpr double Heights[]={-.14,-.11,-.052,-.012,.012,.052,.11,.134};
+		constexpr double Depths[]={.096,.142,.142,.099,.099,.142,.142,.096};
+		for (int32 I=1;I<UE_ARRAY_COUNT(Heights);++I)
+		{
+			const FVector A=P-OutP*Depths[I-1]+Up*Heights[I-1];
+			const FVector B=Q-OutQ*Depths[I-1]+Up*Heights[I-1];
+			const FVector C=Q-OutQ*Depths[I]+Up*Heights[I];
+			const FVector D=P-OutP*Depths[I]+Up*Heights[I];
+			const FLinearColor Metal=I==4 ? Zinc*.68f : Zinc;
+			if ((Q-P).Cross(Up).Dot(OutP)<0.) S.Quad(A,B,C,D,Metal);
+			else S.Quad(D,C,B,A,Metal);
+		}
+		// Pressed washers at the splice and a narrow vertical lap seam.
+		const double Yaw=(Q-P).Rotation().Yaw;
+		for (double Z : {-.079,.079})
+		{
+			const FVector Bolt=FMath::Lerp(P,Q,.041)-OutP*.145+Up*Z;
+			S.Box(Bolt,{.048,.012,.044},Rim,Yaw);
+			S.Box(Bolt-OutP*.009,{.024,.016,.024},Zinc*.57f,Yaw);
+			S.Box(FMath::Lerp(P,Q,.024)-OutP*.144+Up*Z,{.009,.008,.06},Zinc*.61f,Yaw);
+		}
+	}
+
 	void Roadside(FFlintScene& S,const FCountyEdge& Edge)
 	{
 		double LastChevron=-80.;
@@ -277,6 +307,7 @@ namespace CountyRoads
 				const FVector P=A.P+A.R*(Side*5.08)+Up*.546;
 				const FVector Q=B.P+B.R*(Side*5.08)+Up*.546;
 				S.Beam(P,Q,.174,.284,Zinc,true);
+				if (County::Showcase()) GuardFace(S,P,Q,A.R*Side,B.R*Side);
 				if (County::Enhanced() && FMath::Fmod(D,16.)==0.) County::Reflector(S,P,Q);
 				S.Beam(P+Up*.127,Q+Up*.127,.206,.054,Rim);
 				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw);

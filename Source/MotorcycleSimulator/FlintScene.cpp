@@ -29,6 +29,7 @@ struct FFlintImpl
 	TArray<TPair<FVector,double>> Plots;
 	TMap<FName,UInstancedStaticMeshComponent*> Plants;
 	UMaterialInterface* Foliage=nullptr;
+	UMaterialInterface* FineLeaves=nullptr;
 	UMaterialInterface* Layers[int32(ECountyLayer::Count)]{};
 	const bool bArt=County::Enhanced();
 
@@ -57,14 +58,19 @@ struct FFlintImpl
 
 	void FinishCanopy()
 	{
-		if (Cover.IsEmpty()) return;
+		auto*& Floor=Layers[int32(ECountyLayer::Ground)];
+		if (Cover.IsEmpty() || !Floor) return;
 		auto* Map=UTexture2D::CreateTransient(CoverPixels,CoverPixels,PF_G8,NAME_None,
 			TConstArrayView64<uint8>(Cover.GetData(),Cover.Num()));
+		if (!Map)
+		{
+			UE_LOG(LogTemp,Error,TEXT("County root shade allocation failed"));
+			return;
+		}
 		Map->SRGB=false;
 		Map->AddressX=TA_Clamp;
 		Map->AddressY=TA_Clamp;
 		Map->UpdateResource();
-		auto*& Floor=Layers[int32(ECountyLayer::Ground)];
 		auto* Mat=UMaterialInstanceDynamic::Create(Floor,&Owner);
 		Mat->SetTextureParameterValue(TEXT("RootShade"),Map);
 		Floor=Mat;
@@ -77,7 +83,7 @@ struct FFlintImpl
 		if (!bArt) return;
 		if (FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
 			Cover.SetNumZeroed(CoverPixels*CoverPixels);
-		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),TEXT("Asphalt"),TEXT("Gravel"),TEXT("Rock"),
+		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),County::Showcase() ? TEXT("ShowcaseRoad") : TEXT("Asphalt"),TEXT("Gravel"),TEXT("Rock"),
 			TEXT("Water"),TEXT("Wood"),TEXT("Concrete"),TEXT("Brick"),TEXT("Metal")};
 		static_assert(UE_ARRAY_COUNT(Names)==int32(ECountyLayer::Count));
 		for (int32 I=1;I<UE_ARRAY_COUNT(Names);++I)
@@ -261,7 +267,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			Mesh.CreateTriangle(Slot,Face);
 		}
 		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
-		Asset->GetStaticMaterials().Add(FStaticMaterial(Impl.Foliage));
+		const FString Key=Model.ToString();
+		const bool bDetail=Impl.FineLeaves && ((Key.StartsWith(TEXT("ValleyTree")) && !Key.StartsWith(TEXT("ValleyTreeFar")))
+			|| Key.StartsWith(TEXT("ValleyShrub")));
+		Asset->GetStaticMaterials().Add(FStaticMaterial(bDetail ? Impl.FineLeaves : Impl.Foliage));
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bFastBuild=true;
 		Params.bCommitMeshDescription=false;
@@ -270,7 +279,6 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		Group->SetStaticMesh(Asset);
 		Group->SetVisibleInRayTracing(false);
 		if (Impl.bArt) Group->SetWorldPositionOffsetDisableDistance(4200);
-		const FString Key=Model.ToString();
 		const bool Grass=Key.StartsWith(TEXT("ValleyGrass"));
 		const bool bCanopy=Key.StartsWith(TEXT("CountyCanopy"));
 		if (!Impl.Cover.IsEmpty() && !Grass)
@@ -570,6 +578,18 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		Support->RegisterComponent();
 		Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_ValleyLeaves.M_ValleyLeaves"));
 		if (Impl.bArt) Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Leaves.M_Leaves"));
+		if (County::Showcase())
+		{
+			Impl.FineLeaves=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Twigs.M_Twigs"));
+			if (!Impl.FineLeaves)
+			{
+				UE_LOG(LogTemp,Error,TEXT("County fine leaves missing"));
+			}
+			else
+			{
+				UE_LOG(LogTemp,Display,TEXT("County Showcase detail twigs and worn pavement"));
+			}
+		}
 		if (!Impl.Foliage)
 		{
 			UE_LOG(LogTemp,Error,TEXT("Valley foliage material missing"));

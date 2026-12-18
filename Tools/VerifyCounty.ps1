@@ -40,6 +40,16 @@ if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material')) {
     throw "County verification failed. See $log"
 }
+$rendered=$Views -or $Profile -or $Short -or $TerrainViews
+if ($Quality -eq 'Performance') {
+    if ($results -match 'County (root shade|clear sky panorama|Showcase detail)') { throw "Unexpected enhanced assets on Performance" }
+} else {
+    if ($rendered -and (!($results -match 'County root shade 4096x4096') -or !($results -match 'County clear sky panorama ready'))) {
+        throw 'Missing County ground shading or sky'
+    }
+    if (!($results -match 'County thickets=[1-9]\d* riverbank=[1-9]\d*')) { throw 'Missing planted verges or riverbanks' }
+    if ($Quality -eq 'Showcase' -and !($results -match 'County Showcase detail twigs and worn pavement')) { throw 'Missing Showcase detail pass' }
+}
 if ($Views) {
     if ($Quality -eq 'Showcase') {
         Add-Type -AssemblyName System.Drawing

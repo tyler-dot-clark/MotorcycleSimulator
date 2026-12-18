@@ -411,7 +411,7 @@ namespace CountyGroves
 	{
 		const FLinearColor Tint(FMath::Min(.98f,Hue.R*6.9f),FMath::Min(.95f,Hue.G*4.36f),FMath::Min(.88f,Hue.B*11.9f));
 		const double Azimuth=Tree.Range(0.,6.28);
-		const int32 Count=Shoots>=12 ? 10 : Shoots>=8 ? 7 : 6;
+		const int32 Count=Shoots>=18 ? (2*Shoots)/3 : Shoots>=12 ? 10 : Shoots>=8 ? 7 : 6;
 		for (int32 I=0;I<Count;++I)
 		{
 			const FVector D=Horizontal(Azimuth+I*2.39996);
@@ -489,7 +489,7 @@ namespace CountyGroves
 				{
 					const FVector Fork=Elbow+D*Tree.Range(.31,1.1)+Across*Side*Tree.Range(.91,1.91)+Up*Tree.Range(.57,2.3);
 					Tree.Wood(Elbow,Fork,.17*Width,.014,3);
-					Cluster(Tree,Fork,Tree.Range(1.44,2.11),Tree.Range(1.24,1.81),Color,bShow ? 16 : 12);
+					Cluster(Tree,Fork,Tree.Range(1.44,2.11),Tree.Range(1.24,1.81),Color,bShow ? 18 : 12);
 				}
 				Cluster(Tree,End,Tree.Range(1.93,2.45),Tree.Range(1.45,2.52),Color,bShow ? 21 : 14);
 			}

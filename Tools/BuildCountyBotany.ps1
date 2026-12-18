@@ -1,4 +1,5 @@
 # Author a deterministic, mip-safe branch atlas from the six pinned CC0 plant maps.
+param([switch]$Fine)
 $ErrorActionPreference='Stop'
 $dir=New-Item -ItemType Directory -Force (Join-Path (Split-Path $PSScriptRoot) 'Saved/CountyScans')
 foreach ($line in Get-Content (Join-Path $PSScriptRoot 'CountyBotany.sha256')) {
@@ -18,6 +19,8 @@ using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
 
 public class CountyBotany {
+    readonly bool fine;
+    CountyBotany(bool detail) {fine=detail;}
     readonly Random rand=new Random(14007);
     readonly Bitmap sheet=new Bitmap(2048,2048);
     Graphics g;
@@ -58,21 +61,23 @@ public class CountyBotany {
         for(int i=0;i<14;i++){
             float t=i/14f, angle=R(-.19,.19);
             PointF q=Step(p,angle,57);
-            Bark(p,q,17-14*t);
+            Bark(p,q,(17-14*t)*(fine?.69f:1f));
             for(int side=-1;side<=1;side+=2){
                 double a=side*R(.6,1.36);
                 double len=(.48+.52*Math.Sin(.74+2.24*t))*R(265,398);
                 if(i>10)len*=.74;
                 if(kind==1)len*=.85;
+                if(fine && !pine)len*=R(.62,1.22);
                 int count=pine?6:8;
                 PointF stem=p;
                 for(int j=0;j<count;j++){
                     double s=j/(double)count;
                     double dir=a*(1.25-.48*s)+R(-.22,.22);
                     PointF next=Step(stem,dir,len/count);
-                    Bark(stem,next,(float)(7.0-5.0*s));
+                    Bark(stem,next,(float)(7.0-5.0*s)*(fine?.67f:1f));
                     for(int k=-1;k<=1;k+=2){
                         double turn=dir+k*R(.53,1.36);
+                        if(fine && !pine && rand.NextDouble()<.12)continue;
                         float height=R(72,134);
                         if(pine) Stamp(leaves[0],next,turn,height*.65f,height*1.36f,R(.78,1.62));
                         else{
@@ -80,7 +85,7 @@ public class CountyBotany {
                             Bark(next,node,2);
                             for(int l=0;l<3;l++){
                                 PointF bud=Step(next,turn,height*l*.167);
-                                float size=R(47,97)*(kind==1?.78f:1f);
+                                float size=fine ? R(31,67)*(kind==1?.82f:1f) : R(47,97)*(kind==1?.78f:1f);
                                 Stamp(leaves[rand.Next(leaves.Length)],bud,turn+(l%2==0?1:-1)*R(.17,1.04),
                                     size*R(.36,.77),size,R(.79,1.8)*(float)(.8+.27*s));
                             }
@@ -91,7 +96,7 @@ public class CountyBotany {
             }
             p=q;
         }
-        for(int i=-2;i<=2;i++) Stamp(leaves[0],p,i*.32,74,144,1.44f);
+        for(int i=-2;i<=2;i++) Stamp(leaves[0],p,i*.32,fine?45:74,fine?89:144,1.44f);
     }
     void Generate(string dir) {
         using(g=Graphics.FromImage(sheet)){
@@ -114,10 +119,10 @@ public class CountyBotany {
             foreach(Bitmap b in oak)b.Dispose();
             needles[0].Dispose(); grass.Dispose();
         }
-        sheet.Save(Path.Combine(dir,"CountyBoughs.png"),ImageFormat.Png);
+        sheet.Save(Path.Combine(dir,fine?"CountyTwigs.png":"CountyBoughs.png"),ImageFormat.Png);
         sheet.Dispose();
     }
-    public static void Make(string dir) {new CountyBotany().Generate(dir);}
+    public static void Make(string dir,bool fine) {new CountyBotany(fine).Generate(dir);}
 }
 '@
-[CountyBotany]::Make($dir.FullName)
+[CountyBotany]::Make($dir.FullName,$Fine.IsPresent)

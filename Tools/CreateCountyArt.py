@@ -83,8 +83,8 @@ class Surface:
         u.log("County surface ready " + self.name)
 
 
-def asphalt():
-    s = Surface("Asphalt")
+def asphalt(fine=False):
+    s = Surface("ShowcaseRoad" if fine else "Asphalt")
     lane = s.coord(1)
     a, n, r = s.scan("asphalt_04", s.uv_math("return P.xy*.0035;", P=s.pos))
     b, m2, r2 = s.scan("asphalt_02", s.uv_math("return float2(dot(P.xy,float2(.83,.56)),dot(P.xy,float2(-.56,.83)))*.00121;", P=s.pos))
@@ -102,7 +102,11 @@ float rough=smoothstep(edge-.46,edge+.08,x+(.11*A.r-.03));
 float seam=1.-smoothstep(.002,.035,abs(x-.044*sin(.6*p.x+.7*p.y)-.082*A.r));
 return float3(age,step(.5,edge)*contact,step(.5,edge)*(.31*seam+.19*rough));
 """,3,-805,P=s.pos,Lane=lane,A=a)
-    s.output("BASE_COLOR", s.math("Patched bitumen, embedded gravel, chipped paint", """
+    extra = {}
+    if fine:
+        extra["Dust"], = s.scan("gravel_ground_01", s.uv_math("return P.xy*.0047;", P=s.pos), ("diff",))
+        extra["Along"] = s.pos
+    paint_code = """
 float3 c=pow(max(Tint.rgb,.0001),2.2);
 float3 aggregate=clamp(A.rgb*4.7,.27,1.57);
 float3 coarse=clamp(B.rgb*10.,.08,1.85);
@@ -115,8 +119,27 @@ float lip=smoothstep(.024,.062,boundary);
 float chip=smoothstep(-.36,.35,grain+.28-.41*lip);
 float3 pavement=c*asphalt*(.75+.08*Wear.x-.146*Wear.y-Wear.z);
 float3 stripe=c*clamp(.59+.28*aggregate,.5,1.09)*float3(.99,.87,.86);
-return lerp(pavement,lerp(.076*asphalt,stripe,.22+.78*chip),paint);
-""", Tint=s.tint,A=a,B=b,Wear=mix,Lane=lane))
+"""
+    if fine:
+        # The gravel maps supply continuous aggregate-scale interruptions in
+        # both the painted edge and the grit lying outside the travel band.
+        paint_code += """
+float grit=saturate((Dust.g-.19)*4.+.46);
+float spots=(A.g-.15)*3.1+(B.r-.086)*2.6+.62*(grit-.5);
+float scuff=.24*Wear.x+.15*lip;
+float coverage=smoothstep(-.31,.045,spots+.31-scuff);
+float3 road=lerp(pavement,lerp(.071*asphalt,stripe,.07+.93*coverage),paint);
+float2 world=Along.xy*.01;
+float irregular=.039*sin(dot(world,float2(2.83,1.55)))+.011*cos(dot(world,float2(12.2,8.3)));
+float margin=step(.5,Lane.y)*smoothstep(-.046,.127,x-Lane.y-.115+irregular+.125*(grit-.5));
+float band=1.-smoothstep(.006,.039,abs(x-Lane.y+.209+.055*spots+irregular));
+road*=1.-.29*band*step(.5,Lane.y)*Wear.x;
+return lerp(road,Dust.rgb*float3(.78,.735,.67),.68*margin);
+"""
+    else:
+        paint_code += "return lerp(pavement,lerp(.076*asphalt,stripe,.22+.78*chip),paint);"
+    s.output("BASE_COLOR", s.math("Patched bitumen, embedded gravel, chipped paint", paint_code,
+                                 Tint=s.tint,A=a,B=b,Wear=mix,Lane=lane,**extra))
     s.output("NORMAL", s.math("Aggregate", "return normalize(float3((A.xy*.82+B.xy*(.33+.49*Wear.x))*(1.-.27*Wear.y),1.));", A=n,B=m2,Wear=mix))
     s.output("ROUGHNESS", s.math("Wear", "return clamp(.29+.35*A.r+.26*B.r-.13*step(.7,C.r)-.17*W.y,.41,.91);", 1, A=r,B=r2,C=s.tint,W=mix))
     s.save()
@@ -217,15 +240,15 @@ return lerp(lake+fresnel*float3(.045,.083,.107),float3(.68,.76,.72),smoothstep(.
     s.save()
 
 
-def foliage():
-    s = Surface("Leaves", plants=True)
+def foliage(fine=False):
+    s = Surface("Twigs" if fine else "Leaves", plants=True)
     s.mat.set_editor_property("opacity_mask_clip_value", .37)
     s.mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     role = s.coord(2)
     clock = s.node(u.MaterialExpressionTime)
     a,n,r = s.scan("jolcham_oak_bark_01",s.uv_math("return UV.xy*float2(.75,-.58);",UV=s.uv))
     sheet = s.node(u.MaterialExpressionTextureSample, -1100)
-    sheet.set_editor_property("texture",assets.load_asset(root+"/CountyBoughs"))
+    sheet.set_editor_property("texture",assets.load_asset(root+("/CountyTwigs" if fine else "/CountyBoughs")))
     sheet.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_COLOR)
     def with_alpha(title, code, size, **inputs):
         expr = s.math(title, code, size, **inputs, Coverage=sheet)
@@ -256,7 +279,11 @@ return float3(1.,.49,.09)*wave*amount;
     s.save()
 
 
-if "-CountyGroundOnly" in u.SystemLibrary.get_command_line():
+args = u.SystemLibrary.get_command_line()
+if "-CountyFineOnly" in args:
+    asphalt(True)
+    foliage(True)
+elif "-CountyGroundOnly" in args:
     ground()
 elif "-CountyRoadOnly" in u.SystemLibrary.get_command_line():
     asphalt()
@@ -272,5 +299,8 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         solid("Brick","brick_wall_04",2.3,6.3)
         solid("Metal","rusty_metal_02",2.45,2.5,.7,.34)
         river()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly")):
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly")):
     foliage()
+    if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
+        asphalt(True)
+        foliage(True)
