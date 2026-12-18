@@ -1,0 +1,49 @@
+param(
+    [ValidateSet(30,60,120)][int]$Rate=60,
+    [switch]$Views,
+    [switch]$Mixer,
+    [string]$Engine = $env:UE59_ROOT
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+if (!$Engine) { $Engine = Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
+$editor = Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+$project = Join-Path $root 'MotorcycleSimulator.uproject'
+$name = if ($Views) { 'ManualViews' } elseif ($Mixer) { 'ManualMixer' } else { "ManualTest-$Rate" }
+$log = Join-Path $root "Saved\Logs\$name.log"
+$extra = if ($Views -or $Mixer) {
+    '-ManualViews','-RenderOffscreen','-windowed','-ResX=1600','-ResY=900','-muteaudio','-AudioMixer'
+} else {
+    '-benchmark',"-fps=$Rate",'-nullrhi','-nosound'
+}
+if ($Mixer -and !$Views) { $extra += '-NoCaptures' }
+$started=Get-Date
+& $editor $project /Game/Maps/FlintBend -game -ManualRide -ManualTest -unattended -NoLiveCoding -nop4 -nosplash "-abslog=$log" -seconds=65 @extra
+$status=$LASTEXITCODE
+$results=Select-String -LiteralPath $log -Pattern "LogTemp: .*(ManualTest|EngineVoice)" | Select-Object -ExpandProperty Line
+$results
+if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
+    !($results -match 'ManualTest PASSED failures=0 loops=2 .*lost=0') -or
+    (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed')) {
+    throw "Manual test failed or incomplete. See $log"
+}
+$csv=Join-Path $root 'Saved\Automation\ManualRide.csv'
+if ((Get-Item $csv).LastWriteTime -lt $started) { throw 'Stale manual trace' }
+$rows=Import-Csv $csv
+if ($rows.Count -lt 500 -or [int]$rows[-1].step -ne $rows.Count) { throw 'Incomplete trace' }
+foreach ($row in $rows) {
+    if ($row.contact -ne '0' -or [double]$row.slip_J -lt -0.00001 -or
+        [math]::Abs([double]$row.rpm - [double]$row.rad_s*30/[math]::PI) -gt .001) { throw "Invalid trace at $($row.step)" }
+    if ($row.locked -eq '1' -and [math]::Abs([double]$row.rad_s - [double]$row.ratio*[double]$row.speed_m_s/.31) -gt .001) { throw "Gear mismatch at $($row.step)" }
+}
+if ($Views) {
+    $images=Get-ChildItem "$root\Saved\Screenshots" -Recurse -Filter 'Manual*.png' |
+        Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
+    foreach ($label in 'Ready','Bite','Second','Stall') {
+        if (!($images.Name -like "Manual$label*.png")) { throw "Missing $label view" }
+    }
+    $images.FullName
+} elseif (!$Mixer -and (!($results -match 'EngineVoice ok=1') -or (Get-Item "$root\Saved\Automation\EngineVoice.wav").LastWriteTime -lt $started)) {
+    throw 'Missing engine audio evidence'
+}
+"Trace checked $($rows.Count) samples"

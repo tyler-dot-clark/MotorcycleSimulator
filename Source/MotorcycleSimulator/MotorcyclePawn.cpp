@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "EngineBench.h"
+#include "EngineVoice.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
 #include "RiderController.h"
@@ -23,6 +24,7 @@ AMotorcyclePawn::AMotorcyclePawn()
 	Body->SetCollisionProfileName(TEXT("Pawn"));
 	Body->SetGenerateOverlapEvents(false);
 	Ride = CreateDefaultSubobject<UAssistedRide>(TEXT("AssistedRide"));
+	Voice = CreateDefaultSubobject<UEngineVoice>(TEXT("EngineVoice"));
 	Bike = CreateDefaultSubobject<UBikeVisuals>(TEXT("Standard"));
 	Bike->SetupAttachment(Body);
 	Bike->SetRelativeLocation(FVector(0, 0, -OriginHeight));
@@ -44,15 +46,21 @@ void AMotorcyclePawn::BeginPlay()
 #endif
 	PreviewTuning();
 	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. %s. Assisted balance, helmet %.0f cm, %.0f deg FOV"),
-		*Start.GetLocation().ToString(), Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"), EyeHeight, HorizontalFOV);
+		*Start.GetLocation().ToString(), Ride->IsManual() ? TEXT("MT-07 manual") : Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"), EyeHeight, HorizontalFOV);
 }
+
+int32 AMotorcyclePawn::VoiceCallbacks() const { return Voice->RenderCount(); }
 
 void AMotorcyclePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
 	if (Rider) Rider->TickControls();
-	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen())) return;
+	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen()))
+	{
+		Voice->UpdateVoice(0.f, 0.f, 0.f, false, true, 0.f);
+		return;
+	}
 	FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
 #if WITH_DEV_AUTOMATION_TESTS
 	if (RoadTestInput && Input.bValid)
@@ -187,14 +195,28 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	const float Roll = Ride->GetLeanDegrees();
 	int32 Rpm = FMath::RoundToInt(Ride->GetRpm());
 	int32 Gear = Ride->GetGear();
+	float AudioThrottle = Controls.Throttle;
+	float Load = Controls.bValid ? AudioThrottle : 0.f;
+	bool bAudible = Ride->IsMT07();
+	if (Ride->IsManual())
+	{
+		const auto& Shaft = Ride->Shaft();
+		bAudible = Shaft.bRunning || Shaft.CrankSteps > 0;
+		Load = FMath::Clamp(float(Shaft.ClutchNm / 68.), -1.f, 1.f);
+		if (Shaft.bCut) AudioThrottle = 0.f;
+	}
 #if WITH_DEV_AUTOMATION_TESTS
 	if (Bench)
 	{
 		Rpm = FMath::RoundToInt(Bench->Engine.Read().Rpm);
+		AudioThrottle = float(Bench->Engine.Read().Throttle);
+		Load = 0.f;
 		Gear = 0;
 	}
 #endif
 	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
+	if (DeltaSeconds > 0.f && Ride->IsMT07())
+		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, bAudible, false, Ride->AudioVolume());
 	if (ViewIndex)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.

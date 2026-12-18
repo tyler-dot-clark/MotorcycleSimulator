@@ -7,6 +7,7 @@
 class UAssistedRide;
 class UBikeVisuals;
 class UCameraComponent;
+class UEngineVoice;
 
 enum class ECourseStage : uint8 { RightGate, LeftGate, StopBox, Hit, Miss };
 
@@ -22,6 +23,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	const UAssistedRide& GetRide() const { return *Ride; }
+	int32 VoiceCallbacks() const;
 	ECourseStage GetStage() const { return Stage; }
 	int32 GetResetCount() const { return ResetCount; }
 	bool IsFlint() const { return bFlint; }
@@ -31,6 +33,7 @@ public:
 	void RequestStation(bool bHome);
 #if WITH_DEV_AUTOMATION_TESTS
 	const struct FNeutralBench* GetEngineBench() const { return Bench.Get(); }
+	UAssistedRide& TestRide() { return *Ride; }
 	TOptional<FVector2D> RoadTestInput;
 #endif
 
@@ -45,6 +48,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UAssistedRide> Ride;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UEngineVoice> Voice;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBikeVisuals> Bike;

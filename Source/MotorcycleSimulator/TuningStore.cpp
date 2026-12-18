@@ -14,7 +14,10 @@
 
 namespace TuningStore
 {
-constexpr const TCHAR* MT07Model = TEXT("mt07-us-2019");
+const TCHAR* ModelId(ETuningSchema Schema)
+{
+	return Schema == ETuningSchema::ManualV3 ? TEXT("mt07-us-2019-manual") : TEXT("mt07-us-2019");
+}
 constexpr int32 MaxNotes = 4096;
 constexpr int64 MaxFileBytes = 256 * 1024;
 
@@ -120,7 +123,7 @@ bool Write(ETuningSchema Schema, const FString& Path, const FTuningPreset& Prese
 	const auto Writer = TJsonWriterFactory<>::Create(&Text);
 	Writer->WriteObjectStart();
 	Writer->WriteValue(TEXT("Version"), static_cast<int32>(Schema));
-	if (Schema == ETuningSchema::MT07V2) Writer->WriteValue(TEXT("Model"), FString(MT07Model));
+	if (Schema != ETuningSchema::LegacyV1) Writer->WriteValue(TEXT("Model"), FString(ModelId(Schema)));
 	Writer->WriteValue(TEXT("SavedUtc"), FDateTime::UtcNow().ToIso8601());
 	Writer->WriteValue(TEXT("Name"), Preset.Name);
 	Writer->WriteValue(TEXT("Notes"), Preset.Notes);
@@ -177,7 +180,7 @@ bool Read(ETuningSchema Schema, const FString& Path, const FString* ExpectedName
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root
 		|| !Root->HasTypedField<EJson::Number>(TEXT("Version"))
 		|| !Root->TryGetNumberField(TEXT("Version"), FileVersion) || FileVersion != static_cast<int32>(Schema)
-		|| (Schema == ETuningSchema::MT07V2 && (!Root->TryGetStringField(TEXT("Model"), Model) || Model != MT07Model))
+		|| (Schema != ETuningSchema::LegacyV1 && (!Root->TryGetStringField(TEXT("Model"), Model) || Model != ModelId(Schema)))
 		|| !Root->HasTypedField<EJson::String>(TEXT("SavedUtc"))
 		|| !Root->TryGetStringField(TEXT("SavedUtc"), Timestamp) || !FDateTime::ParseIso8601(*Timestamp, Saved)
 		|| !Root->HasTypedField<EJson::String>(TEXT("Name")) || !Root->TryGetStringField(TEXT("Name"), Candidate.Name)

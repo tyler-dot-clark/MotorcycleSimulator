@@ -1,0 +1,245 @@
+#include "PracticeGameMode.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AssistedRide.h"
+#include "EngineVoice.h"
+#include "Engine/World.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/FileHelper.h"
+#include "MotorcyclePawn.h"
+#include "RiderController.h"
+#include "UnrealClient.h"
+
+bool VerifyManualDrive();
+
+namespace ManualTest
+{
+	struct FRow
+	{
+		FManualState State;
+		FRiderCommands Input;
+		double Speed;
+		int32 Reset;
+		bool bContact;
+		int32 Count;
+		ERiderEvent Edges[FRiderBuffer::Capacity];
+	};
+
+	struct FRun
+	{
+		enum class EPhase { Init, Pull, First, Feed, Feather, Open, Up, Second, Stop, Stalled, Start, Reset, Kill, Arm, Restart, Complete };
+		EPhase Phase = EPhase::Init;
+		int32 Loops = 0;
+		double Time = 0.;
+		bool bSlip = false;
+		const bool bLive = FParse::Param(FCommandLine::Get(), TEXT("ManualViews"));
+		const bool bCapture = !FParse::Param(FCommandLine::Get(), TEXT("NoCaptures"));
+		int32 InitialHitches = 0;
+		TArray<FRow> Rows;
+		int32 Lost = 0;
+		void Next(EPhase P) { Phase = P; Time = 0.; }
+
+		bool Save()
+		{
+			FString Csv = TEXT("config,step,time_s,reset,sequence,valid,events,throttle,pull,front,rear,gear,ratio,running,rpm,rad_s,cut,drive_Nm,idle_Nm,starter_Nm,drag_Nm,capacity_Nm,clutch_Nm,slip_rad_s,slip_J,locked,front_Nm,rear_Nm,road_N,brake_J,stored_J,limit_J,speed_m_s,contact\n");
+			int32 I = 0;
+			for (const auto& Row : Rows)
+			{
+				const auto& S = Row.State;
+				const auto& U = Row.Input;
+				FString Events;
+				for (int32 J=0; J<Row.Count; ++J) Events.AppendChar(TEXT("UDIK")[int32(Row.Edges[J])]);
+				++I;
+				Csv += FString::Printf(TEXT("mt07-manual-1,%d,%.8f,%d,%llu,%d,%s,%.6f,%.6f,%.6f,%.6f,%d,%.8f,%d,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.8f,%d\n"),
+					I, I/120., Row.Reset, U.Sequence, U.bValid, *Events, U.Throttle, U.Clutch, U.FrontBrake, U.RearBrake,
+					S.Gear, S.Ratio, S.bRunning, S.Rpm, S.Omega, S.bCut, S.DriveNm, S.IdleNm, S.StarterNm,
+					S.DragNm, S.CapacityNm, S.ClutchNm, S.SlipRadSec, S.SlipJ, S.bLocked, S.FrontNm, S.RearNm,
+					S.RoadForceN, S.BrakeJ, S.StoredJ, S.LimitJ, Row.Speed, Row.bContact);
+			}
+			return FFileHelper::SaveStringToFile(Csv, *(FPaths::ProjectSavedDir()/TEXT("Automation/ManualRide.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		}
+
+		void Finish(const TCHAR* Reason = nullptr)
+		{
+			if (Rows.Num() && !Save()) Reason = TEXT("trace write");
+			if (Reason)
+			{
+				UE_LOG(LogTemp, Error, TEXT("ManualTest FAILED phase=%d time=%.3f %s"), int32(Phase), Time, Reason);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Display, TEXT("ManualTest PASSED failures=0 loops=%d samples=%d lost=%d"), Loops, Rows.Num(), Lost);
+			}
+			Phase = EPhase::Complete;
+			FPlatformMisc::RequestExitWithStatus(false, Reason ? 1 : 0);
+		}
+
+		void Tick(UWorld* W, float Dt)
+		{
+			Time += Dt;
+			if (Phase == EPhase::Complete || (Phase == EPhase::Init && Time < 2.)) return;
+			auto* PC = Cast<ARiderController>(W->GetFirstPlayerController());
+			auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+			if (!Bike || !Bike->GetRide().IsManual() || !Bike->IsFlint()) return Finish(TEXT("map, mode or possession"));
+			auto& Ride = Bike->TestRide();
+			const auto& S = Ride.Shaft();
+			const auto& U = Ride.GetCommands();
+			const double V = Ride.GetSpeedKmh()/3.6;
+			if (Time > 7. || Ride.IsBlocked() || Bike->OffRoute() || Lost)
+			{
+				UE_LOG(LogTemp, Display, TEXT("ManualTest gear=%d rpm=%.1f v=%.3f pull=%.3f throttle=%.3f valid=%d locked=%d callbacks=%d"),
+					S.Gear, S.Rpm, V, U.Clutch, U.Throttle, U.bValid, S.bLocked, Bike->VoiceCallbacks());
+				return Finish(TEXT("timeout, collision or trace overflow"));
+			}
+			auto Key = [&](FKey K, bool Down)
+			{
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, Down ? IE_Pressed : IE_Released, Down ? 1.f : 0.f));
+			};
+			auto Tap = [&](FKey K){ Key(K,true); Key(K,false); };
+			auto Capture = [&](const TCHAR* Name)
+			{
+				if (bLive && bCapture && Loops == 0) FScreenshotRequest::RequestScreenshot(Name, false, true);
+			};
+			switch (Phase)
+			{
+			case EPhase::Init:
+				if (S.Gear || V || !S.bRunning || !U.bValid || !PC->GetTuning()) return Finish(TEXT("initial neutral"));
+				if (!bLive && (!VerifyManualDrive() || !VerifyEngineVoice())) return Finish(TEXT("model checks"));
+				Rows.Reserve(7200);
+				InitialHitches = Ride.GetDroppedFrames();
+				Ride.ManualRecorder = [this,Bike](const UAssistedRide& R, TConstArrayView<ERiderEvent> Edges)
+				{
+					if (Rows.Num() == 7200) { ++Lost; return; }
+					auto& Row = Rows.AddDefaulted_GetRef();
+					Row.State = R.Shaft();
+					Row.Input = R.GetCommands();
+					Row.Speed = R.GetSpeedKmh()/3.6;
+					Row.Reset = Bike->GetResetCount();
+					Row.bContact = R.IsBlocked();
+					Row.Count = Edges.Num();
+					for (int32 I=0; I<Row.Count; ++I) Row.Edges[I] = Edges[I];
+				};
+				UE_LOG(LogTemp, Display, TEXT("ManualTest manual FlintBend balance=1 steeringAssist=1 dt=%.5f callbacks=%d"), Dt, Bike->VoiceCallbacks());
+				Capture(TEXT("ManualReady"));
+				Key(EKeys::C,true); Next(EPhase::Pull); break;
+			case EPhase::Pull:
+				if (U.Clutch == 1.f) { Tap(EKeys::Q); Next(EPhase::First); }
+				break;
+			case EPhase::First:
+				if (S.Gear == 1 && !S.ShiftSteps && Time>.18)
+				{
+					Key(EKeys::T,true); Key(EKeys::C,false); Next(Loops ? EPhase::Open : EPhase::Feed);
+				}
+				break;
+			case EPhase::Feed:
+				if (U.Clutch < .59f && S.ClutchNm > 0. && U.Throttle > .1f)
+				{
+					Key(EKeys::X,true); Next(EPhase::Feather);
+				}
+				break;
+			case EPhase::Feather:
+				if (Time > .2)
+				{
+					if (U.Clutch < .45f || S.SlipJ <= 0. || !S.bRunning) return Finish(TEXT("hold friction zone"));
+					Capture(TEXT("ManualBite"));
+					Key(EKeys::X,false); Next(EPhase::Open);
+				}
+				break;
+			case EPhase::Open:
+				bSlip |= S.SlipJ > 0.;
+				if (!S.bRunning) return Finish(TEXT("unexpected launch stall"));
+				if (S.bLocked && U.Clutch == 0.f && U.Throttle < .3f)
+				{
+					UE_LOG(LogTemp,Display,TEXT("ManualTest gentleLaunch held=%d rpm=%.1f mps=%.3f"), Loops==0,S.Rpm,V);
+					Key(EKeys::T,false); Key(EKeys::W,true);
+				}
+				if (S.bLocked && V > 11. && U.Throttle > .9f)
+				{
+					Key(EKeys::W,false); Key(EKeys::C,true); Next(EPhase::Up);
+				}
+				break;
+			case EPhase::Up:
+				if (Time > .13 && U.Clutch == 1.f)
+				{
+					Tap(EKeys::E); Next(EPhase::Second);
+				}
+				break;
+			case EPhase::Second:
+				if (U.Clutch == 1.f && Time > .12) { Key(EKeys::C,false); Key(EKeys::T,true); }
+				if (S.Gear == 2 && S.bLocked && U.Clutch == 0.f)
+				{
+					if (!bSlip || FMath::Abs(V*S.Ratio/.31 - S.Omega) > .01) return Finish(TEXT("second gear shaft"));
+					UE_LOG(LogTemp, Display, TEXT("ManualTest cycle=%d second rpm=%.1f mps=%.3f pos=%.3fm"), Loops+1, S.Rpm, V, Bike->RouteMetres());
+					Tap(EKeys::F3);
+					if (!PC->ShowTelemetry()) return Finish(TEXT("telemetry toggle"));
+					Capture(TEXT("ManualSecond"));
+					Key(EKeys::T,false); Key(EKeys::SpaceBar,true); Key(EKeys::S,true); Next(EPhase::Stop);
+				}
+				break;
+			case EPhase::Stop:
+				if (!S.bRunning && V==0. && S.FrontNm>0. && S.RearNm>0.)
+				{
+					Capture(TEXT("ManualStall"));
+					Tap(EKeys::F3);
+					Key(EKeys::C,true); Next(EPhase::Stalled);
+				}
+				break;
+			case EPhase::Stalled:
+				if (Time>.25 && U.Clutch == 1.f) { Tap(EKeys::I); Next(EPhase::Start); }
+				break;
+			case EPhase::Start:
+				if (S.bRunning && S.Rpm>1200. && V==0.)
+				{
+					Key(EKeys::C,false); Key(EKeys::SpaceBar,false); Key(EKeys::S,false); Key(EKeys::R,true);
+					Next(EPhase::Reset);
+				}
+				break;
+			case EPhase::Reset:
+				if (Bike->GetResetCount()>Loops)
+				{
+					Key(EKeys::R,false);
+					if (U.bValid && !S.Gear && !V && S.Rpm==1350.)
+					{
+						if (++Loops<2) { bSlip=false; Key(EKeys::C,true); Next(EPhase::Pull); break; }
+						Tap(EKeys::K);
+						Next(EPhase::Kill);
+					}
+				}
+				break;
+			case EPhase::Kill:
+				if (Time>.15)
+				{
+					if (S.bRunning || !S.bKilled || !PC->Events.NeedsArm()) return Finish(TEXT("kill latch"));
+					Tap(EKeys::I); Next(EPhase::Arm);
+				}
+				break;
+			case EPhase::Arm:
+				if (Time>.15)
+				{
+					if (S.bRunning || S.CrankSteps || !U.bValid) return Finish(TEXT("rearm cannot start"));
+					Tap(EKeys::I); Next(EPhase::Restart);
+				}
+				break;
+			case EPhase::Restart:
+				if (Time>.45 && S.bRunning && S.Rpm>1300. && !V)
+				{
+					Ride.ManualRecorder = {};
+					UE_LOG(LogTemp,Display,TEXT("ManualTest callbacks=%d cappedFrames=%d startup=%d"),Bike->VoiceCallbacks(), Ride.GetDroppedFrames(), InitialHitches);
+					Finish(bLive ? (Bike->VoiceCallbacks() > 0 ? nullptr : TEXT("audio mixer silent")) :
+						(Ride.GetDroppedFrames() ? TEXT("fixed steps lost") : nullptr));
+				}
+				break;
+			default: break;
+			}
+		}
+	};
+}
+
+void StartManualVerification(APracticeGameMode* Mode)
+{
+	auto Test = MakeShared<ManualTest::FRun>();
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float Dt)
+	{
+		if (World == Mode->GetWorld()) Test->Tick(World,Dt);
+	});
+}
+#endif

@@ -6,7 +6,8 @@
 #include "RideUnits.h"
 
 FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, const FString& Root)
-	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
+	: Owner(&Bike), Rider(&Controller), Folder(Root), Store(Root, Bike.GetRide().IsManual() ? ETuningSchema::ManualV3 :
+		Bike.GetRide().IsMT07() ? ETuningSchema::MT07V2 : ETuningSchema::LegacyV1)
 {
 	auto& Ride = *Bike.Ride;
 	// Actors can survive reassignment. Read EditDefaultsOnly data from the class templates,
@@ -34,6 +35,19 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 	}
 	Bind(Drive, TEXT("FrontBrakeMps2"), TEXT("Front brake"), TEXT("ft/s²"), TEXT("Stopping strength on Space."), Ride.FrontDeceleration, DefaultRide.FrontDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Drive, TEXT("RearBrakeMps2"), TEXT("Rear brake"), TEXT("ft/s²"), TEXT("Stopping strength on S. Both brakes add up."), Ride.RearDeceleration, DefaultRide.RearDeceleration, .1f, 10, .1f, 1.f, RideUnits::FeetPerMetre);
+
+	if (Ride.IsManual())
+	{
+		const auto& FactorySettings = DefaultRide.Manual.Settings;
+		auto& Settings = Ride.Manual.Settings;
+		// First bite always occurs at a higher pull percentage than full capacity.
+		Bind(Clutch, TEXT("BitePullPercent"), TEXT("First bite"), TEXT("%"), TEXT("Higher bites sooner as you let go."), Settings.BitePull, FactorySettings.BitePull, 50, 95, 1, 100);
+		Bind(Clutch, TEXT("FullPullPercent"), TEXT("Full capacity"), TEXT("%"), TEXT("Lower widens the friction zone."), Settings.FullPull, FactorySettings.FullPull, 5, 45, 1, 100);
+		Bind(Clutch, TEXT("CapacityNm"), TEXT("Clutch torque limit"), TEXT("lb-ft"), TEXT("Maximum torque at the crank."), Settings.CapacityNm, FactorySettings.CapacityNm, 50, 160, .5f, 1.f, .73756215f);
+		Bind(Clutch, TEXT("StallRpm"), TEXT("Stall threshold"), TEXT("rpm"), TEXT("Higher makes stalling easier."), Settings.StallRpm, FactorySettings.StallRpm, 400, 1000, 25);
+		Bind(Clutch, TEXT("ClutchReleaseSeconds"), TEXT("Key release time"), TEXT("s"), TEXT("Time to release after letting go of C."), Controller.ClutchReleaseSeconds, DefaultController.ClutchReleaseSeconds, .08f, 4, .05f);
+		Bind(Clutch, TEXT("EngineVolumePercent"), TEXT("Engine volume"), TEXT("%"), TEXT("Zero mutes the engine on this ride."), Ride.Volume, DefaultRide.Volume, 0, 100, 1, 100);
+	}
 
 	Bind(Handling, TEXT("TurnRadiusM"), Ride.IsMT07() ? TEXT("Base turning radius") : TEXT("Turning radius"), TEXT("ft"), TEXT("Lower for tighter low-speed turns."), Ride.TurnRadius, DefaultRide.TurnRadius, 2, 30, .1f, 1.f, RideUnits::FeetPerMetre);
 	Bind(Handling, TEXT("YawLimitDegPerSec"), TEXT("Turn rate limit"), TEXT("°/s"), TEXT("Higher allows sharper turns at speed."), Ride.MaxYawRate, DefaultRide.MaxYawRate, 10, 90, 1);

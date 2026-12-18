@@ -4,6 +4,7 @@ param(
     [switch]$Tuning,
     [switch]$Inputs,
     [switch]$LegacyRide,
+    [switch]$ManualRide,
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,8 @@ $project = Join-Path $root 'MotorcycleSimulator.uproject'
 if (($Views -and $Tuning) -or ($Inputs -and $Tuning)) { throw 'Run tuning separately.' }
 $mode = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } elseif ($Views) { 'RideViews' } else { 'RideTest' }
 $marker = if ($Inputs) { 'InputTest' } elseif ($Tuning) { 'TuningTest' } else { 'RideTest' }
-$prefix = if ($LegacyRide) { "$mode-Legacy" } else { $mode }
+if ($ManualRide -and (!$Tuning -or $LegacyRide)) { throw 'Use -ManualRide with -Tuning only.' }
+$prefix = if ($LegacyRide) { "$mode-Legacy" } elseif ($ManualRide) { "$mode-Manual" } else { $mode }
 $log = Join-Path $root "Saved\Logs\$prefix-$Rate.log"
 $options = if ($Tuning -or ($Inputs -and $Views)) {
     '-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900', '-seconds=30'
@@ -24,6 +26,7 @@ $options = if ($Tuning -or ($Inputs -and $Views)) {
     '-nullrhi', '-seconds=450'
 }
 if ($LegacyRide) { $options += '-LegacyRide' }
+if ($ManualRide) { $options += '-ManualRide' }
 if ($Inputs -and $Views) { $options += '-ControllerBench' }
 
 $started = Get-Date
@@ -39,6 +42,7 @@ if ($Views -or $Tuning) {
     $images = Get-ChildItem (Join-Path $root 'Saved\Screenshots') -Recurse -Filter '*.png' |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
     $captures = if ($Inputs) { 'ControllerBench' } elseif ($Tuning) { 'TuningMenu' } else { 'HelmetCenter', 'HelmetLeft', 'HelmetRight', 'HelmetMoving', 'BikeProfile', 'BikeFront', 'BikeRear' }
+    if ($ManualRide) { $captures = @('TuningMenu','TuningClutch','TuningHandling') }
     foreach ($name in $captures) {
         if (!($images.Name -like "$name*.png")) { throw "Missing $name capture" }
     }

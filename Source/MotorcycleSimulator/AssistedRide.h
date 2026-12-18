@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "RiderCommands.h"
 #include "MT07Drive.h"
+#include "ManualDrive.h"
 #include "AssistedSteering.h"
 #include "RideUnits.h"
 #include "AssistedRide.generated.h"
@@ -17,8 +18,12 @@ class MOTORCYCLESIMULATOR_API UAssistedRide : public UActorComponent
 public:
 	UAssistedRide();
 	bool IsMT07() const { return bMT07; }
-	int32 GetGear() const { return bMT07 ? MT07.GetGear() : -1; }
-	float GetRpm() const { return bMT07 ? MT07.GetRpm() : 0.f; }
+	bool IsManual() const { return bManual; }
+	const FManualState& Shaft() const { return Manual.State; }
+	const FManualSettings& Setup() const { return Manual.Settings; }
+	float AudioVolume() const { return Volume; }
+	int32 GetGear() const { return bManual ? Shaft().Gear : bMT07 ? MT07.GetGear() : -1; }
+	float GetRpm() const { return bManual ? float(Shaft().Rpm) : bMT07 ? MT07.GetRpm() : 0.f; }
 	void Reset(const FTransform& Start);
 	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events);
 
@@ -33,14 +38,21 @@ public:
 		Commands = {};
 		Speed = LeanDegrees = 0.f;
 		MT07.Reset();
+		Manual.Reset();
 		Steering.Reset();
 		bBlocked = true;
 	}
 	int32 GetDroppedFrames() const { return DroppedFrames; }
+#if WITH_DEV_AUTOMATION_TESTS
+	TFunction<void(const UAssistedRide&, TConstArrayView<ERiderEvent>)> ManualRecorder;
+#endif
 
 private:
 	friend class FRideTuning;
 	bool bMT07 = true;
+	bool bManual = false;
+	FManualDrive Manual;
+	float Volume = .45f;
 	FMT07Drive MT07;
 	FAssistedSteering Steering;
 

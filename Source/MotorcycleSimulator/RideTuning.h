@@ -6,7 +6,7 @@
 class AMotorcyclePawn;
 class ARiderController;
 
-enum class ETuningPage : uint8 { Drive, Handling, Helmet };
+enum class ETuningPage : uint8 { Drive, Handling, Helmet, Clutch };
 
 struct FTuningField
 {

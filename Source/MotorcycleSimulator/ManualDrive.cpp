@@ -1,0 +1,137 @@
+#include "ManualDrive.h"
+#include "MT07Reference.h"
+
+namespace ManualGearbox
+{
+	constexpr double RpmPerRadSec = 30. / UE_DOUBLE_PI;
+	constexpr int32 ShiftDuration = 12, StallDuration = 12, StarterDuration = 36;
+
+	void Process(FManualState& S, const FRiderCommands& Input, ERiderEvent Event, double V, float Open)
+	{
+		if (Event == ERiderEvent::Kill)
+		{
+			S.bKilled = true;
+			S.bRunning = false;
+			S.CrankSteps = S.StallSteps = 0;
+			S.Omega = S.Rpm = 0.;
+			S.bNeedClutch = S.Gear != 0;
+			return;
+		}
+		if (!Input.bValid) return;
+		if (Event == ERiderEvent::Start)
+		{
+			if (!S.bRunning && !S.CrankSteps && (!S.Gear || Input.Clutch >= Open))
+			{
+				S.CrankSteps = StarterDuration;
+				S.bKilled = false;
+			}
+			else ++S.Rejected;
+			return;
+		}
+		// Full pedal strokes bypass neutral in motion. At walking speed use a
+		// separate stroke through neutral in either direction.
+		const bool bUp = Event == ERiderEvent::Up;
+		int32 Target = S.Gear + (bUp ? 1 : -1);
+		if (!S.Gear) Target = bUp ? 2 : 1;
+		else if (V < 2. && ((S.Gear == 1 && bUp) || (S.Gear == 2 && !bUp))) Target = 0;
+		if (Input.Clutch < Open || S.ShiftSteps || S.CrankSteps || (S.Gear == 1 && !bUp) || Target < 0 || Target > 6 ||
+			(Target && V * MT07::RadPerMetre(Target) * RpmPerRadSec > 10000.))
+		{
+			++S.Rejected;
+			return;
+		}
+		S.Gear = Target;
+		S.ShiftSteps = ShiftDuration;
+	}
+}
+
+double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events)
+{
+	using namespace ManualGearbox;
+	constexpr double Dt = FEngineModel::StepSeconds;
+	FManualState& S = State;
+	const FManualSettings& P = Settings;
+	if (!FMath::IsFinite(V) || V < 0.) { Reset(); return 0.; }
+	for (float Value : {Input.Throttle, Input.Clutch, Input.FrontBrake, Input.RearBrake})
+	{
+		if (!(Value >= 0.f && Value <= 1.f)) return Step(V, FRiderCommands{}, Events);
+	}
+	const float Open = FMath::Max(.8f, P.BitePull);
+	if (!Input.bValid)
+	{
+		S.bNeedClutch = S.Gear != 0;
+		S.CrankSteps = 0;
+	}
+	else if (Input.Clutch >= Open) S.bNeedClutch = false;
+	for (ERiderEvent Event : Events)
+	{
+		Process(S, Input, Event, V, Open);
+		if (Event == ERiderEvent::Kill) break;
+	}
+	if (S.CrankSteps && S.Gear && Input.Clutch < Open) S.CrankSteps = 0;
+	const bool bStarting = S.CrankSteps > 0;
+	const double U = Input.bValid && S.bRunning ? Input.Throttle : 0.;
+	S.bCut = S.bRunning && (S.bCut ? S.Rpm > Engine.ResumeRpm : S.Rpm >= Engine.CutRpm);
+	S.DragNm = S.bRunning || bStarting ? Engine.DragNm(S.Rpm) : 0.;
+	S.DriveNm = S.IdleNm = S.StarterNm = 0.;
+	if (S.bRunning && !S.bCut)
+	{
+		S.DriveNm = U * (P.DriveScale * Engine.FullThrottleNm(S.Rpm) + S.DragNm);
+		const double Correction = Engine.DragNm(Engine.IdleRpm) + .02 * (Engine.IdleRpm - S.Rpm);
+		S.IdleNm = (1. - U) * FMath::Clamp(Correction, 0., 20.);
+	}
+	else if (bStarting)
+	{
+		// A bounded starter drives the free shaft. Abort if the lever is released in gear.
+		S.StarterNm = S.DragNm + Engine.InertiaKgM2 * Engine.IdleRpm / (RpmPerRadSec * Dt * StarterDuration);
+		if (!--S.CrankSteps) S.bRunning = true;
+	}
+
+	const double Mass = MT07::CurbKg + P.RiderKg;
+	const double M = Mass + MT07::WheelsKg;
+	const double J = Engine.InertiaKgM2;
+	const double K = S.Gear ? MT07::RadPerMetre(S.Gear) : 0.;
+	S.Ratio = K * MT07::RadiusM;
+	S.FrontNm = M * P.FrontDecel * Input.FrontBrake * MT07::RadiusM;
+	S.RearNm = M * P.RearDecel * Input.RearBrake * MT07::RadiusM;
+	const double Brakes = (S.FrontNm + S.RearNm) / MT07::RadiusM;
+	S.RoadForceN = Mass * 9.81 * MT07::Rolling + .5 * 1.225 * MT07::CdAreaM2 * V * V
+		+ M * (1. - U) * P.CoastDecel;
+	const double FreeV = V - Dt * (Brakes + S.RoadForceN) / M;
+	const double FreeOmega = FMath::Max(0., S.Omega + Dt * (S.DriveNm + S.IdleNm + S.StarterNm - S.DragNm) / J);
+	const bool bConnect = S.Gear && !S.ShiftSteps && Input.bValid && S.bRunning && !bStarting && !S.bNeedClutch;
+	if (S.ShiftSteps) --S.ShiftSteps;
+	const double Release = FMath::Clamp((P.BitePull - Input.Clutch) / (P.BitePull - P.FullPull), 0.f, 1.f);
+	S.CapacityNm = bConnect ? P.CapacityNm * Release * Release : 0.;
+
+	// Solve the impulse that would synchronize both shafts in this step.
+	// Use crank-side torque and reflect the reaction through the signed power path.
+	const double Limit = FMath::Min(V + Dt*P.AccelerationLimit, FMath::Max(double(P.SpeedLimit), V - Dt*P.AccelerationLimit));
+	const double Before = FreeOmega - K * FMath::Clamp(FreeV, 0., Limit);
+	const double Reaction = K * (Before >= 0. ? MT07::Efficiency : 1./MT07::Efficiency);
+	const double CoupledImpulse = (FreeOmega - K * FreeV) / (1./J + K * Reaction / M);
+	const double LockedV = FMath::Clamp(FreeV + Reaction * CoupledImpulse / M, 0., Limit);
+	const double Need = (FreeOmega - K * LockedV) * J;
+	const double Impulse = FMath::Clamp(Need, -Dt * S.CapacityNm, Dt * S.CapacityNm);
+	S.ClutchNm = Impulse / Dt;
+	const double RawV = FreeV + Impulse * Reaction / M;
+	const double Next = FMath::Clamp(RawV, 0., Limit);
+	S.Omega = FMath::Max(0., FreeOmega - Impulse / J);
+	S.SlipRadSec = K ? S.Omega - K * Next : 0.;
+	S.bLocked = S.CapacityNm > 0. && FMath::Abs(S.SlipRadSec) < 1.e-6;
+	S.SlipJ = Impulse * (Before + S.SlipRadSec) * .5;
+	S.LimitJ = RawV > Limit ? .5 * M * (RawV*RawV - Limit*Limit) : 0.;
+	// Scale work for the last partial stop step. A brake holding at rest does no work.
+	const double Fraction = RawV < 0. ? V / (V - RawV) : 1.;
+	S.BrakeJ = Brakes * .5 * (V + Next) * Dt * Fraction;
+	S.Rpm = S.Omega * RpmPerRadSec;
+	S.StallSteps = S.bRunning && S.Rpm < P.StallRpm ? S.StallSteps + 1 : 0;
+	if (S.StallSteps >= StallDuration || (!S.bRunning && !bStarting))
+	{
+		S.bRunning = S.bLocked = false;
+		S.Omega = S.Rpm = 0.;
+		S.SlipRadSec = -K * Next;
+	}
+	S.StoredJ = .5 * (M * Next * Next + J * S.Omega * S.Omega);
+	return Next;
+}

@@ -97,8 +97,9 @@ void APracticeHUD::DrawHUD()
 	Label(TEXT("mph"), 100, 49, White);
 	if (Ride.IsMT07())
 	{
-		Label(TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
-		Label(FString::Printf(TEXT("G%d    %d RPM"), Ride.GetGear(), FMath::RoundToInt(Ride.GetRpm())),
+		Label(Ride.IsManual() ? TEXT("MT-07   /   MANUAL") : TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
+		const FString Gear = Ride.GetGear() ? FString::Printf(TEXT("G%d"), Ride.GetGear()) : TEXT("N");
+		Label(FString::Printf(TEXT("%s    %d RPM"), *Gear, FMath::RoundToInt(Ride.GetRpm())),
 			145, 51, Ride.GetRpm() >= 8500.f ? Amber : White, .9f);
 	}
 	else Label(TEXT("ASSIST ON"), 166, 48, Mint);
@@ -111,6 +112,40 @@ void APracticeHUD::DrawHUD()
 	Meter(TEXT("DRIVE"), 40, Input.Throttle, Mint);
 	Meter(TEXT("FRONT"), 115, Input.FrontBrake, Amber);
 	Meter(TEXT("REAR"), 190, Input.RearBrake, Amber);
+
+	if (Ride.IsManual() && !Rider->IsTuningOpen())
+	{
+		const auto& Shaft = Ride.Shaft();
+		const auto& Setup = Ride.Setup();
+		const float Y = Canvas->SizeY/S - 150.f;
+		const float X = 40.f;
+		const FLinearColor Pale(.57f,.71f,.79f);
+		const FLinearColor Coral(1.f,.28f,.18f);
+		const bool bStop = !Shaft.bRunning && !Shaft.CrankSteps;
+		const TCHAR* Status = Shaft.CrankSteps ? TEXT("STARTING") : bStop ? (Shaft.bKilled ? TEXT("ENGINE OFF") : TEXT("STALLED")) :
+			Shaft.bNeedClutch ? TEXT("INHIBITED") : !Shaft.Gear ? TEXT("NEUTRAL") : Shaft.ShiftSteps ? TEXT("SHIFTING") :
+			Shaft.bCut ? TEXT("RPM CUT") : Shaft.bLocked ? TEXT("LOCKED") : Shaft.CapacityNm > 0. ? TEXT("SLIPPING") : TEXT("OPEN");
+		const FLinearColor Accent = bStop ? Coral : (Shaft.bNeedClutch || Shaft.bCut || Shaft.SlipJ>0.) ? Amber : Mint;
+		DrawRect(Dark,24*S,Y*S,244*S,126*S);
+		DrawRect(Accent,24*S,Y*S,4*S,126*S);
+		Label(Status,X,Y+10,Accent,1.f);
+		Label(FString::Printf(TEXT("Pull  %3.0f%%"),Input.Clutch*100),175,Y+10,White,.95f);
+		DrawRect(FLinearColor(.12f,.19f,.24f),X*S,(Y+38)*S,210*S,7*S);
+		DrawRect(FLinearColor(.04f,.54f,.40f),(X+210*(1-Setup.BitePull))*S,(Y+38)*S,
+			210*(Setup.BitePull-Setup.FullPull)*S,7*S);
+		DrawRect(White,(X+210*(1-Input.Clutch)-1.5f)*S,(Y+34)*S,3*S,15*S);
+		Label(TEXT("Pulled"),X,Y+51,Pale,.8f);
+		Label(TEXT("Friction zone"),110,Y+51,Mint,.8f);
+		Label(TEXT("Released"),205,Y+51,Pale,.8f);
+		const TCHAR* Hint = Ride.IsBlocked() ? TEXT("R   Recover motorcycle") :
+			Rider->Events.NeedsArm() ? TEXT("Release all, tap I to rearm") :
+			bStop ? (Shaft.Gear ? TEXT("Hold C, tap I to restart") : TEXT("Tap I to restart")) :
+			Shaft.bNeedClutch ? TEXT("Pull clutch to reconnect") :
+			!Shaft.Gear ? TEXT("Hold C, tap Q for first") :
+			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
+		Label(Hint,X,Y+76,White,.95f);
+		Label(TEXT("T   Light throttle      X   Hold pull"),X,Y+99,Pale,.86f);
+	}
 
 	FString Prompt = TEXT("01   Right turn");
 	bool bRouteWarning = false;
@@ -214,7 +249,9 @@ void APracticeHUD::DrawHUD()
 				Input.Clutch * 100, Input.bValid ? TEXT("READY") : TEXT("LOCK")), 40, 325, Mint, .9f);
 			const uint32* D = Rider->Events.Delivered;
 			Label(FString::Printf(TEXT("Up %u    Down %u    Start %u    Cut %u"), D[0], D[1], D[2], D[3]), 40, 346, White, .82f);
-			Label(Input.bMeasuredBars ? FString::Printf(TEXT("Bar input   %+.1f deg"), Input.BarDegrees) :
+			Label(Ride.IsManual() ? FString::Printf(TEXT("Clutch %+.1f lb-ft    Slip %.0f rpm"),
+				Ride.Shaft().ClutchNm*.737562, FMath::Abs(Ride.Shaft().SlipRadSec)*30./UE_DOUBLE_PI) :
+				Input.bMeasuredBars ? FString::Printf(TEXT("Bar input   %+.1f deg"), Input.BarDegrees) :
 				TEXT("Requests only   /   auto shifts"), 40, 367, Mint, .9f);
 		}
 		if (Tune->HasError() && !Rider->IsTuningOpen())

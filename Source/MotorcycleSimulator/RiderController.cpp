@@ -34,7 +34,7 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 	FString Directory = FPaths::ProjectSavedDir() / TEXT("Tuning");
 	const TCHAR* Args = FCommandLine::Get();
-	if (FParse::Param(Args, TEXT("TuningTest")))
+	if (FParse::Param(Args, TEXT("TuningTest")) || FParse::Param(Args, TEXT("ManualTest")))
 	{
 		Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Tuning") / FGuid::NewGuid().ToString();
 	}
@@ -42,7 +42,8 @@ void ARiderController::OnPossess(APawn* InPawn)
 	{
 		return; // Regression runs always use factory values and never touch rider files.
 	}
-	if (Bike->GetRide().IsMT07()) Directory /= TEXT("MT07");
+	if (Bike->GetRide().IsManual()) Directory /= TEXT("Manual");
+	else if (Bike->GetRide().IsMT07()) Directory /= TEXT("MT07");
 	Tuning = MakeShared<FRideTuning>(*Bike, *this, Directory);
 }
 
@@ -237,6 +238,7 @@ void ARiderController::RequireNeutral()
 	Events.Clear(false);
 	KeyMask = PadMask = 0;
 	bResetHeld = false;
+	KeyPull = 0.f;
 	Throttle = 0.f;
 	Steer = 0.f;
 }
@@ -259,7 +261,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	Commands.bValid = true;
 	Commands.SampleTimeSeconds = FPlatformTime::Seconds();
 
-	const float Drive = FMath::Clamp(Input->GetActionValue(ThrottleAction).Get<float>(), 0.f, 1.f);
+	float Drive = FMath::Clamp(Input->GetActionValue(ThrottleAction).Get<float>(), 0.f, 1.f);
 	const float Front = FMath::Clamp(Input->GetActionValue(FrontBrakeAction).Get<float>(), 0.f, 1.f);
 	const float Rear = FMath::Clamp(Input->GetActionValue(RearBrakeAction).Get<float>(), 0.f, 1.f);
 	const float Turn = FMath::Clamp(Input->GetActionValue(SteerAction).Get<float>(), -1.f, 1.f);
@@ -268,9 +270,18 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	const bool bResetDown = Input->GetActionValue(ResetAction).Get<bool>();
 
 	Commands.Clutch = FMath::Clamp(Input->GetActionValue(ClutchAction).Get<float>(), 0.f, 1.f);
+	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	if (Bike && Bike->GetRide().IsManual())
+	{
+		// Digital lever only. Calibrated hardware replaces this level below.
+		if (Commands.Clutch > 0.f) KeyPull = 1.f;
+		else if (!IsInputKeyDown(EKeys::X))
+			KeyPull = FMath::Max(0.f, KeyPull - FMath::Min(DeltaSeconds, 8.f/120.f) / ClutchReleaseSeconds);
+		Commands.Clutch = KeyPull;
+		if (IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
+	}
 	Throttle = Events.Awaiting() ? 0.f : FMath::FInterpConstantTo(Throttle, Drive, DeltaSeconds, ThrottleUnitsPerSecond);
 	// Only the legacy ride uses a frame-based steering ramp. MT-07 assistance runs at 120 Hz.
-	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	Steer = Bike && Bike->GetRide().IsMT07() ? Turn : FMath::FInterpConstantTo(Steer, Turn, DeltaSeconds, SteerUnitsPerSecond);
 	Commands.bSteeringValid = true;
 	Commands.Throttle = Throttle;

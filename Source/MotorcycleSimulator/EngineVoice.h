@@ -1,0 +1,43 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "EngineVoice.generated.h"
+
+class UAudioComponent;
+
+// Per-bike procedural source. The audio generator retains only the shared controls.
+UCLASS(Transient)
+class UEnginePulseWave final : public USoundWaveProcedural
+{
+	GENERATED_BODY()
+
+public:
+	TSharedPtr<struct FEngineVoiceFeed, ESPMode::ThreadSafe> Feed;
+	virtual ISoundGeneratorPtr CreateSoundGenerator(const FSoundGeneratorInitParams& InParams) override;
+	virtual Audio::EAudioMixerStreamDataFormat::Type GetGeneratedPCMDataFormat() const override;
+};
+
+UCLASS()
+class UEngineVoice final : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	// Rpm from the last completed step, throttle and volume 0..1, load -1 (overrun) to +1.
+	void UpdateVoice(float Rpm, float Throttle, float Load, bool bRunning, bool bPaused, float Volume);
+	int32 RenderCount() const;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UEnginePulseWave> Wave;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Player;
+};
+
+#if WITH_DEV_AUTOMATION_TESTS
+bool VerifyEngineVoice();
+#endif

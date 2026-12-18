@@ -72,12 +72,13 @@ void SRideTuning::Construct(const FArguments& Args)
 	using namespace RidePanel;
 	Model = Args._Model;
 	Rider = Args._Rider;
+	const bool bManual = Model->GetSchema() == ETuningSchema::ManualV3;
 	auto Tabs = SNew(SHorizontalBox);
 	auto Tab = [&](const TCHAR* Title, ETuningPage Page, bool bPresets = false)
 	{
 		Tabs->AddSlot().FillWidth(1).Padding(0,0,4,0)
 		[
-			SNew(SButton).Tag(FName(Title)).ButtonStyle(Style(false)).ContentPadding(8).HAlign(HAlign_Center)
+			SNew(SButton).Tag(FName(Title)).ButtonStyle(Style(false)).ContentPadding(FMargin(bManual ? 3 : 8,8)).HAlign(HAlign_Center)
 			.OnClicked_Lambda([this, Page, bPresets]
 			{
 				if (bPresets) ShowPresets();
@@ -94,6 +95,7 @@ void SRideTuning::Construct(const FArguments& Args)
 		];
 	};
 	Tab(TEXT("Drive & brakes"), ETuningPage::Drive);
+	if (bManual) Tab(TEXT("Clutch"), ETuningPage::Clutch);
 	Tab(TEXT("Handling"), ETuningPage::Handling);
 	Tab(TEXT("Helmet"), ETuningPage::Helmet);
 	Tab(TEXT("Presets"), ETuningPage::Drive, true);
@@ -114,7 +116,8 @@ void SRideTuning::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Label(Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
+							+ SVerticalBox::Slot().AutoHeight()[ Label(bManual ? TEXT("MT-07 manual tuning") :
+								Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 							[
 								SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Mint)
@@ -137,12 +140,18 @@ void SRideTuning::Construct(const FArguments& Args)
 						.Text_Lambda([this]
 						{
 							if (bLibrary) return FText::FromString(TEXT("Named presets keep a copy of all settings and your notes."));
+							if (CurrentPage == ETuningPage::Clutch)
+							{
+								const float Span = Model->Get(TEXT("BitePullPercent")) - Model->Get(TEXT("FullPullPercent"));
+								return FText::FromString(FString::Printf(TEXT("Friction zone    /    %.1f%% of lever travel    /    %.2f s during a full key release"),
+									Span, .01f * Span * Model->Get(TEXT("ClutchReleaseSeconds"))));
+							}
 							if (CurrentPage == ETuningPage::Helmet) return FText::FromString(TEXT("Camera changes preview immediately. Zero roll keeps the horizon level."));
 							if (CurrentPage == ETuningPage::Handling)
 							{
 								const float Limit = Model->Get(TEXT("YawLimitDegPerSec"));
 								const float Radius = Model->Get(TEXT("TurnRadiusM"));
-								if (Model->GetSchema() == ETuningSchema::MT07V2)
+								if (Model->GetSchema() != ETuningSchema::LegacyV1)
 								{
 									const float ParkingFt = Radius * RideUnits::FeetPerMetre / (1.f + Model->Get(TEXT("ParkingBoostPercent")) * .01f);
 									return FText::FromString(FString::Printf(TEXT("Parking radius %.1f ft    /    95%% turn-in %.2f s    /    95%% return %.2f s"),
@@ -217,7 +226,7 @@ TSharedRef<SWidget> SRideTuning::MakeRow(const FTuningField& Field)
 {
 	using namespace RidePanel;
 	const FString Key = Field.Key;
-	const float VerticalPadding = Field.Page == ETuningPage::Handling && Model->GetSchema() == ETuningSchema::MT07V2 ? 5.f : 7.f;
+	const float VerticalPadding = Field.Page == ETuningPage::Handling && Model->GetSchema() != ETuningSchema::LegacyV1 ? 5.f : 7.f;
 	return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Tile).Padding(FMargin(10,VerticalPadding))
 	[
 		SNew(SHorizontalBox)
@@ -270,6 +279,31 @@ void SRideTuning::ShowPage(ETuningPage Page)
 	{
 		if (Field.Page == Page) List->AddSlot().Padding(0,0,0,4)[ MakeRow(Field) ];
 	}
+	if (Page == ETuningPage::Clutch)
+	{
+		using namespace RidePanel;
+		auto Band = [](FLinearColor Color)
+		{
+			return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Color);
+		};
+		List->AddSlot().Padding(10,8,10,5)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1)[ Label(TEXT("100%  Pulled in"), 10, Soft) ]
+			+ SHorizontalBox::Slot().AutoWidth()[ Label(TEXT("Friction zone"), 10, Mint, true) ]
+			+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[ Label(TEXT("Released  0%"), 10, Soft) ]
+		];
+		List->AddSlot().Padding(10,0)
+		[
+			SNew(SBox).HeightOverride(9)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return 100.f - Model->Get(TEXT("BitePullPercent")); }))[ Band(Soft) ]
+				+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return Model->Get(TEXT("BitePullPercent")) - Model->Get(TEXT("FullPullPercent")); }))[ Band(Mint) ]
+				+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return Model->Get(TEXT("FullPullPercent")); }))[ Band(Soft) ]
+			]
+		];
+	}
 	Rows->SetContent(List);
 }
 
@@ -294,7 +328,9 @@ void SRideTuning::ShowPresets()
 		List->AddSlot().Padding(0,0,0,6)
 		[ Button(Name, [this, Name] { if (Model->Load(Name)) RefreshText(); }) ];
 	}
-	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::MT07V2
+	const TCHAR* SessionPath = Model->GetSchema() == ETuningSchema::ManualV3
+		? TEXT("Session file    /    Saved/Tuning/Manual/LastSession.json")
+		: Model->GetSchema() == ETuningSchema::MT07V2
 		? TEXT("Session file    /    Saved/Tuning/MT07/LastSession.json")
 		: TEXT("Session file    /    Saved/Tuning/LastSession.json");
 	List->AddSlot().Padding(0,12)[ Label(SessionPath, 10, Soft) ];

@@ -16,6 +16,10 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
 set "MODE="
 set "MAP="
 if /I "%~1"=="flint" set "MAP=/Game/Maps/FlintBend"
+if /I "%~1"=="manual" (
+    set "MODE=-ManualRide"
+    if /I not "%~2"=="lot" set "MAP=/Game/Maps/FlintBend"
+)
 if /I "%~1"=="neutral" set "MODE=-EngineBench"
 if /I "%~1"=="legacy" set "MODE=-LegacyRide"
 if /I "%~1"=="controls" set "MODE=-ControllerBench"

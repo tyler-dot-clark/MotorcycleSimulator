@@ -592,6 +592,12 @@ void APracticeGameMode::StartPlay()
 {
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("ManualTest")))
+	{
+		extern void StartManualVerification(APracticeGameMode* Mode);
+		StartManualVerification(this);
+		return;
+	}
 	if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("FlintTest")))
 	{
 		extern void StartFlintVerification(APracticeGameMode* Mode);

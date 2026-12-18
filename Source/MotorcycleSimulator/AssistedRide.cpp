@@ -6,6 +6,8 @@
 UAssistedRide::UAssistedRide()
 {
 	bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
+	bManual = bMT07 && FParse::Param(FCommandLine::Get(), TEXT("ManualRide")) &&
+		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
 	if (bMT07)
 	{
 		DriveAcceleration = 9.f;
@@ -20,6 +22,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 {
 	Commands = {};
 	MT07.Reset();
+	Manual.Reset();
 	Steering.Reset();
 	Speed = LeanDegrees = 0.f;
 	Remainder = 0.;
@@ -54,6 +57,19 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	const float Braking = Commands.FrontBrake * FrontDeceleration + Commands.RearBrake * RearDeceleration;
 	const double YawLimit = FMath::DegreesToRadians(double(MaxYawRate));
 	float TravelCm = 0.f;
+	if (bManual)
+	{
+		// Even a zero-step frame must remember that control was lost.
+		if (!Commands.bValid && Manual.State.Gear) Manual.State.bNeedClutch = true;
+		auto& Params = Manual.Settings;
+		Params.RiderKg = MT07.RiderKg;
+		Params.DriveScale = MT07.DriveScale;
+		Params.FrontDecel = FrontDeceleration;
+		Params.RearDecel = RearDeceleration;
+		Params.CoastDecel = CoastDeceleration;
+		Params.AccelerationLimit = DriveAcceleration;
+		Params.SpeedLimit = CruiseSpeed;
+	}
 
 	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
 	{
@@ -72,6 +88,13 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		{
 			Speed = 0.f;
 			MT07.Reset();
+			Manual.Reset();
+		}
+		else if (bManual)
+		{
+			const TConstArrayView<ERiderEvent> Edges = Index == 0 && Events ?
+				TConstArrayView<ERiderEvent>(Events->Last, Events->LastCount) : TConstArrayView<ERiderEvent>();
+			Speed = float(Manual.Step(Speed, Commands, Edges));
 		}
 		else if (bMT07)
 		{
@@ -117,8 +140,16 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			{
 				Speed = 0.f;
 				MT07.Reset();
+				Manual.Reset();
 			}
 		}
+#if WITH_DEV_AUTOMATION_TESTS
+		if (ManualRecorder && bManual)
+		{
+			const int32 Num = Index == 0 && Events ? Events->LastCount : 0;
+			ManualRecorder(*this, TConstArrayView<ERiderEvent>(Num ? Events->Last : nullptr, Num));
+		}
+#endif
 		const float Target = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan(Speed * YawRate / 9.81))), -MaxLean, MaxLean);
 		LeanDegrees = FMath::FInterpTo(LeanDegrees, Target, float(Step), LeanResponsePerSecond);
 	}
