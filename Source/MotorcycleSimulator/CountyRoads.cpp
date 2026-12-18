@@ -38,11 +38,11 @@ namespace CountyRoads
 				bLocal ? FLinearColor(.159f,.152f,.131f) : A.P.Z>25. ? FLinearColor(.093f,.098f,.101f) : Tar;
 			const FLinearColor Base=FMath::Lerp(Tar,Asphalt,float(Blend))*float(.985+.031*FMath::Sin(.051*D)+Noise.FRand()*.027);
 			// Contiguous paint and tire tracks stay in the pavement plane, including on the grades.
+			const double Edge=bLocal ? 3.36 : 3.81;
 			auto Strip=[&](double L,double R,FLinearColor Color,double ZL=0.,double ZR=0.)
 			{
-				S.Quad(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,Color);
+				S.Paving(A.P+L*A.R+Up*ZL,B.P+L*B.R+Up*ZL,B.P+R*B.R+Up*ZR,A.P+R*A.R+Up*ZR,Color,{L,R,Edge});
 			};
-			const double Edge=bLocal ? 3.36 : 3.81;
 			const bool bDashed=bLocal && !bDeck && Margin>33.;
 			if (bDashed) Strip(-.17,.17,I%4==1 ? Gold*Fade : Base);
 			else
@@ -60,7 +60,7 @@ namespace CountyRoads
 					else Strip(-R,-L,Color,Drop,0.);
 				};
 				Lane(.17,2.43,Base);
-				Lane(2.43,2.86,Base*.887f);
+				Lane(2.43,2.86,County::Enhanced() ? Base : Base*.887f);
 				Lane(2.86,Edge,Base);
 				Lane(Edge,Edge+.115,bApron || bDashed ? Base : White*Fade);
 				const bool bPaved=bDeck || bTown || bApron;

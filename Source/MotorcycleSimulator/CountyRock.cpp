@@ -81,14 +81,149 @@ namespace CountyRock
 			S.Tri(Previous[I],Previous[(I+1)%Sides],Peak,Cap*Stain[I]);
 		return Faces+Sides;
 	}
+
+	// Build one folded sheet on the uphill side. Neighbouring beds share
+	// vertices, and every step retreats into the bank. No exposed undersides.
+	int32 Exposure(FFlintScene& S,const FCountyEdge& Road,double D,double Sign,
+		double HalfLength,FRandomStream& R,int32 Available)
+	{
+		const auto& Map=FCounty::Get();
+		constexpr int32 MaxBeds=6;
+		const int32 Beds=R.RandRange(3,MaxBeds);
+		const int32 Rows=2*Beds+3;
+		const double Dip=R.FRandRange(-.036f,.036f);
+		const double Phase=R.FRandRange(.1f,99.f);
+		const double Setback=R.FRandRange(10.4f,11.6f);
+		const FLinearColor Limestone=FMath::Lerp(FLinearColor(.171f,.178f,.187f),
+			FLinearColor(.277f,.257f,.218f),R.FRand());
+		// Use the same sequence of harder and softer strata throughout the cut.
+		double Thickness[MaxBeds],Total=0.;
+		FLinearColor Pigment[MaxBeds];
+		for (int32 B=0;B<Beds;++B)
+		{
+			Thickness[B]=R.FRandRange(.36f,1.47f);
+			Total+=Thickness[B];
+			Pigment[B]=FMath::Lerp(Limestone,FLinearColor(.196f,.138f,.087f),R.FRandRange(.01f,.24f))
+				*R.FRandRange(.72f,1.13f);
+		}
+
+		struct FColumn
+		{
+			FVector V[2*MaxBeds+3];
+			FVector Along,Bank,Centre;
+			float Stain;
+		};
+		TArray<FColumn> Cut;
+		Cut.Reserve(60);
+		double X=-HalfLength;
+		bool bJoint=false;
+		do
+		{
+			const auto A=Road.At(D+X);
+			auto& C=Cut.AddDefaulted_GetRef();
+			C.Bank=A.R*Sign;
+			C.Along=A.T;
+			const double Edge=FMath::SmoothStep(0.,HalfLength*.32,HalfLength-FMath::Abs(X));
+			const double Flute=.68*FMath::PerlinNoise1D(float(.14*X+Phase))+
+				.44*FMath::PerlinNoise1D(float(.48*X+Phase))+(bJoint ? .34 : 0.);
+			const FVector Toe=A.P+C.Bank*(Setback+Flute);
+			const double Ground=Map.Ground(Toe);
+			const double Rise=Map.Ground(Toe+C.Bank*7.)-Ground;
+			const double Relief=FMath::Clamp(.87+Rise*.89+Dip*X,1.,5.2);
+			// Each cross-section fits in a 3 m disc. Include a further 1.75 m
+			// allowance for the connecting triangles on curved segments.
+			C.Centre=Toe+C.Bank*3.;
+			if (Map.Clearance(C.Centre)<MinSetback+4.75 ||
+				S.Settlement(Toe) || S.Settlement(C.Centre) || S.Settlement(Toe+C.Bank*6.)) return 0;
+			if (Cut.Num()>1 && FVector::DistSquared2D(C.Centre,Cut[Cut.Num()-2].Centre)>3.5*3.5)
+				return 0;
+			C.Stain=bJoint ? R.FRandRange(.68f,.89f) : R.FRandRange(.89f,1.11f);
+			auto Point=[&](int32 I,double Recede,double Z)
+			{
+				FVector P=Toe+C.Bank*Recede;
+				P.Z=FMath::Lerp(Map.Ground(P)-.75,Ground+Z,Edge);
+				C.V[I]=P;
+			};
+			Point(0,0.,-.65);
+			double Height=0., SetIn=.09;
+			for (int32 B=0;B<Beds;++B)
+			{
+				const double H=Relief*Thickness[B]/Total;
+				Height+=H*(1.+.13*FMath::Sin(.87*X+B+Phase)+R.FRandRange(-.084f,.084f));
+				SetIn+=R.FRandRange(.04f,.26f)*H;
+				Point(2*B+1,SetIn,Height);
+				// Localized shallow erosion along the contact, with occasional
+				// broad ledges where a soft bed has weathered away.
+				SetIn+=R.FRandRange(.021f,.14f)+(B==1 ? .23*FMath::Square(FMath::Cos(.29*X+Phase)) : 0.);
+				Point(2*B+2,SetIn,Height+.032);
+			}
+			Point(Rows-2,SetIn+R.FRandRange(.45f,1.55f),Height+R.FRandRange(.1f,.38f));
+			Point(Rows-1,6.,Map.Ground(Toe+C.Bank*6.)-Ground-.72);
+			if (X>=HalfLength) break;
+			bJoint=!bJoint && R.FRand()<.25f;
+			X=FMath::Min(HalfLength,X+(bJoint ? R.FRandRange(.18f,.38f) : R.FRandRange(.81f,1.86f)));
+		} while (true);
+
+		int32 Faces=2*(Rows-1)*(Cut.Num()-1);
+		if (Faces>Available) return 0;
+		for (int32 I=1;I<Cut.Num();++I)
+		{
+			const auto& L=Cut[Sign>0. ? I-1 : I];
+			const auto& H=Cut[Sign>0. ? I : I-1];
+			for (int32 K=0;K<Rows-1;++K)
+			{
+				const FLinearColor Material=K>=Beds*2 ? FLinearColor(.123f,.125f,.086f) :
+					Pigment[K/2]*(K%2 ? .76f : 1.f);
+				const FLinearColor Tint=Material*Cut[I].Stain*R.FRandRange(.87f,1.07f);
+				S.Tri(L.V[K],H.V[K],H.V[K+1],Tint);
+				S.Tri(L.V[K],H.V[K+1],L.V[K+1],Tint);
+			}
+		}
+		// Debris fans at fracture lines, with large angular slabs near the
+		// face grading down to loose stones at the grass verge.
+		for (int32 I=2;I<Cut.Num()-2;++I)
+		{
+			const auto& C=Cut[I];
+			if (C.Stain>.9f && R.FRand()>.14f) continue;
+			const int32 Count=R.RandRange(2,3);
+			for (int32 J=0;J<Count && Faces+6*Sides<=Available;++J)
+			{
+				const double Radius=J==0 ? R.FRandRange(.52f,1.27f) : R.FRandRange(.12f,.48f);
+				FVector P=C.V[0]-C.Bank*R.FRandRange(.1f,.9f)*(J+1)+C.Along*R.FRandRange(-1.2f,1.2f);
+				P.Z=Map.Ground(P)-Radius*.094;
+				const FVector Axis=C.Along.RotateAngleAxis(R.FRandRange(-59.f,59.f),FVector::UpVector);
+				const double Height=Radius*R.FRandRange(.36f,.82f);
+				Faces+=Block(S,R,P,Axis,Radius,Radius*.69,Height,0.,Limestone*.83f,true);
+			}
+		}
+		for (int32 I=0;I<Cut.Num();I+=2) S.Reserve(Cut[I].Centre,3.8);
+		return Faces;
+	}
 }
 
 void County::BuildRock(FFlintScene& S)
 {
 	using namespace CountyRock;
+	const bool bArt=Enhanced();
+	TGuardValue<bool> Cast(S.bCastLandscapeShadows,bArt || S.bCastLandscapeShadows);
 	const FCounty& Map=FCounty::Get();
 	FRandomStream R(281274);
 	int32 Faces=0,Cuts=0;
+	auto Place=[&](const FCountyEdge& Road,double D,double Side,double HalfLength)
+	{
+		// Keep fracture and debris choices independent of the site survey.
+		FRandomStream Detail(FMath::RoundToInt(D*100.)+int32(Road.Id[0])*99991+int32(Road.Id[1])*3019);
+		const int32 Added=Exposure(S,Road,D,Side,HalfLength,Detail,Budget-Faces);
+		Faces+=Added;
+		if (Added) ++Cuts;
+	};
+	if (bArt)
+	{
+		// Keep the landmark cut on the right at the South Mountain bend.
+		const int32 South=Map.FindEdge(TEXT("SJ"));
+		if (South!=INDEX_NONE) Place(Map.Edges[South],2375.,1.,26.);
+		UE_LOG(LogTemp,Display,TEXT("County South Mountain landmark triangles=%d"),Faces);
+	}
 	for (const FCountyEdge& E : Map.Edges)
 	{
 		// Find the strongest uphill bank in each stretch, alternating sides as
@@ -113,6 +248,11 @@ void County::BuildRock(FFlintScene& S)
 				}
 			}
 			if (Side==0.) continue;
+			if (bArt)
+			{
+				Place(E,Station,Side,R.FRandRange(14.f,27.f));
+				continue;
+			}
 
 			const int32 Count=R.RandRange(4,9);
 			const double Split=R.FRandRange(.31f,.62f);

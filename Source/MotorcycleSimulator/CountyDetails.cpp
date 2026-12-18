@@ -235,10 +235,165 @@ namespace CountyDetails
 		V.S.Reserve(V.At({-4.,-21.,0.}),25.);
 	}
 
+	// A shallow cart rut with a grass crown between the wheels. Scatter worn
+	// patches along the headland rather than extending a drive onto the road.
+	void WheelTracks(const FSite& V,FRandomStream& Stream)
+	{
+		TGuardValue<ECountyLayer> Soil(V.S.Layer,ECountyLayer::Gravel);
+		for (double Side : {-1.,1.})
+		{
+			const double Y=-25.2+Side*.84;
+			auto Edge=[&](int32 I,double Offset)
+			{
+				return FVector(-33.+I*3.,Y+Offset+.21*FMath::Sin(.3*I),-.078);
+			};
+			for (int32 I=0;I<22;++I)
+			{
+				if (Stream.FRand()<.19f) continue;
+				const FLinearColor Clay=FLinearColor(.145f,.091f,.041f)*Stream.FRandRange(.78f,1.2f);
+				V.Panel(Edge(I,-.19),Edge(I+1,-.19),Edge(I+1,.19),Edge(I,.19),Clay);
+			}
+		}
+	}
+
+	void Baling(const FSite& V,FRandomStream& Stream)
+	{
+		const FLinearColor Straw=FLinearColor::FromSRGBColor({175,138,74});
+		const FLinearColor Chaff=FLinearColor::FromSRGBColor({148,108,55});
+		for (int32 I=0;I<17;++I)
+		{
+			const double Angle=Stream.FRandRange(-.21f,.21f);
+			const FVector Axis(FMath::Cos(Angle),FMath::Sin(Angle),0.);
+			const double X=-30.+(I%6)*11.6+Stream.FRandRange(-3.f,3.f);
+			const double Y=-16.+(I/6)*16.+Stream.FRandRange(-5.f,5.f);
+			const FVector P(X,Y,.622);
+			V.Rod(P-Axis*.811,P+Axis*.811,.781,Straw);
+			for (double Side : {-1.,1.})
+			{
+				const FVector D=Axis*Side;
+				V.Rod(P+D*.48,P+D*.511,.792,Chaff);
+				V.Rod(P+D*.80,P+D*.821,.643,Chaff);
+				V.Rod(P+D*.82,P+D*.829,.576,Straw);
+				V.Rod(P+D*.827,P+D*.839,.247,Chaff);
+			}
+		}
+	}
+
+	// Three lengths of stock wire tied to aged wood posts. A thicker brace
+	// at either end lets the wires terminate cleanly at the field corners.
+	void StockFence(const FSite& V,double Side,FRandomStream& Stream)
+	{
+		TGuardValue<ECountyLayer> Wood(V.S.Layer,ECountyLayer::Wood);
+		const FLinearColor Bleached=FLinearColor::FromSRGBColor({141,127,108});
+		const FLinearColor Wire=FLinearColor::FromSRGBColor({91,88,79});
+		FVector Last=FVector::ZeroVector;
+		for (int32 I=0;I<=14;++I)
+		{
+			const FVector Foot(35.71*Side,-26.+3.7*I,-.26);
+			const bool bEnd=I==0 || I==14;
+			const double Width=bEnd ? .178 : .117;
+			const FVector Post=Foot+FVector(Stream.FRandRange(-.057f,.057f),0.,Stream.FRandRange(1.39f,1.53f));
+			V.Beam(Foot,Post,Width,Width,Stream.FRand()<.3f ? Oak : Bleached);
+			const FVector Tie=Foot+(Post-Foot)*.84;
+			if (I>0)
+			{
+				if (I==1 || I==14) V.Beam(I==1 ? Last : Tie,I==1 ? Foot : Last-Up*1.2,.082,.093,Oak);
+				TGuardValue<ECountyLayer> Plain(V.S.Layer,ECountyLayer::Base);
+				for (double H : {0.,.34,.69}) V.Beam(Last-Up*H,Tie-Up*H,.018,.018,Wire);
+			}
+			Last=Tie;
+		}
+	}
+
+	// Tree belts trace the outer boundaries of the farms. Every stem has its
+	// own ground sample. Keep trees away from transmission lines and buildings.
+	struct FBottomland
+	{
+		FFlintScene& S;
+		FRandomStream Seed{268117};
+		int32 Trees=0, Orchards=0, Hay=0;
+
+		void Plant(FVector P,double Height)
+		{
+			if (Trees>=6000 || P.X>-145. || P.Y>2210. || S.Settlement(P)) return;
+			if (FMath::Abs(P.X+830.)<28. && FMath::Abs(P.Y-38.)<380.) return;
+			const auto& Map=FCounty::Get();
+			P.Z=Map.Ground(P);
+			if (P.Z<-2. || County::Slope(P)>.39 || Map.Clearance(P)<17.) return;
+			County::QueueHedgerow(S,P,Height,Seed.FRandRange(0.f,360.f));
+			++Trees;
+		}
+
+		void Orchard(const FSite& V)
+		{
+			for (int32 Row=0;Row<10;++Row)
+			for (int32 I=0;I<7;++I)
+			{
+				if (Seed.FRand()<.061f) continue;
+				const FVector P(-31.5+7.*Row+Seed.FRandRange(-.33f,.33f),-20.+6.5*I,0.);
+				Plant(V.At(P),Seed.FRandRange(4.3f,6.4f));
+			}
+			++Orchards;
+		}
+
+		void Boundary(const FCountyEdge& E,bool bTown)
+		{
+			const bool bStore=E.Id==TEXT("AB");
+			const double Spacing=bTown ? 162. : 242.;
+			for (double Side : {-1.,1.})
+			for (double D=Seed.FRandRange(114.f,184.f);D<E.Length-75.;D+=Spacing*Seed.FRandRange(.74f,1.24f))
+			{
+				const auto Frame=E.At(D);
+				if (Frame.P.X>-190.) continue;
+				const FSite V(S,Frame.P,Frame.T*Side);
+				const double Depth=bTown ? Seed.FRandRange(47.f,77.f) : Seed.FRandRange(89.f,186.f);
+				const double Span=Spacing*Seed.FRandRange(.39f,.98f);
+				const double Slope=Seed.FRandRange(-.26f,.26f);
+				const double Phase=Seed.FRandRange(0.f,6.28f);
+				const double Gap=Seed.FRandRange(-.4f,.4f)*Span;
+				// A few low front hedges and mature shade trees give the houses
+				// different street profiles. Keep private garage approaches open.
+				if (bTown)
+				{
+					const double Start=Seed.FRandRange(-51.f,17.f);
+					const double Width=Seed.FRandRange(21.f,37.f);
+					for (double X=Start;X<Start+Width;X+=Seed.FRandRange(1.67f,2.42f))
+					{
+						const FVector Shrub=V.At({X,Seed.FRandRange(18.2f,19.9f),0.});
+						Plant(Shrub,Seed.FRandRange(2.1f,3.6f));
+					}
+					for (double X : {Start-4.,Start+Width+4.})
+						Plant(V.At({X,24.,0.}),Seed.FRandRange(8.f,13.f));
+				}
+				// A broken canopy with short scrub below it leaves glimpses of
+				// distant ridges between the mature hardwoods.
+				for (double X=-Span*.5;X<Span*.5;X+=Seed.FRandRange(4.3f,8.3f))
+				{
+					if (FMath::Abs(X-Gap)<11.) continue;
+					const double Y=Depth+X*Slope+5.*FMath::Sin(Phase+.063*X);
+					const double Height=12.+3.1*FMath::Cos(Phase+.14*X)+Seed.FRandRange(-2.8f,2.8f);
+					Plant(V.At({X,Y+Seed.FRandRange(-3.f,3.f),0.}),Height);
+					if (Seed.FRand()<.65f)
+						Plant(V.At({X+1.7,Y-4.3,0.}),Seed.FRandRange(2.2f,7.1f));
+				}
+				// Return a shorter line toward the road without blocking the
+				// foreground on both sides of the trading post.
+				if (bStore || Seed.FRand()<.32f) continue;
+				for (double Y=20.;Y<Depth;Y+=Seed.FRandRange(4.2f,6.2f))
+				{
+					const double X=.36*Span-Slope*Y+Seed.FRandRange(-1.3f,1.3f);
+					const bool bTall=Y>26. && Seed.FRand()<.22f;
+					Plant(V.At({X,Y,0.}),bTall ? Seed.FRandRange(7.f,13.f) : Seed.FRandRange(2.f,4.8f));
+				}
+			}
+		}
+	};
+
 	// A stand of row crops between farmyards. The checks reject town parcels,
 	// riverbanks and any field near a second road or a reserved property.
-	bool Field(FFlintScene& S,FFlintPoint Station,FRandomStream& Stream)
+	bool Field(FBottomland& Land,const FString& Id,FFlintPoint Station,FRandomStream& Stream)
 	{
+		FFlintScene& S=Land.S;
 		const auto& Map=FCounty::Get();
 		const FVector Center=Station.P+Station.R*49.;
 		if (Center.X>-195. || Map.Clearance(Center)<41.) return false;
@@ -249,15 +404,45 @@ namespace CountyDetails
 			const FVector Site=V.At({I*9.,J*9.,0.});
 			if (S.Settlement(Site) || FMath::Abs(Map.Ground(Site)+.14)>.022 || Map.Clearance(Site)<16.) return false;
 		}
+		// Reserve after the trees so they can be planted on their own lot.
+		const bool bFruit=Id==TEXT("GH") || (Id==TEXT("LG") && Land.Orchards<3);
+		const bool bHay=!bFruit && (Id==TEXT("WG") || Id==TEXT("HA")) && Stream.FRand()<.46f;
+		if (bFruit) Land.Orchard(V);
 		S.Reserve(Center,45.);
+		if (bHay)
+		{
+			Baling(V,Stream);
+			++Land.Hay;
+		}
+		if (bFruit || bHay || Stream.FRand()<.34f)
+			StockFence(V,Stream.FRand()<.5f ? 1. : -1.,Stream);
 		TGuardValue<bool> Cast(S.bCastLandscapeShadows,false);
+		if (bFruit || bHay)
+		{
+			WheelTracks(V,Stream);
+			return true;
+		}
 		const FLinearColor Crop=FMath::Lerp(FLinearColor(.085f,.174f,.029f),FLinearColor(.202f,.268f,.049f),Stream.FRand());
-		V.Panel({-36.,-27.,-.092},{36.,-27.,-.092},{36.,27.,-.092},{-36.,27.,-.092},{.098f,.064f,.035f});
+		// Turn the soil down at the boundaries. These fields only pass the flat
+		// site test above, so a short lip is sufficient to meet the meadow.
+		const FLinearColor Soil(.098f,.064f,.035f);
+		V.Panel({-36.,-27.,-.105},{36.,-27.,-.105},{36.,27.,-.105},{-36.,27.,-.105},Soil);
+		for (double Side : {-1.,1.})
+		{
+			const FVector A(36.*Side,27.*Side,-.105), B(-36.*Side,27.*Side,-.105);
+			const FVector L(0.,0.,.10);
+			V.Panel(A,B,B-L,A-L,Soil);
+			V.Panel(B,{-A.X,-A.Y,A.Z},{-A.X,-A.Y,A.Z-L.Z},B-L,Soil);
+		}
+		const double Phase=Stream.FRandRange(0.f,6.28f);
+		const double Growth=Stream.FRandRange(.42f,.96f);
+		const int32 Track=Stream.RandRange(7,46);
 		for (int32 Row=0;Row<60;++Row)
 		{
+			if (Row==Track || Row==Track+2) continue;
 			const double X=Row*1.2-35.4;
-			const double H=Stream.FRandRange(.24f,.56f);
-			const FLinearColor Leaf=Crop*Stream.FRandRange(.72f,1.15f);
+			const double H=Growth*Stream.FRandRange(.62f,1.f);
+			const FLinearColor Leaf=Crop*Stream.FRandRange(.84f,1.15f);
 			auto Bud=[&](int32 J)
 			{
 				return FVector(X+.092*FMath::Sin(.237*Row+J),J*6.-24.,H+.084*FMath::Cos(.19*Row+J*1.73));
@@ -266,8 +451,18 @@ namespace CountyDetails
 			{
 				const FVector A=Bud(J), B=Bud(J+1);
 				const double Y=A.Y;
-				V.Panel({X-.54,Y,-.09},A,B,{X-.54,Y+6.,-.09},Leaf*.84f);
-				V.Panel(A,{X+.54,Y,-.09},{X+.54,Y+6.,-.09},B,Leaf);
+				const float Dry=float(.5+.5*FMath::Sin(.22*X+.127*Y+Phase));
+				const FLinearColor Shoot=FMath::Lerp(Leaf,FLinearColor(.281f,.175f,.038f),.38f*Dry*Dry);
+				V.Panel({X-.54,Y,-.09},A,B,{X-.54,Y+6.,-.09},Shoot*.84f);
+				V.Panel(A,{X+.54,Y,-.09},{X+.54,Y+6.,-.09},B,Shoot);
+				// Catch highlights on small leaf tufts along each irregular crest.
+				for (int32 I=0;I<4;++I)
+				{
+					const FVector Stem=V.At(FMath::Lerp(A,B,(I+.45)*.25))-Up*.035;
+					const double Side=(Row+I+J)%2 ? .26 : -.26;
+					const FVector Tip=Stem+V.X*Side+Up*(.135+.091*FMath::Sin(Row*.48+I+1.71*J));
+					S.Tri(Stem-V.Y*.124,Stem+V.Y*.124,Tip,Shoot*1.18f);
+				}
 			}
 			for (double Side : {-1.,1.})
 			{
@@ -321,6 +516,7 @@ void County::BuildDetails(FFlintScene& S)
 	TGuardValue<ECountyLayer> Surface(S.Layer,ECountyLayer::Base);
 	TGuardValue<bool> Cast(S.bCastLandscapeShadows,true);
 	FRandomStream Stream(341958);
+	FBottomland Land{S};
 	int32 Fields=0, Hydrants=0;
 	const auto& Map=FCounty::Get();
 	for (const FCountyEdge& E : Map.Edges)
@@ -355,9 +551,17 @@ void County::BuildDetails(FFlintScene& S)
 		if (E.Id==TEXT("WG") || E.Id==TEXT("GH") || E.Id==TEXT("FG") ||
 			E.Id==TEXT("LG") || E.Id==TEXT("HA") || E.Id==TEXT("LA"))
 		{
-			for (double D=242.;D<E.Length-145. && Fields<18;D+=325.)
-				if (Field(S,E.At(D),Stream)) ++Fields;
+			for (double D=242.;D<E.Length-145. && Fields<23;D+=Stream.FRandRange(226.f,351.f))
+				if (Field(Land,E.Id,E.At(D),Stream)) ++Fields;
 		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("County details crop plots=%d hydrants=%d"),Fields,Hydrants);
+	for (const auto& E : Map.Edges)
+	{
+		const bool bTown=E.Id==TEXT("WH") || E.Id==TEXT("AW");
+		if (bTown || E.Id==TEXT("AB") || E.Id==TEXT("FG") || E.Id==TEXT("GH") || E.Id==TEXT("HA") ||
+			E.Id==TEXT("KL") || E.Id==TEXT("LA") || E.Id==TEXT("LG") || E.Id==TEXT("WG"))
+			Land.Boundary(E,bTown);
+	}
+	UE_LOG(LogTemp,Display,TEXT("County details crop plots=%d hydrants=%d orchards=%d hay=%d farm trees=%d"),
+		Fields-Land.Orchards-Land.Hay,Hydrants,Land.Orchards,Land.Hay,Land.Trees);
 }

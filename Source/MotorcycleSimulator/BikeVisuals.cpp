@@ -47,6 +47,10 @@ namespace BikeArt
 	const FColor Gunmetal(78, 84, 89);
 	const FColor Steel(122, 132, 143);
 	const FColor Glass(111, 137, 153);
+	const FColor Satin(29,32,36);
+	const FColor RimBlack(16,18,21);
+	const FColor Etch(200,208,209);
+	const FColor SwitchRed(185,24,20);
 
 	// A single rear camera serves both cropped mirror panes. The chassis supplies
 	// lean and suspension pitch. This is a convex-mirror approximation with no eye
@@ -144,17 +148,22 @@ namespace BikeArt
 			if (!Finish)
 			{
 				Finish = UMaterialInstanceDynamic::Create(Surface, Parent->GetOwner());
-				Finish->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Tint));
+				FLinearColor Pigment=FLinearColor::FromSRGBColor(Tint);
 				float Roughness=Tint==Rubber ? .92f : .38f;
 				if (bEnhanced)
 				{
 					const bool bMachined=Tint==Alloy || Tint==Steel || Tint==Brass || Tint==Copper;
 					const bool bSoft=Tint==Rubber || Tint==Grip;
 					const bool bPaint=Tint==Frost || Tint==Red;
-					Roughness=bMachined ? .26f : bSoft ? .78f : bPaint ? .21f : Tint==Glass ? .15f : .39f;
+					if (Tint==Graphite || Tint==Gunmetal || Tint==Grip)
+						Pigment=FLinearColor(.57f*Pigment.R,.57f*Pigment.G,.57f*Pigment.B);
+					if (Tint==Frost) Pigment=FLinearColor(.464f,.519f,.538f);
+					Roughness=bMachined ? .245f : bSoft ? .71f : bPaint ? .18f : Tint==Glass ? .15f :
+						Tint==Satin ? .31f : Tint==RimBlack ? .235f : .42f;
 					Finish->SetScalarParameterValue(TEXT("Metallic"),
-						bMachined ? .74f : Tint==Gunmetal ? .58f : bPaint ? .33f : .04f);
+						bMachined ? .81f : Tint==Gunmetal ? .63f : bPaint ? .32f : .04f);
 				}
+				Finish->SetVectorParameterValue(TEXT("Color"),Pigment);
 				Finish->SetScalarParameterValue(TEXT("Roughness"),Roughness);
 			}
 			return Finish;
@@ -189,9 +198,10 @@ namespace BikeArt
 		void Shell(FColor Tint, std::initializer_list<FStation> Shape, double Squareness = .65)
 		{
 			auto& Mesh = Sections.FindOrAdd(Tint);
-			const auto Point = [Squareness](const FStation& P, int32 I)
+			const int32 Slices=bEnhanced ? 64 : 32;
+			const auto Point = [Squareness,Slices](const FStation& P, int32 I)
 			{
-				const double Angle = I * UE_DOUBLE_PI / 16.;
+				const double Angle = I * UE_DOUBLE_PI / (.5*Slices);
 				const auto Curve = [Squareness](double T) { return FMath::Sign(T) * FMath::Pow(FMath::Abs(T), Squareness); };
 				return FVector(P.X, .5 * P.Width * Curve(FMath::Cos(Angle)),
 					.5 * (P.Top + P.Bottom + (P.Top - P.Bottom) * Curve(FMath::Sin(Angle))));
@@ -199,8 +209,18 @@ namespace BikeArt
 			const auto Cap = [&](const FStation& P, double Sign)
 			{
 				const FVector Center(P.X, 0., .5*(P.Top+P.Bottom));
-				for (int32 I = 0; I < 32; ++I)
+				for (int32 I = 0; I < Slices; ++I)
 					Mesh.Polygon(Point(P,I), Point(P,I+1), Center, {Sign,0,0});
+			};
+			// Use both neighbouring cross-sections to carry highlights across the
+			// tank. Keep the end faces sharp where the separate trim meets them.
+			const auto Normal=[&](const FStation* P,int32 I)
+			{
+				const auto* Prev=P==Shape.begin() ? P : P-1;
+				const auto* Next=P+1==Shape.end() ? P : P+1;
+				const FVector Span=Point(*Next,I)-Point(*Prev,I);
+				const FVector Arc=Point(*P,I+1)-Point(*P,I-1);
+				return FVector::CrossProduct(Arc,Span).GetSafeNormal();
 			};
 			Cap(*Shape.begin(), -1.);
 			Cap(*(Shape.end()-1), 1.);
@@ -208,10 +228,17 @@ namespace BikeArt
 			for (const auto& B : Shape)
 			{
 				if (&B == A) continue;
-				for (int32 I = 0; I < 32; ++I)
+				for (int32 I = 0; I < Slices; ++I)
 				{
 					const FVector N = Point(B,I) - FVector(B.X,0,.5*(B.Top+B.Bottom));
 					Mesh.Quad(Point(*A,I), Point(B,I), Point(B,I+1), Point(*A,I+1), N);
+					if (bEnhanced)
+					{
+						Mesh.Normals.Last(3)=Normal(A,I);
+						Mesh.Normals.Last(2)=Normal(&B,I);
+						Mesh.Normals.Last(1)=Normal(&B,I+1);
+						Mesh.Normals.Last()=Normal(A,I+1);
+					}
 				}
 				A = &B;
 			}
@@ -255,8 +282,56 @@ namespace BikeArt
 			}
 		}
 
+		// Rounded housings are built once into the assembly's shared paint sections.
+		// Each face wraps around a smaller box. Neighbours share positions and normals.
+		void Casting(FColor Tint,FVector Center,FVector Size,const FRotator& Angle,double Radius)
+		{
+			auto& Mesh=Sections.FindOrAdd(Tint);
+			const FQuat Rotation=Angle.Quaternion();
+			const FVector Half=Size*.5;
+			const double R=FMath::Min(Radius,.89*Half.GetMin());
+			const FVector Core=Half-FVector(R);
+			auto Coord=[&](int32 Axis,int32 Index)
+			{
+				const double C=Core[Axis], H=Half[Axis];
+				const double Steps[]={-H,-C-.41*R,-C,C,C+.41*R,H};
+				return Steps[Index];
+			};
+			for (int32 Axis=0;Axis<3;++Axis)
+			for (double Side : {-1.,1.})
+			{
+				const int32 U=(Axis+1)%3, V=(Axis+2)%3;
+				FVector Grid[6][6], Normals[6][6];
+				for (int32 I=0;I<6;++I)
+				for (int32 J=0;J<6;++J)
+				{
+					FVector Q;
+					Q[Axis]=Side*Half[Axis];
+					Q[U]=Coord(U,I);
+					Q[V]=Coord(V,J);
+					const FVector Anchor=Q.ComponentMin(Core).ComponentMax(-Core);
+					const FVector N=(Q-Anchor).GetSafeNormal();
+					Grid[I][J]=Center+Rotation.RotateVector(Anchor+N*R);
+					Normals[I][J]=Rotation.RotateVector(N);
+					if (I && J)
+					{
+						Mesh.Quad(Grid[I-1][J-1],Grid[I][J-1],Grid[I][J],Grid[I-1][J],Normals[I][J]);
+						Mesh.Normals.Last(3)=Normals[I-1][J-1];
+						Mesh.Normals.Last(2)=Normals[I][J-1];
+						Mesh.Normals.Last(1)=Normals[I][J];
+						Mesh.Normals.Last()=Normals[I-1][J];
+					}
+				}
+			}
+		}
+
 		void Add(UStaticMesh* Shape, FColor Tint, FVector Center, FVector Size, FRotator Angle = FRotator::ZeroRotator)
 		{
+			if (bEnhanced && Shape==Block && Size.GetMin()>=.5)
+			{
+				Casting(Tint,Center,Size,Angle,.18*Size.GetMin());
+				return;
+			}
 			auto* Finish = Material(Tint);
 			UInstancedStaticMeshComponent** Found = Batches.FindByPredicate([&](UInstancedStaticMeshComponent* Batch)
 			{
@@ -484,27 +559,141 @@ namespace BikeArt
 			}
 		}
 
+		void Socket(FVector Base,double Diameter)
+		{
+			// Recessed steel washer, domed fastener lip and dark six-sided socket.
+			const FVector Up=FVector::UpVector*Diameter;
+			Tube(RimBlack,Base-Up*.08,Base+Up*.07,Diameter*1.48);
+			Tube(Steel,Base+Up*.06,Base+Up*.14,Diameter*1.31);
+			Tube(Alloy,Base+Up*.13,Base+Up*.32,Diameter);
+			const FVector Top=Base+Up*.323;
+			auto Corner=[&](int32 I)
+			{
+				const double A=I*UE_DOUBLE_PI/3.;
+				return Top+FVector(FMath::Cos(A),FMath::Sin(A),0.)*(Diameter*.34);
+			};
+			auto& Inset=Sections.FindOrAdd(RimBlack);
+			for (int32 I=0;I<6;++I)
+				Inset.Polygon(Top,Corner(I),Corner(I+1),FVector::UpVector);
+		}
+
+		void GripSleeve(FVector End,FVector Axis)
+		{
+			// Knurled rubber blocks are shallow, interrupted and staggered instead
+			// of a stack of metallic rings. Bake both hands into one paint batch.
+			const FVector U=Axis.Cross(FVector::UpVector).GetSafeNormal();
+			const FVector V=Axis.Cross(U);
+			auto Dir=[&](double I)
+			{
+				const double T=I*UE_DOUBLE_PI/8.;
+				return U*FMath::Cos(T)+V*FMath::Sin(T);
+			};
+			auto& Knurl=Sections.FindOrAdd(Grip);
+			for (int32 Row=0;Row<14;++Row)
+			for (int32 I=0;I<16;++I)
+			{
+				const FVector Center=End-Axis*(.98+Row*.78);
+				const double Turn=I+.5*(Row%2);
+				const FVector N=Dir(Turn), A=Dir(Turn-.46), B=Dir(Turn+.46);
+				const FVector Mid=Center+N*1.896;
+				const FVector Points[]={Center+Axis*.52+N*1.79,Center+A*1.818,
+					Center-Axis*.52+N*1.79,Center+B*1.818};
+				for (int32 K=0;K<4;++K)
+					Knurl.Polygon(Points[K],Points[(K+1)%4],Mid,N);
+			}
+			Tube(RimBlack,End-Axis*.63,End-Axis*.12,3.88);
+			Tube(Satin,End-Axis*11.56,End-Axis*11.14,3.96);
+			Tube(Satin,End+Axis*.58,End+Axis*.86,3.72);
+			Tube(Steel,End+Axis*2.47,End+Axis*2.57,3.64);
+			Tube(RimBlack,End+Axis*2.59,End+Axis*2.71,3.66);
+		}
+
+		void Lever(double S)
+		{
+			// Variable width cast lever ending in a small ball. All stations use
+			// the same section clock so the satin edge follows the bend.
+			struct FLeverPoint { FVector P; double W,H; };
+			const FLeverPoint Profile[]={
+				{{-5,S*21,13},1.21,.81},{{-4.5,S*23,13},1.31,.84},
+				{{-4.1,S*25,12.8},1.11,.72},{{-4.3,S*26.6,12.6},.93,.58},
+				{{-5.2,S*28.5,12.28},.82,.54},{{-7.84,S*33.36,11.41},.71,.47},
+				{{-8.64,S*34.88,11.2},.68,.47},{{-9,S*36,11},.86,.63}};
+			auto& Metal=Sections.FindOrAdd(Alloy);
+			auto Edge=[](int32 J)
+			{
+				const double A=J*UE_DOUBLE_PI/8.;
+				return FVector(FMath::Cos(A),0.,FMath::Sin(A));
+			};
+			auto Point=[&](const FLeverPoint& Station,int32 J)
+			{
+				return Station.P+Edge(J)*FVector(Station.W,1.,Station.H);
+			};
+			for (int32 I=1;I<UE_ARRAY_COUNT(Profile);++I)
+			for (int32 J=0;J<16;++J)
+			{
+				const auto& A=Profile[I-1];
+				const auto& B=Profile[I];
+				Metal.Quad(Point(A,J),Point(B,J),Point(B,J+1),Point(A,J+1),Edge(J));
+				const FVector Side=(B.P-A.P).GetSafeNormal();
+				auto Normal=[&](int32 K)
+				{
+					return FVector::VectorPlaneProject(Edge(K)*FVector(1.,1.,1.5),Side).GetSafeNormal();
+				};
+				Metal.Normals.Last(3)=Metal.Normals.Last(2)=Normal(J);
+				Metal.Normals.Last(1)=Metal.Normals.Last()=Normal(J+1);
+			}
+			Casting(Satin,{-5.1,S*22.7,12.96},{3.55,3.33,2.23},FRotator::ZeroRotator,.72);
+			Socket({-4.83,S*23.36,14.04},1.21);
+			Tube(RimBlack,{-5.,S*22.41,13.0},{-4.32,S*24.12,13.},1.99);
+		}
+
 		void BarDetails(double S,FVector End,FVector Axis,FRotator SwitchAngle)
 		{
 			const bool bThrottle=S>0.;
-			// Switchgear, lever pivot, locknut, throttle collars and end weights.
-			const FVector H(-15,S*22,14);
-			Add(Block,Rubber,H+FVector(.19,0.,-.34),{2.54,4.33,3.14},SwitchAngle);
-			const FVector Rocker=H+SwitchAngle.RotateVector({-1.22,0.,.18});
-			for (double D : {-.44,0.,.44})
-				Add(Block,bThrottle ? Red : Gunmetal,Rocker+FVector(0.,0.,D),{.23,2.63,.12},SwitchAngle);
-			Add(Block,Frost,Rocker+FVector(-.12,0.,.77),{.14,1.06,.15},SwitchAngle);
+			GripSleeve(End,Axis);
+			Lever(S);
+			// Local axis points toward the rider. A small gap separates the two
+			// halves of the switch housing. Labels are strokes on the rocker face.
+			auto At=[&](double Depth,double Out,double Height)
+			{
+				return FVector(-15.1,S*22,12.74)+SwitchAngle.RotateVector({-Depth,S*Out,Height});
+			};
+			auto Mark=[&](double Depth,double X,double Z,double W,double H)
+			{
+				Casting(Etch,At(Depth,X,Z),{.06,W,H},SwitchAngle,.025);
+			};
+			Casting(Satin,At(-.12,0.,0.),{3.68,4.75,5.94},SwitchAngle,.85);
+			Casting(RimBlack,At(1.64,0.,-.15),{.68,4.38,5.17},SwitchAngle,.31);
+			Casting(bThrottle ? SwitchRed : Graphite,At(2.01,0.,1.13),{.86,3.25,2.41},SwitchAngle,.35);
+			for (double D : {.42,.71})
+				Casting(bThrottle ? Red : Gunmetal,At(2.45,0.,D),{.11,2.49,.15},SwitchAngle,.054);
+			if (bThrottle)
+			{
+				Mark(2.45,0.,1.75,.12,.49);
+				for (int32 J=0;J<10;++J)
+				{
+					const double A=(J+1)*UE_DOUBLE_PI/6.;
+					const double B=A+UE_DOUBLE_PI/6.;
+					Tube(Etch,At(2.46,.52*FMath::Sin(A),1.5+.48*FMath::Cos(A)),
+						At(2.46,.52*FMath::Sin(B),1.5+.48*FMath::Cos(B)),.105);
+				}
+			}
+			else
+			{
+				for (double D : {1.21,1.53,1.85}) Mark(2.45,.52,D,.88,.105);
+				Mark(2.45,-.46,1.54,.65,.83);
+			}
+			Casting(Graphite,At(2.13,0.,-.96),{.73,2.83,1.19},SwitchAngle,.29);
+			Mark(2.51,0.,-.91,1.04,.14);
 			if (!bThrottle)
 			{
-				Add(Block,Gunmetal,{-16.9,S*22,10.2},{1.6,2.8,1.35},SwitchAngle);
-				Add(Block,Rubber,{-17.35,S*22,10.45},{.92,1.68,.76},SwitchAngle);
+				Casting(Graphite,At(1.69,0.,-2.48),{1.6,2.81,1.29},SwitchAngle,.36);
+				Casting(Amber,At(2.42,0.,-2.38),{.37,1.65,.44},SwitchAngle,.16);
 			}
 			Tube(Gunmetal,{-5,S*21,11.6},{-5,S*21,14.29},4.02);
 			Tube(Steel,{-5,S*21,14.29},{-5,S*21,14.77},3.34);
 			Tube(Gunmetal,{-5,S*21,18.4},{-5,S*21,19.01},2.44);
 			Tube(Rubber,{-5,S*21,18.98},{-5,S*21,19.41},1.95);
-			Tube(Steel,{-4.5,S*24,12.03},{-4.5,S*24,13.8},1.46);
-			Tube(Graphite,{-4.5,S*24,13.8},{-4.5,S*24,13.94},.71);
 			Tube(Gunmetal,End+Axis*2.98,End+Axis*3.27,3.34);
 			Tube(Rubber,End+Axis*3.27,End+Axis*3.4,1.69);
 			for (double D : {.21,11.67})
@@ -567,11 +756,25 @@ namespace BikeArt
 				Tube(Rubber,{-2.3,S*10,5.7},{-2.4,S*10,5.9},3.2);
 				Tube(Alloy,{-2.4,S*10,5.9},{-2.5,S*10,6.1},1.8);
 				Tube(Graphite,{0,S*6,0},{-9,S*6,8},4);
-				Add(Block,Graphite,{-9,S*6,9},{7,4,2.6});
-				for (double X : {-11.,-7.})
+				if (bEnhanced)
 				{
-					Tube(Alloy,{X,S*6,10},{X,S*6,10.7},1.4);
-					Tube(Rubber,{X,S*6,10.7},{X,S*6,10.8},.75);
+					Casting(Satin,{-9,S*6,7.26},{7.4,4.24,2.91},FRotator::ZeroRotator,.74);
+					Casting(RimBlack,{-9,S*6,8.18},{7.35,4.17,.24},FRotator::ZeroRotator,.11);
+					Casting(Graphite,{-9,S*6,9.24},{7.4,4.22,2.03},FRotator::ZeroRotator,.69);
+					for (double X : {-11.,-7.}) Socket({X,S*6,10.26},1.31);
+					Casting(Satin,{-9,S*6,10.28},{1.45,2.85,.22},FRotator::ZeroRotator,.1);
+					for (double Y : {3.38,3.64})
+						Tube(Gunmetal,{-9,S*Y,8},{-9,S*(Y+.12),8},2.87);
+					Tube(Satin,{-9,S*8.2,8},{-9,S*8.45,8},2.93);
+				}
+				else
+				{
+					Add(Block,Graphite,{-9,S*6,9},{7,4,2.6});
+					for (double X : {-11.,-7.})
+					{
+						Tube(Alloy,{X,S*6,10},{X,S*6,10.7},1.4);
+						Tube(Rubber,{X,S*6,10.7},{X,S*6,10.8},.75);
+					}
 				}
 				// Tubular bar, rubber controls, switch housings and lever ends.
 				const FVector Bend(-12, S*20, 13);
@@ -580,23 +783,33 @@ namespace BikeArt
 				Tube(Graphite,{-9,S*11,8},Bend,2.7);
 				Tube(Graphite,Bend,End,2.7);
 				Tube(Rubber,End-Direction*12.5,End,3.6);
-				for (double D=1; D<12; D+=bEnhanced ? .49 : .75)
-					Tube(bEnhanced ? Grip : Graphite,End-Direction*D,End-Direction*(D+.16),3.77);
+				if (!bEnhanced)
+					for (double D=1; D<12; D+=.75)
+						Tube(Graphite,End-Direction*D,End-Direction*(D+.16),3.77);
 				Tube(Rubber,End-Direction*13,End-Direction*12,4.8);
 				Tube(Alloy,End,End+Direction*.65,3.8);
 				Tube(Graphite,End+Direction*.65,End+Direction*3,3.6);
 				Tube(Rubber,End-Direction*18,End-Direction*13,6.9);
 				const FRotator SwitchAngle(0,S*20,0);
-				Add(Block,S>0 ? Red : Graphite,{-15,S*22,14},{2.4,3.9,2.5},SwitchAngle);
-				Add(Block,Graphite,{-16,S*22,11.6},{2,3.3,1.7},SwitchAngle);
-				Add(Block,S>0 ? Alloy : Amber,{-17,S*22,11.6},{.14,1.7,.38},SwitchAngle);
+				if (!bEnhanced)
+				{
+					Add(Block,S>0 ? Red : Graphite,{-15,S*22,14},{2.4,3.9,2.5},SwitchAngle);
+					Add(Block,Graphite,{-16,S*22,11.6},{2,3.3,1.7},SwitchAngle);
+					Add(Block,S>0 ? Alloy : Amber,{-17,S*22,11.6},{.14,1.7,.38},SwitchAngle);
+					Tube(Alloy,{-5,S*21,13},{-4,S*26,12.8},1.6);
+					Tube(Alloy,{-4,S*26,12.8},{-9,S*36,11},1.25);
+				}
 				Tube(Graphite,Bend,{-5,S*21,13},3.6);
-				Tube(Alloy,{-5,S*21,13},{-4,S*26,12.8},1.6);
-				Tube(Alloy,{-4,S*26,12.8},{-9,S*36,11},1.25);
 				Add(Ball,Alloy,{-9,S*36,11},{2.3,2.3,2.3});
 				Tube(Rubber,{-5,S*21,14},{-5,S*21,18},2.8);
 				Tube(Alloy,{-5,S*21,17.9},{-5,S*21,18.4},2.2);
-				if (bEnhanced) BarDetails(S,End,Direction,SwitchAngle);
+				if (bEnhanced)
+				{
+					BarDetails(S,End,Direction,SwitchAngle);
+					Tube(Satin,{-5,S*21,19.23},{-4.7,S*21.5,19.87},1.81);
+					Tube(Satin,{-3,S*35.44,31.82},{-3,S*37.94,33.02},1.55);
+					Add(Ball,Satin,{-3,S*25,27},{1.39,1.39,1.4});
+				}
 				// Retain a clear view between the stems.
 				Tube(Graphite,{-5,S*21,17},{-3,S*25,27},1.25);
 				Tube(Graphite,{-3,S*25,27},{-3,S*38,33},1.1);
@@ -622,7 +835,7 @@ namespace BikeArt
 				Tube(Rubber,{1,S*17,10},{7,S*9,4},.8);
 				Tube(Graphite,{7,S*9,4},{12,S*8,-22},.8);
 			}
-			Add(Block,Graphite,{-6,17,16},{6,8,5});
+			Add(Block,bEnhanced ? Satin : Graphite,{-6,17,16},{6,8,5});
 			Add(Block,Rubber,{-6,17,18.6},{6.4,8.4,1});
 			for (double S : {-1.,1.}) Tube(Alloy,{-6,17+S*3,19},{-6,17+S*3,19.2},.8);
 			if (bEnhanced)
@@ -631,12 +844,22 @@ namespace BikeArt
 				Tube(Rubber,{-9,17,16.1},{-9.3,17,16.1},2.75);
 				Tube(Steel,{-9.3,17,16.1},{-9.4,17,16.1},2.33);
 				Tube(Copper,{-9.4,17,16.1},{-9.48,17,16.1},1.91);
-				Add(Block,Graphite,{-9.51,17,16.1},{.13,2.09,.16});
-				for (int32 I=-2;I<=2;++I) Add(Block,Graphite,{-6.+I*.81,17,19.1},{.29,3.95,.13});
+				Casting(Satin,{-6.,17.,18.66},{6.52,8.57,.56},FRotator::ZeroRotator,.24);
+				Casting(Gunmetal,{-6.,17.,18.24},{6.34,8.37,.14},FRotator::ZeroRotator,.06);
+				Casting(RimBlack,{-6.,17.,19.11},{4.99,4.81,.13},FRotator::ZeroRotator,.06);
+				Tube(Brass,{-9.48,17,16.1},{-9.51,17,16.1},1.42);
+				Add(Block,Satin,{-9.54,17,16.1},{.13,2.09,.14});
+				Add(Block,Etch,{-9.06,15.02,15.55},{.18,1.13,.11});
+				Add(Block,Etch,{-9.06,15.02,16.64},{.18,1.13,.11});
+				// Raised warning plate and countersunk cross-head screws.
+				for (int32 I=-3;I<=3;++I)
+					Add(Block,Graphite,{-6.+I*.59,17,19.18},{.17,I%2 ? 3.87 : 3.12,.081});
 				for (double S : {-1.,1.})
 				{
-					Tube(Gunmetal,{-6,17+S*3,19.18},{-6,17+S*3,19.3},.49);
-					Tube(Gunmetal,{-9,S*5.56,10.31},{-9,S*5.56,10.47},2.61);
+					for (double A : {24.,114.})
+						Add(Block,RimBlack,{-6,17+S*3,19.21},{.67,.14,.07},FRotator(0.,A,0.));
+					Loom({-10.,S*12.1,9.3},{-16.,S*7.,4.},{1.,S*3.7,3.},.85);
+					Tube(Satin,{-8.43,S*9.75,8},{-9.4,S*9.75,8},2.61);
 				}
 			}
 			Flush();
@@ -645,6 +868,20 @@ namespace BikeArt
 		UProceduralMeshComponent* Dashboard(UMaterialInterface* Light, UTexture2D* White, TArray<FVector>& Segments)
 		{
 			Tube(Graphite,{0,0,2},{-1,0,16},5);
+			if (bEnhanced)
+			{
+				// Fork-top and split instrument bracket beneath the display.
+				Casting(Satin,{-5.2,0.,2.1},{7.3,16.2,2.8},FRotator(-6.,0.,0.),.94);
+				Tube(RimBlack,{-5.4,0.,3.43},{-5.4,0.,4.31},5.6);
+				Socket({-5.4,0.,4.22},3.33);
+				for (double S : {-1.,1.})
+				{
+					Tube(Satin,{-4.,3.5*S,3.4},{-.8,8.92*S,15.5},1.75);
+					Tube(RimBlack,{-1.,8.93*S,13.4},{.34,8.93*S,13.4},2.44);
+					Tube(Grip,{-5.8,5.79*S,3.52},{-5.8,5.79*S,4.33},2.96);
+					Socket({-5.8,5.79*S,4.33},1.6);
+				}
+			}
 			const FVector Center(-2,0,17.5);
 			const FRotator Facing(22,180,0);
 			const FVector Out = Facing.Vector();
@@ -671,9 +908,36 @@ namespace BikeArt
 				}
 			};
 			Rim(-2.4,.84,-1,1,Rubber);
-			Rim(-1,1,1.9,1,Graphite);
-			Rim(1.9,1,2.3,.97,Rubber);
-			Rim(2.3,.97,2.35,.955,Graphite);
+			if (bEnhanced)
+			{
+				Rim(-1,1,1.58,1,Satin);
+				Rim(1.58,1,1.71,1.004,RimBlack);
+				Rim(1.71,1.004,1.86,1,Graphite);
+				Rim(1.86,1,2.31,.989,Satin);
+				Rim(2.31,.989,2.49,.972,Graphite);
+				Rim(2.49,.972,2.5,.964,RimBlack);
+				Rim(2.5,.964,2.35,.955,Satin);
+				// The LCD sits behind a raised lip. It follows the glass rather
+				// than crossing the printed tachometer or the indicator lamps.
+				const FVector2D Window[]={{-12.,-2.5},{-4.,-3.8},{4.,-3.8},{12.,-2.5},
+					{12.6,2.4},{9.7,4.7},{-9.7,4.7},{-12.6,2.4}};
+				auto& Lip=Sections.FindOrAdd(RimBlack);
+				FVector2D Prev=Window[UE_ARRAY_COUNT(Window)-1];
+				for (const FVector2D& P : Window)
+				{
+					const FVector A=At(2.56,Prev.X,Prev.Y), B=At(2.56,P.X,P.Y);
+					Lip.Quad(A,B,At(2.37,P.X,P.Y),At(2.37,Prev.X,Prev.Y),
+						Facing.RotateVector({0.,Prev.X, -Prev.Y}));
+					Lip.Quad(A,B,At(2.36,P.X*1.015,P.Y*1.035),At(2.36,Prev.X*1.015,Prev.Y*1.035),Out);
+					Prev=P;
+				}
+			}
+			else
+			{
+				Rim(-1,1,1.9,1,Graphite);
+				Rim(1.9,1,2.3,.97,Rubber);
+				Rim(2.3,.97,2.35,.955,Graphite);
+			}
 			for (double D : {-2.4,2.35})
 			{
 				const double Scale = D<0 ? .84 : .955;
@@ -697,11 +961,29 @@ namespace BikeArt
 			}
 			for (double S : {-1.,1.})
 			{
-				Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.86,1.1},Facing);
-				Add(Block,Alloy,At(2.74,S*.94,-4.75),{.12,1.72,.92},Facing);
+				if (bEnhanced)
+				{
+					Casting(RimBlack,At(2.51,S*.94,-4.75),{.4,1.86,1.33},Facing,.18);
+					Casting(Gunmetal,At(2.73,S*.94,-4.75),{.36,1.71,.96},Facing,.17);
+					for (double Offset : {-.17,.17})
+						Add(Block,Graphite,At(2.92,S*.94,-4.75+Offset),{.09,1.16,.14},Facing);
+				}
+				else
+				{
+					Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.86,1.1},Facing);
+					Add(Block,Alloy,At(2.74,S*.94,-4.75),{.12,1.72,.92},Facing);
+				}
 				for (int32 I=0; I<5; ++I)
-					Tube(Graphite,At(2.36,S*(4.+I*1.62),-4.62+.32*I),
-						At(2.42,S*(4.+I*1.62),-4.62+.32*I),.96);
+				{
+					const double X=S*(4.+I*1.62), Y=-4.62+.32*I;
+					if (bEnhanced)
+					{
+						Tube(Gunmetal,At(2.36,X,Y),At(2.397,X,Y),1.13);
+						Tube(RimBlack,At(2.398,X,Y),At(2.432,X,Y),1.01);
+						Tube(Satin,At(2.432,X,Y),At(2.449,X,Y),.78);
+					}
+					else Tube(Graphite,At(2.36,X,Y),At(2.42,X,Y),.96);
+				}
 			}
 			Flush();
 
@@ -742,7 +1024,8 @@ namespace BikeArt
 			Lamp(2,8.86,-3.66,{.025f,3.f,.14f});
 			Lamp(3,-8.86,-3.66,{3.f,.028f,.006f});
 			// Blue-to-violet backlight with a warmer cast toward the speedometer.
-			const FLinearColor Indigo(.016f,.023f,.175f), Violet(.047f,.016f,.145f);
+			const FLinearColor Indigo=bEnhanced ? FLinearColor(.01f,.016f,.128f) : FLinearColor(.016f,.023f,.175f);
+			const FLinearColor Violet=bEnhanced ? FLinearColor(.033f,.012f,.116f) : FLinearColor(.047f,.016f,.145f);
 			const double Edges[] = {-12.,-9.7,-6.85,-4.,0.,4.,6.85,9.7,12.};
 			const auto Bottom = [](double X) { return -3.8+.1625*FMath::Max(0.,FMath::Abs(X)-4.); };
 			for (int32 I=0; I<UE_ARRAY_COUNT(Edges)-1; ++I)

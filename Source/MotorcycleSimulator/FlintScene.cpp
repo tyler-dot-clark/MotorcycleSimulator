@@ -1,6 +1,7 @@
 #include "FlintScene.h"
 #include "Valley.h"
 #include "County.h"
+#include "Engine/Texture2D.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "StaticMeshAttributes.h"
 #include "MeshDescription.h"
@@ -31,9 +32,51 @@ struct FFlintImpl
 	UMaterialInterface* Layers[int32(ECountyLayer::Count)]{};
 	const bool bArt=County::Enhanced();
 
+	// Accumulate root positions once. A low-frequency occlusion field holds
+	// woodland shade even past the range of individual virtual shadow pages.
+	static constexpr int32 CoverPixels=4096;
+	TArray<uint8> Cover;
+	TMap<FName,double> ShadeRadius;
+
+	void StampCanopy(FVector P,double Radius,double Strength)
+	{
+		const double X=(P.X+3900.)/2.25-.5, Y=(P.Y+4100.)/2.25-.5;
+		const double R=FMath::Clamp(Radius/2.25,1.05,6.);
+		const double Inverse=1./(R*R);
+		const int32 Left=FMath::Max(0,FMath::CeilToInt(X-R));
+		const int32 Top=FMath::Max(0,FMath::CeilToInt(Y-R));
+		for (int32 B=Top;B<=Y+R && B<CoverPixels;++B)
+		for (int32 A=Left;A<=X+R && A<CoverPixels;++A)
+		{
+			const double Inside=1.-(FMath::Square(A-X)+FMath::Square(B-Y))*Inverse;
+			if (Inside<=0.) continue;
+			uint8& V=Cover[B*CoverPixels+A];
+			V+=uint8((255-V)*Strength*Inside*Inside);
+		}
+	}
+
+	void FinishCanopy()
+	{
+		if (Cover.IsEmpty()) return;
+		auto* Map=UTexture2D::CreateTransient(CoverPixels,CoverPixels,PF_G8,NAME_None,
+			TConstArrayView64<uint8>(Cover.GetData(),Cover.Num()));
+		Map->SRGB=false;
+		Map->AddressX=TA_Clamp;
+		Map->AddressY=TA_Clamp;
+		Map->UpdateResource();
+		auto*& Floor=Layers[int32(ECountyLayer::Ground)];
+		auto* Mat=UMaterialInstanceDynamic::Create(Floor,&Owner);
+		Mat->SetTextureParameterValue(TEXT("RootShade"),Map);
+		Floor=Mat;
+		UE_LOG(LogTemp,Display,TEXT("County root shade %dx%d"),CoverPixels,CoverPixels);
+		Cover.Empty();
+	}
+
 	void LoadFinishes()
 	{
 		if (!bArt) return;
+		if (FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
+			Cover.SetNumZeroed(CoverPixels*CoverPixels);
 		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),TEXT("Asphalt"),TEXT("Gravel"),TEXT("Rock"),
 			TEXT("Water"),TEXT("Wood"),TEXT("Concrete"),TEXT("Brick"),TEXT("Metal")};
 		static_assert(UE_ARRAY_COUNT(Names)==int32(ECountyLayer::Count));
@@ -81,7 +124,7 @@ struct FFlintImpl
 		++Instances;
 	}
 
-	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer)
+	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer,FVector Lane=FVector::ZeroVector)
 	{
 		if (!bArt) Layer=ECountyLayer::Base;
 		const FVector N=FVector::CrossProduct(B-A,C-A).GetSafeNormal();
@@ -99,6 +142,9 @@ struct FFlintImpl
 			Item.Normal=N;
 			Item.Tangent=Tangent;
 			Item.Color=Tint;
+			// Paving vertices A/B share the left offset and C/D the right.
+			if (Layer==ECountyLayer::Asphalt)
+				Item.UV1=FVector2D(Section.ProcVertexBuffer.Num()-I<=2 ? Lane.X : Lane.Y,Lane.Z);
 			Item.UV0=FVector2D(V.X-160.*Key.X,V.Y-160.*Key.Y);
 			// Project steep County faces onto their dominant vertical plane.
 			// Planar XY would stretch a single texel over an entire cliff.
@@ -190,9 +236,23 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 				Pos[V]=FVector3f(P*100.);
 				const auto ID=Mesh.CreateVertexInstance(V);
 				Face[K==0 ? 0 : 3-K]=ID;
-				Tint[ID]=FVector4f(Colors[I+K]);
-				if (Impl.bArt) UV.Set(ID,2,FVector2f(P.Z,Colors[I+K].A));
-				UV.Set(ID,0,Impl.bArt && Colors[I+K].A<.1f ? FVector2f(P.X+.49*P.Y,P.Z) : FVector2f(P.X+P.Z,P.Y-P.Z));
+				FLinearColor Color=Colors[I+K];
+				if (Impl.bArt && Color.A<0.f)
+				{
+					const int32 Marker=FMath::RoundToInt(-1.f-Color.A);
+					const int32 Corner=Marker%4, Tile=Marker/4;
+					const float U=Corner==1 || Corner==2 ? .499f : .001f;
+					const float VCoord=Corner<2 ? .499f : .001f;
+					UV.Set(ID,0,FVector2f(U+.5f*(Tile%2),VCoord+.5f*(Tile/2)));
+					UV.Set(ID,2,FVector2f(P.Z,Tile==3 ? 1.f : .75f));
+					Color.A=1.f;
+				}
+				else
+				{
+					if (Impl.bArt) UV.Set(ID,2,FVector2f(P.Z,Color.A));
+					UV.Set(ID,0,Impl.bArt && Color.A<.1f ? FVector2f(P.X+.49*P.Y,P.Z) : FVector2f(P.X+P.Z,P.Y-P.Z));
+				}
+				Tint[ID]=FVector4f(Color);
 				UV.Set(ID,1,FVector2f(K==1 ? 1.f : 0.f,K==2 ? 1.f : 0.f));
 				Normals[ID]=FVector3f(N);
 				Tangents[ID]=FVector3f(Edge.GetSafeNormal());
@@ -213,11 +273,15 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		const FString Key=Model.ToString();
 		const bool Grass=Key.StartsWith(TEXT("ValleyGrass"));
 		const bool bCanopy=Key.StartsWith(TEXT("CountyCanopy"));
+		if (!Impl.Cover.IsEmpty() && !Grass)
+			Impl.ShadeRadius.Add(Model,Key.StartsWith(TEXT("ValleyShrub")) ? 3.6 : 8.3);
 		if (bCanopy || (County::Enabled() && Grass)) Group->SetCastShadow(false);
 		Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : Key.StartsWith(TEXT("ValleyShrub")) ? 16000 :
 			County::Enabled() && !Key.StartsWith(TEXT("ValleyTreeFar")) ? 37500 : 75000);
 	}
 	FTransform Frame=Transform;
+	if (const double* Radius=Impl.ShadeRadius.Find(Model))
+		Impl.StampCanopy(Transform.GetTranslation(),*Radius*Transform.GetScale3D().X,*Radius<4. ? .56 : .91);
 	Frame.ScaleTranslation(100.);
 	Group->AddInstance(Frame);
 	++Impl.Instances;
@@ -252,6 +316,11 @@ void FFlintScene::Tri(FVector A,FVector B,FVector C,FLinearColor Color)
 void FFlintScene::Quad(FVector A,FVector B,FVector C,FVector D,FLinearColor Color)
 {
 	Impl.Polygon(A,B,C,&D,Color,bCastLandscapeShadows,Layer);
+}
+
+void FFlintScene::Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Color,FVector Lane)
+{
+	Impl.Polygon(A,B,C,&D,Color,bCastLandscapeShadows,Layer,Lane);
 }
 
 void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& Value,FLinearColor Color)
@@ -322,11 +391,27 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	const FFlintRoute& Route=FFlintRoute::Get();
 	if (Route.bValley || County::Enabled())
 	{
-		auto* Clouds=NewObject<UVolumetricCloudComponent>(&Owner);
-		Clouds->SetupAttachment(Owner.GetRootComponent());
-		Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr,
-			TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
-		Clouds->RegisterComponent();
+		auto* SkyMaterial=Impl.bArt ? LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_CountySky.M_CountySky")) : nullptr;
+		if (SkyMaterial)
+		{
+			auto* Dome=Impl.Part<UStaticMeshComponent>();
+			Dome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+			Dome->SetRelativeScale3D(FVector(72000.));
+			Dome->SetCastShadow(false);
+			Dome->SetVisibleInRayTracing(false);
+			Dome->SetMaterial(0,SkyMaterial);
+			Dome->RegisterComponent();
+			UE_LOG(LogTemp,Display,TEXT("County clear sky panorama ready"));
+		}
+		else
+		{
+			if (Impl.bArt) UE_LOG(LogTemp,Error,TEXT("County sky material missing"));
+			auto* Clouds=NewObject<UVolumetricCloudComponent>(&Owner);
+			Clouds->SetupAttachment(Owner.GetRootComponent());
+			Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr,
+				TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
+			Clouds->RegisterComponent();
+		}
 		if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
 		{
 			Sun->SetRelativeRotation(FRotator(-31.,42.,0.));
@@ -339,18 +424,20 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			// Warm direct light and cooler sky fill. Retain stable exposure through trees.
 			if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
 			{
-				Sun->SetRelativeRotation(FRotator(-25.,36.,0.));
-				Sun->SetLightColor(FLinearColor(1.f,.84f,.65f));
-				Sun->SetLightSourceAngle(1.45f);
-				Sun->SetSpecularScale(.6f);
-				Sun->SetIntensity(6.9f);
+				Sun->SetRelativeRotation(FRotator(-27.,51.,0.));
+				Sun->SetLightColor(FLinearColor(1.f,.883f,.751f));
+				Sun->SetLightSourceAngle(.92f);
+				Sun->SetSpecularScale(.73f);
+				Sun->SetIntensity(6.4f);
+				Sun->ContactShadowLength=.025f;
 			}
 			if (auto* Sky=Owner.FindComponentByClass<USkyLightComponent>())
 			{
-				Sky->SetLightColor(FLinearColor(.83f,.91f,1.f));
-				Sky->SetIntensity(1.68f);
+				Sky->SetLightColor(FLinearColor(1.f,.917f,.856f));
+				Sky->SetIntensity(.39f);
+				Sky->RecaptureSky();
 			}
-			Fog->SetFogDensity(.0066f);
+			Fog->SetFogDensity(.0055f);
 			Fog->SetFogHeightFalloff(.19f);
 			Fog->SetFogInscatteringColor(FLinearColor(.38f,.55f,.71f));
 			Fog->SetStartDistance(4800.f);
@@ -359,7 +446,15 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Grade->bUnbound=true;
 			auto& Settings=Grade->Settings;
 			Settings.bOverride_ColorSaturation=true;
-			Settings.ColorSaturation=FVector4(1.,.97,.99,.96);
+			Settings.ColorSaturation=FVector4(1.,.94,.99,.89);
+			Settings.bOverride_AmbientOcclusionIntensity=true;
+			Settings.AmbientOcclusionIntensity=.92f;
+			Settings.bOverride_AmbientOcclusionRadius=true;
+			Settings.AmbientOcclusionRadius=115.f;
+			Settings.bOverride_ColorContrast=true;
+			Settings.ColorContrast=FVector4(1.,1.,1.,1.045);
+			Settings.bOverride_AutoExposureBias=true;
+			Settings.AutoExposureBias=.79f;
 			Settings.bOverride_VignetteIntensity=true;
 			Settings.VignetteIntensity=.18f;
 			Settings.bOverride_BloomIntensity=true;
@@ -431,6 +526,34 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 					const FVector Lip(0.,0.,.21);
 					for (auto Side : {TPair<FVector,FVector>(Q,R),TPair<FVector,FVector>(R,T),TPair<FVector,FVector>(T,P)})
 						S.Quad(Side.Key,Side.Value,Side.Value-Lip,Side.Key-Lip,{.088f,.078f,.064f});
+					if (Impl.bArt)
+					{
+						// A sloping gravel fillet covers the exposed asphalt base.
+						// Keep the flat apron and collision surface unchanged.
+						S.Layer=ECountyLayer::Gravel;
+						for (double Sign : {-1.,1.})
+						{
+							FVector V=Sign<0. ? P : Q;
+							const FVector Out=A.T*Sign;
+							auto Toe=[&](FVector Top,double Width)
+							{
+								FVector Foot=Top+Out*Width;
+								Foot.Z=Map.Ground(Foot)-.02;
+								return Foot;
+							};
+							FVector F=Toe(V,.62);
+							for (int32 J=1;J<=14;++J)
+							{
+								const FVector W=V+A.R*(27.5/14.);
+								const FVector G=Toe(W,.78+.16*FMath::Cos(J*1.7));
+								const FLinearColor Gravel(.151f,.132f,.096f);
+								if (Sign>0.) S.Quad(V,F,G,W,Gravel);
+								else S.Quad(V,W,G,F,Gravel);
+								V=W;
+								F=G;
+							}
+						}
+					}
 					S.Reserve((P+R)*.5,36.);
 				}
 			}
@@ -468,6 +591,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				County::BuildRock(S);
 			}
 			County::BuildForest(S);
+			Impl.FinishCanopy();
 			Impl.Register(Material);
 			UE_LOG(LogTemp,Display,TEXT("County world triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
 				Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Plants.Num(),FPlatformTime::Seconds()-Start);

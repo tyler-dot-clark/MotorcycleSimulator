@@ -56,6 +56,7 @@ namespace County
 	bool Enhanced();
 	bool Showcase();
 	void BuildDetails(FFlintScene& S);
+	void QueueHedgerow(FFlintScene& S,FVector P,double HeightM,double YawDeg);
 	void DressDrive(FFlintScene& S,FFlintPoint Site,double Side,int32 Style);
 	void Reflector(FFlintScene& S,FVector P,FVector Q);
 	void BuildRoads(FFlintScene& S);

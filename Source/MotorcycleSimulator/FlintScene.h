@@ -25,6 +25,7 @@ struct FFlintScene
 	double Length;
 	bool bCastLandscapeShadows = false;
 	ECountyLayer Layer=ECountyLayer::Base;
+	TArray<FTransform> Hedgerow;
 	FFlintPoint At(double D) const; // wraps
 	double RoadDistance(FVector P) const; // xy only to nearest centerline
 	static double RiverX(double Y); // banks start 22m either side, end 32m
@@ -38,6 +39,7 @@ struct FFlintScene
 	void Rod(FVector A, FVector B, double Radius, FLinearColor Color); // cylinder
 	void Tri(FVector A, FVector B, FVector C, FLinearColor Color); // two-sided, auto shade, grouped mesh
 	void Quad(FVector A, FVector B, FVector C, FVector D, FLinearColor Color); // corners in order
+	void Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Color,FVector Lane);
 	void Text(FVector P, double FacingYaw, double Height, const FString& Value, FLinearColor Color); // facing yaw 180 visible from -X
 };
 
