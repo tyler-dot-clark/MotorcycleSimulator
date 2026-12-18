@@ -4,6 +4,7 @@ param(
     [switch]$Profile,
     [switch]$Short,
     [switch]$Soak,
+    [ValidateSet('High','Performance','Showcase')][string]$Quality='High',
     [string]$Engine=$env:UE59_ROOT,
     [switch]$TerrainViews
 )
@@ -14,7 +15,8 @@ $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project=Join-Path $root 'MotorcycleSimulator.uproject'
 if (@($Views,$TerrainViews,$Profile,$Soak,$Short | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
 $name=if ($Short) { 'CountyShort' } elseif ($Profile) { 'CountyProfile' } elseif ($TerrainViews) { 'CountyTerrainViews' } elseif ($Views) { 'CountyViews' } else { "CountyTest-$Rate" }
-$log=Join-Path $root "Saved\Logs\$name.log"
+$suffix=if ($Quality -ne 'High') { "-$Quality" } else { '' }
+$log=Join-Path $root "Saved\Logs\$name$suffix.log"
 $extra=if ($Profile -or $Short) {
     '-CountyProfile','-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=500','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0,r.VSync 0,t.MaxFPS 0"'
 } elseif ($Views -or $TerrainViews) {
@@ -24,6 +26,7 @@ $extra=if ($Profile -or $Short) {
 }
 if ($Soak) { $extra+='-CountySoak' }
 if ($Short) { $extra+='-CountyShort' }
+if ($suffix) { $extra+="-County$Quality" }
 $started=Get-Date
 & $editor $project /Game/Maps/FlintBend -game -ManualRide -WheelRide -BalanceRide -County -CountyTest -unattended -NoLiveCoding -nop4 -nosplash "-abslog=$log" @extra
 $status=$LASTEXITCODE
@@ -31,10 +34,36 @@ $results=Select-String -LiteralPath $log -Pattern 'LogTemp: .*County' | Select-O
 $results
 if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     !($results -match 'CountyTest PASSED') -or !($results -match 'County world') -or
-    (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed')) {
+    !($results -match "County graphics $Quality") -or
+    ($Quality -ne 'Performance' -and !($results -match 'County cockpit finish=1 lens=1')) -or
+    ($Quality -eq 'Showcase' -and ($Profile -or $Short -or $Views -or $TerrainViews) -and !($results -match 'mirrors=live')) -or
+    (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material')) {
     throw "County verification failed. See $log"
 }
 if ($Views) {
+    if ($Quality -eq 'Showcase') {
+        Add-Type -AssemblyName System.Drawing
+        $roads=@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\CountyRoad*.png') | Where-Object LastWriteTime -ge $started)
+        # Inside the two straight-ahead panes at the verification camera's 1600 x 900 framing.
+        foreach ($x in 340,1260) {
+            $detailed=0
+            foreach ($file in $roads) {
+                $image=[Drawing.Bitmap]::new($file.FullName)
+                try {
+                    $values=foreach ($j in 0..14) {
+                        foreach ($i in 0..20) {
+                            $pixel=$image.GetPixel(($x-50+5*$i),(365+4*$j))
+                            [int]$pixel.G
+                        }
+                    }
+                    $range=$values | Measure-Object -Maximum -Minimum
+                    if ($range.Maximum-$range.Minimum -gt 40) { $detailed++ }
+                } finally { $image.Dispose() }
+            }
+            "Rear pane x=$x has contrast at $detailed of $($roads.Count) stations"
+            if ($detailed -lt 8) { throw 'Check mirror sampler and capture' }
+        }
+    }
     if (@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\County*.png') | Where-Object LastWriteTime -ge $started).Count -lt 21) { throw 'Missing views' }
 }
 if ($TerrainViews) {

@@ -19,6 +19,7 @@ namespace CountyRoads
 
 	void Pave(FFlintScene& S,const FCountyEdge& Road)
 	{
+		TGuardValue<ECountyLayer> Pavement(S.Layer,ECountyLayer::Asphalt);
 		FRandomStream Noise(7645+Road.Samples.Num());
 		const bool bLocal=Road.Id==TEXT("WH") || Road.Id==TEXT("LG") || Road.Id==TEXT("BK");
 		const bool bTown=Road.Id==TEXT("AW") || Road.Id==TEXT("WG");
@@ -64,6 +65,7 @@ namespace CountyRoads
 				Lane(Edge,Edge+.115,bApron || bDashed ? Base : White*Fade);
 				const bool bPaved=bDeck || bTown || bApron;
 				const double Drop=bPaved ? 0. : -.04*FMath::SmoothStep(0.,3.,Margin);
+				TGuardValue<ECountyLayer> Shoulder(S.Layer,bPaved ? ECountyLayer::Asphalt : ECountyLayer::Gravel);
 				Lane(Edge+.115,County::HalfWidth,bPaved ? Base*1.048f : FLinearColor(.221f,.19f,.151f)*Fade,Drop);
 				if (!bDeck && !bApron)
 				{
@@ -77,6 +79,7 @@ namespace CountyRoads
 					const FVector P=A.P+A.R*(Side*County::HalfWidth)+Up*Drop;
 					const FVector Q=B.P+B.R*(Side*County::HalfWidth)+Up*Drop;
 					const FLinearColor Gravel=FLinearColor(.153f,.127f,.082f)*Fade;
+					S.Layer=ECountyLayer::Gravel;
 					if (Side>0.) S.Quad(P,Q,Toe(B),Toe(A),Gravel);
 					else S.Quad(Q,P,Toe(A),Toe(B),Gravel);
 				}
@@ -155,6 +158,18 @@ namespace CountyRoads
 			S.Box(P+R*Y+Up*.059,{.29,.28,.54},Rim,Yaw);
 		}
 		S.Box(Center,{.145,6.49,Height+.09},White,Yaw);
+		if (County::Enhanced())
+		{
+			TGuardValue<ECountyLayer> Hardware(S.Layer,ECountyLayer::Metal);
+			S.Box(Center-T*.084,{.026,6.49,Height+.09},Rim,Yaw);
+			for (double Z : {-.38,0.,.38})
+			{
+				const FVector Rib=Center-T*.124+Up*(Height*Z);
+				S.Box(Rib,{.072,6.36,.094},Zinc,Yaw);
+				for (double Side : {-1.,1.})
+					S.Box(Rib+R*(Side*2.45)-T*.095,{.049,.273,.196},Rim,Yaw);
+			}
+		}
 		S.Box(Center+T*.079,{.035,6.38,Height},Green,Yaw);
 		const FVector Header=Center+Up*(Height*.5-.406);
 		S.Box(Header+T*.105,{.028,6.38,.813},Blue,Yaw);
@@ -180,6 +195,7 @@ namespace CountyRoads
 		{
 			const FVector A=Node.Polygon[I];
 			const FVector B=Node.Polygon[(I+1)%Node.Polygon.Num()];
+			TGuardValue<ECountyLayer> Pavement(S.Layer,ECountyLayer::Asphalt);
 			S.Tri(Node.P,A,B,Tar);
 			// Exposed junction perimeter has a shallow asphalt fascia. At the
 			// connected mouths this face stays under the lane surface.
@@ -261,6 +277,7 @@ namespace CountyRoads
 				const FVector P=A.P+A.R*(Side*5.08)+Up*.546;
 				const FVector Q=B.P+B.R*(Side*5.08)+Up*.546;
 				S.Beam(P,Q,.174,.284,Zinc,true);
+				if (County::Enhanced() && FMath::Fmod(D,16.)==0.) County::Reflector(S,P,Q);
 				S.Beam(P+Up*.127,Q+Up*.127,.206,.054,Rim);
 				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw);
 				if (Magnitude>.289 && D-LastChevron>=24.)

@@ -314,12 +314,38 @@ void County::BuildTerrain(FFlintScene& S)
 	using namespace CountyLand;
 	const auto& Land=Field();
 	Render(Land,S);
+	const bool bArt=County::Enhanced();
+	TGuardValue<ECountyLayer> Surface(S.Layer,ECountyLayer::Water);
+	FRandomStream Riparian(85193);
 	// The excavated bed defines the waterline, including the reservoir. Keep the
 	// water planar, with hidden edges well inside the banks.
 	for (int32 J=1;J<Land.H;++J)
 	{
 		const double A=Land.Y[J-1], B=Land.Y[J];
 		const double Extent=B>=1750. && A<=2660. ? 600. : 108.;
+		if (bArt)
+		{
+			// Resolve depth through the shoals and the wakes under the bridges.
+			for (double X=-Extent;X<Extent;X+=6.)
+			{
+				const FVector P(X,A,Water), Q(X+6.,A,Water), R(X+6.,B,Water), T(X,B,Water);
+				if (FMath::Min(FMath::Min(Land.Sample(P),Land.Sample(Q)),FMath::Min(Land.Sample(R),Land.Sample(T)))>Water+5.) continue;
+				S.Quad(P,Q,R,T,FLinearColor::White);
+				if (FMath::Abs(A)>3600. || Riparian.FRand()>.54f || FMath::Abs(Land.Sample(P)-Water)>.67) continue;
+				TGuardValue<ECountyLayer> Shoreline(S.Layer,ECountyLayer::Base);
+				const int32 Count=Riparian.RandRange(9,24);
+				for (int32 K=0;K<Count;++K)
+				{
+					FVector Root=P+FVector(Riparian.FRandRange(-1.f,1.f),Riparian.FRandRange(-1.8f,1.8f),0.);
+					Root.Z=Land.Sample(Root)-.07;
+					const FVector Tip=Root+FVector(.21,Riparian.FRandRange(-.27f,.27f),Riparian.FRandRange(.73f,1.55f));
+					const FVector W(.052,.025,0.);
+					S.Tri(Root-W,Root+W,Tip,{.139f,.194f,.034f});
+					S.Tri(Root-W,Tip,Root+W,{.111f,.159f,.021f});
+				}
+			}
+			continue;
+		}
 		const float Light=float(1.+.065*Noise(A*.08,27.));
 		S.Quad({-Extent,A,Water},{Extent,A,Water},{Extent,B,Water},{-Extent,B,Water},
 			FLinearColor(.024f,.104f,.113f)*Light);

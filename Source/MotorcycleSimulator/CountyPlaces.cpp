@@ -33,13 +33,24 @@ namespace CountyPlaces
 		FFlintScene& S;
 		FFlintPoint Frame;
 
+		static ECountyLayer Finish(FLinearColor Color)
+		{
+			if (Color==Timber || Color==Cedar) return ECountyLayer::Wood;
+			if (Color==Stone) return ECountyLayer::Concrete;
+			if (Color==Brick) return ECountyLayer::Brick;
+			if (Color==Zinc || Color==Iron) return ECountyLayer::Metal;
+			return ECountyLayer::Base;
+		}
+
 		FVector At(FVector P) const { return Frame.P+Frame.T*P.X+Frame.R*P.Y+Up*P.Z; }
 		void Box(FVector P, FVector Size, FLinearColor Color, bool bBlock=false) const
 		{
+			TGuardValue<ECountyLayer> Surface(S.Layer,Finish(Color));
 			S.Box(At(P),Size,Color,Frame.T.Rotation().Yaw,bBlock);
 		}
 		void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color) const
 		{
+			TGuardValue<ECountyLayer> Surface(S.Layer,Finish(Color));
 			S.Beam(At(A),At(B),Width,Height,Color);
 		}
 		void Name(FVector P, double Height, const TCHAR* Title, FLinearColor Color) const
@@ -412,7 +423,12 @@ namespace CountyPlaces
 			if (FCounty::Get().Clearance(P.P+P.R*Side*(bFarm ? 42. : 23.)) < (bFarm ? 35. : 19.)) continue;
 			if (Road.Id==TEXT("WH") && I==1) Chapel({S,P});
 			else if (Road.Id==TEXT("WH") && I==3) Shop({S,P},0.,22.,6.12,Timber,Fir,TEXT("DEPOT  AUTO  SERVICE"),true);
-			else FlintHomes::CountyParcel(S,P,Side,bFarm ? -1 : I+int32(Road.Id[1]));
+			else
+			{
+				const int32 Style=bFarm ? -1 : I+int32(Road.Id[1]);
+				FlintHomes::CountyParcel(S,P,Side,Style);
+				if (County::Enhanced()) County::DressDrive(S,P,Side,Style);
+			}
 		}
 
 		if (bTown || bMain)

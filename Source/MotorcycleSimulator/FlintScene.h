@@ -13,12 +13,18 @@ struct FFlintPoint
 	FVector R;  // unit right
 	double D;   // distance from start in metres
 };
+enum class ECountyLayer : uint8
+{
+	Base, Ground, Asphalt, Gravel, Rock, Water, Wood, Concrete, Brick, Metal, Count
+};
+
 struct FFlintScene
 {
 	struct FFlintImpl& Impl; // internals reserved
 	const TArray<FFlintPoint>& Road; // closed loop, points ~3 m apart, no duplicate end
 	double Length;
 	bool bCastLandscapeShadows = false;
+	ECountyLayer Layer=ECountyLayer::Base;
 	FFlintPoint At(double D) const; // wraps
 	double RoadDistance(FVector P) const; // xy only to nearest centerline
 	static double RiverX(double Y); // banks start 22m either side, end 32m

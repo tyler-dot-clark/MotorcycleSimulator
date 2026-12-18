@@ -1,6 +1,18 @@
 #include "County.h"
 #include "Algo/BinarySearch.h"
 
+bool County::Enhanced()
+{
+	static const bool bActive=Enabled() && !FParse::Param(FCommandLine::Get(),TEXT("CountyPerformance"));
+	return bActive;
+}
+
+bool County::Showcase()
+{
+	static const bool bActive=Enhanced() && FParse::Param(FCommandLine::Get(),TEXT("CountyShowcase"));
+	return bActive;
+}
+
 bool County::Enabled()
 {
 	static const bool bUse=FParse::Param(FCommandLine::Get(),TEXT("County"));

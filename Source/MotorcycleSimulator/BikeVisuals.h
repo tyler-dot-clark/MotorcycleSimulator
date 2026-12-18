@@ -8,6 +8,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class UProceduralMeshComponent;
 class UTexture2D;
+class USceneCaptureComponent2D;
 struct FWheelState;
 
 /** Cosmetic rig with the origin on the ground, halfway between the contact patches. */
@@ -62,6 +63,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Display;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneCaptureComponent2D> RearView;
+
+	double NextRearFrame = 0.;
+	FVector LastRearLocation = FVector::ZeroVector;
 
 	void UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear);
 	TArray<FVector> Segments;

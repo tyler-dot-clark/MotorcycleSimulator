@@ -53,6 +53,11 @@ namespace County
 {
 	constexpr double Cut=18., HalfWidth=5.5;
 	bool Enabled();
+	bool Enhanced();
+	bool Showcase();
+	void BuildDetails(FFlintScene& S);
+	void DressDrive(FFlintScene& S,FFlintPoint Site,double Side,int32 Style);
+	void Reflector(FFlintScene& S,FVector P,FVector Q);
 	void BuildRoads(FFlintScene& S);
 	void BuildPlaces(FFlintScene& S);
 	void BuildTerrain(FFlintScene& S);

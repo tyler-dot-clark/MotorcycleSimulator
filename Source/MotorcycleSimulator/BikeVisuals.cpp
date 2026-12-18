@@ -1,10 +1,16 @@
 #include "BikeVisuals.h"
+#include "County.h"
 #include "WheelDynamics.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include <initializer_list>
 #include "GameFramework/Actor.h"
@@ -37,6 +43,43 @@ namespace BikeArt
 	const FColor Amber(254, 131, 28);
 	const FColor Frost(206, 211, 213);
 	const FColor Red(255, 42, 27);
+	const FColor Grip(43, 45, 49);
+	const FColor Gunmetal(78, 84, 89);
+	const FColor Steel(122, 132, 143);
+	const FColor Glass(111, 137, 153);
+
+	// A single rear camera serves both cropped mirror panes. The chassis supplies
+	// lean and suspension pitch. This is a convex-mirror approximation with no eye
+	// parallax. Never draw the bike, instruments or mirrors back into this view.
+	USceneCaptureComponent2D* RearCamera(USceneComponent* Chassis)
+	{
+		auto* Capture = NewObject<USceneCaptureComponent2D>(Chassis->GetOwner());
+		Capture->SetupAttachment(Chassis);
+		Capture->SetRelativeLocationAndRotation({36.,0.,134.},FRotator(-3.,180.,0.));
+		Capture->bCaptureEveryFrame=false;
+		Capture->bCaptureOnMovement=false;
+		Capture->bUseRayTracingIfEnabled=false;
+		Capture->FOVAngle=70.f;
+		Capture->MaxViewDistanceOverride=36000.f;
+		Capture->LODDistanceFactor=2.5f;
+		Capture->CaptureSource=SCS_SceneColorHDRNoAlpha;
+		Capture->HiddenActors.Add(Chassis->GetOwner());
+		Capture->ShowFlags.SetPostProcessing(false);
+		Capture->ShowFlags.SetAntiAliasing(false);
+		Capture->ShowFlags.SetDynamicShadows(false);
+		Capture->ShowFlags.SetLumenGlobalIllumination(false);
+		Capture->ShowFlags.SetLumenReflections(false);
+		Capture->ShowFlags.SetScreenSpaceReflections(false);
+		Capture->ShowFlags.SetCloud(false);
+		auto* Target=NewObject<UTextureRenderTarget2D>(Capture);
+		Target->ClearColor=FLinearColor(.11f,.17f,.22f);
+		Target->RenderTargetFormat=RTF_RGBA16f;
+		Target->InitAutoFormat(576,176);
+		Target->UpdateResourceImmediate();
+		Capture->TextureTarget=Target;
+		Capture->RegisterComponent();
+		return Capture;
+	}
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Offset)
 	{
@@ -91,6 +134,9 @@ namespace BikeArt
 		TMap<FColor, UMaterialInstanceDynamic*> Finishes;
 		TArray<UInstancedStaticMeshComponent*> Batches;
 		TMap<FColor, FSurface> Sections;
+		bool bEnhanced=false;
+		UMaterialInterface* RearImage=nullptr;
+		UMaterialInterface* Lens=nullptr;
 
 		UMaterialInstanceDynamic* Material(FColor Tint)
 		{
@@ -99,7 +145,17 @@ namespace BikeArt
 			{
 				Finish = UMaterialInstanceDynamic::Create(Surface, Parent->GetOwner());
 				Finish->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Tint));
-				Finish->SetScalarParameterValue(TEXT("Roughness"), Tint == Rubber ? 0.92f : 0.38f);
+				float Roughness=Tint==Rubber ? .92f : .38f;
+				if (bEnhanced)
+				{
+					const bool bMachined=Tint==Alloy || Tint==Steel || Tint==Brass || Tint==Copper;
+					const bool bSoft=Tint==Rubber || Tint==Grip;
+					const bool bPaint=Tint==Frost || Tint==Red;
+					Roughness=bMachined ? .26f : bSoft ? .78f : bPaint ? .21f : Tint==Glass ? .15f : .39f;
+					Finish->SetScalarParameterValue(TEXT("Metallic"),
+						bMachined ? .74f : Tint==Gunmetal ? .58f : bPaint ? .33f : .04f);
+				}
+				Finish->SetScalarParameterValue(TEXT("Roughness"),Roughness);
 			}
 			return Finish;
 		}
@@ -115,7 +171,14 @@ namespace BikeArt
 			for (const auto& Entry : Sections)
 			{
 				const auto& Geo = Entry.Value;
-				Mesh->CreateMeshSection(I, Geo.Points, Geo.Triangles, Geo.Normals, {}, {}, {}, false);
+				TArray<FVector2D> UV;
+				if (bEnhanced)
+				{
+					UV.Reserve(Geo.Points.Num());
+					for (const FVector& P : Geo.Points)
+						UV.Add(FVector2D(P.X+.4*P.Z,P.Y-.38*P.Z)*.016);
+				}
+				Mesh->CreateMeshSection(I, Geo.Points, Geo.Triangles, Geo.Normals, UV, {}, {}, false);
 				Mesh->SetMaterial(I++, Material(Entry.Key));
 			}
 			Mesh->RegisterComponent();
@@ -283,6 +346,16 @@ namespace BikeArt
 			{
 				const FVector Bolt = FRotator(0,I*360./7,0).RotateVector({5,0,0});
 				Tube(Graphite,FVector(15,0,101.2)+Bolt,FVector(15,0,101.4)+Bolt,.7);
+				if (bEnhanced)
+					Tube(Steel,FVector(15,0,101.38)+Bolt,FVector(15,0,101.47)+Bolt,.41);
+			}
+			if (bEnhanced)
+			{
+				Tube(Gunmetal,{15,0,100.79},{15,0,100.99},12.66);
+				Add(Block,Steel,{18.1,0,101.56},{.65,4.52,.53});
+				Tube(Graphite,{18.11,-2.29,101.73},{18.11,2.29,101.73},.42);
+				for (double S : {-1.,1.})
+					Add(Block,Steel,{18.11,2.28*S,101.68},{.66,.41,.62});
 			}
 
 			Shell(Graphite,{{-92,1,87,88},{-78,22,78,88},{-56,27,72,85},{-25,21,59,76},{-13,1,66,70}});
@@ -394,6 +467,78 @@ namespace BikeArt
 			Flush();
 		}
 
+		// Sheathed cables are sampled once in steering coordinates. Short swages
+		// and clips sit proud of the sheath without any animated spline rebuild.
+		void Loom(FVector A,FVector Control,FVector B,double Diameter)
+		{
+			FVector Last=A;
+			for (int32 I=1;I<=10;++I)
+			{
+				const double T=I*.1;
+				const FVector P=FMath::Lerp(FMath::Lerp(A,Control,T),FMath::Lerp(Control,B,T),T);
+				const FVector Tangent=(P-Last).GetSafeNormal();
+				Tube(Rubber,Last-Tangent*.07,P+Tangent*.07,Diameter);
+				if (I==1 || I==10) Tube(Steel,Last,Last+Tangent*.94,Diameter*1.32);
+				if (I==4) Tube(Graphite,Last,Last+Tangent*.48,Diameter*1.27);
+				Last=P;
+			}
+		}
+
+		void BarDetails(double S,FVector End,FVector Axis,FRotator SwitchAngle)
+		{
+			const bool bThrottle=S>0.;
+			// Switchgear, lever pivot, locknut, throttle collars and end weights.
+			const FVector H(-15,S*22,14);
+			Add(Block,Rubber,H+FVector(.19,0.,-.34),{2.54,4.33,3.14},SwitchAngle);
+			const FVector Rocker=H+SwitchAngle.RotateVector({-1.22,0.,.18});
+			for (double D : {-.44,0.,.44})
+				Add(Block,bThrottle ? Red : Gunmetal,Rocker+FVector(0.,0.,D),{.23,2.63,.12},SwitchAngle);
+			Add(Block,Frost,Rocker+FVector(-.12,0.,.77),{.14,1.06,.15},SwitchAngle);
+			if (!bThrottle)
+			{
+				Add(Block,Gunmetal,{-16.9,S*22,10.2},{1.6,2.8,1.35},SwitchAngle);
+				Add(Block,Rubber,{-17.35,S*22,10.45},{.92,1.68,.76},SwitchAngle);
+			}
+			Tube(Gunmetal,{-5,S*21,11.6},{-5,S*21,14.29},4.02);
+			Tube(Steel,{-5,S*21,14.29},{-5,S*21,14.77},3.34);
+			Tube(Gunmetal,{-5,S*21,18.4},{-5,S*21,19.01},2.44);
+			Tube(Rubber,{-5,S*21,18.98},{-5,S*21,19.41},1.95);
+			Tube(Steel,{-4.5,S*24,12.03},{-4.5,S*24,13.8},1.46);
+			Tube(Graphite,{-4.5,S*24,13.8},{-4.5,S*24,13.94},.71);
+			Tube(Gunmetal,End+Axis*2.98,End+Axis*3.27,3.34);
+			Tube(Rubber,End+Axis*3.27,End+Axis*3.4,1.69);
+			for (double D : {.21,11.67})
+				Tube(Grip,End-Axis*D,End-Axis*(D+.23),3.92);
+			Tube(Gunmetal,End-Axis*12.24,End-Axis*12.68,4.97);
+			const FVector Bend(-12,S*20,13);
+			Loom(Bend+FVector(-1,0,1),{-16,S*13,10},{-5,S*7,4},.64);
+			Loom({-6,S*20,14},{2,S*15,19},{5,S*10,-3},.78);
+			Loom({-14,S*22,11},{-10,S*11,6},{1,S*8,-5},.48);
+			if (bThrottle) Loom({-15,23,12},{-5,24,6},{5,9,-3},.57);
+		}
+
+		void LiveGlass(double S,FVector Center,FVector Face,std::initializer_list<FVector> Outline)
+		{
+			Panel(Glass,Face,Outline);
+			if (!RearImage) return;
+			auto& Geo=Sections.FindChecked(Glass);
+			auto* Pane=NewObject<UProceduralMeshComponent>(Parent->GetOwner());
+			Pane->SetupAttachment(Parent);
+			Pane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Pane->SetGenerateOverlapEvents(false);
+			Pane->SetCanEverAffectNavigation(false);
+			Pane->SetCastShadow(false);
+			TArray<FVector2D> UV;
+			// Looking backwards inverts camera right. Reverse U in each mirror
+			// and overlap the center 12% so both panes show the lane behind.
+			for (const FVector& P : Geo.Points)
+				UV.Add(FVector2D(.5-S*.205-.037*(P.Y-Center.Y),.55-.105*(P.Z-Center.Z)));
+			Pane->CreateMeshSection(0,Geo.Points,Geo.Triangles,Geo.Normals,UV,{},{},false);
+			Pane->SetMaterial(0,RearImage);
+			Pane->RegisterComponent();
+			Sections.Remove(Glass);
+		}
+
 		// Coordinates relative to the steering head. The lamp tapers towards the chin.
 		void FrontEnd()
 		{
@@ -435,8 +580,8 @@ namespace BikeArt
 				Tube(Graphite,{-9,S*11,8},Bend,2.7);
 				Tube(Graphite,Bend,End,2.7);
 				Tube(Rubber,End-Direction*12.5,End,3.6);
-				for (double D=1; D<12; D+=.75)
-					Tube(Graphite,End-Direction*D,End-Direction*(D+.16),3.77);
+				for (double D=1; D<12; D+=bEnhanced ? .49 : .75)
+					Tube(bEnhanced ? Grip : Graphite,End-Direction*D,End-Direction*(D+.16),3.77);
 				Tube(Rubber,End-Direction*13,End-Direction*12,4.8);
 				Tube(Alloy,End,End+Direction*.65,3.8);
 				Tube(Graphite,End+Direction*.65,End+Direction*3,3.6);
@@ -451,7 +596,8 @@ namespace BikeArt
 				Add(Ball,Alloy,{-9,S*36,11},{2.3,2.3,2.3});
 				Tube(Rubber,{-5,S*21,14},{-5,S*21,18},2.8);
 				Tube(Alloy,{-5,S*21,17.9},{-5,S*21,18.4},2.2);
-				// Mirror glass is decorative. Retain a clear view between the stems.
+				if (bEnhanced) BarDetails(S,End,Direction,SwitchAngle);
+				// Retain a clear view between the stems.
 				Tube(Graphite,{-5,S*21,17},{-3,S*25,27},1.25);
 				Tube(Graphite,{-3,S*25,27},{-3,S*38,33},1.1);
 				const FVector Face(-1,-S*.22,.12);
@@ -463,10 +609,14 @@ namespace BikeArt
 					{
 						return Center + FVector(-Depth+(-.22*Y+.12*Z)*Scale,S*Y*Scale,Z*Scale);
 					};
-					Panel(Color,Face,{At(-8,-1),At(-6,3),At(4,5.4),At(8,4),At(7,-2),At(3,-4),At(-6,-4)});
+					const std::initializer_list<FVector> Shape={At(-8,-1),At(-6,3),At(4,5.4),
+						At(8,4),At(7,-2),At(3,-4),At(-6,-4)};
+					if (Color==Glass) LiveGlass(S,Center,Face,Shape);
+					else Panel(Color,Face,Shape);
 				};
 				Mirror(Rubber,2.7,1.);
-				Mirror(FColor(111,137,153),2.94,.86);
+				if (bEnhanced) Mirror(Gunmetal,2.81,.921);
+				Mirror(Glass,2.94,.86);
 				// Routed control cables.
 				Tube(Rubber,{-10,S*19,13},{1,S*17,10},.8);
 				Tube(Rubber,{1,S*17,10},{7,S*9,4},.8);
@@ -475,6 +625,20 @@ namespace BikeArt
 			Add(Block,Graphite,{-6,17,16},{6,8,5});
 			Add(Block,Rubber,{-6,17,18.6},{6.4,8.4,1});
 			for (double S : {-1.,1.}) Tube(Alloy,{-6,17+S*3,19},{-6,17+S*3,19.2},.8);
+			if (bEnhanced)
+			{
+				// Recessed brake fluid inspection window and reservoir lid.
+				Tube(Rubber,{-9,17,16.1},{-9.3,17,16.1},2.75);
+				Tube(Steel,{-9.3,17,16.1},{-9.4,17,16.1},2.33);
+				Tube(Copper,{-9.4,17,16.1},{-9.48,17,16.1},1.91);
+				Add(Block,Graphite,{-9.51,17,16.1},{.13,2.09,.16});
+				for (int32 I=-2;I<=2;++I) Add(Block,Graphite,{-6.+I*.81,17,19.1},{.29,3.95,.13});
+				for (double S : {-1.,1.})
+				{
+					Tube(Gunmetal,{-6,17+S*3,19.18},{-6,17+S*3,19.3},.49);
+					Tube(Gunmetal,{-9,S*5.56,10.31},{-9,S*5.56,10.47},2.61);
+				}
+			}
 			Flush();
 		}
 
@@ -654,6 +818,18 @@ namespace BikeArt
 			Print.Quad({.06,2.89,-.92},{.06,-2.89,-.92},{.06,-1.25,-.23},{.06,1.25,-.23},FVector::ForwardVector);
 			Rect(Print,-11.4,-1.19,22.8,.14);
 			Layer(1,Print,Ivory);
+			if (Lens)
+			{
+				FSurface Cover;
+				const FVector Perimeter[]={{.175,12.,-2.5},{.175,4.,-3.8},{.175,-4.,-3.8},{.175,-12.,-2.5},
+					{.175,-12.6,2.4},{.175,-9.7,4.7},{.175,9.7,4.7},{.175,12.6,2.4}};
+				for (int32 I=1; I<UE_ARRAY_COUNT(Perimeter)-1; ++I)
+					Cover.Polygon(Perimeter[0],Perimeter[I],Perimeter[I+1],FVector::ForwardVector);
+				TArray<FVector2D> UV;
+				for (const FVector& P : Cover.Points) UV.Add({.5-P.Y/25.2,.55-P.Z/8.6});
+				Screen->CreateMeshSection(12,Cover.Points,Cover.Triangles,Cover.Normals,UV,{},{},false);
+				Screen->SetMaterial(12,Lens);
+			}
 			Screen->RegisterComponent();
 
 			const auto Label = [&](double X, double Y, float Size, const FString& Value, bool bReverse=false)
@@ -712,6 +888,27 @@ void UBikeVisuals::BeginPlay()
 	RearWheel = Pivot(Swingarm, RearHub);
 
 	FParts Parts{this, Cube, Cylinder, Sphere, Paint, {}, {}, {}};
+	if (County::Enabled() && County::Enhanced())
+	{
+		auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyBike.M_CountyBike"));
+		if (Finish) Parts.Surface=Finish;
+		Parts.Lens=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyLens.M_CountyLens"));
+		Parts.bEnhanced=true;
+		const TCHAR* Args=FCommandLine::Get();
+		if ((County::Showcase() || FParse::Param(Args,TEXT("CountyMirrors"))) &&
+			!FParse::Param(Args,TEXT("NoCountyMirrors")) && FApp::CanEverRender() && !FParse::Param(Args,TEXT("nullrhi")))
+		{
+			if (auto* Rear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyRear.M_CountyRear")))
+			{
+				RearView=RearCamera(this);
+				auto* Reflection=UMaterialInstanceDynamic::Create(Rear,this);
+				Reflection->SetTextureParameterValue(TEXT("RearCamera"),RearView->TextureTarget.Get());
+				Parts.RearImage=Reflection;
+			}
+		}
+		UE_LOG(LogTemp,Display,TEXT("County cockpit finish=%d lens=%d mirrors=%s"),Finish!=nullptr,Parts.Lens!=nullptr,
+			RearView ? TEXT("live 576x176 20Hz") : TEXT("static"));
+	}
 	Parts.Chassis();
 	Parts.Parent = Swingarm;
 	Parts.RearArm();
@@ -781,6 +978,19 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 
 	TripCm += FMath::Abs(DistanceCm);
 	UpdateDisplay(Mph,Rpm,Gear);
+	if (RearView)
+	{
+		const double Now=FPlatformTime::Seconds();
+		const FVector P=GetComponentLocation();
+		// One deferred view at most per frame. Refresh immediately after station jumps.
+		if (Now>=NextRearFrame || FVector::DistSquared(P,LastRearLocation)>FMath::Square(1200.))
+		{
+			RearView->SetRelativeRotation(FRotator(-3.,180.+BarDegrees*1.5,0.));
+			RearView->CaptureSceneDeferred();
+			NextRearFrame=Now+1./20.;
+			LastRearLocation=P;
+		}
+	}
 }
 
 void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
