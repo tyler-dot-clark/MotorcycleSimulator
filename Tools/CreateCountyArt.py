@@ -85,41 +85,63 @@ class Surface:
 
 def asphalt():
     s = Surface("Asphalt")
-    a, n, r = s.scan("asphalt_04", s.uv_math("return P.xy*.0032;", P=s.pos))
+    lane = s.coord(1)
+    a, n, r = s.scan("asphalt_04", s.uv_math("return P.xy*.0035;", P=s.pos))
     b, m2, r2 = s.scan("asphalt_02", s.uv_math("return float2(dot(P.xy,float2(.83,.56)),dot(P.xy,float2(-.56,.83)))*.00121;", P=s.pos))
-    # Vertex color carries the chosen paint, wear strips and starting value for each district.
-    mix = s.math("Old paving and repaired sections", """
-float2 p = P.xy*.01;
-return smoothstep(-.46,.68, sin(dot(p,float2(.101,.079)))+.63*sin(dot(p,float2(.33,-.15)))+.31*cos(p.y*.68));
-""", 1, -805, P=s.pos)
-    s.output("BASE_COLOR", s.math("Oxidation, cracks, reflective paint wear", """
+    # Flowing travel bands in local cross section metres. The world samples keep
+    # repair, paint and fracture locations continuous across road section borders.
+    mix = s.math("Crown, wheelpaths, longitudinal seams and oxidation", """
+float2 p=P.xy*.01;
+float x=abs(Lane.x);
+float age=smoothstep(-.53,.73, sin(dot(p,float2(.101,.079)))+.63*sin(dot(p,float2(.33,-.15)))+.31*cos(p.y*.68));
+float edge=Lane.y;
+float wander=.042*sin(.35*p.x+.22*p.y)+.058*sin(.32*p.y-.1*p.x);
+float trace=abs(abs(x-.5*edge+wander)-.802);
+float contact=(1.-smoothstep(.015,.53,trace))*(.64+.36*age);
+float rough=smoothstep(edge-.46,edge+.08,x+(.11*A.r-.03));
+float seam=1.-smoothstep(.002,.035,abs(x-.044*sin(.6*p.x+.7*p.y)-.082*A.r));
+return float3(age,step(.5,edge)*contact,step(.5,edge)*(.31*seam+.19*rough));
+""",3,-805,P=s.pos,Lane=lane,A=a)
+    s.output("BASE_COLOR", s.math("Patched bitumen, embedded gravel, chipped paint", """
 float3 c=pow(max(Tint.rgb,.0001),2.2);
-float3 aggregate=clamp(A.rgb*4.7,.36,1.57);
-float3 coarse=clamp(B.rgb*10.,.12,1.85);
-float wear=dot(B.rgb,float3(2.1,6.8,1.1));
-float3 asphalt=aggregate*lerp(1.,coarse,.19+.54*Age)*float3(.91,.94,.98);
+float3 aggregate=clamp(A.rgb*4.7,.27,1.57);
+float3 coarse=clamp(B.rgb*10.,.08,1.85);
+float3 asphalt=aggregate*lerp(1.,coarse,.19+.54*Wear.x)*float3(.89,.94,1.01);
 float paint=smoothstep(.39,.53,c.r);
-float chip=smoothstep(.17,.65,wear+1.7*(A.g-.175));
-float3 pavement=c*asphalt*(.79+.09*Age);
-return lerp(pavement,lerp(.084*asphalt,c*clamp(.57+.36*aggregate,.58,1.15),.38+.62*chip),paint);
-""", Tint=s.tint, A=a, B=b, Age=mix))
-    s.output("NORMAL", s.math("Aggregate", "return normalize(float3(A.xy*.71+B.xy*(.26+.54*Age),1.));", A=n, B=m2, Age=mix))
-    s.output("ROUGHNESS", s.math("Wear", "return clamp(.32+.36*A.r+.27*B.r-.16*step(.7,C.r),.45,.92);", 1, A=r,B=r2,C=s.tint))
+float grain=(A.g-.16)*2.55+(B.r-.1)*1.3;
+float x=abs(Lane.x);
+float boundary=(x<.4) ? abs(x-.1125) : abs(x-Lane.y-.0575);
+float lip=smoothstep(.024,.062,boundary);
+float chip=smoothstep(-.36,.35,grain+.28-.41*lip);
+float3 pavement=c*asphalt*(.75+.08*Wear.x-.146*Wear.y-Wear.z);
+float3 stripe=c*clamp(.59+.28*aggregate,.5,1.09)*float3(.99,.87,.86);
+return lerp(pavement,lerp(.076*asphalt,stripe,.22+.78*chip),paint);
+""", Tint=s.tint,A=a,B=b,Wear=mix,Lane=lane))
+    s.output("NORMAL", s.math("Aggregate", "return normalize(float3((A.xy*.82+B.xy*(.33+.49*Wear.x))*(1.-.27*Wear.y),1.));", A=n,B=m2,Wear=mix))
+    s.output("ROUGHNESS", s.math("Wear", "return clamp(.29+.35*A.r+.26*B.r-.13*step(.7,C.r)-.17*W.y,.41,.91);", 1, A=r,B=r2,C=s.tint,W=mix))
     s.save()
 
 
 def ground():
     s = Surface("Ground")
     layers = s.coord(1)
+    roots = s.node(u.MaterialExpressionTextureSampleParameter2D,-1100)
+    roots.set_editor_property("parameter_name","RootShade")
+    roots.set_editor_property("texture",assets.load_asset(root+"/Scans/asphalt_02_rough_1k"))
+    roots.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    shade_pos=s.uv_math("return saturate((P.xy*.01+float2(3900.,4100.))/9216.);",P=s.pos)
+    if not m.connect_material_expressions(shade_pos,"",roots,"UVs"):
+        raise RuntimeError("Root shade UV")
+    s.output("AMBIENT_OCCLUSION",s.math("Canopy ambient occlusion","return 1.-.81*Root.r;",1,Root=roots))
     a, n, r = s.scan("leafy_grass",s.uv_math("return P.xy*.0021;", P=s.pos))
     b, k, t = s.scan("leaves_forest_ground",s.uv_math("return float2(P.x*.6-P.y*.8,P.x*.8+P.y*.6)*.00355;", P=s.pos))
     c, l, u2 = s.scan("rock_face_04",s.uv_math("return P.xy*.0011;", P=s.pos))
     mask = s.math("Leaf litter, exposed rock and bank", """
 float breakup=saturate(A.g*2.2+B.r*.45);
-float woods=smoothstep(.32,1.,Layers.x+.38*(breakup-.52));
-float steep=saturate(Layers.y+.32*(C.g-.12));
+float woods=smoothstep(.25,.98,Layers.x+.36*(breakup-.52)+.67*Root.r);
+float steep=saturate(Layers.y*.79+.46*(C.g-.12)-.38*Root.r);
 return float2(woods*.76,max(steep,smoothstep(110.,550.,-P.z)));
-""",2,-805,Layers=layers,A=a,B=b,C=c,P=s.pos)
+""",2,-805,Layers=layers,A=a,B=b,C=c,P=s.pos,Root=roots)
     s.output("BASE_COLOR",s.math("Glades, canopy shade and eroded banks","""
 float3 c=pow(max(Tint.rgb,.0001),2.2);
 float2 xy=P.xy*.01;
@@ -130,8 +152,10 @@ float3 pasture=lerp(float3(.48,.68,.71),float3(.94,1.06,.83),meadow);
 float3 grass=c*clamp(.28+3.65*A.rgb,.3,1.65)*lerp(pasture*(.9+.1*swath),float3(.86,.95,.82),Weights.x);
 float3 duff=lerp(c*clamp(.36+B.g*5.,.28,1.56),B.rgb*float3(.46,.53,.48),.45);
 float3 stone=lerp(c*.57,C.rgb*float3(.95,1.,1.1),.62);
-return lerp(lerp(grass,duff,Weights.x),stone,Weights.y);
-""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos))
+float3 soil=lerp(lerp(grass,duff,Weights.x),stone,Weights.y);
+float3 cleared=lerp(soil,soil*.36+B.rgb*float3(.16,.14,.095),Root.r);
+return cleared*(1.-.31*Root.r);
+""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots))
     s.output("NORMAL",s.math("Micro relief","return normalize(float3(lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61,1.));",A=n,B=k,C=l,Weights=mask))
     s.output("ROUGHNESS",s.math("Dry ground","return .53+.42*lerp(lerp(A.r,B.r,Weights.x),C.r,Weights.y);",1,A=r,B=t,C=u2,Weights=mask))
     s.save()
@@ -179,7 +203,7 @@ float s=sin(a.x*4.23+a.y*7.88+sin(b.x*1.45+b.y*1.66));
 float t=cos(b.x*5.67-b.y*4.53+sin(a.y*6.));
 float c=cos(a.x*3.-a.y*17.+sin(a.x*.9));
 float crest=sin(a.y*32.+a.x*6.+t*2.36+sin(b.x*4.));
-float strength=.029+.092*Bed.y;
+float strength=.014+.083*Bed.y;
 return float3(float2(s+t+.54*crest,c+t-.7*s)*strength,
 saturate(Bed.y*(.57+.24*crest+.24*t+.18*c)+.27*saturate(1.-Bed.x)*saturate(t+c)));
 """,3,-895,P=s.pos,TimeS=clock,Bed=layers)
@@ -187,80 +211,66 @@ saturate(Bed.y*(.57+.24*crest+.24*t+.18*c)+.27*saturate(1.-Bed.x)*saturate(t+c))
     s.output("BASE_COLOR",s.math("Shallows, deep pool and froth","""
 float3 lake=lerp(float3(.116,.131,.064),float3(.009,.047,.045),smoothstep(.1,3.9,Bed.x));
 float fresnel=pow(1.-saturate(dot(normalize(float3(W.xy,1.)),Eye.xyz)),4.);
-return lerp(lake+fresnel*float3(.088,.137,.162),float3(.68,.76,.72),smoothstep(.38,.89,W.z));
+return lerp(lake+fresnel*float3(.045,.083,.107),float3(.68,.76,.72),smoothstep(.38,.89,W.z));
 """,Bed=layers,W=waves,Eye=eye))
-    s.output("ROUGHNESS",s.math("Foam","return .105+.51*W.z;",1,W=waves))
+    s.output("ROUGHNESS",s.math("Foam","return .205+.48*W.z;",1,W=waves))
     s.save()
 
 
 def foliage():
-    s = Surface("Leaves",plants=True)
-    role=s.coord(2)
-    edge=s.coord(1)
-    clock=s.node(u.MaterialExpressionTime)
-    a,n,r=s.scan("jolcham_oak_bark_01",s.uv_math("return UV.xy*float2(.75,-.58);",UV=s.uv))
-    # Overlapping pairs of pointed leaflets break up the silhouettes of the sprays.
-    # Gradually collapse to the low frequency coverage as they get smaller than pixels.
-    leaves="""
-struct Canopy {
- float h(float2 p) {
-    float3 q=frac(p.xyx*float3(.1031,.1030,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return frac((q.x+q.y)*q.z);
- }
- float f(float2 p) {
-    float2 a=floor(p), b=frac(p);
-    b=b*b*(3.-2.*b);
-    return lerp(lerp(h(a),h(a+float2(1,0)),b.x),
-                lerp(h(a+float2(0,1)),h(a+1.),b.x),b.y);
- }
-};
-Canopy field;
-float2 p=Coords.xy;
-float branch=field.f(p*2.8);
-float2 uv=p*float2(7.2,9.8)+float2(1.22*field.f(p*4.5),1.7*branch);
-float fade=1.-smoothstep(.34,1.4,max(length(ddx(uv)),length(ddy(uv))));
-float2 a=frac(uv)-.5;
-float2 b=frac(uv.yx+float2(.47,.48))-.5;
-a.x+=a.y*(.46+field.h(floor(uv))*.54);
-b.x-=b.y*(.56+field.h(floor(uv.yx+float2(.47,.48)))*.51);
-float2 margins=float2(abs(a.x),abs(b.x))*2.7+pow(abs(float2(a.y,b.y))*2.,1.52);
-float cover=saturate(3.6*(.98-min(margins.x,margins.y)));
-float midrib=1.-smoothstep(.012,.043,abs(margins.x<margins.y ? a.x : b.x));
-float blade=lerp(field.f(p*float2(14.,19.)),cover*.76+.24*midrib,fade*.48);
-"""
-    s.output("BASE_COLOR",s.math("Leaf clusters, sun flecks and bark",leaves+"""
-float3 tint=pow(max(Tint.rgb,.0001),2.2);
-float3 bark=tint*clamp(Bark.rgb*6.7,.24,1.9);
-float mottling=.20+.72*branch+.68*blade+.58*field.f(p*23.);
-float3 hue=lerp(float3(.71,.88,.79),float3(1.25,1.11,.85),blade);
-return lerp(bark,tint*hue*mottling,step(.1,Role.y));
-""",Coords=s.uv,Tint=s.tint,Bark=a,Role=role))
-    s.output("NORMAL",s.math("Bark relief","return normalize(float3(N.xy*(Role.y<.1 ? .69 : .07),1.));",N=n,Role=role))
-    s.output("ROUGHNESS",s.math("Cuticle","return (Role.y<.1) ? .45+.45*R.r : .78;",1,R=r,Role=role))
-    s.output("OPACITY_MASK",s.math("Leaf gaps",leaves+"""
-float border=min(min(Edge.x,Edge.y),1.-Edge.x-Edge.y);
-float breakup=branch*.31+blade*.41+field.f(p*34.)*.28;
-float density=Role.y>.83 ? .59 : .64;
-return Role.y<.5 ? 1. : step(density-saturate(border*6.)*.26,breakup);
-""",1,Coords=s.uv,Edge=edge,Role=role))
+    s = Surface("Leaves", plants=True)
+    s.mat.set_editor_property("opacity_mask_clip_value", .37)
+    s.mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    role = s.coord(2)
+    clock = s.node(u.MaterialExpressionTime)
+    a,n,r = s.scan("jolcham_oak_bark_01",s.uv_math("return UV.xy*float2(.75,-.58);",UV=s.uv))
+    sheet = s.node(u.MaterialExpressionTextureSample, -1100)
+    sheet.set_editor_property("texture",assets.load_asset(root+"/CountyBoughs"))
+    sheet.set_editor_property("sampler_type",u.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    def with_alpha(title, code, size, **inputs):
+        expr = s.math(title, code, size, **inputs, Coverage=sheet)
+        if not m.connect_material_expressions(sheet,"A",expr,"Coverage"):
+            raise RuntimeError("Branch opacity")
+        return expr
+    s.output("OPACITY_MASK",with_alpha("Bough silhouette",
+        "return Role.y<.49 ? 1. : Coverage.r;",1,Role=role))
+    s.output("BASE_COLOR",with_alpha("Wood, fronds and photographed leaves","""
+float3 tint=pow(max(Tint.rgb,.001),2.2);
+float3 bark=tint*clamp(Bark.rgb*6.5,.28,1.8);
+float3 color=Leaf.rgb / max(.6,Coverage.r);
+float3 blade=color*float3(1.17,.81,1.21)*tint;
+return Role.y<.1 ? bark : (Role.y<.49 ? tint : blade);
+""",3,Tint=s.tint,Bark=a,Leaf=sheet,Role=role))
+    s.output("SUBSURFACE_COLOR",s.math("Green light transmission","""
+return (Role.y<.49) ? float3(0.,0.,0.) : Leaf.rgb*float3(.51,.39,.21)*Tint.rgb;
+""",Leaf=sheet,Tint=s.tint,Role=role))
+    s.output("NORMAL",s.math("Bark relief","return normalize(float3(N.xy*(Role.y<.1 ? .69 : .025),1.));",N=n,Role=role))
+    s.output("ROUGHNESS",s.math("Leaf cuticle","return (Role.y<.1) ? .45+.45*R.r : .83;",1,R=r,Role=role))
+    s.output("SPECULAR",s.math("Soft leaf highlights","return Role.y<.1 ? .27 : .16;",1,Role=role))
     s.output("WORLD_POSITION_OFFSET",s.math("Summer breeze", """
 float2 p=P.xy*.01;
-float amount=Role.y<.1 ? 0. : (Role.y<.48 ? saturate(Role.x*2.4)*2.3 : smoothstep(1.5,13.,Role.x)*7.);
+float amount=Role.y<.1 ? 0. : (Role.y<.48 || Role.y>.94 ? saturate(Role.x*2.4)*2.3 : smoothstep(.3,13.,Role.x)*8.);
 float wave=.72*sin(dot(p,float2(.112,.157))+TimeS*1.38)+.28*cos(TimeS*2.24+p.x*.68+p.y*.4);
 return float3(1.,.49,.09)*wave*amount;
 """,P=s.pos,Role=role,TimeS=clock))
     s.save()
 
 
-ground()
-if "-CountyVegetationOnly" not in u.SystemLibrary.get_command_line():
+if "-CountyGroundOnly" in u.SystemLibrary.get_command_line():
+    ground()
+elif "-CountyRoadOnly" in u.SystemLibrary.get_command_line():
     asphalt()
-    solid("Gravel","gravel_ground_01",3.4,3.1)
-    solid("Rock","rock_face_04",4.2,8.4)
-    solid("Concrete","rough_concrete",2.7,1.66)
-    solid("Wood","wood_planks_grey",2.1,9.2)
-    solid("Brick","brick_wall_04",2.3,6.3)
-    solid("Metal","rusty_metal_02",2.45,2.5,.7,.34)
     river()
-foliage()
+elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
+    ground()
+    if "-CountyVegetationOnly" not in u.SystemLibrary.get_command_line():
+        asphalt()
+        solid("Gravel","gravel_ground_01",3.4,3.1)
+        solid("Rock","rock_face_04",4.2,8.4)
+        solid("Concrete","rough_concrete",2.7,1.66)
+        solid("Wood","wood_planks_grey",2.1,9.2)
+        solid("Brick","brick_wall_04",2.3,6.3)
+        solid("Metal","rusty_metal_02",2.45,2.5,.7,.34)
+        river()
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly")):
+    foliage()
