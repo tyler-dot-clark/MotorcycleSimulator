@@ -1,4 +1,5 @@
 #include "County.h"
+#include <initializer_list>
 
 namespace ValleyRoad
 {
@@ -216,8 +217,8 @@ namespace CountyRoads
 	void Arrow(FFlintScene& S,FVector P,FVector Along,FVector Facing,FLinearColor Ink)
 	{
 		const FVector W=FVector::CrossProduct(Facing,Along);
-		S.Quad(P-Along*.28-W*.053,P+Along*.05-W*.053,P+Along*.05+W*.053,P-Along*.28+W*.053,Ink);
-		S.Tri(P-W*.196,P+Along*.308,P+W*.196,Ink);
+		S.Quad(P-Along*.45-W*.097,P+Along*.05-W*.097,P+Along*.05+W*.097,P-Along*.45+W*.097,Ink);
+		S.Tri(P-W*.327,P+Along*.46,P+W*.327,Ink);
 	}
 
 	void Stop(FFlintScene& S,const FFlintPoint& Out)
@@ -243,14 +244,112 @@ namespace CountyRoads
 		S.Reserve(P,1.1);
 	}
 
+	// At 90 m the old masked font's strokes projected to fractions of a pixel.
+	// Draw opaque, condensed capitals directly into the same static sections
+	// as the arrows. Distances stay tied to the graph, with no per-frame labels.
+	struct FGuideFace
+	{
+		FFlintScene& Scene;
+		FVector Right;
+
+		// Widths in units of a 12-unit cap height, plus tracking between glyphs.
+		static double Width(TCHAR C)
+		{
+			if (C=='I' || C=='.') return 2.3;
+			if (C==' ') return 3.2;
+			if (C=='W' || C=='M') return 10.;
+			return 8.;
+		}
+
+		void Label(FVector Center,const FString& Text,double Height,double MaxWidth,FLinearColor Ink) const
+		{
+			constexpr double Tracking=2.3;
+			double Units=-Tracking;
+			for (TCHAR C : Text) Units+=Width(C)+Tracking;
+			if (Units<=0.) return;
+			const double ScaleX=FMath::Min(Height/12.,MaxWidth/Units);
+			const double ScaleY=Height/12.;
+			FVector Origin=Center-Right*(Units*.5*ScaleX)+Up*(6.*ScaleY);
+			auto Point=[&](FVector2D V) { return Origin+Right*(ScaleX*V.X)-Up*(ScaleY*V.Y); };
+
+			// Polyline centre strokes. Square caps meet flush at the baseline
+			// and overlap within the ink at each joint. Keep all faces toward
+			// the rider so the entire inscription receives the same lighting.
+			auto Stroke=[&](std::initializer_list<FVector2D> Path)
+			{
+				FVector2D Previous=*Path.begin();
+				for (const FVector2D* It=Path.begin()+1;It!=Path.end();++It)
+				{
+					const FVector2D D=(*It-Previous).GetSafeNormal();
+					const FVector2D W(-D.Y*1.05,D.X*1.05);
+					const FVector2D A=Previous-D*(It==Path.begin()+1 ? 1. : .43);
+					const FVector2D B=*It+D*(It+1==Path.end() ? 1. : .43);
+					Scene.Quad(Point(A-W),Point(B-W),Point(B+W),Point(A+W),Ink);
+					Previous=*It;
+				}
+			};
+			for (TCHAR C : Text)
+			{
+				switch (C)
+				{
+				case ' ': break;
+				case 'A': Stroke({{1,11},{3.7,1},{4.3,1},{7,11}}); Stroke({{2.4,8},{5.6,8}}); break;
+				case 'B': Stroke({{1,11},{1,1},{5.5,1},{7,2.4},{7,4.6},{5.5,6},{1,6}});
+					Stroke({{5.5,6},{7,7.4},{7,9.6},{5.5,11},{1,11}}); break;
+				case 'C': Stroke({{7,3},{7,2.5},{5.5,1},{2.5,1},{1,2.5},{1,9.5},{2.5,11},{5.5,11},{7,9.5},{7,9}}); break;
+				case 'D': Stroke({{1,11},{1,1},{4.8,1},{7,3.2},{7,8.8},{4.8,11},{1,11}}); break;
+				case 'E': Stroke({{7,1},{1,1},{1,11},{7,11}}); Stroke({{1,6},{5.8,6}}); break;
+				case 'F': Stroke({{7,1},{1,1},{1,11}}); Stroke({{1,6},{5.8,6}}); break;
+				case 'G': Stroke({{7,2.6},{5.4,1},{2.5,1},{1,2.5},{1,9.5},{2.5,11},{5.5,11},{7,9.5},{7,6},{5,6}}); break;
+				case 'H': Stroke({{1,1},{1,11}}); Stroke({{1,6},{7,6}}); Stroke({{7,1},{7,11}}); break;
+				case 'I': Stroke({{1.15,1},{1.15,11}}); break;
+				case 'J': Stroke({{7,1},{7,9.5},{5.5,11},{2.5,11},{1,9.5},{1,8}}); break;
+				case 'K': Stroke({{1,1},{1,11}}); Stroke({{1,7.6},{6.8,1.2}}); Stroke({{3.7,5.4},{7,10.8}}); break;
+				case 'L': Stroke({{1,1},{1,11},{7,11}}); break;
+				case 'M': Stroke({{1,11},{1,1},{5,8},{9,1},{9,11}}); break;
+				case 'N': Stroke({{1,11},{1,1},{7,11},{7,1}}); break;
+				case 'O': case '0': Stroke({{4,1},{2.5,1},{1,2.5},{1,9.5},{2.5,11},{5.5,11},{7,9.5},{7,2.5},{5.5,1},{4,1}}); break;
+				case 'P': case 'R':
+					Stroke({{1,11},{1,1},{5.5,1},{7,2.5},{7,4.8},{5.5,6.3},{1,6.3}});
+					if (C=='R') Stroke({{4.3,6.3},{7,10.9}});
+					break;
+				case 'Q': Stroke({{4,1},{2.5,1},{1,2.5},{1,9},{2.5,10.5},{5.5,10.5},{7,9},{7,2.5},{5.5,1},{4,1}});
+					Stroke({{4.7,8.3},{7,10.9}}); break;
+				case 'S': Stroke({{6.8,2.4},{5.4,1},{2.4,1},{1,2.4},{1,4.1},{2.4,5.4},{5.6,6.6},{7,7.9},{7,9.6},{5.6,11},{2.4,11},{1,9.6}}); break;
+				case 'T': Stroke({{1,1},{7,1}}); Stroke({{4,1},{4,11}}); break;
+				case 'U': Stroke({{1,1},{1,9.5},{2.5,11},{5.5,11},{7,9.5},{7,1}}); break;
+				case 'V': Stroke({{1,1},{3.7,11},{4.3,11},{7,1}}); break;
+				case 'W': Stroke({{1,1},{2.2,11},{5,4},{7.8,11},{9,1}}); break;
+				case 'X': Stroke({{1,1},{7,11}}); Stroke({{7,1},{1,11}}); break;
+				case 'Y': Stroke({{1,1},{4,6},{7,1}}); Stroke({{4,6},{4,11}}); break;
+				case 'Z': Stroke({{1,1},{7,1},{1,11},{7,11}}); break;
+				case '1': Stroke({{2,3},{4.5,1},{4.5,11}}); Stroke({{2,11},{7,11}}); break;
+				case '2': Stroke({{1,2.6},{2.6,1},{5.4,1},{7,2.6},{7,4.5},{1,10},{1,11},{7,11}}); break;
+				case '3': Stroke({{1,2.3},{2.4,1},{5.5,1},{7,2.5},{7,4.6},{5.6,6},{4,6}});
+					Stroke({{5.6,6},{7,7.4},{7,9.5},{5.5,11},{2.4,11},{1,9.7}}); break;
+				case '4': Stroke({{6,11},{6,1},{1,7},{1,8},{7,8}}); break;
+				case '5': Stroke({{7,1},{1,1},{1,5.6},{5.5,5.6},{7,7.1},{7,9.5},{5.5,11},{2.4,11},{1,9.6}}); break;
+				case '6': Stroke({{6.6,2.1},{5.5,1},{2.5,1},{1,2.5},{1,9.5},{2.5,11},{5.5,11},{7,9.5},{7,7.4},{5.6,6},{1,6}}); break;
+				case '7': Stroke({{1,1},{7,1},{7,2},{2.5,11}}); break;
+				case '8': Stroke({{4,6},{2.4,6},{1,4.6},{1,2.4},{2.4,1},{5.6,1},{7,2.4},{7,4.6},{5.6,6},{4,6}});
+					Stroke({{2.4,6},{1,7.4},{1,9.6},{2.4,11},{5.6,11},{7,9.6},{7,7.4},{5.6,6}}); break;
+				case '9': Stroke({{1.4,9.9},{2.5,11},{5.5,11},{7,9.5},{7,2.5},{5.5,1},{2.5,1},{1,2.5},{1,4.6},{2.4,6},{7,6}}); break;
+				case '.': Stroke({{1.15,10.7},{1.15,11}}); break;
+				default: ensureMsgf(false,TEXT("Unsupported County sign glyph %c"),C); break;
+				}
+				Origin+=Right*(ScaleX*(Width(C)+Tracking));
+			}
+		}
+	};
+
 	// One roadside guide in advance of each decision, in both directions of travel.
 	// Arrows use the actual angle at the mouth so a fork reads differently from a T.
 	void Sign(FFlintScene& S,const FCounty& Map,int32 NodeIndex,int32 Inbound)
 	{
 		const auto& Node=Map.Nodes[NodeIndex];
 		const auto& Approach=Map.Edges[Inbound];
-		const auto At=Approach.Out(NodeIndex,38.);
-		const FVector P=At.P-At.R*8.86;
+		const auto At=Approach.Out(NodeIndex,50.);
+		const FVector P=At.P-At.R*10.18;
 		const FVector T=At.T;
 		const FVector R=-At.R;
 		const double Yaw=T.Rotation().Yaw;
@@ -270,42 +369,52 @@ namespace CountyRoads
 			Exits.Add(FExit{Theta,Edge.Other(NodeIndex),Edge.Length/1609.344});
 		}
 		Exits.Sort([](const FExit& A,const FExit& B) { return A.Angle<B.Angle; });
-		const double Height=.87+Exits.Num()*.825;
+		// Leave the inner edge outside both shoulder and guardrail. This
+		// panel is on the last level section before the junction. Move it
+		// upstream so the rider can read the exits before the stop line.
+		constexpr double PanelWidth=8.90, PostOffset=3.19;
+		constexpr double HeaderHeight=1.10, RowHeight=1.17;
+		const double Height=HeaderHeight+Exits.Num()*RowHeight;
 		const FVector Center=P+Up*(1.76+Height*.5);
-		for (double Y : {-2.45,2.45})
+		for (double Y : {-PostOffset,PostOffset})
 		{
-			S.Box(Center+R*Y-T*.135-Up*1.13,{.16,.13,Height+2.09},Zinc,Yaw);
-			S.Box(P+R*Y+Up*.059,{.29,.28,.54},Rim,Yaw);
+			S.Box(Center+R*Y-T*.155-Up*1.13,{.18,.17,Height+2.09},Zinc,Yaw);
+			S.Box(P+R*Y+Up*.059,{.36,.34,.54},Rim,Yaw);
 		}
-		S.Box(Center,{.145,6.49,Height+.09},White,Yaw);
+		S.Box(Center,{.145,PanelWidth+.19,Height+.19},White,Yaw);
 		if (County::Enhanced())
 		{
 			TGuardValue<ECountyLayer> Hardware(S.Layer,ECountyLayer::Metal);
-			S.Box(Center-T*.084,{.026,6.49,Height+.09},Rim,Yaw);
+			S.Box(Center-T*.084,{.026,PanelWidth+.19,Height+.19},Rim,Yaw);
 			for (double Z : {-.38,0.,.38})
 			{
 				const FVector Rib=Center-T*.124+Up*(Height*Z);
-				S.Box(Rib,{.072,6.36,.094},Zinc,Yaw);
+				S.Box(Rib,{.072,PanelWidth,.094},Zinc,Yaw);
 				for (double Side : {-1.,1.})
-					S.Box(Rib+R*(Side*2.45)-T*.095,{.049,.273,.196},Rim,Yaw);
+					S.Box(Rib+R*(Side*PostOffset)-T*.135,{.049,.273,.196},Rim,Yaw);
 			}
 		}
-		S.Box(Center+T*.079,{.035,6.38,Height},Green,Yaw);
-		const FVector Header=Center+Up*(Height*.5-.406);
-		S.Box(Header+T*.105,{.028,6.38,.813},Blue,Yaw);
-		S.Text(Header+T*.139,Yaw,.566,Node.Name.ToUpper(),White);
+		S.Box(Center+T*.079,{.035,PanelWidth,Height},Green,Yaw);
+		const FVector Header=Center+Up*((Height-HeaderHeight)*.5);
+		S.Box(Header+T*.105,{.028,PanelWidth,HeaderHeight},Blue,Yaw);
+
+		const FGuideFace Face{S,R};
+		const FLinearColor Letter=FLinearColor::White;
+		const FVector Legend=Header+T*.141;
+		Face.Label(Legend-R*.91,Node.Name.ToUpper(),.78,6.59,Letter);
+		Face.Label(Legend+R*3.46,TEXT("MILES"),.51,1.63,Letter);
 		for (int32 I=0;I<Exits.Num();++I)
 		{
 			const FExit& Exit=Exits[I];
 			const int32 Home=Map.HomeEdge[NodeIndex];
 			const bool bReturn=Home!=INDEX_NONE && Map.Edges[Home].Other(NodeIndex)==Exit.Node;
-			const FLinearColor Ink=bReturn ? FLinearColor(1.f,.54f,.016f) : White;
-			const FVector Row=Header+T*.126-Up*((I+1)*.825);
-			S.Text(Row-R*.25,Yaw,.527,Map.Nodes[Exit.Node].Name,Ink);
-			S.Text(Row+R*2.485,Yaw,.415,FString::Printf(TEXT("%.1f mi"),Exit.Miles),White);
-			Arrow(S,Row-R*2.73,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T,Ink);
+			const FLinearColor Ink=bReturn ? FLinearColor(1.f,.68f,.053f) : Letter;
+			const FVector Row=Legend-Up*(HeaderHeight*.5+(I+.5)*RowHeight);
+			Face.Label(Row-R*.37,Map.Nodes[Exit.Node].Name.ToUpper(),.84,5.64,Ink);
+			Face.Label(Row+R*3.46,FString::Printf(TEXT("%.1f"),Exit.Miles),.71,1.51,Letter);
+			Arrow(S,Row-R*3.83,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T,Ink);
 		}
-		S.Reserve(P,4.);
+		S.Reserve(P,PanelWidth*.5+.7);
 	}
 
 	void Intersection(FFlintScene& S,const FCounty& Map,int32 Index)

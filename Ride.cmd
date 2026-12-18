@@ -16,12 +16,16 @@ if not exist "%~dp0Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll" (
 set "MODE="
 set "QUALITY="
 set "MAP="
+set "DETAIL=,r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.42"
+if /I "%~2"=="Performance" set "DETAIL="
+if /I "%~2"=="Showcase" set "DETAIL=,r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.42,r.ScreenPercentage 112,r.DynamicRes.OperationMode 0"
+if /I "%~2"=="Golden" set "DETAIL=,r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.42,r.ScreenPercentage 112,r.DynamicRes.OperationMode 0"
 if /I "%~1"=="flint" set "MAP=/Game/Maps/FlintBend"
 if /I "%~1"=="county" (
     if /I "%~2"=="Performance" set "QUALITY=-CountyPerformance"
     if /I "%~2"=="Showcase" set "QUALITY=-CountyShowcase"
     if /I "%~2"=="Golden" set "QUALITY=-CountyShowcase -GoldenHour"
-    set MODE=-ManualRide -WheelRide -BalanceRide -County -noraytracing -ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0"
+    set MODE=-ManualRide -WheelRide -BalanceRide -County -noraytracing -ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0%DETAIL%"
     set "MAP=/Game/Maps/FlintBend"
 )
 if /I "%~1"=="valley" (

@@ -286,8 +286,21 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		if (!Impl.Cover.IsEmpty() && !Grass)
 			Impl.ShadeRadius.Add(Model,Key.StartsWith(TEXT("ValleyShrub")) ? 3.6 : 8.3);
 		if (bCanopy || (County::Enabled() && Grass)) Group->SetCastShadow(false);
-		Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : Key.StartsWith(TEXT("ValleyShrub")) ? 16000 :
-			County::Enabled() && !Key.StartsWith(TEXT("ValleyTreeFar")) ? 37500 : 75000);
+		const bool bBrush=Key.StartsWith(TEXT("ValleyShrub"));
+		const bool bFar=Key.StartsWith(TEXT("ValleyTreeFar"));
+		if (Impl.bArt)
+		{
+			// Start/end in centimetres. M_Leaves and M_Twigs both consume
+			// PerInstanceFadeAmount, including opaque cores and trunks.
+			if (Key.StartsWith(TEXT("CountyCanopyRidge"))) Group->SetCullDistances(400000,540000);
+			else if (bCanopy) Group->SetCullDistances(250000,350000);
+			else if (Grass) Group->SetCullDistances(9500,14500);
+			else if (bBrush) Group->SetCullDistances(19500,30500);
+			else if (bFar) Group->SetCullDistances(95000,140000);
+			else Group->SetCullDistances(44000,64000);
+		}
+		else Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : bBrush ? 16000 :
+			County::Enabled() && !bFar ? 37500 : 75000);
 	}
 	FTransform Frame=Transform;
 	if (const double* Radius=Impl.ShadeRadius.Find(Model))
@@ -438,10 +451,10 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
 			{
 				Sun->SetRelativeRotation(bLate ? FRotator(-9.4,161.,0.) : FRotator(-27.,51.,0.));
-				Sun->SetLightColor(bLate ? FLinearColor(1.f,.547f,.263f) : FLinearColor(1.f,.883f,.751f));
+				Sun->SetLightColor(bLate ? FLinearColor(1.f,.633f,.362f) : FLinearColor(1.f,.883f,.751f));
 				Sun->SetLightSourceAngle(bLate ? 1.22f : .92f);
 				Sun->SetSpecularScale(bLate ? .49f : .73f);
-				Sun->SetIntensity(bLate ? 11.4f : 6.4f);
+				Sun->SetIntensity(bLate ? 9.25f : 6.4f);
 				if (bShow)
 				{
 					auto* Shade=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_CloudShade.M_CloudShade"));
@@ -458,7 +471,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			if (auto* Sky=Owner.FindComponentByClass<USkyLightComponent>())
 			{
 				Sky->SetLightColor(bLate ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
-				Sky->SetIntensity(bLate ? .33f : .39f);
+				Sky->SetIntensity(bLate ? .59f : .39f);
 				Sky->RecaptureSky();
 			}
 			Fog->SetFogDensity(.0055f);
@@ -467,12 +480,13 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Fog->SetStartDistance(4800.f);
 			if (bLate)
 			{
-				Fog->SetFogDensity(.0081f);
-				Fog->SetFogHeightFalloff(.34f);
-				Fog->SetFogInscatteringColor(FLinearColor(.52f,.445f,.46f));
-				Fog->SetDirectionalInscatteringExponent(11.f);
-				Fog->SetDirectionalInscatteringStartDistance(1200.f);
-				Fog->SetDirectionalInscatteringColor(FLinearColor(2.36f,1.02f,.286f));
+				Fog->SetStartDistance(11500.f);
+				Fog->SetFogDensity(.00285f);
+				Fog->SetFogHeightFalloff(.115f);
+				Fog->SetFogInscatteringColor(FLinearColor(.38f,.444f,.543f));
+				Fog->SetDirectionalInscatteringExponent(21.f);
+				Fog->SetDirectionalInscatteringStartDistance(14500.f);
+				Fog->SetDirectionalInscatteringColor(FLinearColor(.64f,.314f,.142f));
 			}
 			auto* Grade=NewObject<UPostProcessComponent>(&Owner);
 			Grade->SetupAttachment(Owner.GetRootComponent());
@@ -509,8 +523,8 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				Settings.bOverride_ColorGainShadows=true;
 				Settings.ColorGainShadows=FVector4(.968,1.,1.031,1.083);
 				Settings.VignetteIntensity=.235f;
-				Settings.BloomIntensity=bLate ? .379f : .235f;
-				Settings.AutoExposureBias=bLate ? .59f : .74f;
+				Settings.BloomIntensity=bLate ? .176f : .235f;
+				Settings.AutoExposureBias=bLate ? .53f : .74f;
 			}
 			Grade->RegisterComponent();
 		}

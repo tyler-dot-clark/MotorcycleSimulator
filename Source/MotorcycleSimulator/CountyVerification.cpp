@@ -20,7 +20,8 @@ namespace CountyTest
 	struct FRun
 	{
 		bool bViews=FParse::Param(FCommandLine::Get(),TEXT("CountyViews"));
-		bool bTerrainViews=FParse::Param(FCommandLine::Get(),TEXT("CountyTerrainViews"));
+		bool bDistance=FParse::Param(FCommandLine::Get(),TEXT("CountyDistanceViews"));
+		bool bTerrainViews=bDistance || FParse::Param(FCommandLine::Get(),TEXT("CountyTerrainViews"));
 		FString TerrainPrefix;
 		int32 TerrainFrames=0;
 		double TerrainWait=.4;
@@ -53,7 +54,16 @@ namespace CountyTest
 		{
 			// Negative stations count back from the far junction. Look through the
 			// possessed helmet, holding the chassis still once both wheels settle.
-			struct FSite { const TCHAR* Edge; double Station; bool bTower=false; };
+			struct FSite { const TCHAR* Edge; double Station; bool bTower=false; int32 Direction=1; double Look=0.; };
+			static constexpr FSite DistanceSites[]={
+				{TEXT("CJ"),-128.}, {TEXT("CJ"),-98.}, {TEXT("CJ"),-73.},
+				{TEXT("NJ"),-190.,false,-1,39.}, {TEXT("NJ"),-340.,false,-1,66.},
+				{TEXT("SF"),-772.,false,1,-36.}, {TEXT("SF"),-740.,false,1,-36.},
+				{TEXT("AB"),1075.}, {TEXT("SJ"),64.}, {TEXT("JD"),128.,false,-1},
+				{TEXT("BN"),-128.}, {TEXT("NJ"),-1260.,false,-1,65.},
+				{TEXT("SJ"),-128.}, {TEXT("NJ"),-128.},
+				{TEXT("NJ"),-29.,false,-1,38.}, {TEXT("NJ"),-71.,false,-1,57.}
+			};
 			static constexpr FSite Sites[]={
 				{TEXT("JD"),58.,true}, // directly across the apron from the tower
 				{TEXT("CD"),205.}, {TEXT("BC"),-120.}, {TEXT("CJ"),1660.},
@@ -63,11 +73,12 @@ namespace CountyTest
 				{TEXT("LA"),575.}, {TEXT("LG"),580.}, {TEXT("AW"),995.}, {TEXT("WH"),635.},
 				{TEXT("WG"),1290.}, {TEXT("ES"),840.}, {TEXT("SF"),885.}, {TEXT("SJ"),2375.}
 			};
-			constexpr int32 Headings=5, Steps=1+2*Headings; // reset, then aim/capture pairs
+			const int32 Headings=bDistance ? 1 : 5, Steps=1+2*Headings;
 			const int32 Site=Phase/Steps, Step=Phase%Steps;
-			if (Site>=int32(UE_ARRAY_COUNT(Sites))) return Finish();
+			const int32 Count=bDistance ? UE_ARRAY_COUNT(DistanceSites) : UE_ARRAY_COUNT(Sites);
+			if (Site>=Count) return Finish();
 			const auto& Map=FCounty::Get();
-			const auto& Target=Sites[Site];
+			const auto& Target=bDistance ? DistanceSites[Site] : Sites[Site];
 			const int32 Id=Map.FindEdge(Target.Edge);
 			if (!Map.Edges.IsValidIndex(Id)) return Finish(TEXT("terrain road"));
 			const auto& Road=Map.Edges[Id];
@@ -75,8 +86,8 @@ namespace CountyTest
 			if (D<County::Cut || D>Road.Length-County::Cut) return Finish(TEXT("terrain station range"));
 			if (!Step)
 			{
-				if (!Phase) TerrainPrefix=TEXT("CountyTerrain_")+FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12);
-				FTransform Pose=Map.Spawn(Id,D);
+				if (!Phase) TerrainPrefix=(bDistance ? TEXT("CountyDistance_") : TEXT("CountyTerrain_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12);
+				FTransform Pose=Map.Spawn(Id,D,Target.Direction);
 				if (Target.bTower) Pose.AddToTranslation(Road.At(D).R*((18.-1.95)*100.));
 				Bike.SetActorTickEnabled(true);
 				Bike.TestRide().Reset(Pose);
@@ -88,7 +99,8 @@ namespace CountyTest
 				Pos.Edge!=Id || Pos.bLot!=Target.bTower || FMath::Abs(Pos.D-D)>.15 || Bike.GetRide().GetSpeedKmh()>.01)
 				return Finish(TEXT("terrain helmet or station"));
 			const int32 Heading=(Step-1)/2;
-			const double Yaw=FRotator::NormalizeAxis(Road.At(D).T.Rotation().Yaw+(Target.bTower ? 90. : 0.)+Heading*360./Headings);
+			const double Yaw=FRotator::NormalizeAxis(Road.At(D).T.Rotation().Yaw+(Target.bTower ? 90. : 0.)+
+				(Target.Direction<0 ? 180. : 0.)+Target.Look+Heading*360./Headings);
 			const FRotator Aim(-4.,Yaw,0.);
 			if (Step%2)
 			{
@@ -99,7 +111,7 @@ namespace CountyTest
 			const auto& Camera=*PC.PlayerCameraManager;
 			if (!Camera.GetCameraRotation().Equals(Aim,.1) || !Camera.GetCameraLocation().Equals(Helmet->GetComponentLocation(),1.) ||
 				Camera.GetFOVAngle()<85.f) return Finish(TEXT("terrain camera coverage"));
-			const FString Name=FString::Printf(TEXT("%s_%s_%d"),*TerrainPrefix,*Road.Id,Heading);
+			const FString Name=FString::Printf(TEXT("%s_%s_%d"),*TerrainPrefix,*Road.Id,bDistance ? Site : Heading);
 			FScreenshotRequest::RequestScreenshot(Name,false,false);
 			TerrainWait=.08; // finish the screenshot before turning to the next heading
 			UE_LOG(LogTemp,Display,TEXT("CountyTest terrain capture %s road=%s stationM=%.2f offsetM=%.2f deckM=%.2f eyeCm=%s yaw=%.2f pitch=%.1f fov=%.1f"),

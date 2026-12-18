@@ -7,6 +7,7 @@ param(
     [ValidateSet('High','Performance','Showcase')][string]$Quality='High',
     [string]$Engine=$env:UE59_ROOT,
     [switch]$GoldenHour,
+    [switch]$DistanceViews,
     [switch]$TerrainViews
 )
 $ErrorActionPreference='Stop'
@@ -14,12 +15,15 @@ $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project=Join-Path $root 'MotorcycleSimulator.uproject'
-if (@($Views,$TerrainViews,$Profile,$Soak,$Short | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
+if (@($Views,$TerrainViews,$DistanceViews,$Profile,$Soak,$Short | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
 $name=if ($Short) { 'CountyShort' } elseif ($Profile) { 'CountyProfile' } elseif ($TerrainViews) { 'CountyTerrainViews' } elseif ($Views) { 'CountyViews' } else { "CountyTest-$Rate" }
+if ($DistanceViews) { $name='CountyDistanceViews' }
 $suffix=if ($Quality -ne 'High') { "-$Quality" } else { '' }
 $log=Join-Path $root "Saved\Logs\$name$suffix.log"
 $extra=if ($Profile -or $Short) {
     '-CountyProfile','-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=500','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0,r.VSync 0,t.MaxFPS 0"'
+} elseif ($DistanceViews) {
+    "-$name",'-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=160','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0"'
 } elseif ($Views -or $TerrainViews) {
     "-$name",'-RenderOffscreen','-windowed','-ResX=1600','-ResY=900','-muteaudio','-AudioMixer','-seconds=160','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0"'
 } else {
@@ -33,6 +37,16 @@ if ($GoldenHour) {
     $extra+='-GoldenHour'
     $log=$log.Replace('.log','-Golden.log')
 }
+$rendered=$Views -or $Profile -or $Short -or $TerrainViews -or $DistanceViews
+if ($rendered -and $Quality -ne 'Performance') {
+    $detail='r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.42'
+    # Keep the formal PL-09 benchmark at 100%. The short ride follows the launcher.
+    if ($Quality -eq 'Showcase' -and !$Profile) {
+        $extra=$extra -replace ',r.ScreenPercentage 100,r.DynamicRes.OperationMode 0',''
+        $detail+=',r.ScreenPercentage 112,r.DynamicRes.OperationMode 0'
+    }
+    $extra=$extra -replace 'r.AntiAliasingMethod 2',"r.AntiAliasingMethod 2,$detail"
+}
 $started=Get-Date
 & $editor $project /Game/Maps/FlintBend -game -ManualRide -WheelRide -BalanceRide -County -CountyTest -unattended -NoLiveCoding -nop4 -nosplash "-abslog=$log" @extra
 $status=$LASTEXITCODE
@@ -42,17 +56,17 @@ if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     !($results -match 'CountyTest PASSED') -or !($results -match 'County world') -or
     !($results -match "County graphics $Quality") -or
     ($Quality -ne 'Performance' -and !($results -match 'County cockpit finish=1 lens=1')) -or
-    ($Quality -eq 'Showcase' -and ($Profile -or $Short -or $Views -or $TerrainViews) -and !($results -match 'mirrors=live')) -or
+    ($Quality -eq 'Showcase' -and $rendered -and !($results -match 'mirrors=live')) -or
     (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material')) {
     throw "County verification failed. See $log"
 }
-$rendered=$Views -or $Profile -or $Short -or $TerrainViews
 if ($Quality -eq 'Performance') {
     if ($results -match 'County (root shade|clear sky panorama|Showcase detail)') { throw "Unexpected enhanced assets on Performance" }
 } else {
     if ($rendered -and (!($results -match 'County root shade 4096x4096') -or !($results -match 'County clear sky panorama ready'))) {
         throw 'Missing County ground shading or sky'
     }
+    if (!($results -match 'County outer forest stands=[1-9]') -or !($results -match 'County upland trees=[1-9]\d* field margin plants=[1-9]')) { throw 'Missing extended forest' }
     if (!($results -match 'County thickets=[1-9]\d* riverbank=[1-9]\d*')) { throw 'Missing planted verges or riverbanks' }
     if ($Quality -eq 'Showcase') {
         $light=if ($GoldenHour) { 'golden' } else { 'day' }
@@ -92,6 +106,17 @@ if ($Views) {
         if (!($fresh.BaseName -like "$prefix*")) { throw "Missing $prefix" }
     }
     if (@($fresh.BaseName -like 'CountyRoad*').Count -ne 15) { throw 'Expected 15 helmet stations' }
+}
+if ($DistanceViews) {
+    Add-Type -AssemblyName System.Drawing
+    $files=@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\CountyDistance_*.png') | Where-Object LastWriteTime -ge $started)
+    if ($files.Count -ne 16) { throw 'Missing distance views' }
+    foreach ($file in $files) {
+        $shot=[Drawing.Image]::FromFile($file.FullName)
+        try { if ($shot.Width -ne 1920 -or $shot.Height -ne 1080) { throw "Bad dimensions $file" } }
+        finally { $shot.Dispose() }
+    }
+    "Verified $($files.Count) distance views at 1920x1080"
 }
 if ($TerrainViews) {
     $captures=@(foreach ($line in $results) {

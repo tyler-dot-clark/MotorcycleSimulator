@@ -465,6 +465,77 @@ namespace CountyGroves
 		}
 	}
 
+	// A distant stand is one small mesh instead of dozens of individually
+	// culled trees. Keep the core opaque even when branch textures mip away.
+	// Irregular crown heights and four branch sprays break the skyline.
+	void RidgeStand(FPlant& Tree,int32 Kind)
+	{
+		const FLinearColor Palette[]={{.043f,.090f,.024f},{.029f,.067f,.032f},{.064f,.109f,.028f}};
+		const FLinearColor Hue=Palette[Kind];
+		constexpr int32 Sides=8;
+		FVector Rim[Sides];
+		for (int32 I=0;I<Sides;++I)
+		{
+			const FVector D=Horizontal(I*(2.*UE_DOUBLE_PI/Sides)+Tree.Range(-.16,.16));
+			Rim[I]=D*Tree.Range(12.,19.)+Up*Tree.Range(5.,12.);
+			if (I%2==0)
+			{
+				const FVector Wing=FVector(-D.Y,D.X,Tree.Range(-.29,.29))*Tree.Range(6.,10.);
+				const FVector Tip=D*Tree.Range(13.,19.)+Up*Tree.Range(14.,20.);
+				Bough(Tree,Up*4.+D*3.,Tip,Wing,Kind==1 ? 2 : (I/2)%2,
+					FLinearColor(.52f,.62f,.31f)*float(Tree.Range(.56,.93)));
+			}
+		}
+		const FVector Peak=Horizontal(Tree.Range(0.,6.28))*4.+Up*Tree.Range(12.,17.);
+		for (int32 I=0;I<Sides;++I)
+		{
+			const FVector A=Rim[I], B=Rim[(I+1)%Sides];
+			Tree.Triangle(A,B,Peak,Hue*.78f,1.37f);
+			Tree.Triangle(B,A,-Up*7.,Hue*.71f,.29f);
+			// Same solid surface class as the individual grass blades.
+			for (int32 J=Tree.Colors.Num()-6;J<Tree.Colors.Num();++J) Tree.Colors[J].A=.32f;
+		}
+	}
+
+	void OuterForest(FFlintScene& S,const FCounty& Map)
+	{
+		FPlant Ridge[]={FPlant(TEXT("CountyCanopyRidgeOak"),1601),FPlant(TEXT("CountyCanopyRidgePine"),1602),
+			FPlant(TEXT("CountyCanopyRidgeGum"),1603)};
+		for (int32 I=0;I<3;++I) RidgeStand(Ridge[I],I);
+		FRandomStream Stream(161909);
+		int32 Stands=0;
+		// Distance beyond the detailed forest in metres. Overlap the two
+		// layers, then thin the outermost stands before the camera cull.
+		constexpr double Spacing=34.;
+		for (double Y=-7700.;Y<8300.;Y+=Spacing)
+		for (double X=-8600.;X<10300.;X+=Spacing)
+		{
+			FVector P(X+Spacing*Stream.FRand(),Y+Spacing*Stream.FRand(),0.);
+			const double DX=FMath::Abs(P.X-850.)-4550.;
+			const double DY=FMath::Abs(P.Y-300.)-3100.;
+			const double Edge=FMath::Max(DX,DY);
+			if (Edge< -195. || Edge>4600. || FMath::Abs(P.X)<71.) continue;
+			P.Z=Map.Ground(P);
+			if (P.Z<4.) continue;
+			const double Cover=County::ForestCover(P);
+			const double Height=FMath::SmoothStep(9.,73.,P.Z);
+			const double Weight=FMath::SmoothStep(-195.,-10.,Edge)*(1.-FMath::SmoothStep(3620.,4600.,Edge));
+			if (Stream.FRand()>Weight*(.13+.51*Cover+.36*Height)) continue;
+			const double Phase=FMath::PerlinNoise2D(FVector2D(P.X/176.,P.Y/196.));
+			const FPlant& Model=Ridge[Phase+Stream.FRand()*.6>.51 ? 1 : (Stream.FRand()<.67 ? 0 : 2)];
+			// Match the surrounding slope over a crown radius. Slanting the
+			// broad base prevents a bright floating edge on the downhill side.
+			const FVector E(12.,0.,0.), N(0.,12.,0.);
+			const FVector Normal(Map.Ground(P-E)-Map.Ground(P+E),Map.Ground(P-N)-Map.Ground(P+N),24.);
+			const FRotator Facing=FRotationMatrix::MakeFromZX(Normal.GetSafeNormal(),Horizontal(Stream.FRand()*6.28)).Rotator();
+			const double Spread=Stream.FRandRange(.86f,1.39f);
+			const FVector Scale(Spread,Spread*Stream.FRandRange(.77f,1.31f),Stream.FRandRange(.72f,1.26f));
+			S.Plant(Model.Name,FTransform(Facing,P,Scale),Model.Points,Model.Colors);
+			++Stands;
+		}
+		UE_LOG(LogTemp,Display,TEXT("County outer forest stands=%d"),Stands);
+	}
+
 	// Oak, sweetgum and pale river sycamore. Break the central trunk at
 	// several heights and grow successive limbs from those exact segments.
 	void Hardwood(FPlant& Tree,int32 Kind,bool bNear,bool bShow)
@@ -984,6 +1055,64 @@ void County::BuildForest(FFlintScene& S)
 
 	if (bEnhanced)
 	{
+		CountyGroves::OuterForest(S,Map);
+
+		// Maintain woodland continuity between the original individual trees
+		// and larger outer stands. A separate stream keeps roadside trees fixed.
+		FRandomStream Infill(16952);
+		int32 UplandTrees=0;
+		for (double Y=-2800.;Y<3400.;Y+=23.)
+		for (double X=-3700.;X<5400.;X+=23.)
+		{
+			FVector Root(X+23.*Infill.FRand(),Y+23.*Infill.FRand(),0.);
+			Root.Z=Map.Ground(Root);
+			if (Root.Z<23.) continue;
+			const double Density=ForestCover(Root);
+			// Denser growth on high slopes. Leave breaks on the lower meadows.
+			const double Weight=.71*Density+.21*FMath::SmoothStep(40.,145.,Root.Z);
+			if (Infill.FRand()>Weight || Map.Clearance(Root)<72. || !Dry(Root)) continue;
+			const int32 Kind=Infill.FRand()<.17 ? 2 : Infill.RandRange(0,1);
+			const FPlant& Model=Canopy[Kind];
+			const double Size=Infill.FRandRange(.73f,1.38f);
+			const FVector Scale(Size*1.49,Size*1.37,Size);
+			S.Plant(Model.Name,FTransform(FRotator(0.,Infill.FRand()*360.,0.),Root,Scale),Model.Points,Model.Colors);
+			++UplandTrees;
+		}
+
+		// Broken shelterbelts along field boundaries south of the old farms.
+		// Soft margins keep the middle of each pasture and spillway views open.
+		int32 FieldPlants=0;
+		auto FieldMargin=[&](FVector A,FVector B)
+		{
+			const double Length=FVector::Dist2D(A,B);
+			for (double D=0.;D<Length;D+=Infill.FRandRange(4.f,9.f))
+			{
+				FVector Center=FMath::Lerp(A,B,D/Length);
+				const double Cover=FMath::PerlinNoise2D(FVector2D(Center.X/87.,Center.Y/71.));
+				if (Cover<-.24) continue;
+				Center+=Horizontal(D*.037)*5.;
+				for (int32 I=0;I<8;++I)
+				{
+					const bool bTree=I==0 && Infill.FRand()<.47+.62*Cover;
+					const bool bBush=I<4 || Infill.FRand()<.22;
+					FVector P=Center+Horizontal(I*2.4+D)*Infill.FRandRange(.4f,bBush ? 4.6f : 9.f);
+					P.Z=Map.Ground(P);
+					if (!Dry(P) || Map.Clearance(P)<(bTree ? 28. : 13.) || Slope(P)>.21) continue;
+					const FPlant& Model=bTree ? Plants.FarTrees[Infill.RandRange(0,2)] :
+						bBush ? (Infill.FRand()<.33 ? Sapling : Plants.Shrubs[0]) : Plants.Grass[2];
+					const double Size=Infill.FRandRange(.69f,bTree ? 1.24f : 1.58f);
+					S.Plant(Model.Name,FTransform(FRotator(0.,Infill.FRand()*360.,0.),P,FVector(Size)),Model.Points,Model.Colors);
+					++FieldPlants;
+				}
+			}
+		};
+		FieldMargin({-1690.,1950.,0.},{-1620.,2660.,0.});
+		FieldMargin({-1635.,2535.,0.},{-615.,2485.,0.});
+		FieldMargin({-1110.,2550.,0.},{-1040.,1760.,0.});
+		FieldMargin({-1550.,2100.,0.},{-610.,2160.,0.});
+		FieldMargin({-1725.,2820.,0.},{-92.,2800.,0.});
+		UE_LOG(LogTemp,Display,TEXT("County upland trees=%d field margin plants=%d"),UplandTrees,FieldPlants);
+
 		// Low rambling ground cover. Place in irregular groups on the bank,
 		// leaving open field margins, lookouts, driveways and junctions bare.
 		FRandomStream Drift(14023);

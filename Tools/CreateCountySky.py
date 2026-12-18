@@ -24,7 +24,7 @@ if not assets.does_asset_exist(key):
 image = assets.load_asset(key)
 image.set_editor_property("srgb", False)
 image.set_editor_property("compression_settings",u.TextureCompressionSettings.TC_HDR_COMPRESSED)
-if not assets.save_loaded_asset(image,False):
+if not assets.save_loaded_asset(image,True):
     raise RuntimeError("Sky import")
 name = "M_GoldenSky" if late else "M_CountySky"
 if assets.does_asset_exist(root+"/"+name):
@@ -78,10 +78,14 @@ if not m.connect_material_expressions(coords,"",tex,"UVs"):
     raise RuntimeError("Sky coordinates")
 sky=expression("""
 float z=-Eye.z;
-float3 c=Radiance.rgb*float3(.85,.65,.54);
-float3 haze=float3(.97,.65,.48);
-float3 soft=c/(1.+c*.019);
-return lerp(haze,soft,smoothstep(-.025,.058,z));
+// Preserve a bright solar core but leave color in the surrounding sky.
+// Compress by luminance to avoid pushing the individual channels to white.
+float3 c=Radiance.rgb*float3(.68,.535,.485);
+float l=dot(c,float3(.2126,.7152,.0722));
+float3 soft=c/(1.+l*.42);
+float disc=smoothstep(18.,105.,l);
+float3 sky=lerp(soft,float3(9.,6.3,3.1),disc);
+return lerp(float3(.69,.555,.467),sky,smoothstep(-.024,.071,z));
 """ if late else """
 float z=-Eye.z;
 float3 hemi=min(Radiance.rgb*float3(1.47,1.69,1.99),float3(15.,14.,12.));

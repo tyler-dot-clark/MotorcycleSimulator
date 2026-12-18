@@ -155,6 +155,13 @@ def ground():
     shade_pos=s.uv_math("return saturate((P.xy*.01+float2(3900.,4100.))/9216.);",P=s.pos)
     if not m.connect_material_expressions(shade_pos,"",roots,"UVs"):
         raise RuntimeError("Root shade UV")
+    # Fade the local root mask to zero *before* its clamp border. Otherwise
+    # every tree touching the last row projects a stripe all the way to the rim.
+    roots = s.math("Root map extent in metres","""
+float2 p=P.xy*.01+float2(3900.,4100.);
+float2 border=min(p,9216.-p);
+return Shade.r*smoothstep(2.25,112.,min(border.x,border.y));
+""",1,-942,P=s.pos,Shade=roots)
     s.output("AMBIENT_OCCLUSION",s.math("Canopy ambient occlusion","return 1.-.81*Root.r;",1,Root=roots))
     a, n, r = s.scan("leafy_grass",s.uv_math("return P.xy*.0021;", P=s.pos))
     b, k, t = s.scan("leaves_forest_ground",s.uv_math("return float2(P.x*.6-P.y*.8,P.x*.8+P.y*.6)*.00355;", P=s.pos))
@@ -165,21 +172,44 @@ float woods=smoothstep(.25,.98,Layers.x+.36*(breakup-.52)+.67*Root.r);
 float steep=saturate(Layers.y*.79+.46*(C.g-.12)-.38*Root.r);
 return float2(woods*.76,max(steep,smoothstep(110.,550.,-P.z)));
 """,2,-805,Layers=layers,A=a,B=b,C=c,P=s.pos,Root=roots)
+    # Vary color and relief below the geometry on the outer slopes. Project
+    # two rotated scales independently of the expanding terrain grid.
+    canopy, relief = s.scan("leafy_grass",s.uv_math("return float2(.8*P.x-.6*P.y,.6*P.x+.8*P.y)*.000054;",P=s.pos),("diff","nor_dx"))
+    mottling, = s.scan("leaves_forest_ground",s.uv_math("return P.xy*.0000213;",P=s.pos),("diff",))
+    biome=s.math("Distant woods and exposed crests","""
+float2 xy=P.xy*.01;
+float beyond=max(abs(xy.x-850.)-4550.,abs(xy.y-300.)-3100.);
+float outer=smoothstep(-290.,230.,beyond);
+float altitude=smoothstep(12.,84.,P.z*.01);
+float cover=saturate(Layers.x*.53+.32*altitude+.44*outer);
+float strength=smoothstep(230.,810.,DistanceCm*.01)*cover;
+float dapple=clamp((C.g-.14)*2.45+(D.g-.11)*1.53,-.34,.66);
+return float3(strength,dapple,outer);
+""",3,-730,P=s.pos,Layers=layers,C=canopy,D=mottling,DistanceCm=s.node(u.MaterialExpressionPixelDepth))
     s.output("BASE_COLOR",s.math("Glades, canopy shade and eroded banks","""
 float3 c=pow(max(Tint.rgb,.0001),2.2);
 float2 xy=P.xy*.01;
 float patch=sin(.131*xy.x+.04*xy.y)+.76*cos(.15*xy.y+.019*xy.x)+.38*sin(dot(xy,float2(.514,.31)));
 float meadow=smoothstep(-1.5,1.67,patch+1.1*(A.g-.2));
-float swath=.5+.5*sin(1.28*xy.x+.17*xy.y+.28*sin(xy.y*.079));
+float row=1.28*xy.x+.17*xy.y+.28*sin(xy.y*.079);
+float swath=.5+.5*sin(row)*(1.-smoothstep(.8,3.,fwidth(row)));
 float3 pasture=lerp(float3(.48,.68,.71),float3(.94,1.06,.83),meadow);
 float3 grass=c*clamp(.28+3.65*A.rgb,.3,1.65)*lerp(pasture*(.9+.1*swath),float3(.86,.95,.82),Weights.x);
 float3 duff=lerp(c*clamp(.36+B.g*5.,.28,1.56),B.rgb*float3(.46,.53,.48),.45);
 float3 stone=lerp(c*.57,C.rgb*float3(.95,1.,1.1),.62);
 float3 soil=lerp(lerp(grass,duff,Weights.x),stone,Weights.y);
 float3 cleared=lerp(soil,soil*.36+B.rgb*float3(.16,.14,.095),Root.r);
-return cleared*(1.-.31*Root.r);
-""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots))
-    s.output("NORMAL",s.math("Micro relief","return normalize(float3(lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61,1.));",A=n,B=k,C=l,Weights=mask))
+float3 stand=lerp(float3(.027,.058,.023),float3(.058,.089,.031),saturate(.5+W.y*2.));
+float3 canopy=stand*(1.+W.y*.81);
+float3 understory=cleared*(1.-.31*Root.r);
+return lerp(understory,canopy,W.x*(.59+.34*W.z));
+""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome)
+    )
+    s.output("NORMAL",s.math("Grass to distant crown relief","""
+float2 close=lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61;
+float2 crowns=float2(.8*D.x+.6*D.y,-.6*D.x+.8*D.y)*.51;
+return normalize(float3(lerp(close,crowns,W.x),1.));
+""",A=n,B=k,C=l,D=relief,Weights=mask,W=biome))
     s.output("ROUGHNESS",s.math("Dry ground","return .53+.42*lerp(lerp(A.r,B.r,Weights.x),C.r,Weights.y);",1,A=r,B=t,C=u2,Weights=mask))
     s.save()
 
@@ -322,8 +352,12 @@ def foliage(fine=False):
         if not m.connect_material_expressions(sheet,"A",expr,"Coverage"):
             raise RuntimeError("Branch opacity")
         return expr
-    s.output("OPACITY_MASK",with_alpha("Bough silhouette",
-        "return Role.y<.49 ? 1. : Coverage.r;",1,Role=role))
+    # Fade the trunk and leaves together within each instanced cull band.
+    # A fixed screen-space threshold keeps the transition stable on a still camera.
+    s.output("OPACITY_MASK",with_alpha("Bough silhouette and distance fade","""
+float threshold=frac(52.982*frac(dot(floor(Parameters.SvPosition.xy),float2(.06711056,.00583715))));
+return (Role.y<.49 ? 1. : Coverage.r)*step(threshold+.00001,Fade);
+""",1,Role=role,Fade=s.node(u.MaterialExpressionPerInstanceFadeAmount)))
     s.output("BASE_COLOR",with_alpha("Wood, fronds and photographed leaves","""
 float3 tint=pow(max(Tint.rgb,.001),2.2);
 float3 bark=tint*clamp(Bark.rgb*6.5,.28,1.8);
@@ -347,7 +381,11 @@ return float3(1.,.49,.09)*wave*amount;
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyFilmOnly" in args:
+if "-CountyDistanceOnly" in args:
+    ground()
+    foliage(True)
+    foliage()
+elif "-CountyFilmOnly" in args:
     verge()
     cloud_shade()
     river(True)
@@ -375,7 +413,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly")):
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)
