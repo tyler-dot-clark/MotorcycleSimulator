@@ -58,7 +58,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	if (Rider) Rider->TickControls();
 	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen()))
 	{
-		Voice->UpdateVoice(0.f, 0.f, 0.f, false, true, 0.f);
+		Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f);
 		return;
 	}
 	FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
@@ -197,13 +197,13 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	int32 Gear = Ride->GetGear();
 	float AudioThrottle = Controls.Throttle;
 	float Load = Controls.bValid ? AudioThrottle : 0.f;
-	bool bAudible = Ride->IsMT07();
+	EVoicePhase Phase = EVoicePhase::Running;
 	bool bCut = Ride->IsCutting();
 	uint32 CutSerial = Ride->CutSerial();
 	if (Ride->IsManual())
 	{
 		const auto& Shaft = Ride->Shaft();
-		bAudible = Shaft.bRunning || Shaft.CrankSteps > 0;
+		Phase = EngineVoice::PhaseOf(Shaft);
 		Load = FMath::Clamp(float(Shaft.ClutchNm / 68.), -1.f, 1.f);
 	}
 #if WITH_DEV_AUTOMATION_TESTS
@@ -219,7 +219,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 #endif
 	Bike->UpdatePose(Roll, BarAngle * Ride->GetAppliedSteer(), TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear);
 	if (DeltaSeconds > 0.f && Ride->IsMT07())
-		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, bAudible, false, Ride->AudioVolume(), bCut, CutSerial);
+		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Ride->AudioVolume(), bCut, CutSerial);
 	if (ViewIndex)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.

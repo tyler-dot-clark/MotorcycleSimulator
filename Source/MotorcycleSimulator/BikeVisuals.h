@@ -63,6 +63,8 @@ private:
 	float RearDegrees = 0.f;
 	int32 DisplayedGear = -2;
 	int32 DisplayedMph = INDEX_NONE;
-	int32 DisplayedRpm = INDEX_NONE;
+	int32 DisplayedBars = INDEX_NONE;
 	int32 DisplayedTrip = INDEX_NONE;
+	int32 DisplayedClock = INDEX_NONE;
+	double NextClockPoll = 0.;
 };

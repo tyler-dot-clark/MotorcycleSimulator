@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/DateTime.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace BikeArt
@@ -504,8 +505,8 @@ namespace BikeArt
 			}
 			for (double S : {-1.,1.})
 			{
-				Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.75,.97},Facing);
-				Add(Block,Rubber,At(2.74,S*.94,-4.75),{.12,1.47,.68},Facing);
+				Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.86,1.1},Facing);
+				Add(Block,Alloy,At(2.74,S*.94,-4.75),{.12,1.72,.92},Facing);
 				for (int32 I=0; I<5; ++I)
 					Tube(Graphite,At(2.36,S*(4.+I*1.62),-4.62+.32*I),
 						At(2.42,S*(4.+I*1.62),-4.62+.32*I),.96);
@@ -526,7 +527,7 @@ namespace BikeArt
 				Finish->SetVectorParameterValue(TEXT("Color"),Tint);
 				return Finish;
 			};
-			auto* Gold = Ink({2.f,.56f,.018f});
+			auto* Ivory = Ink({1.64f,1.57f,1.87f});
 			const auto Layer = [&](int32 Index, const FSurface& Geo, UMaterialInterface* Mat)
 			{
 				Screen->CreateMeshSection(Index,Geo.Points,Geo.Triangles,Geo.Normals,{},{},{},false);
@@ -548,12 +549,22 @@ namespace BikeArt
 			};
 			Lamp(2,8.86,-3.66,{.025f,3.f,.14f});
 			Lamp(3,-8.86,-3.66,{3.f,.028f,.006f});
-			const FVector Glass[] = {{0,12.6,2.4},{0,9.7,4.7},{0,-9.7,4.7},{0,-12.6,2.4},
-				{0,-12,-2.4},{0,-4,-3.8},{0,4,-3.8},{0,12,-2.4}};
-			FSurface Face;
-			for (int32 I=0; I<UE_ARRAY_COUNT(Glass); ++I)
-				Face.Polygon(FVector::ZeroVector,Glass[I],Glass[(I+1)%UE_ARRAY_COUNT(Glass)],FVector::ForwardVector);
-			Layer(4,Face,Ink({.018f,.009f,.004f}));
+			// Blue-to-violet backlight with a warmer cast toward the speedometer.
+			const FLinearColor Indigo(.016f,.023f,.175f), Violet(.047f,.016f,.145f);
+			const double Edges[] = {-12.,-9.7,-6.85,-4.,0.,4.,6.85,9.7,12.};
+			const auto Bottom = [](double X) { return -3.8+.1625*FMath::Max(0.,FMath::Abs(X)-4.); };
+			for (int32 I=0; I<UE_ARRAY_COUNT(Edges)-1; ++I)
+			{
+				const double A = Edges[I], B = Edges[I+1];
+				FSurface Face;
+				if (A == -12.)
+					Face.Quad({0,-A,Bottom(A)},{0,-B,Bottom(B)},{0,-B,4.7},{0,12.6,2.4},FVector::ForwardVector);
+				else if (B == 12.)
+					Face.Quad({0,-A,Bottom(A)},{0,-B,Bottom(B)},{0,-12.6,2.4},{0,-A,4.7},FVector::ForwardVector);
+				else
+					Face.Quad({0,-A,Bottom(A)},{0,-B,Bottom(B)},{0,-B,4.7},{0,-A,4.7},FVector::ForwardVector);
+				Layer(4+I,Face,Ink(FMath::Lerp(Indigo,Violet,I/7.f)));
+			}
 
 			// Dynamic quads have fixed topology. An unlit segment retracts behind the glass.
 			FSurface Live, Print;
@@ -563,10 +574,10 @@ namespace BikeArt
 			};
 			const auto Digit = [&](double X, double Y, double W, double H)
 			{
-				const double T = FMath::Max(.175,.152*W), B = H*.5 - T*1.05;
+				const double T = FMath::Max(.195,.185*W), B = H*.5 - T*1.05;
 				const auto Bar = [&](double U, double V, double Width, double Height)
 				{
-					Rect(Live,X+U+.105*V,Y+V,Width,Height,.105);
+					Rect(Live,X+U+.145*V,Y+V,Width,Height,.145);
 				};
 				Bar(.55*T,H-T,W-1.1*T,T);
 				Bar(W-T,H*.5+.28*T,T,B);
@@ -576,40 +587,69 @@ namespace BikeArt
 				Bar(0,H*.5+.28*T,T,B);
 				Bar(.55*T,(H-T)*.5,W-1.1*T,T);
 			};
-			for (int32 I=0; I<3; ++I) Digit(8.02-I*2.93,.16,2.58,3.34);
-			Digit(-1.11,.15,1.97,2.7);
-			for (int32 I=0; I<5; ++I) Digit(-3.94-I*1.56,.22,1.27,1.83);
-			for (int32 I=0; I<4; ++I) Digit(-3.58-I*1.08-(I ? .38 : 0.),2.72,.88,1.24);
-			Rect(Print,-3.94,2.72,.23,.23);
-			for (int32 I=0; I<48; ++I) Rect(Live,-10.86+I*.45,-2.19,.35,.80,.18);
-			Layer(0,Live,Gold);
+			for (int32 I=0; I<3; ++I) Digit(8.02-I*2.93,.15,2.58,3.30);
+			Digit(-1.18,.29,1.97,2.51);
+			for (int32 I=0; I<4; ++I) Digit(-3.61-I*1.49-(I ? .39 : 0.),-.45,1.25,1.47);
+			Rect(Print,-3.95,-.45,.22,.22);
+			for (int32 I=0; I<4; ++I) Digit(-4.99-I*1.22-(I>=2 ? .34 : 0.),3.08,1.01,1.23);
+			for (double Z : {3.3,3.84}) Rect(Print,-6.48,Z,.18,.19);
+
+			// Follow the chamfered lower edge of the LCD.
+			const auto ScaleY = [](double X) { return -2.72 + .155*FMath::Max(0.,FMath::Abs(X)-4.); };
+			for (int32 I=0; I<48; ++I)
+			{
+				const double X = -10.8+I*.45;
+				const double Y = ScaleY(X+.18);
+				Rect(Live,X,Y,.365,-1.28-Y,.09);
+			}
+			Layer(0,Live,Ivory);
 			Segments = MoveTemp(Live.Points);
-			Rect(Print,-1.56,3.12,3.12,.15);
-			Rect(Print,-1.56,-.19,3.12,.15);
-			for (double S : {-1.,1.}) Rect(Print,S*1.56-.075,-.19,.15,3.46);
+
+			// Printed full tank graphic only. This ride does not simulate fuel consumption.
+			for (int32 I=0; I<6; ++I)
+				Rect(Print,-10.54+I*1.07,1.42,.94,1.22,.11);
+			Rect(Print,-10.63,1.15,7.77,.115);
+			Rect(Print,-3.84,1.47,.57,.99);
+			Rect(Print,-3.18,1.47,.16,.70);
+			Rect(Print,-3.22,2.12,.14,.37,-.64);
+			Rect(Print,-3.38,1.47,.31,.11);
+
+			// Chamfered gear bezel and the tapered light panel underneath.
+			Rect(Print,-1.33,3.03,2.66,.15);
+			Rect(Print,-1.33,-.08,2.66,.15);
+			for (double S : {-1.,1.})
+			{
+				Rect(Print,S*1.56-.075,.22,.15,2.67);
+				Rect(Print,S*1.57-.09,2.86,.18,.32,-S*.9);
+				Rect(Print,S*1.28-.09,-.08,.18,.32,S*.9);
+			}
+			Print.Quad({.06,2.89,-.92},{.06,-2.89,-.92},{.06,-1.25,-.23},{.06,1.25,-.23},FVector::ForwardVector);
 			Rect(Print,-11.4,-1.19,22.8,.14);
-			for (int32 I=0; I<=12; ++I) Rect(Print,-10.82+I*1.8,-1.46,.14,.33);
-			Layer(1,Print,Gold);
+			Layer(1,Print,Ivory);
 			Screen->RegisterComponent();
 
-			const auto Label = [&](double X, double Y, float Size, const FString& Value)
+			const auto Label = [&](double X, double Y, float Size, const FString& Value, bool bReverse=false)
 			{
 				auto* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
 				Text->SetupAttachment(Parent);
 				Text->SetRelativeLocationAndRotation(At(2.53,X,Y),Facing);
-				Text->SetTextRenderColor({255,180,45});
+				Text->SetTextRenderColor(bReverse ? FColor(17,10,45) : FColor(250,248,255));
 				Text->SetWorldSize(Size);
 				Text->SetHorizontalAlignment(EHTA_Center);
 				Text->SetVerticalAlignment(EVRTA_TextCenter);
 				Text->SetText(FText::AsCultureInvariant(Value));
 				Text->RegisterComponent();
 			};
-			Label(0,-.62,1.f,TEXT("GEAR"));
+			Label(0,-.59,1.05f,TEXT("GEAR"),true);
 			Label(9.58,-.54,1.18f,TEXT("MPH"));
-			Label(-4,-.54,1.05f,TEXT("RPM"));
-			Label(-9.2,3.17,1.05f,TEXT("TRIP MI"));
-			for (int32 I=0; I<=12; I+=2)
-				Label(-10.5+I*1.75,-2.78+.16*FMath::Pow((I-6)/6.,4.),1.f,FString::FromInt(I));
+			Label(-10.08,.22,.96f,TEXT("TRIP"));
+			Label(-10.,1.98,.96f,TEXT("E"),true);
+			Label(-4.66,1.98,.96f,TEXT("F"),true);
+			for (int32 I=0; I<=12; ++I)
+			{
+				const double X = -10.8+I*1.8;
+				Label(X,ScaleY(X)-.36,.9f,FString::FromInt(I));
+			}
 			return Screen;
 		}
 	};
@@ -676,14 +716,25 @@ void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
 {
 	// Trip counts wheel travel in this session, excluding resets and station jumps.
 	const int32 Trip = int32(TripCm / 16093.44) % 10000;
-	if (DisplayedGear == Gear && DisplayedMph == Mph && DisplayedRpm == Rpm && DisplayedTrip == Trip) return;
-	if (DisplayedGear != Gear) Display->SetMeshSectionVisible(2,Gear == 0);
+	const int32 Bars = FMath::Clamp(Rpm/250,0,48);
+	int32 Clock = DisplayedClock;
+	const double Seconds = FPlatformTime::Seconds();
+	if (Seconds >= NextClockPoll)
+	{
+		NextClockPoll = Seconds + 1.;
+		const FDateTime LocalTime = FDateTime::Now();
+		Clock = LocalTime.GetHour12()*100 + LocalTime.GetMinute();
+	}
 	const bool bStopped = Rpm == 0 && Gear >= 0;
 	if (Display->IsMeshSectionVisible(3) != bStopped) Display->SetMeshSectionVisible(3,bStopped);
+	if (DisplayedGear == Gear && DisplayedMph == Mph && DisplayedBars == Bars &&
+		DisplayedTrip == Trip && DisplayedClock == Clock) return;
+	if (DisplayedGear != Gear) Display->SetMeshSectionVisible(2,Gear == 0);
 	DisplayedGear = Gear;
 	DisplayedMph = Mph;
-	DisplayedRpm = Rpm;
+	DisplayedBars = Bars;
 	DisplayedTrip = Trip;
+	DisplayedClock = Clock;
 
 	int32 Vertex = 0;
 	const auto Illuminate = [&](bool bLit)
@@ -706,9 +757,9 @@ void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
 	Number(FMath::Clamp(Mph,0,999),3,1);
 	if (Gear <= 0) Digit(Gear<0 ? 0x77 : 0x40); // A for legacy, dash and green lamp in neutral.
 	else Number(Gear,1,1);
-	Number(FMath::Clamp(Rpm,0,99999),5,1);
 	Number(Trip,4,2);
-	for (int32 I=0; I<48; ++I) Illuminate(Rpm >= (I+1)*250);
+	Number(Clock,4,3);
+	for (int32 I=0; I<48; ++I) Illuminate(I < Bars);
 	check(Vertex == Segments.Num());
 	Display->UpdateMeshSection(0,Segments,{},{},{},{});
 }

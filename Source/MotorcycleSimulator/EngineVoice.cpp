@@ -19,20 +19,21 @@
 // One atomic publication per frame. No UObject or queued game-thread work in the generator.
 struct FEngineVoiceFeed
 {
+	EngineVoice::FRecording Recording;
 	std::atomic<uint64> Command{0};
 	std::atomic<int32> Buffers{0};
 
-	void Send(float Rpm, float Throttle, float Load, bool bRunning, bool bPaused, float Volume, bool bCut = false, uint32 CutSerial = 0)
+	void Send(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume, bool bCut = false, uint32 CutSerial = 0)
 	{
 		auto Pack = [](float Value, float Maximum)
 		{
 			return FMath::IsFinite(Value) ? uint64(FMath::RoundToInt(FMath::Clamp(Value, 0.f, Maximum))) : 0ull;
 		};
-		const uint64 Speed = bRunning ? Pack(Rpm, 20000.f) : 0;
-		const uint64 Level = Speed && !bPaused ? Pack(Volume * 1000.f, 1000.f) : 0;
+		const uint64 Speed = Pack(Rpm, 20000.f);
+		const uint64 Level = Pack(Volume * 1000.f, 1000.f);
 		// The low five bits of the cut count preserve a short cut that begins and ends
 		// between mixer buffers. Multiple missed cuts coalesce, never queue a burst.
-		Command.store(Speed | (Pack(Throttle * 1000.f, 1000.f) << 16)
+		Command.store(Speed | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
 			| (Pack(1000.f + Load * 1000.f, 2000.f) << 32) | (Level << 48)
 			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), std::memory_order_relaxed);
 	}
@@ -69,6 +70,7 @@ namespace EngineVoice
 	{
 		TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> Feed;
 		const float Rate;
+		FPlayback Playback;
 		FMode Chest, Pipe, Header, Intake, SnarlMode, Bark, Tick;
 		const float TurbulenceScale;
 		FRandomStream Noise{4763};
@@ -98,12 +100,14 @@ namespace EngineVoice
 		{
 			const uint64 Cmd = Feed->Command.load(std::memory_order_relaxed);
 			const float NewRpm = float(Cmd & 65535);
-			const float NewThrottle = .001f * float((Cmd >> 16) & 65535);
+			const float NewThrottle = .001f * float((Cmd >> 16) & 1023);
+			const auto Phase = EVoicePhase((Cmd >> 26) & 7);
+			Playback.Select(Phase);
 			const float NewLoad = .001f * float((Cmd >> 32) & 65535) - 1.f;
-			const float NewGain = .001f * float((Cmd >> 48) & 1023);
+			const float Volume = .001f * float((Cmd >> 48) & 1023);
 			const bool bCut = ((Cmd >> 58) & 1) != 0;
 			const uint32 Serial = uint32(Cmd >> 59);
-			if (!bSilent && NewGain > 0.f && Serial != LastCut && NewRpm > 8500.f)
+			if (!bSilent && Volume > 0.f && Serial != LastCut && NewRpm > 8500.f)
 			{
 				++CutCount;
 				CutSeconds = .032f;
@@ -122,11 +126,15 @@ namespace EngineVoice
 			for (int32 I = 0; I < Count; ++I)
 			{
 				// Smooth control changes independently of game frame rate. Fade before stopping.
+				const float NewGain = Playback.HasSound() ? Volume : 0.f;
 				Gain += (NewGain - Gain) * (200.f / Rate);
 				if (NewGain == 0.f && Gain < .00001f)
 				{
 					Gain = 0.f;
 					bSilent = true;
+					Playback.Last = Playback.From = 0.f;
+					// Muted events must not play late when the level is restored.
+					if (Volume == 0.f) Playback.Select(EVoicePhase::Paused);
 					FMemory::Memzero(Out + I, (Count - I) * sizeof(float));
 					break;
 				}
@@ -159,7 +167,7 @@ namespace EngineVoice
 				if (Cycle >= 1.) Cycle -= 1.;
 				bSilent = false;
 				float Pulse = 0.f;
-				if (bIgnition && !bSkip)
+				if (bIgnition && !bSkip && Phase == EVoicePhase::Running)
 				{
 					++Pulses;
 					// Hot gases still move through the exhaust when the rider snaps shut.
@@ -215,7 +223,8 @@ namespace EngineVoice
 				DC += (Exhaust - DC) * (220.f / Rate);
 				Floor += (Exhaust - DC - Floor) * (215.f / Rate);
 				const float Mix = (Exhaust - DC - Floor) * 1.12f;
-				Out[I] = Gain * Mix / FMath::Sqrt(1.f + Mix * Mix);
+				const float Dry = Mix / FMath::Sqrt(1.f + Mix * Mix);
+				Out[I] = Gain * Playback.Mix(Feed->Recording, Dry, Rpm, Throttle, Rate);
 			}
 			Feed->Buffers.fetch_add(1, std::memory_order_relaxed);
 			return Count;
@@ -234,7 +243,7 @@ Audio::EAudioMixerStreamDataFormat::Type UEnginePulseWave::GetGeneratedPCMDataFo
 	return Audio::EAudioMixerStreamDataFormat::Float;
 }
 
-void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, bool bRunning, bool bPaused, float Volume,
+void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
 	bool bCut, uint32 CutSerial)
 {
 	if (!Wave)
@@ -242,17 +251,19 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, bool bRunn
 		if (Volume <= 0.f || !FApp::CanEverRenderAudio() || !GetWorld() || !GetWorld()->AllowAudioPlayback()) return;
 		Wave = NewObject<UEnginePulseWave>(this);
 		Wave->Feed = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+		const bool bLoaded = Wave->Feed->Recording.Load();
+		UE_LOG(LogTemp, Display, TEXT("EngineVoice local recording=%d"), bLoaded);
 		Wave->NumChannels = 1;
 		Wave->SetSampleRate(48000);
 		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
 		Wave->bLooping = true;
 		Wave->bCanProcessAsync = true;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-		Wave->Feed->Send(Rpm, Throttle, Load, bRunning, bPaused, Volume, bCut, CutSerial);
+		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial);
 		Player = UGameplayStatics::SpawnSound2D(this, Wave);
 		return;
 	}
-	Wave->Feed->Send(Rpm, Throttle, Load, bRunning, bPaused, Volume, bCut, CutSerial);
+	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial);
 }
 
 int32 UEngineVoice::RenderCount() const
@@ -271,6 +282,70 @@ void UEngineVoice::EndPlay(const EEndPlayReason::Type Reason)
 #if WITH_DEV_AUTOMATION_TESTS
 namespace EngineVoice
 {
+	// Drive the same phase mapping as the pawn. Check both the optional rider
+	// recording and the portable synthesized path without requiring a sound card.
+	static bool VerifyIgnition(const FString& Folder, bool bTryLocal)
+	{
+		constexpr int32 Rate = 48000, Block = Rate / 120;
+		auto Feed = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+		const bool bRecorded = bTryLocal && Feed->Recording.Load();
+		FGenerator Generator(Feed, Rate);
+		FManualDrive Bike;
+		FRiderCommands Input;
+		Input.bValid = true;
+		TArray<int16> PCM;
+		PCM.Reserve(Rate * 11);
+		const ERiderEvent Start[] = { ERiderEvent::Start }, Kill[] = { ERiderEvent::Kill };
+		Bike.Step(0.,Input,Kill);
+		double Crank = 0., Catch = 0., Idle = 0., Stop = 0., Peak = 0.;
+		int32 CrankSteps = 0;
+		constexpr int32 StartAt = 60, StopAt = 1200;
+		for (int32 Step = 0; Step < 1320; ++Step)
+		{
+			const bool bBlip = Step >= 960 && Step < 978;
+			Input.Throttle = bBlip ? .62f : 0.f;
+			if (Step == StartAt) Bike.Step(0.,Input,Start);
+			else if (Step == StopAt) Bike.Step(0.,Input,Kill);
+			else Bike.Step(0.,Input);
+			const auto Phase = PhaseOf(Bike.State);
+			if (Phase == EVoicePhase::Cranking) ++CrankSteps;
+			Feed->Send(float(Bike.State.Rpm),Input.Throttle,0.f,Phase,.8f);
+			float Out[Block];
+			Generator.OnGenerateAudio(Out,Block);
+			for (float Sample : Out)
+			{
+				if (!FMath::IsFinite(Sample) || FMath::Abs(Sample) >= .8f) return false;
+				if ((Step < StartAt || Step >= StopAt + 75) && Sample != 0.f) return false;
+				Peak = FMath::Max(Peak,FMath::Abs(double(Sample)));
+				const double Power = Sample * Sample;
+				if (Phase == EVoicePhase::Cranking) Crank += Power;
+				if (Step >= 95 && Step < 131) Catch += Power;
+				if (Step >= 240 && Step < 840) Idle += Power;
+				if (Step >= StopAt && Step < StopAt+36) Stop += Power;
+				PCM.Add(int16(FMath::RoundToInt(Sample * 32767.f)));
+			}
+		}
+		Crank = FMath::Sqrt(Crank / (35 * Block));
+		Catch = FMath::Sqrt(Catch / (36 * Block));
+		Idle = FMath::Sqrt(Idle / (600 * Block));
+		Stop = FMath::Sqrt(Stop / (36 * Block));
+		UE_LOG(LogTemp, Display, TEXT("EngineVoice ignition recorded=%d peak=%.4f starter=%.4f catch=%.4f idle=%.4f shutdown=%.4f"),
+			bRecorded, Peak, Crank, Catch, Idle, Stop);
+		if (CrankSteps != 35 || Crank < .02 || Catch < Idle || Idle < .03 || Stop < .005) return false;
+		FPlayback Probe;
+		Probe.Select(EVoicePhase::Cranking);
+		Probe.Select(EVoicePhase::Stopped);
+		if (Probe.HasSound() || Probe.bCaught) return false;
+		Probe.Select(EVoicePhase::Running);
+		Probe.Select(EVoicePhase::Paused);
+		Probe.Select(EVoicePhase::Running);
+		if (Probe.bCaught || Probe.bStopping) return false;
+		if (!bTryLocal) return true;
+		TArray<uint8> Wav;
+		SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num()*sizeof(int16), 1, Rate);
+		return FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("MT07Ignition.wav")));
+	}
+
 	// Third gear through the limiter, five seconds of engine braking, then pull
 	// the lever. Engine and road speed remain coupled until the clutch opens.
 	static bool VerifyCoast(const FString& Folder)
@@ -311,7 +386,7 @@ namespace EngineVoice
 			}
 			LastRpm = S.Rpm;
 			Feed->Send(float(FMath::RoundToInt(S.Rpm)), Rider.Throttle, float(S.ClutchNm/68.),
-				S.bRunning, false, .65f, S.bCut, S.CutSerial);
+				S.bRunning ? EVoicePhase::Running : EVoicePhase::Stopped, .65f, S.bCut, S.CutSerial);
 			float Out[Block];
 			Voice.OnGenerateAudio(Out, Block);
 			const bool bMeasure = Frame >= LiftFrame - 180; // Skip the initial half-second in the metrics.
@@ -377,7 +452,7 @@ bool VerifyEngineVoice()
 		for (int32 Step = 0; Step < Steps; ++Step)
 		{
 			const float Rpm = FMath::Lerp(From, To, float(Step + 1) / Steps);
-			Feed->Send(Rpm, Gas, Load, bRun, bPause, 1.f);
+			Feed->Send(Rpm, Gas, Load, bPause ? EVoicePhase::Paused : bRun ? EVoicePhase::Running : EVoicePhase::Stopped, 1.f);
 			Generator.OnGenerateAudio(Out, Block);
 			Replay.OnGenerateAudio(Copy, Block);
 			bOk &= FMemory::Memcmp(Out, Copy, sizeof(Out)) == 0;
@@ -417,6 +492,8 @@ bool VerifyEngineVoice()
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	bOk &= FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("EngineVoice.wav")));
 	bOk &= EngineVoice::VerifyCoast(Folder);
+	bOk &= EngineVoice::VerifyIgnition(Folder, false);
+	bOk &= EngineVoice::VerifyIgnition(Folder, true);
 
 	const int32 FixtureSamples = PCM.Num();
 	// Drive a second, listenable fixture from the actual neutral manual shaft.
@@ -424,6 +501,7 @@ bool VerifyEngineVoice()
 	FManualDrive Bike;
 	FRiderCommands Rider;
 	Rider.bValid = true;
+	Feed->Recording.Load();
 	EngineVoice::FGenerator Preview(Feed, Rate);
 	PCM.Reset();
 	double FireEnergy = 0., CutEnergy = 0.;
@@ -435,7 +513,7 @@ bool VerifyEngineVoice()
 			|| (Frame >= 135 && Frame < 231) ? 1.f : 0.f;
 		for (int32 Sub = 0; Sub < 4; ++Sub) Bike.Step(0., Rider);
 		const auto& Shaft = Bike.State;
-		Feed->Send(float(Shaft.Rpm), Rider.Throttle, 0.f, true, false, .65f, Shaft.bCut, Shaft.CutSerial);
+		Feed->Send(float(Shaft.Rpm), Rider.Throttle, 0.f, EVoicePhase::Running, .65f, Shaft.bCut, Shaft.CutSerial);
 		float Output[Block * 4];
 		Preview.OnGenerateAudio(Output, UE_ARRAY_COUNT(Output));
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Output); ++I)

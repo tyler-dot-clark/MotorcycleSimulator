@@ -49,5 +49,7 @@ if ($Views) {
     throw 'Missing engine preview'
 } elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Coast.wav").LastWriteTime -lt $started) {
     throw 'Missing in-gear engine braking preview'
+} elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Ignition.wav").LastWriteTime -lt $started) {
+    throw 'Missing ignition, idle and shutdown preview'
 }
 "Trace checked $($rows.Count) samples"
