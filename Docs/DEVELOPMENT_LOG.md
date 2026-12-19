@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-19 — Sprint 22 · Riding minimap detail
+
+**Defect and acceptance.** A 770 m crop of the 8 m/px overview supplied only 96.25 source pixels for the 336 px HUD at 1080p. Keep the projection, contrast and road overlays, show at least one source pixel per settled display pixel at start and after travel, and retain bounded streaming. In d2ac787, the inset requests local 2 or 1 m/px tiles and a 128 m margin. The overview remains available during jumps. No optics, input or physics edits.
+
+**Evidence.** Development Editor Win64 built in seven actions, with the existing Fab dependency and nonpreferred compiler warnings. Tools/VerifyAtlas.ps1 -HD passed 158 checks. Tools/PackageDemo.ps1 -Verify built the Development game in five actions (Editor already current), cooked and checked 4,566 files, then passed the rendered replay. Unavailable non-Windows SDK diagnostics persisted. Repeated VerifyAtlas with -Windows against 20261219-012225-260 at 1920 × 1080 and 1600 × 900. Both passed 158/158, with 1.146 and 1.375 source pixels per display pixel respectively at Fire Tower, 54 cached entries and zero pending. Matched standalone Valley Store and tower crops showed separate fields, buildings and tree crowns in place of blurred patches. Tools/SetupLocalRide.ps1 -Verify refreshed the managed shortcuts and passed private ignition and landing with recording=1. Did not repeat the entire Full suite or a physical controller ride for this HUD fix.
+
+**Publication.** The director confirmed public visibility and authorized the pending Sprint 21 headlights, Sprint 22 and inset correction. Clarified AGENTS.md. Checked the public destination, remote base 90c01be, historical file lists, content provenance and credentials. Private audio, saves, personal shortcuts and diagnostic captures remain local.
+
 ## 2026-12-19 — Sprint 22 · Flint County from Above
 
 **Scope.** Local recovery point 632e131 includes four headlight commits beyond 90c01be. Implemented at a1414b9. Replaced the grid and store directions with an [offline atlas](COUNTY_ATLAS.md), riding inset, postcard previews and deliberate travel to six lots. Removed G, the route tables and gold sign highlights. Home, N, R, the 24 roads, player settings, local recording contract, mechanical model, optics and lighting controls remain. No traffic. Used the supplied concept as art direction. The coordinates and parking geometry come from this build.

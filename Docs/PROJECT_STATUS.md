@@ -6,7 +6,7 @@
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Full passed 25/25 at a1414b9. The standalone atlas passed 156 checks at each of 900p and 1080p. The six parking exits and isolated discovery restart passed on packaged DX12. [Measurements and remaining checks](DEVELOPMENT_LOG.md). The fork-mounted lights and F5 tuning remain available.
+**Verification** — Full passed 25/25 at a1414b9. The six parking exits and isolated discovery restart passed on packaged DX12. The sharper riding minimap at d2ac787 passed 158 standalone atlas checks at each of 900p and 1080p. [Measurements and remaining checks](DEVELOPMENT_LOG.md). The fork-mounted lights and F5 tuning remain available.
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 
