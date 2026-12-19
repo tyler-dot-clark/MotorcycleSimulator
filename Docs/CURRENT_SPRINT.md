@@ -2,7 +2,7 @@
 
 ### Local listening pass
 
-[Flint County audio](FLINT_AUDIO.md) follows the approved V2 and HUD revision. Require dry engine recovery, a continuous private score across menus, world silence without extra ride steps, feedback tied to accepted gestures, distinct water and roadside ambience, independent saved levels and usable fallback without private files. [Verification](TEST_PLAN.md) includes a non-muted standalone comparison. Hold publication for rider listening.
+[Flint County audio](FLINT_AUDIO.md) follows the approved V2 and HUD revision. Require dry engine recovery, a continuous private score across menus, world silence without extra ride steps, feedback tied to accepted gestures, distinct water and roadside ambience, independent saved levels and usable fallback without private files. [Verification](TEST_PLAN.md) includes a non-muted standalone comparison. The director authorized public source publication under `v0.4-flint-county-audio`. Recordings, music and listening files stay private.
 
 [Project status](PROJECT_STATUS.md) assigns this sprint. [Prior work](SPRINT_HISTORY.md) and local recovery branch `codex/pre-sprint23` preserve b835631.
 

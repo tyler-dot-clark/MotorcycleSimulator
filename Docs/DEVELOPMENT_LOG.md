@@ -1,5 +1,9 @@
 # Development log
 
+## Flint County sound · source publication
+
+The director lifted the local publication hold for the tested source at 5b0507d and the listening report at b75c612. The milestone is `v0.4-flint-county-audio`. The public repository includes code, tools and documentation. The soundtrack, recorded bank, river recording, profiles, listening page and Windows builds remain local. No runtime changes since the [sound verification](FLINT_AUDIO.md).
+
 ## 2026-12-19 · Flint County sound · local Sprint 23 follow-up
 
 Worked from cd23d1d on a local branch. Reviewed the assignment, stereo reference, starter patch and local material. Kept the original 192 s Ambient 1 master, the engine source media, the approved V2 blend and F3-only HUD. Kept the previous Windows package and a copy of its personal shortcut. No changes to ride dynamics, controller assignments, graphics or map artwork. No publication. [Signal flow, media and replay recipe](FLINT_AUDIO.md).
