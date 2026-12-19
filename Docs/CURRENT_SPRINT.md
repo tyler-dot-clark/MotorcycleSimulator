@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### Local listening pass
+
+[Flint County audio](FLINT_AUDIO.md) follows the approved V2 and HUD revision. Require dry engine recovery, a continuous private score across menus, world silence without extra ride steps, feedback tied to accepted gestures, distinct water and roadside ambience, independent saved levels and usable fallback without private files. [Verification](TEST_PLAN.md) includes a non-muted standalone comparison. Hold publication for rider listening.
+
 [Project status](PROJECT_STATUS.md) assigns this sprint. [Prior work](SPRINT_HISTORY.md) and local recovery branch `codex/pre-sprint23` preserve b835631.
 
 ## Acceptance
@@ -9,7 +13,7 @@
 3. Keep view controls, lighting, kill, neutral gating, map, pause and approved recovery working. Reject off-road, airborne or crash credit. Show recovery only when needed.
 4. Compare deterministic runs at 30/60/120, capture actual gameplay, exercise menus and six recovery cases, cross all bridges, run Full on final source and check 1080p High pacing. Verify packaged Windows gameplay, launchers and private audio. Keep the Windows package and personal files local.
 
-**Verification** — Windows Development 20261219-154934-704 passed the County replay, local Audio V2 mixer and atlas checks. Inspected the standard and F3 HUD captures. The 66 mph Hurricane Creek camera check and 60 Hz live-motion replay passed on 06866af. Full passed 25/25 on 74def7d before the follow-ups. [Evidence and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Windows Development 20261219-170241-567 passed the distribution audit and County replay. Full passed 25/25 on local sound checkpoint 5b0507d. [Listening evidence](DEVELOPMENT_LOG.md) covers the recorded MT-07, stereo score, river, UI, muted output and fallback. Physical controller and rider listening acceptance remain open. The preceding HUD and camera checks are recorded in the same log.
 
 **Standalone follow-up** — Keep personal V2 recordings external to distribution. Require live mixer activity in a packaged ride, persistence of the selected bank after setup, a separate settings reload and a visual comparison of normal and F3 views. The public code must run without recordings.
 

@@ -1,5 +1,13 @@
 # Test plan
 
+## Flint County sound · Sprint 23 follow-up
+
+1. Use [the audio checklist](FLINT_AUDIO.md). Run the portable score and cue tests with assertions. Check wrap at 192 seconds, rapid reversals, the 620 Hz transition, exact silence, restart and unfiltered recovery. Cover 44.1 and 48 kHz with 30, 60 and 120 Hz updates. Check cue pool saturation and the separate unmodified hard pause path.
+2. Run `VerifyManual.ps1 -Rate 60` and again with `-AudioV2 -CompareSession <private-copy>`. Use a fresh private copy of the selected bank for comparisons. Require matching ignition, nonzero recorded contribution, exact recovered samples and no clipping. Run `VerifyExperience.ps1 -HD` with and without `-AudioV2Session <id>`. Verify every level to zero and back, separate control reset, both menu layouts, legacy v1 migration and reload.
+3. Run `VerifyAtlas.ps1 -HD` and separately with `-Travel`. Require a single event for an accepted change, no repeat from motion, unchanged choice or a held key, and the correct reject, retry and post-reset arrival. Use `VerifyLive.ps1` for crash, recovery and the constant wind regression. Run `VerifyRegression.ps1 -Tier Full`. Serialize all Unreal work.
+4. Run `PackageDemo.ps1 -Verify`, repeat the HD Experience and Atlas checks with `-Windows`, then run the four [sound captures](FLINT_AUDIO.md#private-listening-verification). Check the main submix before changing gain. Verify stereo, phase markers, frozen step counts, silent master tail, peak below full scale and audible layers. Listen to the original and a fixed-gain loudness-matched pair. Distinguish game captures from portable fixtures. Check the empty profile without any bank, recording, score or river.
+5. Repeat `SetupLocalRide.ps1 -Verify` without specifying the bank. Confirm the selected V2 layers and local hashes. Launch the unmuted personal shortcut. Listen for clicks and overbearing noise during braking, shoulder crossings, slides, rapid menu changes, device loss and a long pause. Try a physical pad, Alt-Tab and the real playback device. Confirm the title can be revisited without overlapping music.
+
 ## Live crashes · Sprint 23
 
 For cockpit regression run the [Hurricane Creek capture](DEVELOPMENT_LOG.md#2026-12-19--sprint-23-follow-up--cockpit-trails-and-wind) with -LiveCockpit, -LiveShots and an active mixer. Compare the moving mirrors, stalks, display, levers and tank against the stationary reference. The title and settled ride must have zero active wind loops. Listen separately for menu cues, ignition and engine playback on the personal profile.

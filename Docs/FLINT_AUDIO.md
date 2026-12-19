@@ -1,0 +1,41 @@
+# Flint County sound · Sprint 23 follow-up
+
+## Listen on the personal ride
+
+Use the [local setup and shortcut](WINDOWS_DEMO.md#personal-ride-with-recorded-sound). Wait for the title to finish loading. Listen for the stereo entrance of Ambient 1. Enter the ride and wait before starting the engine. A quiet forest and the water at Canoe Landing should sound different. Accelerate, open the full map, change destination, cancel and return. Compare the quick reversal with a longer visit through Pause → Map → Pause. Travel to the river and kill the engine. Listen for road texture during an engine-off roll across the verge.
+
+Under **Pause → Audio**, Master scales Engine, Menu sounds, Music and Environment once each. Factory levels are 100%, 100%, 60%, 80% and 60% respectively. Adjust each in 5% increments. V2 launchers retain the separate Original/V2 selector and six controls under Engine mix. The V2 reset affects only that mix. A gamepad reset preserves all sound levels. The version 1 player profile still reads the existing environment field. Only a missing music field defaults to 80%. Keep the personal profile, controller calibration and AudioV2.json independent.
+
+## Scene and signal ownership
+
+[PlayerExperience](../Source/MotorcycleSimulator/PlayerExperience.cpp) owns the screen. Its WorldAudible predicate holds the road closed through a pending travel commit. Returning to the title or tearing down releases the previous ride. The HUD inset and engineering panels do not request music. The simulation clock, kill and input release gates are still authoritative.
+
+| Transition | World | One continuous score |
+| --- | --- | --- |
+| Ready title | Silent | Rise to full scene level in 2.4 s |
+| Ride to Pause | 620 Hz by 320 ms, silent by 850 ms | 80% in 950 ms |
+| Ride to full map | Same release | 68% in 1.25 s |
+| Pause and map | Remains closed | Change target over 650 ms |
+| Resume | Reopen filter in 420 ms, dry by 650 ms | Fade out over 750 ms, hold cursor until needed |
+
+- [EngineVoice](../Source/MotorcycleSimulator/EngineVoice.cpp) retains the last continuous feed for an interactive hold. The actual shaft phase can still stop the engine. No extra motorcycle steps or invented coast. Hard pause remains a separate silence path. The audio-clock [world fade](../Source/MotorcycleSimulator/FlintWorldFade.h) follows the full dry blend including local and synthetic layers. The same envelope runs separately on each environment channel. Reversals start from current gain and cutoff. Dry bypass returns the input directly.
+- [FlintMenuWave](../Source/MotorcycleSimulator/FlintMenuWave.cpp) asynchronously checks the optional local stereo PCM16 score at 48 kHz, 9,216,000 frames. One generator interpolates that immutable loop, with a 1.8 playback trim before scene and player levels. No score means quiet menus with functioning cues and transitions.
+- [FlintEnvironment](../Source/MotorcycleSimulator/FlintEnvironment.cpp) publishes compact frames from the game thread to a [stereo generator](../Source/MotorcycleSimulator/FlintEnvironmentDSP.h). The river channel, reservoir, altitude, named locations and forest cover drive blend weights. The private 18.30 s water edit uses filtered, crossfaded excerpts of the river take. Wind-battered and engine-contaminated material was excluded. No water file selects synthesized water. Other layers use generated foliage, irregular calls, speed-dependent air, contact textures, slip, hits and body drag. There is no constant wind recording.
+- Front and rear road layers follow supported loads, surface, rolling speed and slip. Free body motion suppresses stale wheel reports. Supported sliding and wall scrapes scale with speed. New impact serials drive a bounded transient with severity and variation. Recovery and travel discard old transients. This sound design represents the current model, without measured acoustic calibration or directional sound propagation.
+- [FlintCueWave](../Source/MotorcycleSimulator/FlintCueWave.cpp) pre-bakes 12 mono gestures. A 32-entry bounded queue feeds six voices. Light events have a 50 ms spacing and may use up to four slots. Matching attacks within 32 ms coalesce. Navigation and atlas code compare actual outcomes, with no ticks for idle pointer motion or continuous pan and zoom. A rejected landing stays in the map. A successful departure keeps the world down until the pawn has reset and reports arrival.
+- File reads and setup occur outside rendering. Renderers consume immutable data and atomic commands or snapshots. No loading of demo MP3s, inboxes or review folders at runtime. Only the selected V2 manifest and allowlisted files are eligible for private setup.
+
+## Private listening verification
+
+[CaptureFlintSound.ps1](../Tools/CaptureFlintSound.ps1) creates a fresh ignored profile for each run, uses the remembered bank selection and reads the game's main submix. It captures neither the microphone nor other apps. Supply a verified Windows directory to use the standalone. Without it the tool targets Editor game mode. A capture-only app-volume override keeps the offscreen mixer active. Actual speakers may play audio during this check.
+
+```powershell
+.\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Ride
+.\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Before
+.\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Max
+.\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Fallback
+```
+
+Each private run in Saved/AudioReview contains Review.log and Saved/AudioReview/Main.f32 plus Marks.txt. The tap copies the first two output channels as interleaved float32. The first marker line gives sample rate, followed by frame offsets and actions. These mark game commands, subject to audio buffers. The shoulder segment starts from a seeded engine-off rolling pose. Before recreates the hard menu mute with the same V2 engine and no score, effects or interface layers. Max raises player groups without replacing the V2 shaping controls. Fallback uses an empty media profile. Run separately from all other games and builds.
+
+Keep all captures, listening files, bank identifiers, original recordings, derived clips and music local. The distribution audit is unchanged. See [tests](TEST_PLAN.md) and [measured results](DEVELOPMENT_LOG.md).

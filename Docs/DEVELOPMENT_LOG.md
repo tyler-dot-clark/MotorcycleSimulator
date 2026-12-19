@@ -1,5 +1,42 @@
 # Development log
 
+## 2026-12-19 · Flint County sound · local Sprint 23 follow-up
+
+Worked from cd23d1d on a local branch. Reviewed the assignment, stereo reference, starter patch and local material. Kept the original 192 s Ambient 1 master, the engine source media, the approved V2 blend and F3-only HUD. Kept the previous Windows package and a copy of its personal shortcut. No changes to ride dynamics, controller assignments, graphics or map artwork. No publication. [Signal flow, media and replay recipe](FLINT_AUDIO.md).
+
+### Implementation and listening
+
+Local checkpoint 5b0507d separates interactive scene release from emergency silence in MotorcyclePawn and EngineVoice. The final filter includes the recorded layer. Added FlintMenuWave, FlintEnvironment and FlintCueWave, outcome-based atlas events, optional Music and retained Environment levels, legacy profile coverage, allowlisted personal setup and an isolated main-submix capture tool. Actual water is an 18.30 s edit of three clean stretches with 950 ms overlaps. Kept music and the test kit outside Content. The supplied MP3 is reference only.
+
+First offscreen capture failed the output check even with active generators. The unfocused app was silent. Applied au.DisableAppVolume only in the capture process and corrected the scripted ignition rearm after kill. Listened to the resulting Editor recording, reduced loose-surface brightness, varied call timing on recovery, balanced light clicks against the music and recaptured. Auditioned all twelve isolated menu designs and the environmental fixture. Reviewed the packaged stereo capture in short downmixed listening excerpts, including a matched direct-map comparison and selected maximum and missing-media excerpts. Physical stereo placement, real controller unplug, desktop focus changes and extended rider listening still need human review.
+
+### Build and regression evidence
+
+- Win64 Development with UE 5.9. Generated headers for all three new waves in Editor and Game. Editor rebuilds included a final six actions in `Tools/VerifyRegression.ps1 -Tier Full` on clean 5b0507d. All 25 checks passed in 1,454.59 s, including `VerifyManual.ps1 -Rate 60`, input flush, County 30/60/120, Atlas, Travel, Experience and profiling. No inference about unmuted frame cost from this suite.
+- `VerifyManual.ps1 -Rate 60 -AudioV2 -CompareSession <private bank copy>` passed 1,858 trace samples and 16,081 model steps. Recorded contribution 1, loops 20, peak blend 0.820, ignition and bypass identical. V2 hold tests across 44.1/48 kHz and 30/60/120 updates measured high-band changes of −21.46 to −17.89 dB, worst peak 0.9271, zero clips. Per 48 kHz case, 47,520 recovered samples matched the dry reference and 31,200 silent samples equaled zero. Retained hard pause test. This test preceded the final legacy-profile test addition.
+- Standalone C++17 tests, MSVC /UNDEBUG. Score loop wrap, cursor hold, mute and 180 reversals passed at 32/44.1/48/96 kHz. The 48 kHz two-tone check gave −38.54 dB at 6 kHz relative to 160 Hz. This is accelerated rendering of a full loop. Environment tests used 44.1/48 kHz at 30/60/120. At 48 kHz and 60 Hz forest measured −50.2 dBFS RMS, water −45.7, pavement −43.9, gravel −38.8 and grass −40.4. Hard mute and paused tails were zero. Cue tests exercised 12 designs through six slots and burst/mute at both rates.
+- Editor `VerifyExperience.ps1 -HD` with and without `-AudioV2Session` passed including reload and legacy music default. Menu assertions 71 and 57 respectively. `VerifyAtlas.ps1 -HD` passed 312 checks with 115 cue requests, three departures, one rejection and two arrivals. Separate `-HD -Travel` passed 13 visits and six exits. `VerifyLive.ps1` passed 293/555/1,078 checks at 30/60/120 with 62 matching samples and zero maximum component difference. Simulated disconnect, held input, return to title, crash and recovery are automated.
+- `PackageDemo.ps1 -Verify` produced Development Windows 20261219-170241-567. Editor recheck ran zero actions, Game compiled and linked in six. Audited 4,566 inventory entries, no private files. Rendered County release and landing passed. Existing Fab ToolsetRegistry, newer MSVC, editor widget and graphics console warnings and unavailable non-Windows SDK diagnostics remain. No software or engine modifications.
+
+### Non-muted packaged output
+
+`CaptureFlintSound.ps1 -Windows <Windows> -Pass <pass>` recorded four 50.389 s, 48 kHz stereo runs from the real game. Sample measurements precede any review gain. Each file ended with a full second of bitwise zero after Master mute.
+
+| Pass | Peak dBFS | RMS dBFS | Clipped frames |
+| --- | ---: | ---: | ---: |
+| Before · same recorded engine, prior hard mute recreated | −17.20 | −37.92 | 0 |
+| Ride · personal media, default levels | −17.46 | −34.88 | 0 |
+| Max · all groups 100% | −16.28 | −33.79 | 0 |
+| Fallback · no private media | −16.95 | −37.43 | 0 |
+
+Ride loaded the local startup, V2 bank and active layer, stereo score and river. At 20 mph and 4,364 rpm the direct map held step 1,117 across the full interaction. Pause through map and back held 1,281. Kill in pause returned at step 3,185 with zero rpm. Fallback had no recording, score or river asset. Synthetic motor, water and cues remained audible. Two independently timed game runs measured −31.92 and −31.87 LUFS integrated. Fixed gains of +8.92 and +8.87 dB yielded −23.0 LUFS each. Verified unchanged float data in the original-level WAV. Headless Edge decoded all five review files, sought to the map, switched mixes in place and verified exclusive playback. Keep the private page, its audio and personal IDs under ignored storage.
+
+### Personal standalone handoff
+
+Repeated `VerifyExperience.ps1 -HD -Windows <Windows>` in both layouts including V2 reload, `VerifyAtlas.ps1 -HD -Windows <Windows>` (312 checks) and the separate travel replay (13 visits and six exits). All passed. Ran `SetupLocalRide.ps1 -Windows <Windows> -Verify` twice without supplying a bank. Both reported score and river present, local starter, V2 enabled, 20 loops and active recorded playback. Confirmed matching hashes for score, river and startup across Editor and standalone profiles. A muted setup replay verifies wiring separately from the listening evidence above.
+
+Launched the personal Windows shortcut target and arguments with no mute or diagnostic flags. Verified a responding game window, Realtek headphones as output, ready title and 9,216,000 stereo score frames loaded. Did not advance the title. To roll back this session, close the new game and use the saved personal shortcut in the private extraction folder. It still targets 20261219-154934-704. Keep both package directories. Await director listening before publication.
+
 ## Standalone MT-07 Audio V2 and Flint County HUD
 
 The director approved the revised sound and requested public source publication. Personal setup now remembers the selected V2 bank outside the package. Only the startup WAV, numbered loops, two stationary mechanical clips and manifest are copied into the existing private profile. The original audio remains in place. The standalone has its own six mix controls. The standard distribution runs without private files. Both left HUD sections move to F3 on County rides. The map keeps its overlaid labels and loses the entire footer. Brief input, crash and wheel alerts remain separate.
