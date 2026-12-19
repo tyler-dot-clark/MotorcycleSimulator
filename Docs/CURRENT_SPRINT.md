@@ -6,6 +6,8 @@
 
 **Delivery.** [CountyRide.cmd](../CountyRide.cmd) is ready for rider review. The Win64 Development Editor build, 48 directed legs, 120 junction turns, road sweep, steering and brake checks, preset tests and rendered climb passed. See the [development log](DEVELOPMENT_LOG.md) for measurements. Compare with [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) using the same settings. Rider feedback, physical controls and reference validation remain open.
 
+**Rider review.** The first ride felt similar to Sprint 17. Open follow-ups [D05 and D06](BACKLOG.md) cover free rolling on grades and the balance between wheelspin and front lift. Both have software tests we can design before hardware integration.
+
 ## Sprint 17 · Living landscapes and graphics controls
 
 **Goal.** Improve open ground and mountain forest on the same Flint County ride. Keep the road graph, handling, discovery, saves and rider-free helmet unchanged.

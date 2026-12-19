@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-18 — Sprint 18 rider feedback
+
+At b1960ee the rider reported little change, stationary hill hold and rear spin on a high-RPM clutch release. Reviewed the factory settings and ran a local standalone probe with Visual Studio Community tools using `cl /std:c++20 /EHsc /I. /I..\..\..\Source\MotorcycleSimulator Check.cpp` and Check.exe. Included the existing EngineModel, ManualDrive, WheelDynamics, RoadSuspension and RiderBalance sources with standard math and type adapters. The first pass showed a transient at initialization on the uphill profile. The repeat allowed one second at prescribed speed before measuring two seconds at 120 Hz. Synthetic straight dry road, valid inputs, second gear, zero brakes and steering.
+
+- Clutch pulled, throttle closed, ±8% grade and flat. All stayed stopped from rest. Starting at 30 mph yielded 31.803 downhill, 28.567 flat and 25.336 mph uphill. The stationary assist and forward-only solve remain in effect.
+- From 30 mph at 9,868 rpm on level ground with throttle held fully open, linear releases over 1.20 s and 80 ms and an immediate release yielded 69.38%, 100.95% and 99.18% peak rear slip respectively. Minimum front loads were 146.4, 166.2 and 166.3 N. Zero front gap and zero acceleration limit energy in all three. The release was prescribed at fixed steps, bypassing keyboard sampling.
+
+These are isolated model results. No UE replay of this rider input, new Editor build or independent physical validation. No change to gameplay or presets. Recorded D05 and D06 for the next v0.3 work.
+
 ## 2026-12-18 — Sprint 18 · Road contact and motorcycle response
 
 **Scope and build.** Started from a904922 and checkpointed the implementation at 584c1db. The existing Flint County manual ride now uses [per-wheel contact and vertical dynamics](PHYSICS_SPEC.md#county-roads). CountyClassicDynamics.cmd selects the Sprint 17 behavior on the same road network. Preserved assistance, input and recovery contracts. No imported assets, hardware components or engine changes. Ran UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development with the project path, -WaitMutex and -MaxParallelActions=4. Successful incremental builds ran 22, 5, 5, 6, 4 and 8 actions including the module links. Existing MSVC 14.52 preference and Fab ToolsetRegistry warnings remain.
