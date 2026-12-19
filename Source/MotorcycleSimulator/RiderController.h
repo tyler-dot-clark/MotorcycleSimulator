@@ -10,6 +10,7 @@ class UInputMappingContext;
 class FRideTuning;
 class SRideTuning;
 class SRiderBench;
+class SCountyGraphics;
 struct FRiderRig;
 struct FCountyMap;
 
@@ -26,6 +27,8 @@ public:
 	FRiderBuffer Events;
 	TSharedPtr<FRiderRig> Rig;
 	bool IsBenchOpen() const { return Controls.IsValid(); }
+	bool IsGraphicsOpen() const { return GraphicsPanel.IsValid(); }
+	void ToggleGraphics();
 	bool IsMapOpen() const { return bMapOpen; }
 	bool MapNeedsStop() const { return FPlatformTime::Seconds() < MapWarningUntil; }
 	const FCountyMap* GetCountyMap() const { return Atlas.Get(); }
@@ -45,6 +48,7 @@ public:
 #if WITH_DEV_AUTOMATION_TESTS
 	TSharedPtr<SRideTuning> GetTuningPanel() const { return Panel; }
 	TSharedPtr<SRiderBench> GetControls() const { return Controls; }
+	TSharedPtr<SCountyGraphics> GetGraphicsPanel() const { return GraphicsPanel; }
 #endif
 	void CloseTuning();
 
@@ -60,6 +64,7 @@ private:
 	void FinishTuning();
 	void OpenControls();
 	TSharedPtr<SRiderBench> Controls;
+	TSharedPtr<SCountyGraphics> GraphicsPanel;
 	uint64 SampleNumber = 0;
 	uint8 KeyMask = 0;
 	uint8 PadMask = 0;

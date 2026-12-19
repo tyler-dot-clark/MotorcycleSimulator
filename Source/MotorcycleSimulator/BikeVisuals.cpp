@@ -1,5 +1,6 @@
 #include "BikeVisuals.h"
 #include "County.h"
+#include "CountyGraphics.h"
 #include "WheelDynamics.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -1289,7 +1290,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		{
 			RearView->SetRelativeRotation(FRotator(-3.,180.+BarDegrees*1.5,0.));
 			RearView->CaptureSceneDeferred();
-			NextRearFrame=Now+1./20.;
+			NextRearFrame=Now+CountyGraphics::MirrorInterval();
 			LastRearLocation=P;
 		}
 	}

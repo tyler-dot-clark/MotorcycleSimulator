@@ -447,61 +447,72 @@ namespace CountyGroves
 		}
 	}
 
-	void Horizon(FPlant& Tree,int32 Kind)
+	// A shared crown under the atlas-cut sprays holds its shape when mip
+	// filtering removes small leaves. Both rings share their exact vertices
+	// across adjacent faces for smooth canopy normals in FFlintScene::Plant.
+	// The central peak is offset so the slope and silhouette vary with yaw.
+	void CrownShell(FPlant& Tree,int32 Kind,bool bRidge)
 	{
-		// Broken crowns above a low-poly trunk, with coverage-preserving mips.
-		Tree.Wood(-Up,Up*12.,.38,.124,3);
 		const bool bPine=Kind==2;
-		for (int32 I=0;I<12;++I)
+		const FLinearColor Palette[]={{.039f,.079f,.021f},{.050f,.091f,.028f},{.027f,.059f,.027f}};
+		const FLinearColor Hue=Palette[Kind];
+		const double Radius=bRidge ? 15.6 : bPine ? 4.54 : Kind==0 ? 6.12 : 5.16;
+		const double Height=bRidge ? 14.1 : bPine ? 18.7 : Kind==0 ? 14.4 : 16.4;
+		const double Base=bRidge ? -7. : 3.6;
+		const FVector Peak=Up*Height+Horizontal(Tree.Range(0.,6.28))*Radius*(bPine ? .06 : .20);
+		const FVector Foot=Up*Base;
+		constexpr int32 Sides=7;
+		FVector Belt[Sides], Shoulder[Sides];
+		const double Step=2.*UE_DOUBLE_PI/Sides;
+		const double Taper=bPine ? .43 : Kind==0 ? .80 : .66;
+		const double Lift=bRidge ? 6.2 : bPine ? 7.4 : 8.3;
+		for (int32 I=0;I<Sides;++I)
 		{
-			const double T=I/12.;
-			const FVector D=Horizontal(I*2.4);
-			const double Reach=(bPine ? 5.-3.7*T : 6.2-2.5*T)*Tree.Range(.87,1.26);
-			const FVector Root=Up*(2.2+T*9.);
-			const FVector End=Root+D*Reach+Up*Tree.Range(4.9,7.1);
-			const FVector Across=FVector(-D.Y,D.X,Tree.Range(-.56,.56))*(bPine ? Reach*.93 : 4.64);
-			Bough(Tree,Root-D*1.2,End,Across,bPine ? 2 : Kind,
-				(bPine ? FLinearColor(.27f,.49f,.28f) : FLinearColor(.31f,.41f,.19f))*float(.48+.48*T));
+			const double Theta=Step*(I+Tree.Range(-.13,.13));
+			Belt[I]=Horizontal(Theta)*Radius*Tree.Range(.83,1.13)+Up*(Lift+Tree.Range(-1.45,1.31));
+			const FVector D=Horizontal(Theta+.34*Step);
+			Shoulder[I]=D*Radius*Taper*Tree.Range(.79,1.12)+Up*Height*Tree.Range(.71,.93);
+			// Short irregular sprays decorate the outline. Keep their roots
+			// inside the crown so no free-standing sheets project above it.
+			const FVector Anchor=FMath::Lerp(Belt[I],Shoulder[I],Tree.Range(.0,.55));
+			const FVector Tip=Shoulder[I]+D*Radius*Tree.Range(.20,.53)+Up*Tree.Range(.64,bRidge ? 3.4 : 2.1);
+			const FVector Wing=FVector(-D.Y,D.X,Tree.Range(-.54,.54))*Radius*Tree.Range(.28,.50);
+			const FLinearColor LeavesTint=bPine ? FLinearColor(.32f,.49f,.32f) : FLinearColor(.46f,.54f,.30f);
+			Bough(Tree,Anchor*.82,Tip,Wing,bPine ? 2 : I%2,LeavesTint*float(Tree.Range(.68,.94)));
+		}
+		auto Vertex=[&](const FVector& P)
+		{
+			// Height-dependent occlusion, with a continuous tint across triangle edges.
+			const float Light=float(.34+.81*FMath::SmoothStep(Base,Height,P.Z));
+			FLinearColor Tint=Hue*Light;
+			Tint.A=.32f; // solid foliage, no atlas masking
+			Tree.Points.Add(P);
+			Tree.Colors.Add(Tint);
+		};
+		for (int32 I=0;I<Sides;++I)
+		{
+			const int32 J=(I+1)%Sides;
+			Vertex(Belt[J]); Vertex(Belt[I]); Vertex(Foot);
+			Vertex(Belt[I]); Vertex(Belt[J]); Vertex(Shoulder[I]);
+			Vertex(Shoulder[I]); Vertex(Belt[J]); Vertex(Shoulder[J]);
+			Vertex(Shoulder[I]); Vertex(Shoulder[J]); Vertex(Peak);
 		}
 	}
 
-	// A distant stand is one small mesh instead of dozens of individually
-	// culled trees. Keep the core opaque even when branch textures mip away.
-	// Irregular crown heights and four branch sprays break the skyline.
-	void RidgeStand(FPlant& Tree,int32 Kind)
+	void Horizon(FPlant& Tree,int32 Kind)
 	{
-		const FLinearColor Palette[]={{.043f,.090f,.024f},{.029f,.067f,.032f},{.064f,.109f,.028f}};
-		const FLinearColor Hue=Palette[Kind];
-		constexpr int32 Sides=8;
-		FVector Rim[Sides];
-		for (int32 I=0;I<Sides;++I)
-		{
-			const FVector D=Horizontal(I*(2.*UE_DOUBLE_PI/Sides)+Tree.Range(-.16,.16));
-			Rim[I]=D*Tree.Range(12.,19.)+Up*Tree.Range(5.,12.);
-			if (I%2==0)
-			{
-				const FVector Wing=FVector(-D.Y,D.X,Tree.Range(-.29,.29))*Tree.Range(6.,10.);
-				const FVector Tip=D*Tree.Range(13.,19.)+Up*Tree.Range(14.,20.);
-				Bough(Tree,Up*4.+D*3.,Tip,Wing,Kind==1 ? 2 : (I/2)%2,
-					FLinearColor(.52f,.62f,.31f)*float(Tree.Range(.56,.93)));
-			}
-		}
-		const FVector Peak=Horizontal(Tree.Range(0.,6.28))*4.+Up*Tree.Range(12.,17.);
-		for (int32 I=0;I<Sides;++I)
-		{
-			const FVector A=Rim[I], B=Rim[(I+1)%Sides];
-			Tree.Triangle(A,B,Peak,Hue*.78f,1.37f);
-			Tree.Triangle(B,A,-Up*7.,Hue*.71f,.29f);
-			// Same solid surface class as the individual grass blades.
-			for (int32 J=Tree.Colors.Num()-6;J<Tree.Colors.Num();++J) Tree.Colors[J].A=.32f;
-		}
+		Tree.Wood(-Up,Up*9.,.38,.124,3);
+		for (auto& Color : Tree.Colors) Color.A=0.f; // bark
+		CrownShell(Tree,Kind,false);
 	}
 
 	void OuterForest(FFlintScene& S,const FCounty& Map)
 	{
 		FPlant Ridge[]={FPlant(TEXT("CountyCanopyRidgeOak"),1601),FPlant(TEXT("CountyCanopyRidgePine"),1602),
 			FPlant(TEXT("CountyCanopyRidgeGum"),1603)};
-		for (int32 I=0;I<3;++I) RidgeStand(Ridge[I],I);
+		CrownShell(Ridge[0],0,true);
+		CrownShell(Ridge[1],2,true);
+		CrownShell(Ridge[2],1,true);
 		FRandomStream Stream(161909);
 		int32 Stands=0;
 		// Distance beyond the detailed forest in metres. Overlap the two
@@ -538,11 +549,16 @@ namespace CountyGroves
 
 	// Oak, sweetgum and pale river sycamore. Break the central trunk at
 	// several heights and grow successive limbs from those exact segments.
-	void Hardwood(FPlant& Tree,int32 Kind,bool bNear,bool bShow)
+	void Hardwood(FPlant& Tree,int32 Kind,bool bNear,bool bShow,bool bOpen=false)
 	{
+		// The open-grown trees fork lower and spread laterally. Woodland
+		// variants have a longer central leader and a tighter upper crown.
 		constexpr double Spread[]={5.5,3.4,4.78}, Tall[]={13.,16.6,15.};
-		const FLinearColor Tints[]={{.074f,.148f,.033f},{.042f,.112f,.036f},{.107f,.188f,.045f}};
-		const FLinearColor Hue=Tints[Kind];
+		const FLinearColor Tints[]={{.073f,.137f,.035f},{.047f,.111f,.038f},{.098f,.162f,.048f}};
+		const FLinearColor Hue=Tints[Kind]*(bOpen ? 1.04f : .94f);
+		const double Leader=Tall[Kind]*(bOpen ? .84 : 1.03);
+		const double ForkM=bOpen ? 2.68 : 3.65;
+		const FVector Lean=Horizontal(Tree.Range(0.,6.28))*Tree.Range(.28,bOpen ? 1.37 : .87);
 		const int32 Limbs=bNear ? 14 : 9;
 		const double Flare=Kind==1 ? .29 : .42;
 		FVector Stem(0.,0.,-.7);
@@ -551,8 +567,8 @@ namespace CountyGroves
 		{
 			const double T=double(I)/Limbs;
 			const double Width=Flare*(.81-T*.73);
-			const FVector Offset=Horizontal(2.4*I)*Tree.Range(.11,.48);
-			const FVector Pivot=FVector(0.,0.,3.1+(Tall[Kind]-3.1)*T)+Offset+FVector(.59*T,-.32*T,0.);
+			const FVector Offset=Horizontal(2.4*I)*Tree.Range(.04,.23);
+			const FVector Pivot=Up*FMath::Lerp(ForkM,Leader,T)+Offset+Lean*(T*T);
 			if (Kind==2) Tree.WoodColor=FMath::Lerp(Bark,FLinearColor(.38f,.344f,.27f),float(.17+.79*T));
 			Tree.Wood(Stem,Pivot,Radius,Width,bNear ? 9 : 4);
 			if (!I && bNear)
@@ -567,8 +583,9 @@ namespace CountyGroves
 			Radius=Width;
 			const FVector D=Horizontal(I*2.39996+Tree.Range(-.43,.43));
 			const FVector Across(-D.Y,D.X,0.);
-			const double Reach=Spread[Kind]*(1.-.78*T*T)*Tree.Range(.63,1.03);
-			const FVector Elbow=Pivot+D*(.46*Reach)+Up*Tree.Range(.65,1.66);
+			const double Profile=bOpen ? 1.06-.61*T*T : .83+.17*FMath::Sin(T*5.)-.42*T*T;
+			const double Reach=Spread[Kind]*Profile*Tree.Range(.68,1.03);
+			const FVector Elbow=Pivot+D*(.46*Reach)+Up*Tree.Range(.74,bOpen ? 1.39 : 1.96);
 			const FVector End=Elbow+D*(.54*Reach)+Across*Tree.Range(-.56,.56)+Up*Tree.Range(.36,1.51);
 			const FLinearColor Color=Hue*float(.70+.47*T);
 			if (bNear)
@@ -586,7 +603,14 @@ namespace CountyGroves
 			else
 			{
 				Tree.Wood(Pivot,End,.36*Width,.021,3);
-				Cluster(Tree,End,Tree.Range(2.72,3.82),Tree.Range(2.19,3.1),Color,9);
+				// Keep atlas sprays smaller along the top edge. A handful
+				// of short shoots hide the straight edges in field silhouettes.
+				Cluster(Tree,End,Tree.Range(2.41,3.38),Tree.Range(1.98,2.84),Color,9);
+				if (I%2==0)
+				{
+					const FVector Fork=FMath::Lerp(Pivot,End,.68)+Across*Tree.Range(-1.7,1.7)+Up*1.32;
+					Cluster(Tree,Fork,1.46,1.51,Color*.91f,6);
+				}
 			}
 		}
 		Cluster(Tree,Stem+Up*1.92,Spread[Kind]*.61,2.64,Hue*1.19f,bNear ? 17 : 9);
@@ -780,6 +804,10 @@ namespace CountyGroves
 
 	struct FCountyNursery
 	{
+		FPlant OpenNear[3]={FPlant(TEXT("ValleyTreeOakOpen"),1701),FPlant(TEXT("ValleyTreeGumOpen"),1702),
+			FPlant(TEXT("ValleyTreeSycamoreOpen"),1703)};
+		FPlant OpenFar[3]={FPlant(TEXT("ValleyTreeFarOakOpen"),1704),FPlant(TEXT("ValleyTreeFarGumOpen"),1705),
+			FPlant(TEXT("ValleyTreeFarSycamoreOpen"),1706)};
 		FPlant Pine{TEXT("ValleyTreeLoblolly"),501};
 		FPlant Bracken{TEXT("ValleyGrassFern"),502};
 		FPlant Branch{TEXT("ValleyShrubDeadwood"),503};
@@ -792,6 +820,11 @@ namespace CountyGroves
 				Plants.NearTrees[I].bFolded=bShow;
 				Hardwood(Plants.NearTrees[I],I,true,bShow);
 				Hardwood(Plants.FarTrees[I],I,false,bShow);
+				OpenNear[I].bFolded=bShow;
+				Hardwood(OpenNear[I],I,true,bShow,true);
+				Hardwood(OpenFar[I],I,false,bShow,true);
+				Classify(OpenNear[I]);
+				Classify(OpenFar[I]);
 				Verge(Plants.Grass[I],I,bShow);
 				Classify(Plants.NearTrees[I]);
 				Classify(Plants.FarTrees[I]);
@@ -807,6 +840,7 @@ namespace CountyGroves
 			Pine.bFolded=bShow;
 			Thicket(Sapling,2);
 			Loblolly(Pine,true);
+			Plants.Pine.Name=FName(TEXT("ValleyTreeFarLoblolly"));
 			Loblolly(Plants.Pine,false);
 			if (bShow) BrakeFern(Bracken);
 			else Fern(Bracken);
@@ -848,7 +882,6 @@ void County::BuildForest(FFlintScene& S)
 	{
 		if (bEnhanced) CountyGroves::Horizon(Canopy[I],I);
 		else CountyGroves::Silhouette(Canopy[I],I);
-		if (bEnhanced) CountyGroves::Classify(Canopy[I]);
 	}
 	for (int32 I=0;I<S.Hedgerow.Num();++I)
 	{
@@ -859,6 +892,29 @@ void County::BuildForest(FFlintScene& S)
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
 	FRandomStream Stream(705377);
+	// A separate stream leaves the other planting, sign clearances and
+	// placement caps untouched when the number of tree variants changes.
+	FRandomStream Habit(170701);
+	// Clearance() searches only the nearby simulation cells. Rasterize a wider
+	// corridor for the line of sight across fields and down into the valley.
+	auto Cell=[](const FVector& P){return FIntPoint(FMath::FloorToInt(P.X/40.),FMath::FloorToInt(P.Y/40.));};
+	TSet<FIntPoint> Detailed;
+	if (bEnhanced)
+	{
+		for (const auto& Road : Map.Edges)
+		for (double D=0.;D<Road.Length;D+=32.)
+		{
+			const auto C=Cell(Road.At(D).P);
+			for (int32 X=-9;X<=9;++X)
+			for (int32 Y=-9;Y<=9;++Y)
+				if (X*X+Y*Y<=81) Detailed.Add(C+FIntPoint(X,Y));
+		}
+	}
+	auto Stand=[&](const FVector& Root,int32 Kind)->const FPlant&
+	{
+		if (!Detailed.Contains(Cell(Root))) return Canopy[Kind];
+		return Kind==2 ? Plants.Pine : Forest.OpenFar[Kind];
+	};
 	auto Range=[&](double A, double B) { return A+(B-A)*Stream.FRand(); };
 
 	// Keep each density cap independent of road order. If a category fills
@@ -978,7 +1034,9 @@ void County::BuildForest(FFlintScene& S)
 						const bool bBank=bEnhanced && FMath::Abs(Root.X)<174.;
 						const int32 Kind=bBank && Stream.FRand()<.76 ? 2 : Stream.RandRange(0,2);
 						const bool bPine=!bBank && A.P.Z>30. && Stream.FRand()<.18+.13*FMath::Sin(.025*D);
+						const bool bOpen=bEnhanced && Habit.FRand()<.76-.54*ForestCover(Root);
 						const auto& Tree=bPine ? (bEnhanced && Band==0 ? Forest.Pine : Plants.Pine) :
+							bOpen ? (Band==0 ? Forest.OpenNear[Kind] : Forest.OpenFar[Kind]) :
 							Band==0 ? Plants.NearTrees[Kind] : Plants.FarTrees[Kind];
 						// Lower boughs can reach the rider from the downhill bank.
 						const double Spread=Root.Z<A.P.Z-.6 ? 11. : 5.75;
@@ -998,7 +1056,8 @@ void County::BuildForest(FFlintScene& S)
 			FVector P=FMath::Lerp(A,B,D/Length)+FVector(Range(-5.,5.),Range(-5.,5.),0.);
 			P.Z=Map.Ground(P);
 			if (!Dry(P) || Map.Clearance(P)<45. || Slope(P)>.56) continue;
-			Queue(Far,Plants.FarTrees[Stream.RandRange(0,2)],P,Range(.72,1.34));
+			const auto& Species=bEnhanced && Habit.FRand()<.67f ? Forest.OpenFar : Plants.FarTrees;
+			Queue(Far,Species[Stream.RandRange(0,2)],P,Range(.72,1.34));
 		}
 	};
 	Hedgerow({-73.,-1950.,0.},{-75.,1880.,0.});
@@ -1050,7 +1109,7 @@ void County::BuildForest(FFlintScene& S)
 		const double Size=Range(.86,1.54)*(Grade>.45 ? .83 : 1.);
 		// Retain full twig silhouettes in gaps visible through the first tree line.
 		if (Gap<72.) Queue(Far,bPine ? Plants.Pine : Plants.FarTrees[Kind],P,Size);
-		else Queue(Hills,Canopy[Kind],P,Size);
+		else Queue(Hills,Stand(P,Kind),P,Size);
 	}
 
 	if (bEnhanced)
@@ -1072,7 +1131,7 @@ void County::BuildForest(FFlintScene& S)
 			const double Weight=.71*Density+.21*FMath::SmoothStep(40.,145.,Root.Z);
 			if (Infill.FRand()>Weight || Map.Clearance(Root)<72. || !Dry(Root)) continue;
 			const int32 Kind=Infill.FRand()<.17 ? 2 : Infill.RandRange(0,1);
-			const FPlant& Model=Canopy[Kind];
+			const FPlant& Model=Stand(Root,Kind);
 			const double Size=Infill.FRandRange(.73f,1.38f);
 			const FVector Scale(Size*1.49,Size*1.37,Size);
 			S.Plant(Model.Name,FTransform(FRotator(0.,Infill.FRand()*360.,0.),Root,Scale),Model.Points,Model.Colors);

@@ -8,6 +8,10 @@ param(
     [string]$Engine=$env:UE59_ROOT,
     [switch]$GoldenHour,
     [switch]$DistanceViews,
+    [switch]$Graphics,
+    [switch]$TSR,
+    [switch]$NoTSR,
+    [switch]$ReloadGraphics,
     [switch]$TerrainViews
 )
 $ErrorActionPreference='Stop'
@@ -15,14 +19,15 @@ $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project=Join-Path $root 'MotorcycleSimulator.uproject'
-if (@($Views,$TerrainViews,$DistanceViews,$Profile,$Soak,$Short | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
+if (@($Views,$TerrainViews,$DistanceViews,$Profile,$Soak,$Short,$Graphics | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
 $name=if ($Short) { 'CountyShort' } elseif ($Profile) { 'CountyProfile' } elseif ($TerrainViews) { 'CountyTerrainViews' } elseif ($Views) { 'CountyViews' } else { "CountyTest-$Rate" }
+if ($Graphics) { $name='CountyGraphicsTest' }
 if ($DistanceViews) { $name='CountyDistanceViews' }
 $suffix=if ($Quality -ne 'High') { "-$Quality" } else { '' }
 $log=Join-Path $root "Saved\Logs\$name$suffix.log"
 $extra=if ($Profile -or $Short) {
     '-CountyProfile','-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=500','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0,r.VSync 0,t.MaxFPS 0"'
-} elseif ($DistanceViews) {
+} elseif ($DistanceViews -or $Graphics) {
     "-$name",'-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=160','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0"'
 } elseif ($Views -or $TerrainViews) {
     "-$name",'-RenderOffscreen','-windowed','-ResX=1600','-ResY=900','-muteaudio','-AudioMixer','-seconds=160','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0"'
@@ -37,16 +42,22 @@ if ($GoldenHour) {
     $extra+='-GoldenHour'
     $log=$log.Replace('.log','-Golden.log')
 }
-$rendered=$Views -or $Profile -or $Short -or $TerrainViews -or $DistanceViews
+$rendered=$Views -or $Profile -or $Short -or $TerrainViews -or $DistanceViews -or $Graphics
 if ($rendered -and $Quality -ne 'Performance') {
-    $detail='r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.42'
-    # Keep the formal PL-09 benchmark at 100%. The short ride follows the launcher.
-    if ($Quality -eq 'Showcase' -and !$Profile) {
-        $extra=$extra -replace ',r.ScreenPercentage 100,r.DynamicRes.OperationMode 0',''
-        $detail+=',r.ScreenPercentage 112,r.DynamicRes.OperationMode 0'
-    }
-    $extra=$extra -replace 'r.AntiAliasingMethod 2',"r.AntiAliasingMethod 2,$detail"
+    if ($TSR) { $extra+='-CountyTSR' }
+    if ($NoTSR) { $extra+='-CountyNoTSR' }
+    # Runtime settings own AA, resolution and shadow sampling. Avoid a deferred command overwriting them.
+    $extra=$extra -replace ',r.ScreenPercentage 100,r.DynamicRes.OperationMode 0',''
+    $extra=$extra -replace 'r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4','r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35'
 }
+if (($TSR -or $NoTSR) -and (!$rendered -or $Quality -eq 'Performance' -or $Profile)) { throw 'Use a rendered enhanced diagnostic to compare TSR' }
+if ($Graphics -and $Quality -ne 'Showcase') { throw 'Use Showcase for the F5 test' }
+if ($ReloadGraphics) {
+    if (!$Graphics -or !$NoTSR -or $TSR -or $GoldenHour) { throw 'Run -Graphics -Quality Showcase first, then add -NoTSR -ReloadGraphics' }
+    $extra+='-CountyReloadGraphics'
+}
+if ($TSR) { $log=$log.Replace('.log','-TSR.log') }
+if ($NoTSR) { $log=$log.Replace('.log','-NoTSR.log') }
 $started=Get-Date
 & $editor $project /Game/Maps/FlintBend -game -ManualRide -WheelRide -BalanceRide -County -CountyTest -unattended -NoLiveCoding -nop4 -nosplash "-abslog=$log" @extra
 $status=$LASTEXITCODE
@@ -107,10 +118,19 @@ if ($Views) {
     }
     if (@($fresh.BaseName -like 'CountyRoad*').Count -ne 15) { throw 'Expected 15 helmet stations' }
 }
+if ($Graphics) {
+    if (!($results -match 'County graphics controls passed') -or !($results -match 'County benchmark CPU=[1-9].* GPU=[1-9]')) {throw 'Graphics or benchmark regression failed'}
+    if ($ReloadGraphics -and !(($results -join ' ') -match 'County graphics loaded local profile.*County graphics fallback to TAA.*County adapter .*TSR=0')) {throw 'Saved TSR fallback missing'}
+    foreach ($prefix in 'CountyLightingBefore','CountyGraphicsMenu','CountyLightingAfter') {
+        $shots=Get-ChildItem (Join-Path $root "Saved\Screenshots\WindowsEditor\$prefix*.png") | Where-Object LastWriteTime -ge $started
+        if (!$shots) {throw "Missing fresh capture $prefix"}
+    }
+    'Verified F5, saved graphics, benchmark and sky switch'
+}
 if ($DistanceViews) {
     Add-Type -AssemblyName System.Drawing
     $files=@(Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\CountyDistance_*.png') | Where-Object LastWriteTime -ge $started)
-    if ($files.Count -ne 16) { throw 'Missing distance views' }
+    if ($files.Count -ne 19) { throw 'Missing distance views' }
     foreach ($file in $files) {
         $shot=[Drawing.Image]::FromFile($file.FullName)
         try { if ($shot.Width -ne 1920 -or $shot.Height -ne 1080) { throw "Bad dimensions $file" } }

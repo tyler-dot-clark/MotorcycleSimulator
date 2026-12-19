@@ -32,6 +32,12 @@ class Surface:
         self.rows[x] = y + 275
         return m.create_material_expression(self.mat, kind, x, y)
 
+    def amount(self, name):
+        param = self.node(u.MaterialExpressionScalarParameter)
+        param.set_editor_property("parameter_name", name)
+        param.set_editor_property("default_value", 1.)
+        return param
+
     def coord(self, index):
         out = self.node(u.MaterialExpressionTextureCoordinate)
         out.set_editor_property("coordinate_index", index)
@@ -186,15 +192,35 @@ float strength=smoothstep(230.,810.,DistanceCm*.01)*cover;
 float dapple=clamp((C.g-.14)*2.45+(D.g-.11)*1.53,-.34,.66);
 return float3(strength,dapple,outer);
 """,3,-730,P=s.pos,Layers=layers,C=canopy,D=mottling,DistanceCm=s.node(u.MaterialExpressionPixelDepth))
+    # A third grass scale carries the silhouette of swales and clumps beyond
+    # individual blades. Rotate it so repetitions don't line up with the turf.
+    field, tuft = s.scan("leafy_grass",s.uv_math("return float2(.28*P.x+.96*P.y,.28*P.y-.96*P.x)*.00049;",P=s.pos),("diff","nor_dx"))
+    hay=s.math("Seed, drainage and hay rows","""
+float2 p=P.xy*.01;
+float pasture=(1.-smoothstep(.19,.76,Layers.x))*(1.-Weights.y)*(1.-Root.r);
+float cluster=clamp((G.g-.15)*4.+(D.g-.13)*2.3,-.55,.8);
+float swale=sin(.094*p.y+.028*p.x+.91*sin(.034*p.x))+.24*cluster;
+float wet=1.-smoothstep(.01,.37,abs(swale));
+float field=smoothstep(.12,.76,sin(.012*p.x+.008*p.y)+.36*cos(.015*p.y));
+float rake=dot(p,float2(1.27,.29))+.25*sin(.113*p.y);
+float crop=dot(p,float2(-1.41,6.28))+.26*cos(.31*p.x);
+float mow=sin(rake)*(1.-smoothstep(.72,2.9,fwidth(rake)));
+float seed=sin(crop)*(1.-smoothstep(.72,2.9,fwidth(crop)));
+float shade=.49*cluster-.31*wet+field*(.125*mow+.127*seed);
+float straw=saturate(.35+.21*sin(.22*p.x+.089*p.y)+.44*cluster+.26*field-.72*wet);
+return float3(pasture,shade,straw);
+""",3,-630,P=s.pos,G=field,D=canopy,Layers=layers,Weights=mask,Root=roots)
     s.output("BASE_COLOR",s.math("Glades, canopy shade and eroded banks","""
 float3 c=pow(max(Tint.rgb,.0001),2.2);
 float2 xy=P.xy*.01;
 float patch=sin(.131*xy.x+.04*xy.y)+.76*cos(.15*xy.y+.019*xy.x)+.38*sin(dot(xy,float2(.514,.31)));
 float meadow=smoothstep(-1.5,1.67,patch+1.1*(A.g-.2));
-float row=1.28*xy.x+.17*xy.y+.28*sin(xy.y*.079);
-float swath=.5+.5*sin(row)*(1.-smoothstep(.8,3.,fwidth(row)));
-float3 pasture=lerp(float3(.48,.68,.71),float3(.94,1.06,.83),meadow);
-float3 grass=c*clamp(.28+3.65*A.rgb,.3,1.65)*lerp(pasture*(.9+.1*swath),float3(.86,.95,.82),Weights.x);
+float3 pasture=lerp(float3(.57,.77,.71),float3(.94,1.06,.83),meadow);
+float3 grass=c*clamp(.28+3.65*A.rgb,.3,1.65)*lerp(pasture,float3(.86,.95,.82),Weights.x);
+float3 harvest=lerp(float3(.59,.91,.77),float3(1.32,1.02,.82),Hay.z);
+float clay=smoothstep(.67,.93,Hay.z+1.15*(B.r-.17)-1.3*A.g);
+float3 stubble=lerp(grass*harvest,B.rgb*float3(1.12,.74,.48),clay*.71);
+grass=lerp(grass,stubble*(1.+Hay.y),Hay.x);
 float3 duff=lerp(c*clamp(.36+B.g*5.,.28,1.56),B.rgb*float3(.46,.53,.48),.45);
 float3 stone=lerp(c*.57,C.rgb*float3(.95,1.,1.1),.62);
 float3 soil=lerp(lerp(grass,duff,Weights.x),stone,Weights.y);
@@ -203,13 +229,13 @@ float3 stand=lerp(float3(.027,.058,.023),float3(.058,.089,.031),saturate(.5+W.y*
 float3 canopy=stand*(1.+W.y*.81);
 float3 understory=cleared*(1.-.31*Root.r);
 return lerp(understory,canopy,W.x*(.59+.34*W.z));
-""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome)
-    )
+""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome,Hay=hay))
     s.output("NORMAL",s.math("Grass to distant crown relief","""
 float2 close=lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61;
+close+=float2(.28*Tuft.x-.96*Tuft.y,.96*Tuft.x+.28*Tuft.y)*(.71*Hay.x);
 float2 crowns=float2(.8*D.x+.6*D.y,-.6*D.x+.8*D.y)*.51;
 return normalize(float3(lerp(close,crowns,W.x),1.));
-""",A=n,B=k,C=l,D=relief,Weights=mask,W=biome))
+""",A=n,B=k,C=l,D=relief,Weights=mask,W=biome,Tuft=tuft,Hay=hay))
     s.output("ROUGHNESS",s.math("Dry ground","return .53+.42*lerp(lerp(A.r,B.r,Weights.x),C.r,Weights.y);",1,A=r,B=t,C=u2,Weights=mask))
     s.save()
 
@@ -279,8 +305,8 @@ float2 p=(P.xy*.01 + P.z*.01*float2(-.89,-1.19) + TimeS*float2(1.63,.89));
 float a=sin(dot(p,float2(.028,.019)))+.78*cos(p.y*.048-p.x*.021)+.48*sin(p.x*.067+.61*sin(p.y*.09));
 float b=.34*sin(p.x*.13+p.y*.072)+.19*cos(p.y*.24-.09*p.x);
 float shadow=smoothstep(.19,1.88,a+b);
-return float3(1.,1.,1.)-.44*shadow;
-""",P=s.pos,TimeS=s.node(u.MaterialExpressionTime)))
+return float3(1.,1.,1.)-.44*shadow*ShadeWeight;
+""",P=s.pos,TimeS=s.node(u.MaterialExpressionTime),ShadeWeight=s.amount("CloudStrength")))
     s.save()
 
 
@@ -363,25 +389,29 @@ float3 tint=pow(max(Tint.rgb,.001),2.2);
 float3 bark=tint*clamp(Bark.rgb*6.5,.28,1.8);
 float3 color=Leaf.rgb / max(.6,Coverage.r);
 float3 blade=color*float3(1.17,.81,1.21)*tint;
-return Role.y<.1 ? bark : (Role.y<.49 ? tint : blade);
+float mottling=1.+smoothstep(2.,6.,Role.x)*clamp((Bark.g-.16)*1.6,-.21,.32);
+return Role.y<.1 ? bark : (Role.y<.49 ? tint*mottling : blade);
 """,3,Tint=s.tint,Bark=a,Leaf=sheet,Role=role))
     s.output("SUBSURFACE_COLOR",s.math("Green light transmission","""
-return Role.y<.1 ? float3(0.,0.,0.) : (Role.y<.49 ? Tint.rgb*float3(.18,.24,.09) : Leaf.rgb*float3(.49,.37,.21)*Tint.rgb);
-""",Leaf=sheet,Tint=s.tint,Role=role))
-    s.output("NORMAL",s.math("Bark relief","return normalize(float3(N.xy*(Role.y<.1 ? .69 : .025),1.));",N=n,Role=role))
+float falloff=1.-.77*smoothstep(7500.,34500.,DepthCm);
+return Role.y<.1 ? float3(0.,0.,0.) : falloff*(Role.y<.49 ? Tint.rgb*float3(.18,.24,.09) : Leaf.rgb*float3(.49,.37,.21)*Tint.rgb);
+""",Leaf=sheet,Tint=s.tint,Role=role,DepthCm=s.node(u.MaterialExpressionPixelDepth)))
+    # A leaf card represents a volume. Illuminate both sides using its crown normal.
+    s.output("NORMAL",s.math("Crown and bark normals","return Role.y<.1 ? normalize(float3(N.xy*.69,1.)) : normalize(float3(N.xy*.038,1.))*Side;",N=n,Role=role,Side=s.node(u.MaterialExpressionTwoSidedSign)))
     s.output("ROUGHNESS",s.math("Leaf cuticle","return (Role.y<.1) ? .45+.45*R.r : .83;",1,R=r,Role=role))
-    s.output("SPECULAR",s.math("Soft leaf highlights","return Role.y<.1 ? .27 : .16;",1,Role=role))
+    s.output("SPECULAR",s.math("Soft leaf highlights","return Role.y<.1 ? .27 : .055;",1,Role=role))
     s.output("WORLD_POSITION_OFFSET",s.math("Summer breeze", """
 float2 p=P.xy*.01;
 float amount=Role.y<.1 ? 0. : (Role.y<.48 || Role.y>.94 ? saturate(Role.x*2.4)*2.3 : smoothstep(.3,13.,Role.x)*8.);
 float wave=.72*sin(dot(p,float2(.112,.157))+TimeS*1.38)+.28*cos(TimeS*2.24+p.x*.68+p.y*.4);
-return float3(1.,.49,.09)*wave*amount;
-""",P=s.pos,Role=role,TimeS=clock))
+return float3(1.,.49,.09)*wave*amount*Gust;
+""",P=s.pos,Role=role,TimeS=clock,Gust=s.amount("Breeze")))
     s.save()
 
 
 args = u.SystemLibrary.get_command_line()
 if "-CountyDistanceOnly" in args:
+    cloud_shade()
     ground()
     foliage(True)
     foliage()

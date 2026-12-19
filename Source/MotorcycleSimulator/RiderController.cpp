@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineBench.h"
 #include "AssistedRide.h"
+#include "County.h"
 #include "CountyMap.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
@@ -17,6 +18,7 @@
 #include "MotorcyclePawn.h"
 #include "RideTuning.h"
 #include "RiderRig.h"
+#include "SCountyGraphics.h"
 #include "SRiderBench.h"
 #include "SRideTuning.h"
 #include "UnrealClient.h"
@@ -52,6 +54,12 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Key == EKeys::F5 && County::Enhanced())
+	{
+		if (Params.Event == IE_Pressed) ToggleGraphics();
+		return true;
+	}
+	if (IsGraphicsOpen()) return true;
 	if (Atlas && !Controls && !IsTuningOpen() && Params.Key != EKeys::F1)
 	{
 		if (Params.Key == EKeys::M && Params.Event == IE_Pressed)
@@ -157,6 +165,33 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	return IsTuningOpen() || Super::InputKey(Params);
 }
 
+void ARiderController::ToggleGraphics()
+{
+	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (GraphicsPanel)
+	{
+		if (Viewport)
+		{
+			SetShowMouseCursor(false);
+			SetInputMode(FInputModeGameOnly());
+			Viewport->RemoveViewportWidgetContent(GraphicsPanel.ToSharedRef());
+		}
+		GraphicsPanel.Reset();
+		Super::FlushPressedKeys();
+		RequireNeutral();
+		return;
+	}
+	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	if (!Viewport || !Bike || !Bike->IsCounty() || !County::Enhanced() ||
+		!IsLocalPlayerController() || IsTuningOpen() || IsMapOpen() || IsBenchOpen()) return;
+	Super::FlushPressedKeys();
+	RequireNeutral();
+	GraphicsPanel = SNew(SCountyGraphics).Rider(this);
+	Viewport->AddViewportWidgetContent(GraphicsPanel.ToSharedRef(), 110);
+	SetShowMouseCursor(true);
+	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(GraphicsPanel).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
 void ARiderController::OpenTuning()
 {
 	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
@@ -201,6 +236,7 @@ void ARiderController::FinishTuning()
 
 void ARiderController::OnUnPossess()
 {
+	if (IsGraphicsOpen()) ToggleGraphics();
 	Atlas.Reset();
 	bMapOpen = false;
 	MapWarningUntil = 0.;
@@ -266,6 +302,7 @@ void ARiderController::SetupInputComponent()
 
 void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (IsGraphicsOpen()) ToggleGraphics();
 	if (Controls) CloseControls(false);
 	Rig.Reset();
 	FinishTuning();
@@ -283,7 +320,7 @@ void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ARiderController::FlushPressedKeys()
 {
 	Super::FlushPressedKeys();
-	if (bSeenFocus && !IsTuningOpen() && !Controls) Events.Clear(true);
+	if (bSeenFocus && !IsTuningOpen() && !Controls && !IsGraphicsOpen()) Events.Clear(true);
 	RequireNeutral();
 }
 
@@ -408,12 +445,12 @@ void ARiderController::TickControls()
 		if (!Atlas) Atlas = MakeShared<FCountyMap>();
 		if (!bMapOpen) Atlas->Track(*Bike);
 	}
-	if (bAutoOpen && Rig && !IsTuningOpen())
+	if (bAutoOpen && Rig && !IsTuningOpen() && !IsGraphicsOpen())
 	{
 		bAutoOpen = false;
 		OpenControls();
 	}
-	if (Controls || ((IsTuningOpen() || bMapOpen) && UsingUsb())) Rig->Poll();
+	if (Controls || ((IsTuningOpen() || bMapOpen || IsGraphicsOpen()) && UsingUsb())) Rig->Poll();
 }
 
 void ARiderController::OpenControls()

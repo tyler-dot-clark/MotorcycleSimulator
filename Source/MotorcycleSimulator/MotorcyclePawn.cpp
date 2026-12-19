@@ -71,7 +71,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
 	if (Rider) Rider->TickControls();
-	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen()))
+	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen()))
 	{
 		Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f);
 		return;

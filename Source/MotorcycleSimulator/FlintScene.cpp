@@ -1,6 +1,7 @@
 #include "FlintScene.h"
 #include "Valley.h"
 #include "County.h"
+#include "CountyGraphics.h"
 #include "Engine/Texture2D.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "StaticMeshAttributes.h"
@@ -16,6 +17,8 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+
+void BuildCountyMeadows(FFlintScene& S);
 
 // Group irregular geometry into cullable landscape tiles. Repeated details share an instanced batch.
 struct FFlintImpl
@@ -230,6 +233,19 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		auto Tangents=Attr.GetVertexInstanceTangents();
 		auto Signs=Attr.GetVertexInstanceBinormalSigns();
 		const FPolygonGroupID Slot=Mesh.CreatePolygonGroup();
+		const FString Key=Model.ToString();
+		const bool bGrass=Key.StartsWith(TEXT("ValleyGrass"));
+		const bool bCrowns=Impl.bArt && Key.StartsWith(TEXT("CountyCanopy"));
+		TMap<FVector,FVector> SharedNormals;
+		if (bCrowns)
+		{
+			for (int32 I=0;I<Vertices.Num();I+=3)
+			{
+				if (!FMath::IsNearlyEqual(Colors[I].A,.32f)) continue;
+				const FVector FaceNormal=FVector::CrossProduct(Vertices[I+1]-Vertices[I],Vertices[I+2]-Vertices[I]).GetSafeNormal();
+				for (int32 J=0;J<3;++J) SharedNormals.FindOrAdd(Vertices[I+J],FVector::ZeroVector)+=FaceNormal;
+			}
+		}
 		for (int32 I=0;I<Vertices.Num();I+=3)
 		{
 			const FVector Edge=Vertices[I+1]-Vertices[I];
@@ -262,14 +278,22 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 				}
 				Tint[ID]=FVector4f(Color);
 				UV.Set(ID,1,FVector2f(K==1 ? 1.f : 0.f,K==2 ? 1.f : 0.f));
-				Normals[ID]=FVector3f(N);
-				Tangents[ID]=FVector3f(Edge.GetSafeNormal());
+				// Light a volume across cutout sprays, keeping real bark normals.
+				FVector Shade=N;
+				if (Impl.bArt && bGrass) Shade=FVector(.13*P.X,.13*P.Y,1.).GetSafeNormal();
+				else if (bCrowns && FMath::IsNearlyEqual(Color.A,.32f))
+					Shade=(SharedNormals.FindRef(P).GetSafeNormal()+FVector::UpVector*.55).GetSafeNormal();
+				else if (Impl.bArt && Colors[I+K].A<0.f)
+					Shade=FVector(P.X,P.Y,1.5+.42*P.Z).GetSafeNormal();
+				FVector Tangent=FVector::VectorPlaneProject(Edge,Shade).GetSafeNormal();
+				if (Tangent.IsNearlyZero()) Tangent=FVector::CrossProduct(Shade,FMath::Abs(Shade.Z)>.9 ? FVector::RightVector : FVector::UpVector).GetSafeNormal();
+				Normals[ID]=FVector3f(Shade);
+				Tangents[ID]=FVector3f(Tangent);
 				Signs[ID]=1.f;
 			}
 			Mesh.CreateTriangle(Slot,Face);
 		}
 		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
-		const FString Key=Model.ToString();
 		const bool bDetail=Impl.FineLeaves && ((Key.StartsWith(TEXT("ValleyTree")) && !Key.StartsWith(TEXT("ValleyTreeFar")))
 			|| Key.StartsWith(TEXT("ValleyShrub")));
 		Asset->GetStaticMaterials().Add(FStaticMaterial(bDetail ? Impl.FineLeaves : Impl.Foliage));
@@ -281,7 +305,7 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		Group->SetStaticMesh(Asset);
 		Group->SetVisibleInRayTracing(false);
 		if (Impl.bArt) Group->SetWorldPositionOffsetDisableDistance(4200);
-		const bool Grass=Key.StartsWith(TEXT("ValleyGrass"));
+		const bool Grass=bGrass;
 		const bool bCanopy=Key.StartsWith(TEXT("CountyCanopy"));
 		if (!Impl.Cover.IsEmpty() && !Grass)
 			Impl.ShadeRadius.Add(Model,Key.StartsWith(TEXT("ValleyShrub")) ? 3.6 : 8.3);
@@ -292,12 +316,12 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		{
 			// Start/end in centimetres. M_Leaves and M_Twigs both consume
 			// PerInstanceFadeAmount, including opaque cores and trunks.
-			if (Key.StartsWith(TEXT("CountyCanopyRidge"))) Group->SetCullDistances(400000,540000);
-			else if (bCanopy) Group->SetCullDistances(250000,350000);
-			else if (Grass) Group->SetCullDistances(9500,14500);
-			else if (bBrush) Group->SetCullDistances(19500,30500);
-			else if (bFar) Group->SetCullDistances(95000,140000);
-			else Group->SetCullDistances(44000,64000);
+			if (Key.StartsWith(TEXT("CountyCanopyRidge"))) CountyGraphics::AddPlants(Group,Grass,400000,540000);
+			else if (bCanopy) CountyGraphics::AddPlants(Group,Grass,250000,350000);
+			else if (Grass) CountyGraphics::AddPlants(Group,Grass,9500,14500);
+			else if (bBrush) CountyGraphics::AddPlants(Group,Grass,19500,30500);
+			else if (bFar) CountyGraphics::AddPlants(Group,Grass,95000,140000);
+			else CountyGraphics::AddPlants(Group,Grass,44000,64000);
 		}
 		else Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : bBrush ? 16000 :
 			County::Enabled() && !bFar ? 37500 : 75000);
@@ -415,12 +439,12 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	if (Route.bValley || County::Enabled())
 	{
 		const bool bShow=County::Showcase();
-		const bool bLate=bShow && FParse::Param(FCommandLine::Get(),TEXT("GoldenHour"));
-		const TCHAR* Panorama=bLate ? TEXT("/Game/County/M_GoldenSky.M_GoldenSky") : TEXT("/Game/County/M_CountySky.M_CountySky");
+		UStaticMeshComponent* Dome=nullptr;
+		const TCHAR* Panorama=TEXT("/Game/County/M_CountySky.M_CountySky");
 		auto* SkyMaterial=Impl.bArt ? LoadObject<UMaterialInterface>(nullptr,Panorama) : nullptr;
 		if (SkyMaterial)
 		{
-			auto* Dome=Impl.Part<UStaticMeshComponent>();
+			Dome=Impl.Part<UStaticMeshComponent>();
 			Dome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
 			Dome->SetRelativeScale3D(FVector(72000.));
 			Dome->SetCastShadow(false);
@@ -447,47 +471,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		Fog->SetFogDensity(County::Enabled() ? .008f : .014f);
 		if (Impl.bArt)
 		{
-			// Warm direct light and cooler sky fill. Retain stable exposure through trees.
-			if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>())
-			{
-				Sun->SetRelativeRotation(bLate ? FRotator(-9.4,161.,0.) : FRotator(-27.,51.,0.));
-				Sun->SetLightColor(bLate ? FLinearColor(1.f,.633f,.362f) : FLinearColor(1.f,.883f,.751f));
-				Sun->SetLightSourceAngle(bLate ? 1.22f : .92f);
-				Sun->SetSpecularScale(bLate ? .49f : .73f);
-				Sun->SetIntensity(bLate ? 9.25f : 6.4f);
-				if (bShow)
-				{
-					auto* Shade=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_CloudShade.M_CloudShade"));
-					if (Shade)
-					{
-						Sun->SetLightFunctionMaterial(Shade);
-						Sun->SetLightFunctionFadeDistance(320000.f);
-						UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),bLate ? TEXT("golden") : TEXT("day"));
-					}
-					else UE_LOG(LogTemp,Error,TEXT("County cloud shade missing"));
-				}
-				Sun->ContactShadowLength=.025f;
-			}
-			if (auto* Sky=Owner.FindComponentByClass<USkyLightComponent>())
-			{
-				Sky->SetLightColor(bLate ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
-				Sky->SetIntensity(bLate ? .59f : .39f);
-				Sky->RecaptureSky();
-			}
-			Fog->SetFogDensity(.0055f);
-			Fog->SetFogHeightFalloff(.19f);
-			Fog->SetFogInscatteringColor(FLinearColor(.38f,.55f,.71f));
-			Fog->SetStartDistance(4800.f);
-			if (bLate)
-			{
-				Fog->SetStartDistance(11500.f);
-				Fog->SetFogDensity(.00285f);
-				Fog->SetFogHeightFalloff(.115f);
-				Fog->SetFogInscatteringColor(FLinearColor(.38f,.444f,.543f));
-				Fog->SetDirectionalInscatteringExponent(21.f);
-				Fog->SetDirectionalInscatteringStartDistance(14500.f);
-				Fog->SetDirectionalInscatteringColor(FLinearColor(.64f,.314f,.142f));
-			}
+			if (auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>()) Sun->ContactShadowLength=.025f;
 			auto* Grade=NewObject<UPostProcessComponent>(&Owner);
 			Grade->SetupAttachment(Owner.GetRootComponent());
 			Grade->bUnbound=true;
@@ -518,15 +502,13 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				Settings.ScreenSpaceReflectionMaxRoughness=.55f;
 				Settings.bOverride_ScreenSpaceReflectionIntensity=true;
 				Settings.ScreenSpaceReflectionIntensity=95.f;
-				Settings.ColorSaturation=FVector4(1.,.92,.97,bLate ? .91 : .86);
 				Settings.ColorContrast=FVector4(1.,1.,1.,1.023);
 				Settings.bOverride_ColorGainShadows=true;
 				Settings.ColorGainShadows=FVector4(.968,1.,1.031,1.083);
 				Settings.VignetteIntensity=.235f;
-				Settings.BloomIntensity=bLate ? .176f : .235f;
-				Settings.AutoExposureBias=bLate ? .53f : .74f;
 			}
 			Grade->RegisterComponent();
+			CountyGraphics::Begin(Owner,Dome,Grade);
 		}
 	}
 	else
@@ -634,10 +616,10 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		Support->CreateMeshSection(0,Verts,Indices,{},{},{},{},true);
 		Support->RegisterComponent();
 		Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_ValleyLeaves.M_ValleyLeaves"));
-		if (Impl.bArt) Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Leaves.M_Leaves"));
+		if (Impl.bArt) Impl.Foliage=CountyGraphics::LeafMaterial(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Leaves.M_Leaves")));
 		if (County::Showcase())
 		{
-			Impl.FineLeaves=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Twigs.M_Twigs"));
+			Impl.FineLeaves=CountyGraphics::LeafMaterial(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Twigs.M_Twigs")));
 			if (!Impl.FineLeaves)
 			{
 				UE_LOG(LogTemp,Error,TEXT("County fine leaves missing"));
@@ -668,6 +650,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				County::BuildRock(S);
 			}
 			County::BuildForest(S);
+			BuildCountyMeadows(S);
 			Impl.FinishCanopy();
 			Impl.Register(Material);
 			UE_LOG(LogTemp,Display,TEXT("County world triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),

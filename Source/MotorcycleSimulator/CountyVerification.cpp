@@ -10,6 +10,7 @@
 #include "MotorcyclePawn.h"
 #include "PracticeGameMode.h"
 #include "RiderController.h"
+#include "SCountyGraphics.h"
 #include "UnrealClient.h"
 
 bool VerifyCountyGeometry(UWorld& World);
@@ -20,6 +21,11 @@ namespace CountyTest
 	struct FRun
 	{
 		bool bViews=FParse::Param(FCommandLine::Get(),TEXT("CountyViews"));
+		bool bGraphics=FParse::Param(FCommandLine::Get(),TEXT("CountyGraphicsTest"));
+		TWeakObjectPtr<AMotorcyclePawn> TestBike;
+		FTransform Original;
+		int32 KnownRoads=0;
+		CountyGraphics::FSettings Initial;
 		bool bDistance=FParse::Param(FCommandLine::Get(),TEXT("CountyDistanceViews"));
 		bool bTerrainViews=bDistance || FParse::Param(FCommandLine::Get(),TEXT("CountyTerrainViews"));
 		FString TerrainPrefix;
@@ -62,7 +68,9 @@ namespace CountyTest
 				{TEXT("AB"),1075.}, {TEXT("SJ"),64.}, {TEXT("JD"),128.,false,-1},
 				{TEXT("BN"),-128.}, {TEXT("NJ"),-1260.,false,-1,65.},
 				{TEXT("SJ"),-128.}, {TEXT("NJ"),-128.},
-				{TEXT("NJ"),-29.,false,-1,38.}, {TEXT("NJ"),-71.,false,-1,57.}
+				{TEXT("NJ"),-29.,false,-1,38.}, {TEXT("NJ"),-71.,false,-1,57.},
+				{TEXT("WG"),-724.,false,1,-75.}, {TEXT("FG"),315.,false,1,80.},
+				{TEXT("GH"),724.,false,-1,-83.}
 			};
 			static constexpr FSite Sites[]={
 				{TEXT("JD"),58.,true}, // directly across the apron from the tower
@@ -139,6 +147,77 @@ namespace CountyTest
 				PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
 			};
 			auto Tap=[&](FKey K){Key(K,true); Key(K,false);};
+			if (bGraphics)
+			{
+				// Drive the real controller, then the focused Slate widget in the offscreen viewport.
+				const auto Panel=PC->GetGraphicsPanel();
+				auto Press=[&](FKey K)
+				{
+					Panel->OnPreviewKeyDown(FGeometry(),FKeyEvent(K,FModifierKeysState(),0,false,0,0));
+				};
+				const auto S=CountyGraphics::Current();
+				if (Phase && (TestBike.Get()!=Bike || !Bike->GetActorTransform().Equals(Original,.1) ||
+					PC->GetCountyMap()->Count()!=KnownRoads || Bike->GetResetCount()!=Resets))
+					return Finish(TEXT("F5 changed ride or discovery"));
+				if (Phase>0 && Phase<6 && Phase!=3 && !Panel) return Finish(TEXT("F5 panel missing"));
+				switch (Phase)
+				{
+				case 0:
+					if (FParse::Param(FCommandLine::Get(),TEXT("CountyReloadGraphics")) &&
+						(S.Light!=1 || S.Haze!=55 || S.Grass!=0 || S.Scale!=100 || S.AA))
+						return Finish(TEXT("local settings relaunch with TSR disabled"));
+					TestBike=Bike; Original=Bike->GetActorTransform(); Resets=Bike->GetResetCount();
+					Initial=S; KnownRoads=PC->GetCountyMap()->Count();
+					FScreenshotRequest::RequestScreenshot(TEXT("CountyLightingBefore"),false,true);
+					Tap(EKeys::F5);
+					break;
+				case 1:
+					Tap(EKeys::M); Tap(EKeys::F2); Tap(EKeys::W);
+					if (PC->IsMapOpen() || PC->IsTuningOpen()) return Finish(TEXT("overlapping menus"));
+					FScreenshotRequest::RequestScreenshot(TEXT("CountyGraphicsMenu"),true,true);
+					break;
+				case 2:
+					Press(EKeys::Right); Press(EKeys::Enter);
+					Press(EKeys::F5);
+					break;
+				case 3:
+					if (Panel || S.Light==Initial.Light || !CountyGraphics::CheckState()) return Finish(TEXT("light or persistence"));
+					FScreenshotRequest::RequestScreenshot(TEXT("CountyLightingAfter"),false,true);
+					Tap(EKeys::F5);
+					if (!PC->IsGraphicsOpen()) return Finish(TEXT("reopen graphics"));
+					PC->GetGraphicsPanel()->OnPreviewKeyDown(FGeometry(),FKeyEvent(EKeys::B,FModifierKeysState(),0,false,0,0));
+					break;
+				case 4:
+					if (S.Light==Initial.Light) return Finish(TEXT("benchmark committed draft"));
+					Press(EKeys::D); Press(EKeys::Enter);
+					break;
+				case 5:
+					if (!(S==CountyGraphics::Defaults()) || !CountyGraphics::CheckState()) return Finish(TEXT("restore sky"));
+					Press(EKeys::Right); Press(EKeys::Escape);
+					break;
+				case 6:
+					if (Panel || !(S==CountyGraphics::Defaults())) return Finish(TEXT("cancel draft"));
+					{
+						auto Candidate=S;
+						CountyGraphics::SetPreset(Candidate,0);
+						Candidate.AA=1;
+						Candidate.Light=1;
+						Candidate.Sun=75; Candidate.Haze=55; Candidate.Wind=40;
+						Candidate.Clouds=20; Candidate.Exposure=2;
+						if (!CountyGraphics::Apply(Candidate)) return Finish(TEXT("quality apply"));
+					}
+					break;
+				default:
+					if (!CountyGraphics::CheckState() || S.AA!=int32(CountyGraphics::SupportsTSR()) ||
+						S.Scale!=(S.AA ? 75 : 100) || S.Grass!=0 || S.Trees!=0 ||
+						S.Sun!=75 || S.Haze!=55 || S.Wind!=40 || S.Clouds!=20 || S.Exposure!=2 ||
+						S.Light!=1) return Finish(TEXT("quality fallback"));
+					UE_LOG(LogTemp,Display,TEXT("County graphics controls passed AA=%s"),S.AA ? TEXT("TSR") : TEXT("TAA"));
+					return Finish();
+				}
+				Time=0.; ++Phase;
+				return;
+			}
 			auto& Ride=Bike->TestRide();
 			const auto& Map=FCounty::Get();
 			const auto Pos=Bike->CountyPosition();

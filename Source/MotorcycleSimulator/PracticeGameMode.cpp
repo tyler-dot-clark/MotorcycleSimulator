@@ -6,6 +6,7 @@
 #include "EngineBench.h"
 #include "FlintScene.h"
 #include "CountyMap.h"
+#include "County.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "RideTuning.h"
@@ -63,7 +64,7 @@ void APracticeHUD::DrawHUD()
 	{
 		return;
 	}
-	if (Rider->IsBenchOpen()) return;
+	if (Rider->IsBenchOpen() || Rider->IsGraphicsOpen()) return;
 
 #if WITH_DEV_AUTOMATION_TESTS
 	if (const FNeutralBench* Bench = Bike->GetEngineBench())
@@ -401,7 +402,8 @@ void APracticeHUD::DrawHUD()
 	if (const auto Tune = Rider->GetTuning())
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : TEXT("F2 Tune   F3 Data   F4 USB   V View   H HUD"), 35, 167, Mint, .82f);
+		const TCHAR* Keys=County::Enhanced() ? TEXT("F2 Tune   F3 Data   F4 USB   F5 Graphics   V View   H HUD") : TEXT("F2 Tune   F3 Data   F4 USB   V View   H HUD");
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : Keys, 35, 167, Mint, County::Enhanced() ? .70f : .82f);
 		if (Rider->ShowTelemetry())
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);
