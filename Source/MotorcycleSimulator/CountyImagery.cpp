@@ -116,7 +116,6 @@ void FCountyImagery::Draw(UCanvas& Canvas,FVector2D Origin,double Scale)
 
 void FCountyImagery::DrawMini(UCanvas& Canvas,FVector2D Origin,double Scale,FVector2D Corner,FVector2D Extent)
 {
-	// The minimap deliberately uses only the pinned aerial overview.
 	Paint(Canvas,Origin,Scale,Corner,Extent,true);
 }
 
@@ -138,9 +137,39 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 			GuardPx+(Left-X)*Core/Span,GuardPx+(Top-Y)*Core/Span,W*Core/Span,H*Core/Span,BLEND_Opaque);
 	};
 	DrawRegion(Need(TEXT("overview")),0,0,World,0,Tile*2);
-	const int32 Level=Mini ? 1:FMath::Clamp(FMath::CeilToInt(FMath::Log2(Scale*World/Tile*.93)),2,LastLevel);
+	if (Mini)
+	{
+		// Keep the overview as a fallback on jumps. Go straight to local detail
+		// on the inset instead of streaming the full atlas parent chain.
+		const int32 Level=Scale<=.5 ? 3 : 4;
+		const int32 N=1<<Level;
+		const double Span=World/N;
+		constexpr double LeadM=128.;
+		auto Index=[&](double M){return FMath::Clamp(FMath::FloorToInt(M/Span),0,N-1);};
+		bool bComplete=true;
+		for (bool bPrefetch : {false,true})
+		{
+			const double Margin=bPrefetch ? LeadM : 0.;
+			for (int32 Y=Index(Min.Y-Margin);Y<=Index(Max.Y+Margin);++Y)
+			for (int32 X=Index(Min.X-Margin);X<=Index(Max.X+Margin);++X)
+			{
+				const bool bVisible=X*Span<Max.X && (X+1)*Span>Min.X && Y*Span<Max.Y && (Y+1)*Span>Min.Y;
+				if (bVisible==bPrefetch) continue;
+				auto& Key=MiniKeys.FindOrAdd(FIntVector(Level,X,Y));
+				if (Key.IsEmpty()) Key=FString::Printf(TEXT("t_%d_%d_%d"),Level,X,Y);
+				auto* Image=Need(Key);
+				if (!bVisible) continue;
+				bComplete &= Image && Image->GetResource();
+				DrawRegion(Image,X*Span,Y*Span,Span,Guard,Tile);
+			}
+		}
+		MiniSampling=bComplete ? Tile/(Span*Scale) : 0.;
+		Canvas.DrawColor=Before;
+		return;
+	}
+	const int32 Level=FMath::Clamp(FMath::CeilToInt(FMath::Log2(Scale*World/Tile*.93)),2,LastLevel);
 	// Always composite parents first. Request visible children before the one-tile border.
-	for(int32 Border=0;Border<=1 && !Mini;++Border)
+	for(int32 Border=0;Border<=1;++Border)
 	for(int32 L=2;L<=Level;++L)
 	{
 		const int32 N=1<<L;

@@ -167,6 +167,7 @@ struct FAtlasVerification
 			Wait=1.4f;
 			break;
 		case 1:
+			Check(Atlas.Imagery && Atlas.Imagery->MiniPixelsPerPixel()>=1.,TEXT("full detail on initial inset"));
 			Shot(TEXT("Atlas22Ride"));
 			Wait=.5f;
 			break;
@@ -437,6 +438,9 @@ struct FAtlasVerification
 			Wait=1.5f;
 			break;
 		case 35:
+			Check(Atlas.Imagery && Atlas.Imagery->MiniPixelsPerPixel()>=1.,TEXT("full detail after fast travel"));
+			if (Atlas.Imagery)
+				UE_LOG(LogTemp,Display,TEXT("AtlasTest inset texelsPerPixel=%.3f"),Atlas.Imagery->MiniPixelsPerPixel());
 			Shot(TEXT("Atlas22Minimap"));
 			break;
 		case 36:

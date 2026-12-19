@@ -18,6 +18,8 @@ public:
 	UTexture2D* Photo(const FString& Id);
 	int32 Resident() const { return Cache.Num(); }
 	int32 Pending() const { return Loads.Num(); }
+	// Zero while any visible part of the inset still needs the overview.
+	double MiniPixelsPerPixel() const { return MiniSampling; }
 private:
 	struct FDecoded { int32 W=0,H=0; TArray64<uint8> BGRA; };
 	struct FTile { TStrongObjectPtr<UTexture2D> Image; uint64 Used=0; };
@@ -26,6 +28,9 @@ private:
 	TSet<FString> Present;
 	IImageWrapperModule* Images;
 	uint64 Serial=0;
+	double MiniSampling=0.;
+	// Only the two complete 8x8 and 16x16 grids are used during a ride.
+	TMap<FIntVector,FString> MiniKeys;
 	void Poll();
 	UTexture2D* Need(const FString& Key);
 	void Paint(UCanvas&,FVector2D,double,FVector2D,FVector2D,bool);
