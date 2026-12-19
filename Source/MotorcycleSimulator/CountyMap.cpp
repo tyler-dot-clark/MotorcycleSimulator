@@ -639,7 +639,7 @@ namespace CountyCartography
 		{
 			const double Pt=Secondary ? 13. : Active ? 17. : Wide ? 13. : 15.;
 			const auto Style=Active ? TEXT("Black") : TEXT("Bold");
-			const V Extent=Art.Measure(Value,Pt,Style)*.5+V(4,3)*S;
+			const V Extent=Art.Measure(Value,Pt,Style)*.5+(Active ? V(10,4) : V(4,3))*S;
 			const double Offset=R+(Active ? 18 : 6)*S;
 			const V Right(Offset+Extent.X,0.),Down(0.,Offset+Extent.Y);
 			for (V Delta:{Active ? Down : Right,Active ? Right : Down,-Right,-Down})
@@ -648,7 +648,8 @@ namespace CountyCartography
 				const FBox2D Bounds(Center-Extent,Center+Extent);
 				if (!Free(Bounds)) continue;
 				Taken.Add(Bounds);
-				Art.Label(Value,Center,Pt,White,.5,Style,true);
+				if (Active) Art.Panel(Bounds.Min,Extent*2.,7*S,Alpha(Ink,.88));
+				Art.Label(Value,Center,Pt,White,.5,Style,!Active);
 				return;
 			}
 		};

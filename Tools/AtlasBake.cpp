@@ -110,10 +110,15 @@ struct Scene {
 			p={l.h,{},1,0};
 			if(l.h< -6 && abs(x)<620){
 				p.h=-6; p.kind=5;
-				float shoal=smooth((l.h+9.7f)*.28f), flecks=noise(x*.39f,y*.18f);
-				float ripples=noise(x*.6f+y*.09f,y*.045f+.27f*flecks);
-				float depth=noise(x*.011f+y*.002f,y*.006f)*.63f+noise(x*.14f,y*.034f)*.16f;
-				p.tint=Color{11,44,54}+Color{54,54,24}*shoal+Color{25,32,21}*depth+Color{19,24,24}*ripples;
+				// Broad current, fine broken reflections and a shallow shelf. All
+				// coordinates are in survey metres, including across detail levels.
+				float shoal=smooth((l.h+9.7f)*.28f);
+				float u=x+31*noise(x*.013f,y*.016f),v=y+27*noise(x*.018f+37,y*.009f);
+				float drift=noise(u*.018f+v*.006f,v*.011f);
+				float eddy=noise(u*.068f,v*.061f);
+				float glint=noise(x*.34f+y*.17f,y*.57f-x*.32f+eddy);
+				p.tint=Color{15,49,58}+Color{58,52,24}*shoal+Color{20,31,20}*drift
+					+Color{8,10,7}*eddy+Color{12,13,14}*(glint*glint);
 				continue;
 			}
 			// Broad NE ridges use the surveyed relief rather than screen gradients.
@@ -128,7 +133,8 @@ struct Scene {
 			float u=parcel.u,v=parcel.v;
 			int ix=int(floorf(u)),iy=int(floorf(v));
 			float crop=rnd(ix,iy), along=crop>.58f?u:v;
-			float stripe=.08f*rnd(int(floorf(along*15)),iy)+.055f*sinf(along*339);
+			float stripe=.034f+.038f*(rnd(int(floorf(along*15)),iy)-.5f)
+				+(.009f+.028f*h)*sinf((along-floorf(along))*(211+crop*184)+1.4f*m);
 			float bank=smooth(parcel.edge*51);
 			Color grass=Color{114,137,67}*(.70f+crop*.28f)+Color{76,26,21}*smooth((crop-.40f)*2);
 			grass=grass*(.73f+.22f*bank+stripe+.24f*(h-.5f)+.10f*(m-.5f));
@@ -239,10 +245,22 @@ struct Scene {
 		const bool leaf=p->kind==3;
 		// Soft directional occlusion from a constant north-west sun plus skylight.
 		float z=p->h,shadow=0;
-		for(int k=1;k<=30*density;k+=1+k/4){
-			float a=p[-k-int(k*.66f+.5f)*n].h-z-k*step*.77f;
-			shadow=max(shadow,a/(.52f+k*step*.083f));
-			if(shadow>1)break;
+		// Treat crowns as a porous upper layer. Spread the ground samples with
+		// distance to keep gaps between ray steps from imprinting on fields.
+		const int rays=leaf?1:3;
+		for(int ray=0;ray<rays;ray++){
+			float occlusion=0;
+			float slope=.66f+(leaf?0.f:(ray-1)*.074f);
+			for(int k=1;k<=30*density;k+=leaf?1+k/4:1+k/10){
+				const auto& q=p[-k-int(k*slope+.5f)*n];
+				float m=k*step, a=q.h-z-m*.77f;
+				if(a<=0)continue;
+				float cover=sat(a/(.52f+m*(leaf?.083f:.145f)));
+				if(!leaf && q.kind==3)cover*=.85f-.50f*smooth((a-3.f)*.105f);
+				occlusion=max(occlusion,cover);
+				if(occlusion>=1)break;
+			}
+			shadow+=occlusion/rays;
 		}
 		float dx=p[1].h-p[-1].h,dy=p[n].h-p[-n].h;
 		float fac=leaf?clamp(.97f+.29f*(dx+.66f*dy)/sqrtf(step*step+.23f*(dx*dx+dy*dy)),.65f,1.52f):1;
