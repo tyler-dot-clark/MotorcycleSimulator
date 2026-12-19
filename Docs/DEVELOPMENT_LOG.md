@@ -1,5 +1,61 @@
 # Development log
 
+## 2026-12-19 — Sprint 22.1 · Reliability and aerial quality
+
+Local only by director instruction. Recovery branch `codex/pre-sprint22-1` protects 755a526. The original 1,214 images also remain in ignored QA storage. Final tested source **5993512** includes the runtime fixes at fb74082, art at 1caf2c5, and the soak at 87013dd. Documentation followed verification. No changes to road geometry, lighting, rider mappings, dynamics, brakes, engine, profiles or audio assets. No external publication.
+
+### Reproduction and correction
+
+Used Win64 Development Editor, offscreen DX12, isolated CountyTest / AtlasTest profiles and instrumented baseline probes. The 1080p default focus cases exactly reproduced the six estimated demands. Parents, visible cells and neighbors competed for the same 47 reusable slots. Three views kept evicting, decoding and uploading with no input. Fire Tower, Milltown, Lookout Dam and all 900p views did settle. With the [revised tile policy](COUNTY_ATLAS.md), the idle count was zero for **every** sweep view, including all six at each of three zooms, overview, four crossings and confirmation. The budget stays at 54 total entries, four jobs and two uploads per poll.
+
+| Focus | 1080p demand before → after | Uploads during one stationary second | First complete after, ms | 900p demand before → after |
+| --- | --- | --- | --- | --- |
+| Valley Store | 52 → 42 | 196 → 0 | 147.52 | 24 → 20 |
+| Fire Tower | 40 → 30 | 0 → 0 | 78.83 | 20 → 16 |
+| Canoe Landing | 55 → 42 | 194 → 0 | 46.93 | 29 → 25 |
+| Old Mill | 55 → 42 | 196 → 0 | 11.51 | 29 → 25 |
+| Milltown | 45 → 35 | 0 → 0 | 27.67 | 24 → 20 |
+| Lookout Dam | 45 → 35 | 0 → 0 | 57.99 | 24 → 20 |
+
+Across each 24-view sweep, 1080p requests fell from 1,853 to 429 and evictions from 1,810 to 386. At 900p requests fell from 385 to 301 and evictions from 342 to 258. Final sweep pairs had 135,264 hits / 1,622 misses at 1080p and 128,055 / 986 at 900p. A lookup miss may already be queued. Matched final views had no incomplete frames or pending jobs in the idle sample. First complete ranged from 8.73 to 147.52 ms at 1080p and 9.29 to 61.42 ms at 900p. Times depend on cache history. Peak nominal image storage stayed 123.45 MiB. Whole-process sampled peaks were 4,876 → 4,954 MiB at 1080p and 4,860 → 4,884 MiB at 900p. The separate final `Tools/VerifyAtlasQuality.ps1 -Audit -HD` sweep passed all 24 captures.
+
+- Reviewed the rendered pairs, including six bays, all cards, field and hill views, water, bridges and confirmation. Used `Tools/BakeCountyAtlas.ps1 -ReuseSurvey` to replace directional water streaks with irregular currents, vary crop rows and soften dense canopy shadows. Added contrast behind the selected name. Checked transition, rejection and inset frames. No obvious seams or misplaced routes in sampled views. This is still an illustrated summer survey. Local gallery, raw sweeps and Stationary.csv are under Saved/Automation/QA221.
+- Six of 31 initial release assertions failed on preheld LB, A, combined remap, focus and reconnect paths. Ride-side button state was cleared before menu ownership transferred. Premature rearm reproduced. Actual unintended clutch or brake actuation did not. Triggers and stick alone passed the original focused run. Preserve held mapped buttons through Pause and Map, track the initial reconnect poll and require release. Kill, ignition and neutral checks remain in place.
+- With a physical bay obstacle, the original UI protected the bike but retained two keys, stick magnitude 1.02 and trigger commands 0.84/0.30. Departure had ignored releases. Rejection now clears navigation, retains progress and pose, displays the parking error and accepts a subsequent valid choice. With an isolated read-only save, two roads remained in memory and only one on disk even after permission returned. Windows now replaces a full snapshot from a sibling temp file, retaining prior credit and retrying without another discovery. Confirmed two on disk after retry. Permanent failure remains a risk.
+- Reviewed input, pause, disconnect, recovery, discovery, image lifetime, lighting, recorded voice and obsolete store routing. No active store navigation found. No additional reproducible gameplay regression in those checks. One logical pad remains the supported case.
+
+### Endurance and performance
+
+`Tools/VerifyAtlasQuality.ps1 -Endurance -Quick` passed seven trips and one short climb. `-Endurance` on the 87013dd implementation ran **1,884.28 real seconds** on Windows 11, Ryzen 7 5700G, RTX 3070 and 32 GB. Native 1080p High, muted mixer, uncapped DX12 Editor game, atlas anisotropy and sharpening, no timed screenshots. Verified 121 arrivals and recoveries, 33 starts, 12 climbs and 16,542 m with the inset. The test alternates input types and includes deliberate kill and rearm. The driver resets to Copper Gap before each climb. The later harness isolation is disabled for endurance.
+
+| Segment | Frames | FPS | Slowest 1% FPS | p95 / p99 / max ms | Mean game / render / GPU ms |
+| --- | ---: | ---: | ---: | --- | --- |
+| All | 171,389 | 90.96 | 72.18 | 12.675 / 13.177 / 38.547 | 3.400 / 10.989 / 10.412 |
+| Map | 35,765 | 97.72 | 76.01 | 11.828 / 12.454 / 33.226 | 3.141 / 10.228 / 9.645 |
+| Riding | 109,922 | 87.23 | 71.80 | 12.814 / 13.270 / 38.547 | 3.635 / 11.459 / 10.885 |
+
+One interval exceeded 33.33 ms, none exceeded 50 ms. Sampled working set after five minutes was 4,630–4,696 MiB. First and last ten warm samples averaged 4,648 and 4,671 MiB. Startup peak 5,128 MiB. RHI streaming and nonstreaming samples held at 246.39 and 1,183.61 MiB after warmup. Peak cache 54, peak jobs four, 25,786 accepted decodes and uploads, 25,732 evictions, no pending jobs at finish. No timed loading warning, error or unexpected package flush found in the log. This duration cannot rule out a slow leak.
+
+### Final regression
+
+The pilot compiler caught a shadowed local name, corrected before testing. First Full on 87013dd passed 24/25. An intermittent 900p release test saw steering go neutral. Unreal forwards even small changed XInput values. Instrumented reruns saw actual raw 0.0251 during simulated 0.884 steering. The original failed frame was not instrumented. Isolated live axes only for those scripted release and rejection holds, kept assertions and repeated the analog sequence ten times. The 900p and 1080p probes counted 32 and 23 conflicting samples. Both passed 263 checks, including 85 release and 17 retry checks.
+
+Final Win64 Development Editor build compiled and linked in seven actions. `Tools/VerifyRegression.ps1 -Tier Full -Build` on clean 5993512 passed **25/25** in 1,408.30 s, manifest 20261219-085839-414-6220. Its incremental build was already up to date. The earlier failing run is 20261219-083043-978-24116. Final Full included travel restart, Atlas, Experience and the following three native 1080p High 120-second profile passes after warmup.
+
+| Pass | Sprint 22 → now FPS | p95 ms | Peak ms | Working MiB | CSV mean game / render / GPU ms |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 88.59 → 87.46 | 12.815 | 32.105 | 4,387 | 3.815 / 11.429 / 10.838 |
+| 2 | 88.70 → 87.40 | 12.864 | 30.873 | 4,386 | 3.812 / 11.437 / 10.847 |
+| 3 | 88.69 → 87.44 | 12.754 | 32.312 | 4,389 | 3.782 / 11.431 / 10.841 |
+
+Mean 87.43 vs 88.66 FPS at a1414b9 (about 1.4% lower). The earlier Full predates the late Sprint 22 inset change. The difference cannot be assigned to one change. Rendering remains the main cost. Two catch-up caps were already counted at warmup and did not increase. Warnings included Fab dependency metadata, nonpreferred MSVC, editor data storage, TextureGraph, MCP notice, deferred console commands, startup catch-up and the intentional discovery fault. No changes to visual quality or fixed step.
+
+### Windows Development
+
+`Tools/PackageDemo.ps1 -Verify` built and linked the game, cooked, archived 4,566 files including 1,214 atlas entries, and passed the packaged replay. Non-Windows SDK setup messages during cook were unrelated to Win64. Local archive 20261219-032218-663. For the Windows folder ran `VerifyAtlas.ps1 -Windows` with and without `-HD`, then both with `-Travel`. Each resolution passed 263 atlas checks, 13 visits, six powered exits and restart with one credited road. Showcase 1080p / 900p first HUD 11.74 / 10.84 ms, rapid pan p95 11.02 / 10.06 ms, inset 1.146 / 1.375 texels per pixel. Brief post-travel helmet p95 was 18.00 / 16.29 ms, above a 60 FPS frame budget at 1080p Showcase.
+
+Packaged `VerifyExperience.ps1 -Windows … -HD` passed session and reload, including menu, light and motion checks. `VerifyHeadlights.ps1 -Windows …` passed 18 matched views and the moving beam test. Observed lighting wall deltas +0.37 ms low and +0.39 ms high against off in the session probe. `Tools/SetupLocalRide.ps1 -Verify` confirmed the private WAV matches the preserved original, logged local recording=1 and passed muted replay. No private audio in the archive. Verified both project-root GUI shortcuts and no separate Desktop copies. The standalone shortcut executable and ride flags reached title ready with a disposable user directory, muted offscreen rendering and timed exit. Also inspected the packaged title capture. Tests exited. No physical pad, real focus switching, subjective audio, human riding or physical accuracy validation.
+
 ## 2026-12-19 — Sprint 22 · Riding minimap detail
 
 **Defect and acceptance.** A 770 m crop of the 8 m/px overview supplied only 96.25 source pixels for the 336 px HUD at 1080p. Keep the projection, contrast and road overlays, show at least one source pixel per settled display pixel at start and after travel, and retain bounded streaming. In d2ac787, the inset requests local 2 or 1 m/px tiles and a 128 m margin. The overview remains available during jumps. No optics, input or physics edits.
