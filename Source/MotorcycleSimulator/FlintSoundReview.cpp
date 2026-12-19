@@ -1,0 +1,204 @@
+#include "PracticeGameMode.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AssistedRide.h"
+#include "AudioDevice.h"
+#include "AudioDeviceManager.h"
+#include "CountyMap.h"
+#include "CountyDestinations.h"
+#include "Engine/World.h"
+#include "InputKeyEventArgs.h"
+#include "ISubmixBufferListener.h"
+#include "Misc/FileHelper.h"
+#include "MotorcyclePawn.h"
+#include "PlayerExperience.h"
+#include "RiderController.h"
+#include <atomic>
+
+// Capture the game only. The mixer owns the write head. The game thread reads
+// just the published prefix and never touches the remainder until teardown.
+class FFlintTap final : public ISubmixBufferListener
+{
+public:
+	TArray<float> Audio;
+	std::atomic<int32> Count{0},Rate{0};
+	FFlintTap() { Audio.SetNumUninitialized(2*96000*60); }
+	bool IsRenderingAudio() const override { return true; }
+	void OnNewSubmixBuffer(const USoundSubmix*,float* In,int32 N,int32 Channels,int32 Hz,double) override
+	{
+		if (Channels<2 || Hz<8000) return;
+		const int32 Start=Count.load(std::memory_order_relaxed);
+		if (Start && Hz!=Rate.load(std::memory_order_relaxed)) return;
+		Rate.store(Hz,std::memory_order_relaxed);
+		int32 End=Start;
+		for (int32 I=0;I+Channels<=N && End+2<=Audio.Num();I+=Channels)
+		{
+			Audio[End++]=In[I];
+			Audio[End++]=In[I+1];
+		}
+		Count.store(End,std::memory_order_release);
+	}
+};
+
+struct FFlintSoundReview
+{
+	TSharedRef<FFlintTap,ESPMode::ThreadSafe> Tap=MakeShared<FFlintTap,ESPMode::ThreadSafe>();
+	bool bActive=false,bDone=false,bFailed=false,bLoose=false;
+	const bool bMax=FParse::Param(FCommandLine::Get(),TEXT("SoundMax"));
+	uint64 Freeze=0;
+	int32 Phase=0,Resets=0;
+	double Start=FPlatformTime::Seconds(),Next=0.;
+	FString Marks;
+	void Check(bool Value,const TCHAR* What)
+	{
+		if (Value) return;
+		UE_LOG(LogTemp,Error,TEXT("SoundReview failure %d %s"),Phase,What);
+		bFailed=true;
+	}
+	void Finish(UWorld& World)
+	{
+		bDone=true;
+		auto Device=World.GetAudioDevice();
+		if (bActive && Device) Device->UnregisterSubmixBufferListener(Tap,Device->GetMainSubmixObject());
+		const int32 N=Tap->Count.load(std::memory_order_acquire),Hz=Tap->Rate.load();
+		double Sum=0.,Peak=0.,Side=0.;
+		int32 Clips=0;
+		for (int32 I=0;I<N;I+=2)
+		{
+			const double L=Tap->Audio[I],R=Tap->Audio[I+1];
+			Peak=FMath::Max3(Peak,FMath::Abs(L),FMath::Abs(R));
+			Sum+=L*L+R*R;
+			Side+=(L-R)*(L-R);
+			if (FMath::Abs(L)>=1. || FMath::Abs(R)>=1.) ++Clips;
+		}
+		Check(N>0 && Hz>0 && Peak>.001 && !Clips && FMath::IsFinite(Sum),TEXT("game output"));
+		const FString Root=FPaths::ProjectSavedDir()/TEXT("AudioReview");
+		IFileManager::Get().MakeDirectory(*Root,true);
+		const auto Bytes=MakeArrayView(reinterpret_cast<const uint8*>(Tap->Audio.GetData()),N*int32(sizeof(float)));
+		Check(FFileHelper::SaveArrayToFile(Bytes,*(Root/TEXT("Main.f32")), &IFileManager::Get(),FILEWRITE_NoReplaceExisting),TEXT("capture file"));
+		Check(FFileHelper::SaveStringToFile(FString::FromInt(Hz)+TEXT("\n")+Marks,*(Root/TEXT("Marks.txt")),
+			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_NoReplaceExisting),TEXT("markers"));
+		UE_LOG(LogTemp,Display,TEXT("SoundReview %s Hz=%d samples=%d peak=%.6f rms=%.6f stereo=%.6f clips=%d"),
+			bFailed ? TEXT("FAILED") : TEXT("PASSED"),Hz,N,Peak,FMath::Sqrt(Sum/FMath::Max(1,N)),Side,Clips);
+		FPlatformMisc::RequestExit(false);
+	}
+	void Tick(UWorld& World)
+	{
+		if (bDone) return;
+		if (FPlatformTime::Seconds()-Start>72.) { Check(false,TEXT("timeout")); return Finish(World); }
+		auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
+		auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+		if (!Bike || !PC->Experience || !PC->GetCountyMap()) return;
+		auto& E=*PC->Experience;
+		auto& R=Bike->TestRide();
+		if (!bActive)
+		{
+			auto Device=World.GetAudioDevice();
+			if (!Device) return;
+			PC->bReplayPadAxes=true;
+			if (bMax) E.Settings.Master=E.Settings.Interface=E.Settings.Environment=E.Settings.Music=E.Settings.Motor=1.f;
+			Device->RegisterSubmixBufferListener(Tap,Device->GetMainSubmixObject());
+			bActive=true;
+		}
+		const int32 N=Tap->Count.load(std::memory_order_acquire), Hz=Tap->Rate.load();
+		if (!N || !Hz || (!Phase && !E.Ready())) return;
+		const double Time=.5*N/Hz;
+		if (Phase==29 && R.IsOffRoad()) bLoose=true;
+		if (Time<Next) return;
+		auto Key=[&](FKey K,bool Down){ PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f)); };
+		auto Press=[&](FKey K){Key(K,true); Key(K,false);};
+		auto Mark=[&](const TCHAR* What,double Seconds)
+		{
+			UE_LOG(LogTemp,Display,TEXT("SoundReview t=%.3f %s scene=%d rpm=%.0f mph=%d steps=%llu"),Time,What,int32(E.Screen),R.GetRpm(),R.GetDisplaySpeedMph(),R.Clock.Total.Executed);
+			Marks+=FString::Printf(TEXT("%d\t%s\n"),N/2,What);
+			Next=Time+Seconds;
+			++Phase;
+		};
+		auto Frozen=[&](){Check(R.Clock.Total.Executed==Freeze,TEXT("simulation frozen throughout menu"));};
+		const auto& County=FCounty::Get();
+		switch (Phase)
+		{
+		case 0: Mark(TEXT("Title"),3.3); break;
+		case 1:
+			Press(EKeys::Enter);
+			Check(E.WorldAudible(),TEXT("begin"));
+			R.Park(County.Spawn(0,45.));
+			Mark(TEXT("Quiet stop"),3.6); break;
+		case 2: Press(EKeys::I); Mark(TEXT("Starter"),2.45); break;
+		case 3: Check(R.Shaft().bRunning,TEXT("ignition")); Key(EKeys::C,true); Mark(TEXT("Clutch"),.28); break;
+		case 4: Press(EKeys::Q); Mark(TEXT("First gear"),.25); break;
+		case 5:
+			Check(R.GetGear()==1,TEXT("first"));
+			Key(EKeys::C,false); Key(EKeys::T,true); Mark(TEXT("Pull away"),1.55); break;
+		case 6: Key(EKeys::T,false); Key(EKeys::W,true); Mark(TEXT("Roll on"),1.25); break;
+		case 7:
+			Check(R.GetDisplaySpeedMph()>10,TEXT("direct map at speed"));
+			Freeze=R.Clock.Total.Executed;
+			Press(EKeys::M); Key(EKeys::W,false); Mark(TEXT("Map at speed"),1.7); break;
+		case 8: Frozen(); Check(PC->IsMapOpen(),TEXT("map")); Press(EKeys::PageDown); Mark(TEXT("Select store"),.55); break;
+		case 9: Press(EKeys::PageDown); Mark(TEXT("Select tower"),.6); break;
+		case 10: Press(EKeys::Enter); Mark(TEXT("Choose"),.62); break;
+		case 11: Press(EKeys::Escape); Mark(TEXT("Cancel"),.65); break;
+		case 12: Frozen(); Press(EKeys::M); Mark(TEXT("Return to road"),1.35); break;
+		case 13:
+			Check(E.WorldAudible() && R.Clock.Total.Executed>Freeze,TEXT("resumed"));
+			Freeze=R.Clock.Total.Executed; Press(EKeys::Escape); Mark(TEXT("Pause"),1.65); break;
+		case 14: Press(EKeys::Down); Mark(TEXT("Menu step"),.45); break;
+		case 15: Press(EKeys::Enter); Check(PC->IsMapOpen(),TEXT("pause map")); Mark(TEXT("Pause to map"),1.6); break;
+		case 16: Press(EKeys::M); Check(E.Screen==FPlayerExperience::EScreen::Pause,TEXT("map to pause")); Mark(TEXT("Back to pause"),1.3); break;
+		case 17: Frozen(); Press(EKeys::Escape); Mark(TEXT("Resume"),1.35); break;
+		case 18: Press(EKeys::M); Mark(TEXT("Quick open"),.15); break;
+		case 19: Press(EKeys::M); Mark(TEXT("Quick return"),1.05); break;
+		case 20: Press(EKeys::M); Mark(TEXT("Travel map"),1.1); break;
+		case 21: Press(EKeys::PageDown); Mark(TEXT("Store"),.37); break;
+		case 22: Press(EKeys::PageDown); Mark(TEXT("Tower"),.37); break;
+		case 23: Press(EKeys::PageDown); Mark(TEXT("Canoe Landing"),.65); break;
+		case 24: Check(PC->GetCountyMap()->Selected==2,TEXT("river selection")); Press(EKeys::Enter); Mark(TEXT("Travel prompt"),.46); break;
+		case 25: Press(EKeys::Right); Mark(TEXT("Accept"),.42); break;
+		case 26: Resets=Bike->GetResetCount(); Press(EKeys::Enter); Mark(TEXT("Depart"),1.9); break;
+		case 27:
+			Check(E.WorldAudible() && Bike->GetResetCount()==Resets+1,TEXT("arrived"));
+			Press(EKeys::K); Mark(TEXT("Kill by the river"),4.8); break;
+		case 28:
+		{
+			Check(!R.Shaft().bRunning,TEXT("kill"));
+			// Match the live crash fixture's shoulder crossing with the engine off.
+			const auto Point=County.Edges[County.FindEdge(TEXT("AB"))].At(270.);
+			R.Park(FTransform(Point.T.Rotation()+FRotator(0.,-9.,0.),100.*(Point.P-3.45*Point.R+FVector(0,0,.96))));
+			R.Speed=8.7f;
+			R.Manual.bParked=false;
+			R.Manual.Wheels.Front.Omega=8.7/.295;
+			R.Manual.Wheels.Rear.Omega=8.7/.31;
+			Mark(TEXT("Coasting across shoulder"),3.8); break;
+		}
+		case 29:
+			Check(bLoose,TEXT("grass transition")); Bike->RequestRecovery(); Mark(TEXT("Recovery"),1.1); break;
+		case 30:
+			if (PC->Events.NeedsArm())
+			{
+				Press(EKeys::I);
+				Next=Time+.35;
+				break;
+			}
+			if (!R.Shaft().bRunning) Press(EKeys::I);
+			Mark(TEXT("Restart"),1.8); break;
+		case 31:
+			Check(R.Shaft().bRunning,TEXT("restart"));
+			Freeze=R.Clock.Total.Executed;
+			Press(EKeys::Escape); Mark(TEXT("Long pause"),2.2); break;
+		case 32: Press(EKeys::K); Mark(TEXT("Kill in pause"),.83); break;
+		case 33: Frozen(); Check(!R.Shaft().bRunning,TEXT("paused kill")); Press(EKeys::Escape); Mark(TEXT("Silent motor return"),2.3); break;
+		case 34: E.Settings.Master=0.f; Mark(TEXT("Master mute"),1.5); break;
+		default: return Finish(World);
+		}
+	}
+};
+
+void StartSoundReview(APracticeGameMode* Mode)
+{
+	auto Test=MakeShared<FFlintSoundReview>();
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float)
+	{
+		if (World==Mode->GetWorld()) Test->Tick(*World);
+	});
+}
+#endif

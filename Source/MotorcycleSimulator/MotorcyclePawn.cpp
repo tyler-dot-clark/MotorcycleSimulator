@@ -7,6 +7,7 @@
 #include "CountyDestinations.h"
 #include "EngineBench.h"
 #include "EngineVoice.h"
+#include "FlintEnvironment.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
 #include "RiderController.h"
@@ -68,6 +69,7 @@ void AMotorcyclePawn::BeginPlay()
 
 void AMotorcyclePawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	Environment.Reset();
 	UE_LOG(LogTemp,Display,TEXT("Timing20 pawn activeWallSec=%.6f maxWallMs=%.3f"),ActiveWallSeconds,MaxWallFrame*1000.);
 #if WITH_DEV_AUTOMATION_TESTS
 	if (Bench) Bench->Clock.Report(TEXT("Neutral"));
@@ -78,6 +80,19 @@ void AMotorcyclePawn::EndPlay(const EEndPlayReason::Type Reason)
 }
 
 int32 AMotorcyclePawn::VoiceCallbacks() const { return Voice->RenderCount(); }
+
+void AMotorcyclePawn::UpdateEnvironment(bool bHardMute)
+{
+	if (!bCounty || !GetWorld()->AllowAudioPlayback()) return;
+	const auto* Rider=Cast<ARiderController>(GetController());
+	if (!Rider || !Rider->Experience) return;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (FParse::Param(FCommandLine::Get(),TEXT("SoundBefore"))) return;
+#endif
+	const auto& E=*Rider->Experience;
+	if (!Environment) Environment=MakeShared<FFlintEnvironment>();
+	Environment->Update(*this,E.Settings.Master*E.Settings.Environment,E.WorldAudible(),bHardMute);
+}
 
 void AMotorcyclePawn::Tick(float DeltaSeconds)
 {
@@ -93,7 +108,16 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 #if WITH_DEV_AUTOMATION_TESTS
 		if (Bench) Bench->Clock.Pause();
 #endif
-		Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f);
+		const auto* E=Rider->Experience.Get();
+		bool bMenu=E && E->Enabled() && E->IsOpen() && !E->IsTitle();
+#if WITH_DEV_AUTOMATION_TESTS
+		bMenu &= !FParse::Param(FCommandLine::Get(),TEXT("SoundBefore"));
+#endif
+		if (bMenu)
+			Voice->HoldForMenu(Ride->IsManual() ? EngineVoice::PhaseOf(Ride->Shaft()) : EVoicePhase::Running,
+				Ride->AudioVolume()*E->Settings.Master*E->Settings.Motor,uint32(ResetCount));
+		else Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f,false,0,0,0.f,0.f,uint32(ResetCount));
+		UpdateEnvironment(!bMenu);
 		return;
 	}
 	// Independent monotonic, unscaled measurement. Fixed-rate tests deliberately
@@ -161,6 +185,8 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		HeadYaw = HeadPitch = RearBlend = 0.f;
 		Course.Reset();
 		++ResetCount;
+		if (bTravel && Rider->Experience) Rider->Experience->TravelApplied();
+		UpdateEnvironment();
 		ViewIndex = 0;
 		UpdateView(0.f, 0.f);
 		return;
@@ -206,6 +232,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	}
 	else if (bFlint) UpdateRoad();
 	UpdateView(DeltaSeconds, TravelCm);
+	UpdateEnvironment();
 }
 
 const FCountyPosition& AMotorcyclePawn::CountyPosition() const { return Ride->CountyPose; }
@@ -346,7 +373,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 			Gain*=Mix.Master*Mix.Motor;
 		}
 		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial,
-			Gear, Controls.bValid ? Controls.Clutch : 0.f, Ride->GetSignedSpeedKmh() / 3.6f);
+			Gear, Controls.bValid ? Controls.Clutch : 0.f, Ride->GetSignedSpeedKmh() / 3.6f,uint32(ResetCount));
 	}
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);

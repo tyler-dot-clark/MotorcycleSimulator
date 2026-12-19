@@ -84,12 +84,18 @@ namespace RideMenuUI
 	static constexpr FLevel Mix[]={
 		{TEXT("Master volume"),&FPlayerPreferences::Master,0,1,.05f,TEXT("%")},
 		{TEXT("Engine"),&FPlayerPreferences::Motor,0,1,.05f,TEXT("%")},
-		{TEXT("Menu sounds"),&FPlayerPreferences::Interface,0,1,.05f,TEXT("%")}
+		{TEXT("Menu sounds"),&FPlayerPreferences::Interface,0,1,.05f,TEXT("%")},
+		{TEXT("Music"),&FPlayerPreferences::Music,0,1,.05f,TEXT("%")},
+		{TEXT("Environment"),&FPlayerPreferences::Environment,0,1,.05f,TEXT("%")}
 	};
 	static constexpr const TCHAR* MixHelp[]={
 		TEXT("Adjust all sound levels together."), TEXT("Set the motorcycle engine volume."),
-		TEXT("Control navigation and selection sounds.")
+		TEXT("Control navigation and selection sounds."),
+		TEXT("Set music volume on the title screen, pause menu and map."),
+		TEXT("Set the volume of the surroundings and road sounds.")
 	};
+	static_assert(UE_ARRAY_COUNT(Mix)==UE_ARRAY_COUNT(MixHelp));
+	int32 EngineMixRow() { return int32(UE_ARRAY_COUNT(Mix)); }
 	using FGraphics=CountyGraphics::FSettings;
 	struct FDisplay
 	{
@@ -212,6 +218,8 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 	{
 		const auto& L=Page==EPage::Audio ? Mix[Selected] : Controls[Selected];
 		if(!L.Member) P.bInvert=!P.bInvert;
+		else if(Page==EPage::Audio)
+			P.*L.Member=float(FMath::Clamp(FMath::RoundToInt(P.*L.Member*20.f)+Direction,0,20)/20.0);
 		else P.*L.Member=FMath::Clamp(P.*L.Member+L.Step*Direction,L.Min,L.Max);
 	}
 }
@@ -263,7 +271,7 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		Selected=0;
 	}
 	else if(Page==EPage::Controls && Selected==9) Prompt=EPrompt::Restore;
-	else if(Page==EPage::Audio && Selected==UE_ARRAY_COUNT(RideMenuUI::Mix))
+	else if(Page==EPage::Audio && Selected==RideMenuUI::EngineMixRow())
 	{
 		Page=EPage::EngineMix;
 		Selected=0;
@@ -336,7 +344,7 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		if(Prompt!=EPrompt::None) { Prompt=EPrompt::None; bConfirm=false; }
 		else if(Page==EPage::Main) return ERideChoice::Resume;
 		else if(Page==EPage::Layout) { Page=EPage::Controls; Selected=8; }
-		else if(Page==EPage::EngineMix) { Page=EPage::Audio; Selected=UE_ARRAY_COUNT(Mix); }
+		else if(Page==EPage::EngineMix) { Page=EPage::Audio; Selected=RideMenuUI::EngineMixRow(); }
 		else
 		{
 			Selected=Page==EPage::Bike ? 4 : Page==EPage::Controls ? 5 : Page==EPage::Graphics ? 6 : 7;

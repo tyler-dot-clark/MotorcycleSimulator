@@ -10,6 +10,7 @@ class UCanvas;
 namespace RideMenuUI
 {
 	const TCHAR* Button(FKey Key);
+	int32 EngineMixRow();
 }
 
 enum class ERideChoice : uint8 { None, Resume, Map, Recover, Home, Title, Exit };
@@ -24,6 +25,7 @@ struct FRideMenu
 	int32 GetSelection() const { return Selected; }
 
 private:
+	friend class FPlayerExperience;
 	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout, EngineMix };
 	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix };
 	EPage Page=EPage::Main;

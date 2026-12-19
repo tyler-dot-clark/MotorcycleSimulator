@@ -1,50 +1,20 @@
 #include "PlayerExperience.h"
 #include "AssistedRide.h"
 #include "CanvasItem.h"
-#include "Components/AudioComponent.h"
 #include "CountyLoading.h"
 #include "CountyMap.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/HUD.h"
-#include "Kismet/GameplayStatics.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
-#include "Sound/SoundWaveProcedural.h"
 #include "Styling/CoreStyle.h"
-
-namespace
-{
-	constexpr int32 MenuSampleRate=24000;
-	USoundWaveProcedural* Wave()
-	{
-		auto* Sound=NewObject<USoundWaveProcedural>();
-		Sound->SetSampleRate(MenuSampleRate);
-		Sound->NumChannels=1;
-		Sound->Duration=INDEFINITELY_LOOPING_DURATION;
-		Sound->bProcedural=true;
-		return Sound;
-	}
-}
 
 void FPlayerExperience::Shutdown()
 {
+	Cues.Reset();
+	MenuMusic.Reset();
 	Save();
-}
-
-void FPlayerExperience::Play(bool bAccept)
-{
-	if (!GEngine || !GEngine->UseSound() || Settings.Master*Settings.Interface<=0.f) return;
-	auto* Sound=Wave();
-	TArray<int16> Samples;
-	for (int32 I=0;I<MenuSampleRate/10;++I)
-	{
-		const float T=I/float(MenuSampleRate),P=T*UE_TWO_PI*(bAccept ? 660 : 445);
-		Samples.Add(int16(5400.f*(FMath::Sin(P)+.24f*FMath::Sin(P*2.02f))*FMath::Min(1.f,T*1300)*FMath::Exp(-T*(bAccept ? 48 : 95))));
-	}
-	Sound->QueueAudio((const uint8*)Samples.GetData(),Samples.Num()*2);
-	if (auto* Audio=UGameplayStatics::SpawnSound2D(PC,Sound,Settings.Master*Settings.Interface))
-		Audio->FadeOut(.12f,0.f);
 }
 
 bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike)

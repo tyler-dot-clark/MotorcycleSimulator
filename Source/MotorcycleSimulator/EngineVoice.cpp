@@ -8,6 +8,7 @@
 #include <atomic>
 
 #include "AudioV2Player.h"
+#include "FlintWorldFade.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio.h"
@@ -18,7 +19,7 @@
 #include "Misc/Paths.h"
 #endif
 
-// One atomic publication per frame. No UObject or queued game-thread work in the generator.
+// Single game-thread writer. The renderer samples once per audio block.
 struct FEngineVoiceFeed
 {
 	EngineVoice::FRecording Recording;
@@ -34,26 +35,71 @@ struct FEngineVoiceFeed
 		VoiceMix.store(EngineVoice::FAudioV2Player::Encode(Settings), std::memory_order_relaxed);
 	}
 	std::atomic<uint64> Command{0};
+	std::atomic<uint64> Context{0};
+	std::atomic<uint32> Revision{0};
 	std::atomic<int32> Buffers{0};
 
+	struct FSnapshot
+	{
+		uint64 Command = 0;
+		uint32 Reset = 0;
+		bool bMenu = false;
+	};
+
+	// Preserve all shaft bits and pair the menu flag and reset generation with
+	// the right frame. Never wait on a producer. If interrupted, keep one
+	// more block of the last complete snapshot. Atomics are seq_cst here.
+	void Publish(uint64 Packed, uint32 Reset, bool bMenu)
+	{
+		++Revision;
+		Command.store(Packed);
+		Context.store((uint64(Reset) << 1) | uint64(bMenu));
+		++Revision;
+	}
+
+	void Read(FSnapshot& Snapshot) const
+	{
+		const uint32 Before = Revision.load();
+		const uint64 Packed = Command.load();
+		const uint64 Flags = Context.load();
+		if (!(Before & 1) && Before == Revision.load())
+			Snapshot = {Packed, uint32(Flags >> 1), (Flags & 1) != 0};
+	}
+
+	static uint64 LevelBits(float Volume)
+	{
+		return FMath::IsFinite(Volume) ? uint64(FMath::RoundToInt(FMath::Clamp(Volume * 1000.f, 0.f, 1000.f))) << 48 : 0;
+	}
+
+	void Hold(EVoicePhase Phase, float Volume, uint32 Reset)
+	{
+		const uint64 Last = Command.load();
+		if (Phase != EVoicePhase((Last >> 26) & 7) || uint32(Context.load() >> 1) != Reset)
+		{
+			// Emergency kill, park or reset during a menu. Do not synthesize
+			// a switch sound or queue the old running state for resume.
+			Publish(uint64(EVoicePhase::Paused) << 26, Reset, true);
+		}
+		else Publish((Last & ~(1023ull << 48)) | LevelBits(Volume), Reset, true);
+	}
+
 	void Send(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume, bool bCut = false,
-		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f)
+		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f, uint32 Reset = 0)
 	{
 		auto Pack = [](float Value, float Maximum)
 		{
 			return FMath::IsFinite(Value) ? uint64(FMath::RoundToInt(FMath::Clamp(Value, 0.f, Maximum))) : 0ull;
 		};
 		const uint64 Speed = Pack(Rpm, 20000.f);
-		const uint64 Level = Pack(Volume * 1000.f, 1000.f);
 		// The low five bits of the cut count preserve a short cut that begins and ends
 		// between mixer buffers. Multiple missed cuts coalesce, never queue a burst.
 		// RPM needs 15 bits. Carry motion with the same gear and lever snapshot
 		// so a shift cannot observe a stale speed. Ignore sub-centimetre/s jitter.
 		const bool bMoving = !(FMath::Abs(RoadMps) < .01f);
-		Command.store(Speed | (uint64(bMoving) << 15) | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
+		Publish(Speed | (uint64(bMoving) << 15) | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
 			| (uint64(FMath::Clamp(Gear,0,6)) << 29) | (Pack(Clutch * 31.f,31.f) << 43)
-			| (Pack(1000.f + Load * 1000.f, 2000.f) << 32) | (Level << 48)
-			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), std::memory_order_relaxed);
+			| (Pack(1000.f + Load * 1000.f, 2000.f) << 32) | LevelBits(Volume)
+			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), Reset, false);
 	}
 };
 
@@ -88,6 +134,8 @@ namespace EngineVoice
 	{
 		TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> Feed;
 		const float Rate;
+		FEngineVoiceFeed::FSnapshot State;
+		FlintAudio::FWorldFade World;
 		FPlayback Playback;
 #if WITH_EDITOR
 		FPreviewPlayer Player;
@@ -104,8 +152,39 @@ namespace EngineVoice
 		uint32 LastCut = 0;
 		bool bCutting = false;
 		bool bSilent = true;
+		bool bInitialized = false;
+		bool bStarterExpired = false;
+		float LastSample = 0.f, ResetFrom = 0.f;
+		int32 ResetTail = 0;
+
+		void ResetSource()
+		{
+			// Clear previous-location filter tails, one-shots and resonator
+			// energy without restarting the world envelope or touching PCM.
+			World.ClearHistory();
+			// A live recovery can interrupt a full-amplitude exhaust pulse.
+			// Ease the final sample to zero over the new source's 4 ms attack.
+			ResetFrom = LastSample;
+			ResetTail = FMath::RoundToInt(.004f * Rate);
+			bStarterExpired = false;
+			Playback = {};
+			V2 = FAudioV2Player(Rate);
+#if WITH_EDITOR
+			Player = {};
+#endif
+			for (FMode* Mode : {&Chest,&Pipe,&Header,&Intake,&SnarlMode,&Bark,&Tick})
+				Mode->X = Mode->Y = 0.f;
+			Gain = Pressure = Breath = StrokeStrength = Air = Wind = DC = Floor = 0.f;
+			bSilent = true;
+		}
 
 	public:
+#if WITH_DEV_AUTOMATION_TESTS
+		bool HasTransient() const
+		{
+			return V2.Shift >= 0. || V2.Lever >= 0. || Playback.bCaught || Playback.bStopping || CutSeconds > 0.f;
+		}
+#endif
 #if WITH_EDITOR
 		float PreviewBlend() const { return Feed->bAudioV2 ? V2.Blend : Player.Blend; }
 #endif
@@ -114,7 +193,7 @@ namespace EngineVoice
 
 		FGenerator(TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> InFeed, float InRate)
 			: Feed(InFeed), Rate(FMath::Max(InRate, 8000.f)),
-			V2(Rate),
+			World(int32(Rate),true), V2(Rate),
 			Chest(Rate, 73.f, .016f), Pipe(Rate, 163.f, .008f), Header(Rate, 262.f, .0045f),
 			Intake(Rate, 420.f, .0028f), SnarlMode(Rate, 710.f, .0017f),
 			Bark(Rate, 1390.f, .00125f), Tick(Rate, 2610.f, .0011f),
@@ -124,10 +203,31 @@ namespace EngineVoice
 
 		virtual int32 OnGenerateAudio(float* Out, int32 Count) override
 		{
-			const uint64 Cmd = Feed->Command.load(std::memory_order_relaxed);
+			const auto Old = State;
+			Feed->Read(State);
+			const uint64 Cmd = State.Command;
 			const float NewRpm = float(Cmd & 0x7fff);
 			const float NewThrottle = .001f * float((Cmd >> 16) & 1023);
 			const auto Phase = EVoicePhase((Cmd >> 26) & 7);
+			const bool bResume = Old.bMenu && !State.bMenu;
+			const bool bReset = bInitialized && Old.Reset != State.Reset;
+			bInitialized = true;
+			if (bReset) ResetSource();
+			// Diagnostic hard pauses keep the original short gain ramp. A
+			// title return from map/pause must never reopen a hidden world.
+			if (State.bMenu || Phase != EVoicePhase::Paused) World.SetAudible(!State.bMenu);
+			if (Phase != EVoicePhase::Cranking) bStarterExpired = false;
+			if (bResume)
+			{
+				// Input gates can clear a held lever. Prime the event detector
+				// with the new controls instead of emitting a false release.
+				V2.PreviousGear = -1;
+				LastCut = uint32(Cmd >> 59);
+				bCutting = false;
+				CutSeconds = ReturnKick = 0.f;
+				if (Phase == EVoicePhase::Killed || Phase == EVoicePhase::Stopped)
+					Playback.Select(EVoicePhase::Paused);
+			}
 			Playback.Select(Phase);
 			// Bits 43–47 are lever position, outside the 11-bit signed-load encoding.
 			const float NewLoad = .001f * float((Cmd >> 32) & 0x7ff) - 1.f;
@@ -156,7 +256,9 @@ namespace EngineVoice
 			for (int32 I = 0; I < Count; ++I)
 			{
 				// Smooth control changes independently of game frame rate. Fade before stopping.
-				const float NewGain = Playback.HasSound() ? Volume : 0.f;
+				// A frozen cranking command cannot extend the starter indefinitely.
+				if (State.bMenu && Phase == EVoicePhase::Cranking && Playback.Time >= .30) bStarterExpired = true;
+				const float NewGain = Playback.HasSound() && !bStarterExpired ? Volume : 0.f;
 				Gain += (NewGain - Gain) * (200.f / Rate);
 				if (NewGain == 0.f && Gain < .00001f)
 				{
@@ -164,7 +266,11 @@ namespace EngineVoice
 					bSilent = true;
 					Playback.Last = Playback.From = 0.f;
 					// Muted events must not play late when the level is restored.
-					if (Volume == 0.f) Playback.Select(EVoicePhase::Paused);
+					if (Volume == 0.f)
+					{
+						if (Phase == EVoicePhase::Cranking) bStarterExpired = true;
+						Playback.Select(EVoicePhase::Paused);
+					}
 					FMemory::Memzero(Out + I, (Count - I) * sizeof(float));
 					break;
 				}
@@ -272,6 +378,13 @@ namespace EngineVoice
 #endif
 				Out[I] = Gain * Playback.Mix(Feed->Recording, Dry, Rpm, Throttle, Rate);
 			}
+			// Include recorded ignition, V2 events, fallback and silent blocks.
+			// In a settled ride Process is exactly unity.
+			for (int32 I = 0; I < Count; ++I)
+				Out[I] = World.Process(Out[I]);
+			for (int32 I = 0; I < Count && ResetTail > 0; ++I)
+				Out[I] = FMath::Lerp(Out[I], ResetFrom, float(--ResetTail) / FMath::RoundToInt(.004f * Rate));
+			if (Count) LastSample = Out[Count-1];
 #if WITH_DEV_AUTOMATION_TESTS
 			if (Feed->bAudioV2 && V2.Blend > .01f)
 				Feed->MixedRecording.store(true, std::memory_order_relaxed);
@@ -294,7 +407,7 @@ Audio::EAudioMixerStreamDataFormat::Type UEnginePulseWave::GetGeneratedPCMDataFo
 }
 
 void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
-	bool bCut, uint32 CutSerial, int32 Gear, float Clutch, float RoadMps)
+	bool bCut, uint32 CutSerial, int32 Gear, float Clutch, float RoadMps, uint32 ResetCount)
 {
 	if (!Wave)
 	{
@@ -326,7 +439,7 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Wave->bLooping = true;
 		Wave->bCanProcessAsync = true;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps);
+		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount);
 		Player = UGameplayStatics::SpawnSound2D(this, Wave);
 		return;
 	}
@@ -341,7 +454,14 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		}
 #endif
 	}
-	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps);
+	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount);
+}
+
+void UEngineVoice::HoldForMenu(EVoicePhase ShaftPhase, float Volume, uint32 ResetCount)
+{
+	if (!Wave) return;
+	if (Wave->Feed->bAudioV2) Wave->Feed->SetAudioV2(FAudioV2Settings::Get());
+	Wave->Feed->Hold(ShaftPhase, Volume, ResetCount);
 }
 
 int32 UEngineVoice::RenderCount() const
@@ -360,6 +480,7 @@ void UEngineVoice::EndPlay(const EEndPlayReason::Type Reason)
 #if WITH_DEV_AUTOMATION_TESTS
 namespace EngineVoice
 {
+#include "EngineMenuVerification.inl"
 #if WITH_EDITOR
 #include "AudioV2Verification.inl"
 
@@ -683,6 +804,7 @@ bool VerifyEngineVoice()
 	bOk &= EngineVoice::VerifyCoast(Folder);
 	bOk &= EngineVoice::VerifyIgnition(Folder, false);
 	bOk &= EngineVoice::VerifyIgnition(Folder, true);
+	bOk &= EngineVoice::VerifyMenuTransition();
 #if WITH_EDITOR
 	if (FParse::Param(FCommandLine::Get(), TEXT("MT07Compare")))
 		bOk &= FAudioV2Settings::IsRequested() ? EngineVoice::CompareAudioV2() : EngineVoice::ComparePreview();

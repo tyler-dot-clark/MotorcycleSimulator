@@ -1,6 +1,7 @@
 #pragma once
 #include "PlayerPreferences.h"
 #include "RideMenu.h"
+#include "FlintAtlasCues.h"
 
 class AHUD;
 class UCanvas;
@@ -19,6 +20,8 @@ public:
 	void Tick(float DeltaSeconds);
 	bool Input(const FInputKeyEventArgs& Event);
 	bool IsOpen() const { return Screen!=EScreen::Ride; }
+	bool WorldAudible() const { return Screen==EScreen::Ride && !bAwaitingArrival; }
+	void TravelApplied();
 	bool IsTitle() const { return Screen==EScreen::Title; }
 	bool Enabled() const { return bEnabled; }
 	bool IsPad() const { return bPad; }
@@ -35,6 +38,18 @@ public:
 	void DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike);
 	static bool WantsTitle();
 private:
+	friend struct FCountyMap;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend struct FAtlasVerification;
+	uint32 CueSerial=0;
+	uint32 CueEvents[int32(FlintAtlasCues::ECue::Resume)+1]={};
+	FlintAtlasCues::ECue LastCue=FlintAtlasCues::ECue::Step;
+#endif
+	bool bAwaitingArrival=false;
+	TSharedPtr<struct FFlintCueSession> Cues;
+	void InitCues();
+	void Play(FlintAtlasCues::ECue Sound);
+	void UpdateCues();
 	ARiderController* PC=nullptr;
 	bool bEnabled=false,bPad=false,bReady=false,bLost=false,bBack=false,bChord=false,bFromMenu=false;
 	bool bSetup=false,bDirty=false,bIntro=false,bExit=false,bCanSave=true;
@@ -47,9 +62,10 @@ private:
 	bool IsRideButton(const FKey& Key) const;
 	FKey Repeat,Stick;
 	FVector2D Direction=FVector2D::ZeroVector;
+	TSharedPtr<struct FFlintMenuSession> MenuMusic;
+	void UpdateMenuMusic();
 	void Open(EScreen Next);
-	void Navigate(FKey Key);
-	void Play(bool bAccept);
+	void Navigate(FKey Key,bool bRepeating=false);
 	void Save();
 	void Title(AMotorcyclePawn& Bike,float Dt);
 };

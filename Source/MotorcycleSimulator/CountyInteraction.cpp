@@ -200,6 +200,34 @@ bool FCountyMap::Back(bool bClose)
 
 bool FCountyMap::Input(ARiderController& PC,const FInputKeyEventArgs& Event)
 {
+	// A true return requests a close. The actual screen transition owns
+	// that sound. For everything else compare the accepted picker result.
+	if (Event.Event!=IE_Pressed && !(Event.Event==IE_Released && Event.Key==EKeys::LeftMouseButton))
+		return DispatchInput(PC,Event);
+	const int32 Pin=Selected;
+	const bool Confirm=bConfirm,AcceptChoice=bAccept,Departing=bDeparting;
+	const bool Overlay=bOverlay,Reduced=bReduced;
+	const FVector2D Center=Target;
+	const double Scale=TargetScale;
+	if (DispatchInput(PC,Event)) return true;
+	auto& Player=*PC.Experience;
+	using C=FlintAtlasCues::ECue;
+	const FKey K=Event.Key;
+	if (!Departing && bDeparting) Player.Play(C::Travel);
+	else if (Confirm!=bConfirm) Player.Play(bConfirm ? C::Choose : C::Cancel);
+	else if (bConfirm && AcceptChoice!=bAccept) Player.Play(C::Step);
+	else if (K==EKeys::Gamepad_FaceButton_Top || K==EKeys::Y || K==EKeys::Gamepad_FaceButton_Left || K==EKeys::X)
+	{
+		if (Pin!=Selected || !Center.Equals(Target,.001) || !FMath::IsNearlyEqual(Scale,TargetScale,1.e-6))
+			Player.Play(C::Recenter);
+	}
+	else if (Pin!=Selected) Player.Play(Selected==INDEX_NONE ? C::Cancel : C::Focus);
+	else if (Overlay!=bOverlay || Reduced!=bReduced) Player.Play(C::Step);
+	return false;
+}
+
+bool FCountyMap::DispatchInput(ARiderController& PC,const FInputKeyEventArgs& Event)
+{
 	if (bDeparting) return false;
 	const FKey K=Event.Key;
 	const auto& List=CountyDestinations();
@@ -361,5 +389,6 @@ bool FCountyMap::Advance(ARiderController& PC,float Dt)
 	// view, with no keys, analog commands or pending confirmation carried over.
 	ClearInput();
 	Error=TEXT("Parking unavailable. Choose another destination.");
+	PC.Experience->Play(FlintAtlasCues::ECue::Reject);
 	return false;
 }

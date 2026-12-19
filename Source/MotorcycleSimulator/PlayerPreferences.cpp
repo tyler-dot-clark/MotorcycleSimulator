@@ -34,6 +34,7 @@ void FPlayerPreferences::ResetControls()
 	Motor=Mix.Motor;
 	Interface=Mix.Interface;
 	Environment=Mix.Environment;
+	Music=Mix.Music;
 }
 
 bool FPlayerPreferences::Save() const
@@ -41,6 +42,7 @@ bool FPlayerPreferences::Save() const
 	auto Object=MakeShared<FJsonObject>();
 	Object->SetNumberField(TEXT("version"),1);
 	for (const auto& O:PlayerOptions) Object->SetNumberField(O.Key,this->*O.Member);
+	Object->SetNumberField(TEXT("music"),Music);
 	Object->SetBoolField(TEXT("invert"),bInvert);
 	TArray<TSharedPtr<FJsonValue>> Keys;
 	for (const auto& Button:Buttons) Keys.Add(MakeShared<FJsonValueString>(Button.ToString()));
@@ -68,6 +70,12 @@ bool FPlayerPreferences::Load()
 	{
 		if (!Object->TryGetNumberField(O.Key,Value) || !FMath::IsFinite(Value) || float(Value)<O.Min || float(Value)>O.Max) return false;
 		Candidate.*O.Member=float(Value);
+	}
+	// Existing version 1 profiles have no music key. Keep their other options.
+	if (Object->HasField(TEXT("music")))
+	{
+		if (!Object->TryGetNumberField(TEXT("music"),Value) || !FMath::IsFinite(Value) || Value<0. || Value>1.) return false;
+		Candidate.Music=static_cast<float>(Value);
 	}
 	TArray<FString> Names;
 	if (!Object->TryGetStringArrayField(TEXT("layout"),Names) || Names.Num()!=Candidate.Buttons.Num()) return false;

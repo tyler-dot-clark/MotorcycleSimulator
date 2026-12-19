@@ -26,8 +26,8 @@ struct FLiveVerification
 	FVector At=FVector::ZeroVector;
 	FTransform Safe,Rest;
 	const bool Cockpit=FParse::Param(FCommandLine::Get(),TEXT("LiveCockpit"));
-	// Menu cues use plain procedural waves. Sample before input and long
-	// after the click ends. The engine owns a distinct UEnginePulseWave.
+	// Only the discarded constant wind loop used a plain procedural wave.
+	// Engine, environment, score and cues use dedicated generator classes.
 	static int32 BackgroundSources()
 	{
 		int32 Count=0;
@@ -121,7 +121,7 @@ struct FLiveVerification
 				if (Steps<240) return;
 				UE_LOG(LogTemp,Display,TEXT("CockpitQA mph=%d steps=%d titleAir=%d rideAir=%d xyz=%s"),
 					R.GetDisplaySpeedMph(),Steps,TitleSources,BackgroundSources(),*P.ToString());
-				Check(TitleSources==0 && BackgroundSources()==0,TEXT("no steady procedural background"));
+				Check(TitleSources==0 && BackgroundSources()==0,TEXT("no legacy wind loop"));
 				Check(R.CanCredit() && R.GetDisplaySpeedMph()>=60,TEXT("moving on Hurricane Creek"));
 				Shot(Steps);
 				Rest=Bike.GetActorTransform();

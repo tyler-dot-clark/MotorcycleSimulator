@@ -609,6 +609,12 @@ void APracticeGameMode::StartPlay()
 	}
 	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("SoundReview")))
+		{
+			extern void StartSoundReview(APracticeGameMode*);
+			StartSoundReview(this);
+			return;
+		}
 #if WITH_EDITOR
 		if (FParse::Param(FCommandLine::Get(),TEXT("AtlasSurvey")))
 		{

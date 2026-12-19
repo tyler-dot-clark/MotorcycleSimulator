@@ -6,6 +6,7 @@
 #include "CountyMap.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "FlintCueWave.h"
 #include "HAL/PlatformMemory.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
@@ -25,6 +26,7 @@ struct FAtlasVerification
 	using V=FVector2D;
 	int32 Phase=0,Checks=0,Resets=0;
 	uint64 Steps=0;
+	uint32 BeforeCue=0,Arrivals=0,Departures=0,Rejections=0;
 	float Wait=.05f;
 	double ColdAt=0.,TimingAt=0.,BeforeScale=0.;
 	TArray<double> Samples;
@@ -150,6 +152,13 @@ struct FAtlasVerification
 		auto Release=[&](FKey K){ Send(K,IE_Released,0.f); };
 		auto Axis=[&](FKey K,float Value){ Send(K,IE_Axis,Value); };
 		auto Tap=[&](FKey K){ Press(K); Release(K); };
+		using Sound=FlintAtlasCues::ECue;
+		auto Cue=[&](Sound Expected)
+		{
+			Check(E.CueSerial==BeforeCue+1 && E.LastCue==Expected,TEXT("one matching accepted cue"));
+			BeforeCue=E.CueSerial;
+		};
+		auto Quiet=[&](){ Check(E.CueSerial==BeforeCue,TEXT("no cue for a hold or unchanged action")); };
 		auto Shot=[&](const TCHAR* Name)
 		{
 			const int32 Loaded=Atlas.Imagery ? Atlas.Imagery->Resident() : 0;
@@ -172,6 +181,7 @@ struct FAtlasVerification
 		{
 		case 0:
 			if (E.IsTitle() && !E.Ready()) return;
+			Check(VerifyFlintCues(),TEXT("bounded cue mix and mute"));
 			if (E.IsTitle()) Tap(A);
 			Check(E.Enabled() && E.Screen==Screen::Ride && Bike->IsCounty(),TEXT("player startup"));
 			Wait=1.4f;
@@ -206,10 +216,14 @@ struct FAtlasVerification
 			Original=Bike->GetActorTransform();
 			Resets=Bike->GetResetCount();
 			Steps=Ride.Clock.Total.Executed;
+			BeforeCue=E.CueSerial;
 			Press(Back);
+			Quiet();
 			Check(E.Screen==Screen::Ride,TEXT("Back waits for release"));
 			ColdAt=FPlatformTime::Seconds();
 			Release(Back);
+			Cue(Sound::MapOpen);
+			Check(!E.WorldAudible(),TEXT("map hides world audio"));
 			Check(PC->IsMapOpen() && E.IsPad(),TEXT("Back opens atlas"));
 			Wait=0.f;
 			break;
@@ -231,7 +245,9 @@ struct FAtlasVerification
 			Shot(TEXT("Atlas22Medium"));
 			break;
 		case 6:
+			Quiet();
 			Tap(EKeys::O);
+			Cue(Sound::Step);
 			Check(!Atlas.bOverlay && !E.IsPad(),TEXT("raw imagery"));
 			break;
 		case 7:
@@ -240,7 +256,11 @@ struct FAtlasVerification
 			break;
 		case 8:
 			Tap(EKeys::O);
+			Cue(Sound::Step);
 			Tap(X);
+			Cue(Sound::Recenter);
+			Tap(X);
+			Quiet();
 			Wait=1.45f;
 			break;
 		case 9:
@@ -258,19 +278,25 @@ struct FAtlasVerification
 			Move(Center+V(48.,93.));
 			Tap(Mouse);
 			Check(Atlas.Selected==INDEX_NONE,TEXT("empty click"));
-			Move(Atlas.Pins[0]); Tap(Mouse);
+			Move(Atlas.Pins[0]); Press(Mouse);
+			Quiet();
+			Release(Mouse);
+			Cue(Sound::Focus);
 			Check(Atlas.Selected==0 && !Atlas.bConfirm,TEXT("pointer focuses pin"));
 			Wait=.85f;
 			break;
 		case 11:
 			Check(Atlas.Action.bIsValid,TEXT("action area"));
 			Move(Atlas.Action.GetCenter()); Tap(Mouse);
+			Cue(Sound::Choose);
 			Check(Atlas.bConfirm && !Atlas.bAccept,TEXT("pointer action defaults cancel"));
 			break;
 		case 12:
 			Move(Atlas.Cancel.GetCenter()); Tap(Mouse);
+			Cue(Sound::Cancel);
 			Check(!Atlas.bConfirm && Atlas.Selected==0 && Frozen(),TEXT("pointer cancellation"));
 			Tap(EKeys::Escape);
+			Cue(Sound::Cancel);
 			Move(Center+V(95.,-60.));
 			Anchor=View.Unproject(Center+V(95.,-60.));
 			BeforeScale=View.Scale;
@@ -284,7 +310,9 @@ struct FAtlasVerification
 			Move(Center+V(72.,20.)); Release(Mouse);
 			Check(View.Center.X<Before.X-40./View.Scale && Atlas.Selected==INDEX_NONE,TEXT("mouse drag pan"));
 			Tap(EKeys::MouseScrollDown);
+			Quiet();
 			Tap(EKeys::F6);
+			Cue(Sound::Step);
 			Check(Atlas.bReduced,TEXT("reduced motion"));
 			Before=View.Center;
 			Tap(EKeys::Left); Tap(EKeys::Up);
@@ -294,10 +322,12 @@ struct FAtlasVerification
 			Tap(EKeys::Equals);
 			Check(View.Scale>BeforeScale,TEXT("keyboard zoom in"));
 			Tap(EKeys::Hyphen);
+			Quiet();
 			Check(FMath::IsNearlyEqual(View.Scale,BeforeScale,.001),TEXT("keyboard zoom out"));
 			Tap(EKeys::X); Tap(EKeys::Y);
 			Check(View.Center.Equals(View.ToMetres(Original.GetLocation()),.01),TEXT("keyboard recenter"));
 			Tap(EKeys::Gamepad_RightThumbstick);
+			BeforeCue=E.CueSerial;
 			Check(!Atlas.bReduced,TEXT("normal motion"));
 			// Hold the simulated axes through both trigger tests without a
 			// live controller publishing a conflicting sample mid-gesture.
@@ -319,6 +349,7 @@ struct FAtlasVerification
 			Axis(LT,0);
 			PC->bReplayPadAxes=false;
 			Check(View.Scale<BeforeScale,TEXT("trigger zoom out"));
+			Quiet();
 			Tap(Y); Tap(A);
 			Check(Atlas.Selected==0,TEXT("nearest focus"));
 			Tap(Left);
@@ -329,6 +360,7 @@ struct FAtlasVerification
 			for (int32 I=0;I<Places.Num();++I)
 			{
 				Tap(RB);
+				Check(E.LastCue==Sound::Focus,TEXT("bumper focus cue"));
 				Check(Atlas.Selected==I,TEXT("bumper cycle"));
 			}
 			Tap(RB); Tap(LB);
@@ -381,14 +413,23 @@ struct FAtlasVerification
 			PC->bReplayPadAxes=false;
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest pan start=%.2f end=%.2f scale=%.3f frozen=%d steps=%lld"),Before.X,View.Center.X,View.Scale,Frozen(),int64(Ride.Clock.Total.Executed-Steps));
 			Check(View.Center.X>Before.X+View.Size.X/View.Scale && Frozen(),TEXT("pan without simulation progress"));
+			BeforeCue=E.CueSerial;
 			Tap(EKeys::M);
+			Cue(Sound::MapClose);
 			Check(!E.IsOpen(),TEXT("map returns to ride"));
-			Tap(Start); Tap(Down); Tap(A);
+			Tap(Start); Cue(Sound::PauseIn);
+			Tap(Left); Quiet();
+			Tap(Down); Cue(Sound::Step);
+			Tap(A); Cue(Sound::MapOpen);
 			Check(PC->IsMapOpen(),TEXT("pause map"));
 			Tap(B);
+			Cue(Sound::MapClose);
+			Check(!E.WorldAudible(),TEXT("pause stays hidden after atlas"));
 			Check(E.Screen==Screen::Pause && E.Menu.GetSelection()==1,TEXT("return to map row"));
 			Tap(B);
+			Cue(Sound::Resume);
 			Tap(EKeys::M);
+			Cue(Sound::MapOpen);
 			PC->bReplayPadAxes=true;
 			Press(EKeys::W); Axis(RT,.95f); Axis(LT,.85f);
 			Tap(EKeys::M);
@@ -424,12 +465,17 @@ struct FAtlasVerification
 			Shot(TEXT("Atlas22Card"));
 			break;
 		case 27:
+			BeforeCue=E.CueSerial;
 			Press(A);
+			Cue(Sound::Choose);
 			Check(Atlas.bConfirm && !Atlas.bAccept,TEXT("controller confirmation defaults cancel"));
-			Tap(Right);
+			Tap(Left); Quiet();
+			Tap(Right); Cue(Sound::Step);
+			Tap(Right); Quiet();
 			Press(A); Send(A,IE_Repeat,1.f); Release(A);
+			Quiet();
 			Check(Atlas.bConfirm && Atlas.bAccept && !Bike->HasPendingTravel(),TEXT("held A cannot accept"));
-			Tap(Left); Tap(A);
+			Tap(Left); Cue(Sound::Step); Tap(A); Cue(Sound::Cancel);
 			Check(!Atlas.bConfirm && Atlas.Selected==1 && Frozen(),TEXT("decline preserves original state"));
 			Tap(EKeys::Enter); Tap(EKeys::Right); Tap(EKeys::Escape);
 			Check(!Atlas.bConfirm && Atlas.Selected==1,TEXT("keyboard cancels modal"));
@@ -440,6 +486,7 @@ struct FAtlasVerification
 			Shot(TEXT("Atlas22Confirm"));
 			break;
 		case 29:
+			BeforeCue=E.CueSerial;
 			Press(Back); Press(B); Release(B); Release(Back);
 			break;
 		case 30:
@@ -447,6 +494,7 @@ struct FAtlasVerification
 			Tap(EKeys::K);
 			break;
 		case 31:
+			Quiet();
 			Check(Atlas.bConfirm && PC->Events.Delivered[3]==2 && Frozen(),TEXT("keyboard kill priority"));
 			Tap(B); Tap(B);
 			Check(PC->IsMapOpen() && Atlas.Selected==INDEX_NONE,TEXT("dismiss modal then card"));
@@ -459,7 +507,10 @@ struct FAtlasVerification
 			break;
 		case 32:
 			Check(Frozen() && Atlas.Selected==1,TEXT("selected tower after reconnect"));
-			Tap(A); Tap(Right); Press(A); Press(LB);
+			BeforeCue=E.CueSerial;
+			Tap(A); Cue(Sound::Choose); Tap(Right); Cue(Sound::Step);
+			Press(A); Cue(Sound::Travel); Press(LB); Quiet();
+			Check(!E.WorldAudible(),TEXT("departure keeps world hidden"));
 			Check(E.Screen==Screen::Map && !Atlas.bConfirm && !Bike->HasPendingTravel(),TEXT("departure easing"));
 			Wait=.14f;
 			Phase=38;
@@ -471,6 +522,8 @@ struct FAtlasVerification
 			return;
 		case 33:
 		{
+			Cue(Sound::Arrive);
+			Check(E.WorldAudible(),TEXT("arrival after reset restores audio"));
 			const auto& Pos=Bike->CountyPosition();
 			const double Error=(View.ToMetres(Bike->GetActorLocation())-V(Places[1].Point)).Size();
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest arrival id=%s error_m=%.4f gate=%d"),*Places[1].Id,Error,PC->IsAwaitingNeutral());
@@ -498,12 +551,21 @@ struct FAtlasVerification
 			break;
 		case 37:
 			Timing(TEXT("post-travel helmet"));
+			Departures=E.CueEvents[int32(Sound::Travel)];
+			Arrivals=E.CueEvents[int32(Sound::Arrive)];
+			Rejections=E.CueEvents[int32(Sound::Reject)];
 			Phase=39;
 			Wait=.3f;
 			return;
 		case 39:
 			Wait=0.f;
 			if (!RejectTest.Tick(*PC,*Bike,Dt)) return;
+			Check(E.CueEvents[int32(Sound::Travel)]==Departures+2 &&
+				E.CueEvents[int32(Sound::Arrive)]==Arrivals+1 &&
+				E.CueEvents[int32(Sound::Reject)]==Rejections+1 && E.LastCue==Sound::Arrive,
+				TEXT("two travel attempts, one reject, one arrival"));
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest cues=%u travel=%u rejected=%u arrived=%u"),
+				E.CueSerial,E.CueEvents[int32(Sound::Travel)],E.CueEvents[int32(Sound::Reject)],E.CueEvents[int32(Sound::Arrive)]);
 			Checks+=ReleaseTest.Checks+RejectTest.Checks;
 			bPassed &= RejectTest.bPassed;
 			return Finish();

@@ -49,6 +49,7 @@ public:
 	bool UsesCoupled() const { return Manual.bCoupled; }
 	bool IsFallen() const { return IsCrashed() || (UsesBalance() && Balance().bFallen); }
 	bool IsCrashed() const { return bDynamic && Crash.bCrashed; }
+	bool IsSlidingBody() const { return IsCrashed() && Crash.bSupported && !Crash.bSleeping && !Crash.bStranded; }
 	bool IsAirborne() const { return bDynamic && !Crash.bCrashed && !Crash.bStranded; }
 	bool IsStranded() const { return bDynamic && Crash.bStranded; }
 	bool IsOffRoad() const { return bLeftPavement; }
@@ -110,6 +111,7 @@ private:
 	friend class FRideTuning;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FLiveVerification;
+	friend struct FFlintSoundReview;
 #endif
 	float StepLive(double Dt,TConstArrayView<ERiderEvent> Edges);
 	void Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why);

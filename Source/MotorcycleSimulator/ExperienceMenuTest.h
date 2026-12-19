@@ -4,6 +4,9 @@
 #include "AudioV2Settings.h"
 #include "CountyGraphics.h"
 #include "CountyMap.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonSerializer.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
@@ -208,6 +211,28 @@ struct FExperienceMenuTest
 			Tap(B); Check(Paused(6),TEXT("return from graphics"));
 			Tap(Down); Tap(A); Tap(Left);
 			Check(FMath::IsNearlyEqual(P.Master,.95f),TEXT("master volume"));
+			Tap(Down,3); Tap(Left);
+			Check(FMath::IsNearlyEqual(P.Music,.75f),TEXT("lower menu music"));
+			Tap(Down); Tap(Left);
+			Check(FMath::IsNearlyEqual(P.Environment,.55f),TEXT("lower environment"));
+			Tap(Up,4);
+			Check(Paused(0),TEXT("return to master volume"));
+			const auto Adjusted=P;
+			constexpr float FPlayerPreferences::* Levels[]={&FPlayerPreferences::Master,&FPlayerPreferences::Motor,
+				&FPlayerPreferences::Interface,&FPlayerPreferences::Music,&FPlayerPreferences::Environment};
+			for (int32 Row=0;Row<5;++Row)
+			{
+				if (Row) Tap(Down);
+				Tap(Left,21);
+				Check(Paused(Row) && P.*Levels[Row]==0.f,TEXT("exact audio mute"));
+				Tap(Right,FMath::RoundToInt(Adjusted.*Levels[Row]*20.f));
+			}
+			Tap(Up,4);
+			Check(P==Adjusted,TEXT("independent group restoration"));
+			auto ControlsReset=P;
+			ControlsReset.ResetControls();
+			Check(ControlsReset.Music==P.Music && ControlsReset.Environment==P.Environment && ControlsReset.Master==P.Master,
+				TEXT("controls reset preserves sound mix"));
 			break;
 		}
 		case 16:
@@ -218,7 +243,7 @@ struct FExperienceMenuTest
 		case 17:
 			{
 				const auto Original=P;
-				Tap(Down,3); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Tap(Down,RideMenuUI::EngineMixRow()); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
 				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("preview mix defaults"));
 				Tap(Down); Tap(A);
 				Check(!FAudioV2Settings::Get().bEnabled,TEXT("original voice"));
@@ -245,7 +270,7 @@ struct FExperienceMenuTest
 			Shot(TEXT("Ride21AudioV2"));
 			break;
 		case 19:
-			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(Paused(3),TEXT("return from engine mix")); }
+			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(Paused(RideMenuUI::EngineMixRow()),TEXT("return from engine mix")); }
 			Tap(B); Check(Paused(7),TEXT("return from audio"));
 			Tap(Up,4); Tap(A); Tap(A);
 			Check(Paused(3),TEXT("return home defaults to cancel"));
@@ -267,6 +292,22 @@ struct FExperienceMenuTest
 			Check(Bike.CameraIndex()==0 && E.Screen==EScreen::Ride,TEXT("helmet ride restored"));
 			FPlayerPreferences Disk;
 			Check(Disk.Load() && Disk==P && FMath::IsNearlyEqual(P.Steering,1.05f) && FMath::IsNearlyEqual(P.Master,.95f),TEXT("saved preferences read back"));
+			// Exercise the pre-music v1 format using only the automation profile.
+			const FString Profile=FPaths::ProjectSavedDir()/TEXT("Automation/Player.json");
+			FString Json;
+			TSharedPtr<FJsonObject> Legacy;
+			if (FFileHelper::LoadFileToString(Json,*Profile) &&
+				FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Legacy) && Legacy.IsValid())
+			{
+				Legacy->RemoveField(TEXT("music"));
+				Json.Reset();
+				auto Expected=P;
+				Expected.Music=.8f;
+				Check(FJsonSerializer::Serialize(Legacy.ToSharedRef(),TJsonWriterFactory<>::Create(&Json)) &&
+					FFileHelper::SaveStringToFile(Json,*Profile) && Disk.Load() && Disk==Expected,TEXT("legacy mix defaults only music"));
+				Check(P.Save() && Disk.Load() && Disk==P,TEXT("restore automation profile"));
+			}
+			else Check(false,TEXT("read automation profile"));
 			UE_LOG(LogTemp,Display,TEXT("Ride21 menu %s checks=%d resets=%d steering=%.2f master=%.2f"),
 				bPassed ? TEXT("PASS") : TEXT("FAIL"),Checks,Bike.GetResetCount()-BeforeReset,P.Steering,P.Master);
 			return true;

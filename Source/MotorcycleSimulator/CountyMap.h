@@ -62,6 +62,7 @@ private:
 	void Focus(int32 Index);
 	void SelectTowards(FVector2D Direction);
 	void Choose();
+	bool DispatchInput(ARiderController& PC,const FInputKeyEventArgs& Event);
 	void Pointer(ARiderController& PC);
 	void Pan(FVector2D Delta);
 	bool bDrag=false,bMoved=false,bDeparting=false;

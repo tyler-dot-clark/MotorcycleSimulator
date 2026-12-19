@@ -49,6 +49,8 @@ public:
 #endif
 
 private:
+	TSharedPtr<class FFlintEnvironment> Environment;
+	void UpdateEnvironment(bool bHardMute=false);
 #if WITH_DEV_AUTOMATION_TESTS
 	TSharedPtr<struct FNeutralBench> Bench;
 #endif

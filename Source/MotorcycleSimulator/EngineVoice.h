@@ -28,7 +28,11 @@ class UEngineVoice final : public UActorComponent
 public:
 	// Rpm from the last completed step, throttle and volume 0..1, load -1 (overrun) to +1.
 	void UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
-		bool bCut = false, uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f);
+		bool bCut = false, uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f,
+		uint32 ResetCount = 0);
+	// Interactive map/pause only. Reuse the completed ride snapshot without
+	// advancing physics. A real kill still invalidates that snapshot.
+	void HoldForMenu(EVoicePhase ShaftPhase, float Volume, uint32 ResetCount);
 	int32 RenderCount() const;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 

@@ -1,0 +1,53 @@
+# Private, isolated game submix. No microphone or system capture.
+param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
+try {
+    if (Get-Process -Name MotorcycleSimulator,UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool -ErrorAction SilentlyContinue) {throw 'Close other instances before review.'}
+    $dir=Join-Path $root "Saved\AudioReview\$(Get-Date -Format yyyyMMdd-HHmmss-fff)-$Pass"
+    $save=Join-Path $dir 'Saved'
+    New-Item -ItemType Directory -Path $save | Out-Null
+    $log="$dir\Review.log"
+    Write-Host "Review $dir"
+    $options='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -CountyTest -SoundReview -AudioMixer -RenderOffscreen -windowed -ResX=1280 -ResY=720 -dx12 -noraytracing -nosplash -unattended -NoLiveCoding -nop4 -seconds=95 -ExecCmds="t.MaxFPS 60" -UserDir="'+$dir+'" -abslog="'+$log+'"'
+    # Unreal mutes unfocused game windows by default. This override belongs
+    # exclusively to the isolated capture process, never the user's launcher.
+    $options=$options.Replace('t.MaxFPS 60','t.MaxFPS 60,au.DisableAppVolume 1')
+    if ($Pass -ne 'Fallback') {
+        $id=[IO.File]::ReadAllText("$root\LocalBuilds\FlintCounty\Saved\EngineAudio\AudioV2Session.txt").Trim()
+        if ($id -cnotmatch '^[A-Za-z0-9_-]{1,64}$') {throw 'Invalid bank'}
+        $bank="EngineAudio\Review\$id\Bank"
+        $clips=@('EngineAudio\MT07-v1.wav',"$bank\v2.csv","$bank\Lever.wav","$bank\Shift.wav")
+        foreach ($row in Get-Content "$root\Saved\$bank\v2.csv") {
+            $slot=$row.Split(',')[0]
+            if ($slot -notmatch '^([1-9]|1[0-9]|2[0-4])$') {throw 'Unexpected slot'}
+            $clips+="$bank\$slot.wav"
+        }
+        if ($Pass -ne 'Before') { $clips+='MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav' }
+        foreach ($clip in $clips) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent "$save\$clip") -Force | Out-Null
+            [IO.File]::Copy("$root\Saved\$clip","$save\$clip",$false)
+        }
+        $options+=" -MT07AudioV2 -MT07Session=$id"
+    }
+    if ($Pass -eq 'Before') { $options+=' -SoundBefore -NoMenuMusic' }
+    if ($Pass -eq 'Max') { $options+=' -SoundMax' }
+    if ($Windows) {
+        $cwd=(Resolve-Path -LiteralPath $Windows).Path
+        $exe="$cwd\MotorcycleSimulator.exe"
+    } else {
+        if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
+        $exe="$Engine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+        $cwd=$root
+        $options='"'+$root+'\MotorcycleSimulator.uproject" '+$options+' -game'
+    }
+    $run=Start-Process -FilePath $exe -ArgumentList $options -WorkingDirectory $cwd -WindowStyle Hidden -PassThru -Wait
+    $lines=Get-Content -LiteralPath $log
+    $lines -match 'SoundReview (PASSED|FAILED|failure)|FlintEnvironment active|EngineVoice (V2|optional|local)|FlintMenuMusic loaded|: Error:'
+    if ($run.ExitCode -or !($lines -match 'SoundReview PASSED') -or ($lines -match ': Error:|Fatal error:|Ensure condition failed')) { throw "Failed review. See $log" }
+    $markers=if ($Pass -eq 'Fallback') { 'EngineVoice local recording=0','FlintMenuMusic loaded=0','FlintEnvironment active=1 river=0' }
+        elseif ($Pass -eq 'Before') { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active' }
+        else { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
+    foreach ($marker in $markers) { if (!($lines -match $marker)) { throw "Missing $marker" } }
+} finally { $lock.Dispose() }

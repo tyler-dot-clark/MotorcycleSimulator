@@ -1,0 +1,244 @@
+#include "FlintEnvironment.h"
+
+#include "AssistedRide.h"
+#include "Async/Async.h"
+#include "Components/AudioComponent.h"
+#include "CountyDestinations.h"
+#include "Engine/Engine.h"
+#include "FlintEnvironmentDSP.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "MotorcyclePawn.h"
+#include "MT07Reference.h"
+#include "Sound/SoundGenerator.h"
+#include "UObject/StrongObjectPtr.h"
+#include <atomic>
+
+struct FFlintEnvironmentFeed
+{
+	// Three slots, one producer and one generator. Each owns its current
+	// slot exclusively. Exchange the third slot, marking new data with bit 2.
+	FlintEnvironment::FFrame Slots[3];
+	int32 Writer=0, Reader=1;
+	std::atomic<int32> Middle{2};
+	std::atomic<bool> Active{false};
+	TArray<int16> River;
+	void Send(const FlintEnvironment::FFrame& Target)
+	{
+		Slots[Writer]=Target;
+		Writer=Middle.exchange(Writer|4,std::memory_order_acq_rel)&3;
+	}
+	const FlintEnvironment::FFrame& Receive()
+	{
+		if (Middle.load(std::memory_order_acquire)&4)
+			Reader=Middle.exchange(Reader,std::memory_order_acq_rel)&3;
+		return Slots[Reader];
+	}
+};
+
+namespace FlintEnvironment
+{
+	using FBus=TSharedPtr<FFlintEnvironmentFeed,ESPMode::ThreadSafe>;
+
+	// Optional private field recording. File I/O runs once, off both game
+	// and audio threads. Otherwise synthesize the wash from two noise bands.
+	static FBus Load(const FString& File)
+	{
+		FBus Result=MakeShared<FFlintEnvironmentFeed,ESPMode::ThreadSafe>();
+		constexpr int32 Bytes=183*4800*4;
+		TArray<uint8> Data;
+		if (IFileManager::Get().FileSize(*File)!=Bytes+44 ||
+			!FFileHelper::LoadFileToArray(Data,*File) || Data.Num()!=Bytes+44) return Result;
+		const uint8* P=Data.GetData();
+		const auto Word=[P](int32 I) { uint32 V; FMemory::Memcpy(&V,P+I,4); return V; };
+		if (FMemory::Memcmp(P,"RIFF",4) || Word(4)!=Bytes+36 || FMemory::Memcmp(P+8,"WAVEfmt ",8) ||
+			Word(16)!=16 || Word(20)!=0x00020001 || Word(24)!=48000 || Word(28)!=192000 ||
+			Word(32)!=0x00100004 || FMemory::Memcmp(P+36,"data",4) || Word(40)!=Bytes) return Result;
+		Result->River.SetNumUninitialized(Bytes/2);
+		FMemory::Memcpy(Result->River.GetData(),P+44,Bytes);
+		return Result;
+	}
+
+	class FGenerator final : public ISoundGenerator
+	{
+		FBus Bus;
+		FMix Mix;
+		bool bActive=false;
+	public:
+		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false) {}
+		virtual int32 GetNumChannels() const override { return 2; }
+		virtual int32 OnGenerateAudio(float* Out,int32 Count) override
+		{
+			Mix.Render(Bus->Receive(),Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
+			if (!bActive)
+			{
+				for (int32 I=0;I<Count;++I)
+				{
+					if (std::abs(Out[I])<=.0001f) continue;
+					bActive=true;
+					Bus->Active.store(true,std::memory_order_relaxed);
+					break;
+				}
+			}
+			return Count;
+		}
+	};
+
+	static FTread Contact(const FWheelEnd& End,double RadiusM,double Speed,double LateralRad)
+	{
+		FTread T;
+		if (!End.bContact || End.LoadN<=0.) return T;
+		const double Rolling=FMath::Abs(End.Omega)*RadiusM;
+		const double Load=FMath::Sqrt(FMath::Clamp(End.LoadN/1350.,0.,1.65));
+		const double Pace=FMath::Min(.74*Speed+.26*Rolling,48.);
+		const float Level=float(Load*FMath::Sqrt(Pace/34.)*FMath::SmoothStep(.1,2.,Pace));
+		switch (End.Surface)
+		{
+		case EWheelSurface::Asphalt: T.Pavement=Level; break;
+		case EWheelSurface::Gravel: T.Gravel=Level; break;
+		case EWheelSurface::Grass: T.Grass=Level; break;
+		}
+		const double Sliding=FMath::Max(FMath::Abs(End.Slip),1.65*FMath::Abs(LateralRad));
+		T.Scuff=float(Load*FMath::SmoothStep(.12,.48,Sliding)*FMath::SmoothStep(.7,8.,FMath::Max(Speed,Rolling)));
+		return T;
+	}
+
+	static void Habitat(FVector P,FFrame& T)
+	{
+		// County coordinates in metres. Blend the river channel, reservoir
+		// and authored listening locations rather than snapping to a road ID.
+		double Water=1.-FMath::SmoothStep(36.,193.,FMath::Abs(P.X));
+		if (P.Y<2850. && P.Y>1600.)
+		{
+			const double Lake=FMath::Min(FVector2D(P.X+49.,P.Y-2280.).Size()-383.,
+				FVector2D(P.X-185.,P.Y-2360.).Size()-271.);
+			Water=FMath::Max(Water,1.-FMath::SmoothStep(0.,168.,FMath::Max(Lake,P.Y-2619.)));
+		}
+		for (const auto& D:CountyDestinations())
+		{
+			if (D.Id==TEXT("canoe-landing") || D.Id==TEXT("lookout-dam"))
+				Water=FMath::Max(Water,1.-FMath::SmoothStep(28.,208.,FVector::Dist(D.Point,P)));
+		}
+		T.Water=float(Water*(1.-FMath::SmoothStep(9.,46.,P.Z)));
+		T.Forest=float((.34+.66*County::ForestCover(P))*(1.-.57*T.Water));
+	}
+}
+
+ISoundGeneratorPtr UFlintEnvironmentWave::CreateSoundGenerator(const FSoundGeneratorInitParams& Params)
+{
+	if (!Feed) return nullptr;
+	return MakeShared<FlintEnvironment::FGenerator,ESPMode::ThreadSafe>(Feed,Params.SampleRate);
+}
+
+Audio::EAudioMixerStreamDataFormat::Type UFlintEnvironmentWave::GetGeneratedPCMDataFormat() const
+{
+	return Audio::EAudioMixerStreamDataFormat::Float;
+}
+
+struct FFlintEnvironmentSession
+{
+	TFuture<FlintEnvironment::FBus> Pending;
+	FlintEnvironment::FBus Bus;
+	TStrongObjectPtr<UAudioComponent> Voice;
+	uint32 Epoch=0, Serial=0, Hit=0, Generation=0;
+	int32 Restarts=INDEX_NONE;
+	bool bReported=false, bDisabled=false;
+	float Strength=0;
+
+	FFlintEnvironmentSession()
+	{
+		const FString File=FPaths::ProjectSavedDir()/TEXT("FlintEnvironment/River.wav");
+		Pending=Async(EAsyncExecution::ThreadPool,[File]{return FlintEnvironment::Load(File);});
+	}
+	~FFlintEnvironmentSession()
+	{
+		if (IsValid(Voice.Get())) Voice->Stop();
+	}
+
+	void Publish(AMotorcyclePawn& Bike,const UAssistedRide& Ride,FlintEnvironment::FFrame& T)
+	{
+		const auto& Impact=Ride.LastImpact();
+		// MotionEpoch also changes on traction loss, a verge crossing and the
+		// very first impact. Preserve newly advanced serials on those transitions.
+		// Only a real discontinuity should erase filter and one-shot history.
+		const bool Reset=Restarts!=Bike.GetResetCount() || (Epoch!=Ride.MotionEpoch && Impact.Serial<Serial);
+		if (Reset)
+		{
+			++Generation;
+			Strength=0;
+		}
+		else if (T.Audible && Impact.Serial>Serial && Impact.NormalMps>.12)
+		{
+			Strength=float(FMath::Sqrt(FMath::Clamp(Impact.NormalMps/12.,0.,1.))*(Impact.bScrape ? .52 : 1.));
+			++Hit;
+		}
+		Restarts=Bike.GetResetCount();
+		Epoch=Ride.MotionEpoch;
+		Serial=Impact.Serial;
+		T.Reset=Generation;
+		T.Hit=Hit;
+		T.Strike=Strength;
+		const double Speed=Ride.GetSpeedKmh()/3.6;
+		T.Air=float(FMath::SmoothStep(.4,5.,Speed)*FMath::Pow(FMath::Min(Speed/44.,1.),1.26));
+		// Free-body motion owns a different contact model. Wheel telemetry
+		// may still describe the last upright step on the transfer frame.
+		if (Ride.UsesWheels() && !Ride.IsFallen() && !Ride.IsAirborne() && !Ride.IsStranded())
+		{
+			const auto& Wheels=Ride.Wheels();
+			const auto& S=Ride.Balance();
+			T.Tire[0]=FlintEnvironment::Contact(Wheels.Front,WheelDynamics::FrontRadiusM,Speed,S.FrontSlipRad);
+			T.Tire[1]=FlintEnvironment::Contact(Wheels.Rear,MT07::RadiusM,Speed,S.RearSlipRad);
+		}
+		if (Ride.IsSlidingBody() ||
+			(Ride.IsBlocked() && Impact.bScrape && !Ride.IsFallen() && !Ride.IsAirborne() && !Ride.IsStranded()))
+			T.Scrape=float(FMath::SmoothStep(.15,7.,Speed));
+		Bus->Send(T);
+	}
+};
+
+FFlintEnvironment::FFlintEnvironment()=default;
+FFlintEnvironment::~FFlintEnvironment()=default;
+
+void FFlintEnvironment::Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,bool bHardMute)
+{
+	if (!GEngine || !GEngine->UseSound() || !FApp::CanEverRenderAudio()) return;
+	if (!Session) Session=MakeUnique<FFlintEnvironmentSession>();
+	auto& S=*Session;
+	if (S.bDisabled) return;
+	if (!S.Bus)
+	{
+		if (!S.Pending.IsReady()) return;
+		S.Bus=S.Pending.Get();
+	}
+	FlintEnvironment::FFrame T;
+	T.Volume=FMath::Clamp(Volume,0.f,1.f);
+	T.Audible=bAudible && !bHardMute;
+	T.HardMute=bHardMute;
+	FlintEnvironment::Habitat(Bike.GetActorLocation()*.01,T);
+	S.Publish(Bike,Bike.GetRide(),T);
+	if (!IsValid(S.Voice.Get()))
+	{
+		if (!T.Audible) return;
+		auto* Sound=NewObject<UFlintEnvironmentWave>(&Bike);
+		Sound->Feed=S.Bus;
+		Sound->NumChannels=2;
+		Sound->SetSampleRate(48000);
+		Sound->Duration=INDEFINITELY_LOOPING_DURATION;
+		Sound->bLooping=true;
+		Sound->bCanProcessAsync=true;
+		Sound->VirtualizationMode=EVirtualizationMode::PlayWhenSilent;
+		if (auto* Component=UGameplayStatics::CreateSound2D(&Bike,Sound))
+		{
+			S.Voice.Reset(Component);
+			Component->Play();
+		}
+		else S.bDisabled=true;
+	}
+	if (!S.bReported && S.Bus->Active.load(std::memory_order_relaxed))
+	{
+		S.bReported=true;
+		UE_LOG(LogTemp,Display,TEXT("FlintEnvironment active=1 river=%d stereo=1"),!S.Bus->River.IsEmpty());
+	}
+}

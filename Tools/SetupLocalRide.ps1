@@ -70,6 +70,23 @@ $audio=Join-Path $save 'EngineAudio'
 New-Item -ItemType Directory -Path $audio -Force | Out-Null
 Copy-PrivateAudio $wav (Join-Path $audio 'MT07-v1.wav')
 
+# These are the only personal world and score assets accepted by this setup.
+function Install-OptionalSound([string]$Relative,[string]$Hash) {
+    $source=Join-Path "$root\Saved" $Relative
+    $target=Join-Path $save $Relative
+    if (Test-Path -LiteralPath $source -PathType Leaf) {
+        if ((Get-FileHash -LiteralPath $source).Hash -ne $Hash) { throw "Unexpected source for $Relative. Original preserved." }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Copy-PrivateAudio $source $target
+    }
+    if (!(Test-Path -LiteralPath $target -PathType Leaf)) { return $false }
+    if ((Get-FileHash -LiteralPath $target).Hash -ne $Hash) { throw "Different $Relative already present. Original preserved." }
+    return $true
+}
+$score=Install-OptionalSound 'MenuMusic\FlintCounty-Menu.wav' '5d3a5cb3d425eb3631648dbfbfcb2dcc22745c197d9df7cd06b443f1e5415c67'
+$river=Install-OptionalSound 'FlintEnvironment\River.wav' 'e2ccab7f4816c33a31439c1cfc2b2a3008060fff9059eedb24d2e2c247e4f2f2'
+Write-Host "Personal media verified: score=$score river=$river"
+
 # Only the personal standalone profile remembers a selected bank. Never copy
 # the review directory, source recordings, other sessions or Editor preferences.
 $selection=Join-Path $audio 'AudioV2Session.txt'
@@ -113,6 +130,7 @@ if ($Verify) {
         $lines=Get-Content -LiteralPath $log
         if ($run.ExitCode -ne 0 -or $lines -match ': Error:|Fatal error:|Ensure condition failed|EngineVoice local recording=0') { throw "Review $log" }
         $markers=@('EngineVoice local recording=1','CountyTest release19 gear=2','CountyTest landing19 .*loaded=1','CountyTest PASSED')
+        if ($river) { $markers+='FlintEnvironment active=1 river=1' }
         if ($AudioV2Session) {
             $markers+="EngineVoice optional preview=1 loops=$($slots.Count)\b"
             $markers+='EngineVoice V2 enabled=1'
