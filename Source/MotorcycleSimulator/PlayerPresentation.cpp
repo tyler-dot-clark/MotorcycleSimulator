@@ -112,10 +112,17 @@ bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bi
 		return true;
 	}
 	const FLinearColor Mint(.13f,.92f,.74f),Gold(1,.6f,.18f),White(.98f,.99f,1);
-	for (int32 I=0;I<200;++I)
+	// Share exact pixel edges. Even a fractional overlap double-blends vertical
+	// seams on the title when the frame width is not divisible by the strip count.
+	constexpr int32 Strips=384;
+	int32 Left=0;
+	for (int32 I=0;I<Strips;++I)
 	{
-		const float Opacity=1.f-FMath::SmoothStep(.04f,.67f,I*.005f);
-		Box(I*W/200,0,W/200+.12f,H,FLinearColor(.002f,.009f,.016f,.83f*Opacity));
+		const float Opacity=1.f-FMath::SmoothStep(.04f,.67f,(I+.5f)/Strips);
+		if (Opacity<=0.f) break;
+		const int32 Right=FMath::RoundToInt((I+1)*W/Strips);
+		if (Right>Left) Box(Left,0,Right-Left,H,FLinearColor(.002f,.009f,.016f,.83f*Opacity));
+		Left=Right;
 	}
 	const float X=.072f*W,Y=.5f*H;
 	auto Line=[&](float A,float B,float C,float D){ HUD.DrawLine(X+A*S,Y+B*S,X+C*S,Y+D*S,Mint,3*S); };
