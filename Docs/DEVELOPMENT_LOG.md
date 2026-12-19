@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-18 — Sprint 20 follow-up · Private engine audio and Windows launch
+
+The interactive packaged launch used Start-Process on FlintCounty.cmd with a normal window. The batch file kept its command interpreter alive while Windows\MotorcycleSimulator.exe ran the Win64 game with /Game/Maps/FlintBend, manual, wheel, balance, County and Showcase options. The packaged Saved directory lacked the optional WAV. Its log reported EngineVoice local recording=0. The archive intentionally excludes Saved and EngineAudio. The original recording remained in the checkout.
+
+Added [local setup](WINDOWS_DEMO.md#personal-ride-with-recorded-sound) with native Windows shortcuts and a separate private standalone profile. The copy matched the original SHA-256 before and after verification. Neither the loose Windows tree nor the pak inventory contained the recording. Both WAV paths and both shortcuts are ignored. No package, engine, runtime, graphics or simulation changes. No recompilation required.
+
+Win64 Development at 7bd32a3 with launcher work in progress. Ran `.\Tools\VerifyManual.ps1 -Mixer -BalanceRide` on Flint Bend. The Editor loaded recording=1, reached 1,350 RPM after 36 starter steps and passed two cycles with 3,056 samples, none lost and 1,271 mixer callbacks. Ran `powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\SetupLocalRide.ps1 -Verify` against the standalone package from 0f29a0a. Recording=1, second gear at 30.049 mph, loaded landing and CountyTest PASSED. These mixer tests were muted. Listening remains a rider check.
+
+Repeated setup without replacing the recording. Launched the native standalone shortcut interactively with audio enabled. Fresh local profile log confirmed County, live mirrors and EngineVoice local recording=1. One responsive game window. Both shortcuts point directly at GUI executables. The Editor shortcut itself was inspected but not launched.
+
 ## 2026-12-18 — Sprint 20 · Engineering consolidation and reliability
 
 **Baseline and scope.** Reviewed 7ffb29781b6198f2985348e550f9567c1be99c59 and the subsequent dry-traction update b3e0c155eb94b483819f7e6b36726fad932c9087. Clean main, protected locally as `codex/pre-sprint20`. Windows x64, UE 5.9 Development. Ran `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4` (up to date, zero actions), `.\Tools\VerifyCounty.ps1 -Rate 60 -Quality Performance` and `.\Tools\VerifyCounty.ps1 -Short -Quality Showcase`. Selected baseline checks passed. No full baseline suite. Profile results below. Local MSVC probes reproduced the lost kill and variable clutch timing. See [engineering review](ENGINEERING_REVIEW.md) for the original numbers, findings that held up and predeclared tolerances at a293816.

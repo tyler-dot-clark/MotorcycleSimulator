@@ -2,6 +2,22 @@
 
 This local Development demo uses the current manual ride and Showcase graphics. Its physics are provisional. It cannot substitute for real-world training. See the [development log](DEVELOPMENT_LOG.md) for actual build and test results.
 
+## Personal ride with recorded sound
+
+With the original `Saved\EngineAudio\MT07-v1.wav` in place, run the [local setup](../Tools/SetupLocalRide.ps1) from PowerShell in the project root. Repeat after producing a new verified package.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\SetupLocalRide.ps1 -Verify
+```
+
+Double-click **Flint County.lnk** in the project root for the standalone game. **Flint County - Editor.lnk** uses the local Development Editor when built. Both shortcuts target GUI executables directly. They retain the manual County launcher options. The standalone shortcut selects the latest package with a passing replay log at setup time. To select a specific package, append `-Windows .\Packaged\<timestamp>\Windows`. Supply `-Engine` for a different UE installation.
+
+The Editor uses the original WAV. The standalone shortcut adds `-UserDir` pointing to `LocalBuilds\FlintCounty`. Setup copies only the recording into its Saved\EngineAudio folder and verifies the hash. It refuses to overwrite a different WAV. On first setup it also seeds the separate local profile with any County, Tuning and Controllers folders from that package. Future rides using the shortcut keep their own progress across package updates.
+
+Verification runs a real-time offscreen keyboard replay with a muted mixer. Require `EngineVoice local recording=1` and a successful landing. Check the actual interactive log under `LocalBuilds\FlintCounty\Saved\Logs` as well. The benchmark replay in PackageDemo disables audio and cannot verify that marker.
+
+Keep Saved, LocalBuilds and machine-specific shortcuts private. Never include them with a distribution. The unmodified package and its command launcher still use synthesized audio without the private profile.
+
 ## Launch a prepared copy
 
 Use the complete `Windows` folder in a short, writable path on a Windows x64 PC with DirectX 12 support. The player needs neither Unreal Editor nor a project checkout. The Visual C++ runtime installer is bundled at `Engine\Extras\Redist\en-us\vc_redist.x64.exe`. If installation is needed, obtain permission from the PC owner first. Packaging only stages the installer.

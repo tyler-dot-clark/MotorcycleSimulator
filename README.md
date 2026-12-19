@@ -8,6 +8,8 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
+For a console-free personal ride with recorded startup, idle and shutdown, run [local shortcut setup](Docs/WINDOWS_DEMO.md#personal-ride-with-recorded-sound) once after packaging. Double-click **Flint County.lnk** for standalone or **Flint County - Editor.lnk** for development.
+
 **Current manual ride** · Double-click [CountyRide.cmd](CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](CountyRoad18.cmd) or [Sprint 17](CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
 
 - **Hills** — Recovery parks the bike. Squeeze either brake before pulling the clutch on a slope. After taking control you can roll downhill in either direction. Watch for **BACK** above mph. The speedometer shows magnitude.
