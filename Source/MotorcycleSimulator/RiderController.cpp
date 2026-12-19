@@ -187,6 +187,19 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	const bool bInitialPoll = bPad && ConnectionFrame==GFrameCounter && ConnectedDevices.Contains(Params.InputDevice);
 	if (bPad && Experience && Params.Event==IE_Axis)
 	{
+#if WITH_DEV_AUTOMATION_TESTS
+		if (bReplayPadAxes && !Params.IsSimulatedInput())
+		{
+			if (Button==EKeys::Gamepad_LeftX && FMath::Abs(PadSteer)>.5f &&
+				FMath::Abs(Params.AmountDepressed)<Experience->Settings.StickDead)
+			{
+				if (++ReplaySteerConflicts==1)
+					UE_LOG(LogTemp,Display,TEXT("AtlasRelease isolated live device=%d raw=%.4f replay steer=%.3f"),
+						Params.InputDevice.GetId(),Params.AmountDepressed,PadSteer);
+			}
+			return true;
+		}
+#endif
 		// Keep levels through pauses to require release of held analog inputs.
 		// Raw axes avoid stacking Enhanced Input dead zones with player preferences.
 		const auto& Pref = Experience->Settings;

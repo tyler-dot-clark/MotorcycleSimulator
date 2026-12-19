@@ -12,7 +12,7 @@
 struct FAtlasReleaseTest
 {
 	bool bPassed=true;
-	int32 Step=0,Checks=0;
+	int32 Step=0,Checks=0,AxisTrials=0;
 	float Wait=0.f;
 
 	void Check(bool bOK,const TCHAR* What)
@@ -108,6 +108,7 @@ struct FAtlasReleaseTest
 			break;
 		case 7:
 			Ready();
+			PC.bReplayPadAxes=true;
 			Axes(.8f,.7f,.9f); Visit(false);
 			break;
 		case 8:
@@ -121,6 +122,9 @@ struct FAtlasReleaseTest
 		case 10:
 			Inhibited(TEXT("steering still held"));
 			Axes(0,0,0);
+			if (++AxisTrials<10) { Step=7; return false; }
+			PC.bReplayPadAxes=false;
+			UE_LOG(LogTemp,Display,TEXT("AtlasRelease trials=%d conflictingLiveSamples=%d"),AxisTrials,PC.ReplaySteerConflicts);
 			break;
 		case 11:
 			Ready();

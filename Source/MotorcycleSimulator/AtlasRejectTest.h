@@ -125,6 +125,7 @@ struct FAtlasRejectTest
 			break;
 		}
 		case 1:
+			PC.bReplayPadAxes=true;
 			Navigate(true);
 			Check(Atlas.Keys.Num()==2 && !Atlas.Stick.IsZero() && Atlas.Gas>Atlas.Brake && Atlas.Brake>0.f,
 				TEXT("navigation loaded"));
@@ -138,6 +139,7 @@ struct FAtlasRejectTest
 		case 2:
 			Check(Atlas.bDeparting && Atlas.Fade>0.f && Frozen(),TEXT("release during fade"));
 			Navigate(false);
+			PC.bReplayPadAxes=false;
 			Wait=.55f;
 			break;
 		case 3:

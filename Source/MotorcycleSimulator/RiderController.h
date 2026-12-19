@@ -61,6 +61,10 @@ public:
 	TSharedPtr<SRideTuning> GetTuningPanel() const { return Panel; }
 	TSharedPtr<SRiderBench> GetControls() const { return Controls; }
 	TSharedPtr<SCountyGraphics> GetGraphicsPanel() const { return GraphicsPanel; }
+	// The atlas input replay owns analog samples while active. Keep live
+	// controller drift from supplying a false release between injected polls.
+	bool bReplayPadAxes = false;
+	int32 ReplaySteerConflicts = 0;
 #endif
 	void CloseTuning();
 
