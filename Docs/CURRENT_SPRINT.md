@@ -1,5 +1,9 @@
 # Sprint 19 · Gravity, pitch and traction
 
+**Rider follow-up.** Preserve the signed hill response. Require a centered second-gear 8,000 rpm release at 30 mph to lift more than the original 36 mm and produce less than 62% peak slip. A first-gear 25 mph roll-on should accelerate without a spin alert when the tire is within its working range. Keep a clear spin warning under sustained excess slip. Check lower grip, turning, braking, landings, ordinary launches and the live keyboard replay.
+
+**Follow-up results.** Dry roll-on peak slip fell to 6.40% with no spin alert. The centered 8,000 rpm release reached 72.6 mm of lift with 48.54% peak slip. Reduced grip retained spin without lift. Controller checks passed at 30, 60 and 120 Hz. See the [comparison and limits](DEVELOPMENT_LOG.md).
+
 **Goal.** Deliver D05 and D06 on the existing manual County ride. Keep previous handling selectable and protect controller and preset compatibility.
 
 **Acceptance.** After parking release, coast in the correct direction on both headings of an 8% grade in neutral or with the clutch open. Hold, release and stop with either brake. Test clutch engagement through zero, spawn, recovery and loss of control. Check chassis force response, transient tire grip, airborne force limits, powered lift, rear lift under braking, landing and rider position. Replay the 30 mph second-gear case across release rates and grip levels. Verify normal and rapid keyboard releases, trail braking, junctions, directed routes and a rendered ride. Record provisional assumptions and unresolved validation needs.

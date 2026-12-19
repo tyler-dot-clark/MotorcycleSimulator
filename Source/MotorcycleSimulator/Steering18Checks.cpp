@@ -23,7 +23,7 @@ namespace Steering18Checks
 				FMath::Abs(S.BarRad)<=35.*Deg+.00001 && FMath::IsFinite(S.RollRad) &&
 				FMath::IsFinite(S.YawRate), TEXT("unstable or inactive road model"));
 			for (const auto* End : {&W.Front,&W.Rear})
-				Require(End->LongN*End->LongN+End->LateralN*End->LateralN <=
+				Require(FMath::Square(End->LongUsedN())+End->LateralN*End->LateralN <=
 					End->BudgetN*End->BudgetN+.001, TEXT("combined grip bound"));
 		}
 	};

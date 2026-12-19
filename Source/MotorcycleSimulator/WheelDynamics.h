@@ -35,6 +35,8 @@ struct FWheelEnd
 	double SurfaceGrip = 1., GapM = 0., RoadOffsetM = 0.;
 	double RoadZ = 0., VerticalMps = 0., BodyZ = 0.;
 	double PatchSlip = 0.; // relaxed longitudinal slip for friction recovery
+	double DriveScale = 1.; // longitudinal axis of the combined grip ellipse
+	double LongUsedN() const { return LongN>0. ? LongN/DriveScale : LongN; }
 };
 
 struct FWheelState

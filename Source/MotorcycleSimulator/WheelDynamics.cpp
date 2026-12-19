@@ -10,11 +10,11 @@ namespace WheelDynamics
 	constexpr double PeakSlip = .10;
 	constexpr double MinSpeed = 1.5;
 
-	static double GripFactor(double LastSlip, double Slide, bool Signed)
+	static double GripFactor(double LastSlip, double Slide, bool Signed, double DrivePeak)
 	{
 		// Evaluate breakaway on the previous step to preserve a monotone
 		// implicit solve. Ease towards sliding friction after the peak.
-		const double Peak = Slide < 0. ? PeakSlip : .19;
+		const double Peak = Slide < 0. ? PeakSlip : LastSlip>0. ? DrivePeak : .19;
 		// In the coupled model a locked tire reaches sliding grip at -100%.
 		// For positive wheelspin allow a broader transition to +120%.
 		const double Sliding = Signed ? (LastSlip>0. ? 1.20 : 1.) : .50;
@@ -61,23 +61,33 @@ namespace WheelDynamics
 		bool bProgressive;
 		double BrakeLimit = 0.;
 		bool bSigned = false;
+		double DriveScale, Stiffness, DrivePeak;
 
-		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference, double Slide, bool Signed)
+		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference, double Slide,
+			bool Signed, double DryDrive=0.)
 			: Radius(R), Inertia(I), Momentum(End.Omega * I - (Signed ? 0. : Dt * BrakeNm)),
-			MaxImpulse(Dt * Mu * End.SurfaceGrip * End.LoadN * GripFactor(Signed ? End.PatchSlip : End.Slip,Slide,Signed)),
-			Slope(MaxImpulse / (PeakSlip * Reference)), TotalImpulse(MaxImpulse), bProgressive(Slide>=0.),
-			BrakeLimit(Dt*BrakeNm), bSigned(Signed) {}
+			bProgressive(Slide>=0.), BrakeLimit(Dt*BrakeNm), bSigned(Signed),
+			DriveScale(1.+.08*DryDrive), Stiffness(1.+.5*DryDrive), DrivePeak(.19/Stiffness)
+		{
+			const double Grip=GripFactor(Signed ? End.PatchSlip : End.Slip,Slide,Signed,DrivePeak);
+			TotalImpulse=MaxImpulse=Dt*Mu*End.SurfaceGrip*End.LoadN*Grip;
+			Slope=MaxImpulse/(PeakSlip*Reference);
+		}
 
 		// Solve both linear pieces at end-of-step slip. Past 70% of
 		// available force the slope drops to one quarter before saturation.
 		double Traction(double FreeDelta, double Feedback) const
 		{
-			const double Raw = Slope*FMath::Abs(FreeDelta);
-			const double Gain = Slope*Feedback;
+			// Extend only the positive longitudinal axis. The same tire still
+			// has to share its remaining budget with cornering forces.
+			const double Cap = FreeDelta>0. ? MaxImpulse*DriveScale : MaxImpulse;
+			const double K = FreeDelta>0. ? Slope*DriveScale*Stiffness : Slope;
+			const double Raw = K*FMath::Abs(FreeDelta);
+			const double Gain = K*Feedback;
 			double Magnitude = Raw/(1.+Gain);
-			if (bProgressive && Magnitude>.7*MaxImpulse)
-				Magnitude = (.525*MaxImpulse+.25*Raw)/(1.+.25*Gain);
-			return FMath::Sign(FreeDelta)*FMath::Min(MaxImpulse,Magnitude);
+			if (bProgressive && Magnitude>.7*Cap)
+				Magnitude = (.525*Cap+.25*Raw)/(1.+.25*Gain);
+			return FMath::Sign(FreeDelta)*FMath::Min(Cap,Magnitude);
 		}
 
 		void ShareGrip(const FWheelEnd& End, double SideDemand)
@@ -160,16 +170,20 @@ namespace WheelDynamics
 			End.PatchSlip=End.bContact && (Speed!=0. || End.Omega!=0.) ?
 				FMath::Lerp(End.PatchSlip,FMath::Clamp(End.Slip,-1.,1.20),Gain) : 0.;
 		}
-		End.bSpinning = End.Slip > PeakSlip && Delta > .5;
+		End.DriveScale=Tire.DriveScale;
+		// Raw slip also includes ordinary tread deformation under load.
+		// Require excess slip in both the instantaneous and relaxed patch.
+		End.bSpinning = End.bContact && Delta>.5 && (Tire.bSigned ?
+			Speed>=0. && End.Slip>Tire.DrivePeak && End.PatchSlip>Tire.DrivePeak : End.Slip>PeakSlip);
 		const double Budget = Tire.TotalImpulse / Dt;
 		End.BudgetN = Budget;
-		return FMath::Sqrt(FMath::Max(0., Budget*Budget - End.LongN*End.LongN));
+		return FMath::Sqrt(FMath::Max(0., Budget*Budget - FMath::Square(End.LongUsedN())));
 	}
 
 	static void Lateral(FWheelEnd& End, double Demand, double Spare, double Budget)
 	{
 		End.LateralN = FMath::Clamp(Demand, -Spare, Spare);
-		const double Total = FMath::Sqrt(FMath::Square(End.LongN) + FMath::Square(End.LateralN));
+		const double Total = FMath::Sqrt(FMath::Square(End.LongUsedN()) + FMath::Square(End.LateralN));
 		End.Usage = Budget > 0. ? FMath::Min(1., Total / Budget) : 0.;
 	}
 }
@@ -203,7 +217,10 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	const double Ref = FMath::Max(bRoadModel ? .10 : MinSpeed, FMath::Abs(V));
 	const double Slide = bRoadModel ? P.Breakaway : -1.;
 	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref,Slide,bCoupled);
-	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref,Slide,bCoupled);
+	// Fade in above walking speed and use the raw surface blend, independent
+	// of the F2 loose-grip adjustment. No change to hill holds or braking.
+	const double DryDrive=bCoupled ? FMath::SmoothStep(1.5,4.,V)*FMath::SmoothStep(.66,1.,Contact.RearGrip) : 0.;
+	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref,Slide,bCoupled,DryDrive);
 	if (bUseBalance && V > 0.)
 	{
 		const auto& B = Balance.State;
@@ -244,7 +261,8 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	};
 	const double Minimum = bCoupled ? -Settings.SpeedLimit : 0.;
 	double Low = FMath::Clamp(Resist(FreeV - Range), Minimum, Limit);
-	double High = FMath::Clamp(Resist(FreeV + Range), Minimum, Limit);
+	const double DriveRange = (Front.MaxImpulse+Rear.MaxImpulse*Rear.DriveScale)/Mass;
+	double High = FMath::Clamp(Resist(FreeV + DriveRange), Minimum, Limit);
 	// A stopped bike can balance clutch drag against the front brake at zero
 	// slip. Limit the reaction by brake capacity and by both contact patches.
 	const double StaticClutch = FMath::Min(Capacity, FreeOmega * J);

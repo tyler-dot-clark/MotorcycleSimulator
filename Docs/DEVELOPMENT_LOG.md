@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-12-18 — Sprint 19 follow-up · Dry drive and wheelspin feedback
+
+**Rider report.** Preserve the hill behavior while making a centered lift easier and investigating frequent rear spin. The old 10% warning preceded the progressive tire's 19% peak. A hard clutch release also caused substantial slip in the model. No measurement of a real tire was available.
+
+**Changes.** In the coupled ride, increased the rear dry pavement limit under power by up to 8%, steepened the drive curve and increased transient torso movement under forward acceleration. Steering accounts for the asymmetric force limit. The alert now checks instantaneous and relaxed slip against the applicable peak. The F3 number remains raw slip. No changes to controls, saved settings, engine torque, clutch capacity or the road network. See the [model](PHYSICS_SPEC.md#county-roads) and [regression cases](TEST_PLAN.md#sprint-19-gravity-pitch-and-traction).
+
+**Comparison.** Ran isolated MSVC model probes against 7ffb2978 and the updated code with the same 120 Hz steps, stock settings, centered rider and level ground. An initial comparison compile mixed historical and current headers. Isolating headers resolved it. The new Dynamics19 Unreal checks reproduced the updated values. Each drive interval lasted two seconds. Spin time counts simulation steps with the flag set.
+
+| Dry test | Peak rear slip before → after | Spin steps before → after | Front gap before → after |
+| --- | ---: | ---: | ---: |
+| 25 mph first gear, matched shafts, full throttle | 11.62% → 6.40% | 116 → 0 | 0 → 0 mm |
+| 30 mph second gear, 8,000 rpm, 80 ms release | 61.78% → 48.54% | 95 → 47 | 36.29 → 72.58 mm |
+
+**Build and model.** UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4` succeeded with 11 actions including the DLL link. Existing MSVC preference and Fab ToolsetRegistry warnings remain. Dynamics19 passed 12,864 steps. At 66% grip both new cases retained spin with zero lift. At 9,868 rpm on dry pavement the centered 80 ms case reached 163.8 mm and 59.0% slip, with drive withdrawn above 150 mm. Forward posture gave zero lift and rearward gave 196.5 mm. Free rolling on ±8% grades still reached 2.698 mph in two seconds. The uphill clutch catch reached 7.890 mph. Both brakes stopped the bike from 45 mph in 27.523 m. Steering19 maintained at least 24.17° and 24.31° of lean during the respective front and rear pressure ramps.
+
+**Rendered.** `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -PitchView` passed at 1920×1080 offscreen on Winchester Pike. At 30.042 mph and 10,016 rpm the scripted keyboard release took 83.3 ms, with 148.4 mm peak lift and restored contact. The inspected F3 frame showed a centered rider, zero front load, 1.93 inches of lift on the way up, +36% rear slip and both warnings.
+
+**Controller and regression.** Ran `Tools/VerifyCounty.ps1 -Quality Performance -Rate <30,60,120>` with NullRHI. Peak front gaps were 145.4, 149.6 and 147.8 mm respectively. The front regained contact each time. At each rate the suite passed control, hill and shift checks, 120 junction turns across all 24 roads, discovery reload and six parking U-turns. Batched tests logged large automation tick deltas. The full tour and earlier handling variants were not rerun for this adjustment. No hardware or independent tire validation. The new thresholds are provisional.
+
 ## 2026-12-18 — Sprint 19 · Gravity, pitch and traction
 
 **Changes.** Starting from 21ac3d8, implemented signed coasting, brake hold, coupled suspension and chassis motion, grip recovery, pitch limits, rider posture, control modifiers, helmet and F3 changes in fdd43be. Added both solver and game replays in 449312a. Preserved the previous ride via CountyRoad18.cmd. No preset schema change. See [physics assumptions](PHYSICS_SPEC.md#county-roads) and [checks](TEST_PLAN.md#sprint-19-gravity-pitch-and-traction).

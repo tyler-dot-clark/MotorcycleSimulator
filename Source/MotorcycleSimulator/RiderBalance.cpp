@@ -11,7 +11,7 @@ namespace RiderBalance
 
 	double Spare(const FWheelEnd& End)
 	{
-		return End.bContact ? FMath::Sqrt(FMath::Max(0., End.BudgetN*End.BudgetN - End.LongN*End.LongN)) : 0.;
+		return End.bContact ? FMath::Sqrt(FMath::Max(0., End.BudgetN*End.BudgetN - FMath::Square(End.LongUsedN()))) : 0.;
 	}
 
 	void Lateral(FWheelEnd& End, double NominalLoad, double Coefficient, double Available, bool bRoadModel)
@@ -30,7 +30,7 @@ namespace RiderBalance
 				End.LateralN = FMath::Sign(Demand)*(Available-FMath::Square(Width-Excess)/(4.*Width));
 		}
 		End.Usage = End.BudgetN > 0. ? FMath::Min(1., FMath::Sqrt(
-			End.LongN*End.LongN + End.LateralN*End.LateralN) / End.BudgetN) : 0.;
+			FMath::Square(End.LongUsedN()) + End.LateralN*End.LateralN) / End.BudgetN) : 0.;
 	}
 
 	void Steer(FBalanceState& S, double Parking, double Blend, double Reference, double Aid, double Skid, double Inertia)

@@ -133,7 +133,9 @@ namespace RoadSuspension
 		// A brief change in acceleration displaces the rider before bracing.
 		// The equilibrium is the requested posture even under steady drive.
 		W.BracedAccel += (W.AccelMps2-W.BracedAccel)*(1.-FMath::Exp(-Dt/.36));
-		const double OffsetM=FMath::Clamp(.019*(W.BracedAccel-W.AccelMps2),-.17,.17);
+		// Less initial bracing against forward acceleration than braking.
+		const double Lag=FMath::SmoothStep(1.5,4.,Speed)*FMath::SmoothStep(0.,5.,W.AccelMps2);
+		const double OffsetM=FMath::Clamp((.019+.008*Lag)*(W.BracedAccel-W.AccelMps2),-.17,.17);
 		W.TorsoM += (OffsetM-W.TorsoM)*(1.-FMath::Exp(-Dt/.065));
 		const double RiderM=FMath::Clamp(.24*W.RiderShift+W.TorsoM,-.30,.30);
 		W.FrontShare = P.FrontFraction+RiderM*RiderKg/(L*Mass);

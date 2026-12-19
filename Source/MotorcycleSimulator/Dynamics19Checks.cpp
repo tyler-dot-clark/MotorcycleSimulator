@@ -49,7 +49,7 @@ namespace Dynamics19
 			for (auto* End : {&W.Front,&W.Rear})
 			{
 				Test.Expect(End->LoadN>=0. && End->GapM>=0. && FMath::Abs(End->CompressionM)<=.065 &&
-					FMath::Square(End->LongN)+FMath::Square(End->LateralN)<=FMath::Square(End->BudgetN)+.001,
+					FMath::Square(End->LongUsedN())+FMath::Square(End->LateralN)<=FMath::Square(End->BudgetN)+.001,
 					TEXT("load or friction budget"));
 				if (!End->bContact || End->GapM>0.)
 					Test.Expect(End->LoadN==0. && End->LongN==0. && End->LateralN==0.,TEXT("airborne force"));
@@ -186,6 +186,44 @@ namespace Dynamics19
 		return R.FrontGap;
 	}
 
+	void DriveGrip(FChecks& Test)
+	{
+		for (int32 Gear : {1,2})
+		for (double Grip : {1.,.66})
+		{
+			const bool RollOn=Gear==1;
+			FRig R(Test,RollOn ? 25. : 30.);
+			const double Start=R.V;
+			R.Bike.State.Gear=Gear;
+			R.Bike.Contact.FrontGrip=R.Bike.Contact.RearGrip=Grip;
+			R.Input.Clutch=1.f;
+			for (int32 I=0;I<120;++I) R.Step(true);
+			// Start with matching shafts for the roll-on, or an engine
+			// below the limiter for a repeatable rapid clutch release.
+			auto& State=R.Bike.State;
+			State.Rpm=RollOn ? Start*MT07::RadPerMetre(Gear)*30./UE_DOUBLE_PI : 8000.;
+			State.Omega=State.Rpm*UE_DOUBLE_PI/30.;
+			int32 SpinSteps=0;
+			R.Input.Throttle=1.f;
+			for (int32 I=1;I<=240;++I)
+			{
+				R.Input.Clutch=RollOn ? 0.f : float(FMath::Max(0.,1.-I*Dt/.08));
+				R.Step();
+				SpinSteps+=R.Bike.Wheels.Rear.bSpinning;
+			}
+			UE_LOG(LogTemp,Display,TEXT("Dynamics19 drive gear=%d grip=%.2f maxSlip=%.4f spinSteps=%d liftMm=%.1f"),
+				Gear,Grip,R.Slip,SpinSteps,1000.*R.FrontGap);
+			Test.Expect(R.V>Start && R.Bike.Wheels.Front.bContact,TEXT("drive and settle"));
+			if (Grip<1.)
+				Test.Expect(R.FrontGap==0. && R.Slip>.30 && SpinSteps>120,TEXT("loose surface breakaway"));
+			else if (RollOn)
+				Test.Expect(R.FrontGap==0. && R.Slip<.10 && !SpinSteps,TEXT("dry roll-on without spin"));
+			else
+				Test.Expect(R.FrontGap>.04 && R.Slip<.60 && SpinSteps>0 && SpinSteps<120,
+					TEXT("centered lift with transient spin"));
+		}
+	}
+
 	void Braking(FChecks& Test, bool Stress)
 	{
 		FRig R(Test,45.);
@@ -218,6 +256,7 @@ bool VerifyDynamics19()
 	FChecks Test;
 	Equilibrium(Test);
 	Slopes(Test);
+	DriveGrip(Test);
 	for (double Seconds : {1.20,.08,0.})
 	{
 		const double Dry=Release(Test,Seconds,1.,0.f);
