@@ -7,13 +7,25 @@
 
 UAssistedRide::UAssistedRide()
 {
-	bMT07 = !FParse::Param(FCommandLine::Get(), TEXT("LegacyRide"));
-	bManual = bMT07 && FParse::Param(FCommandLine::Get(), TEXT("ManualRide")) &&
-		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
-	Manual.bUseWheels = bManual && FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
-	Manual.bUseBalance = UsesWheels() && FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
-	Manual.bRoadModel = UsesBalance() && County::Enabled() && !FParse::Param(FCommandLine::Get(), TEXT("ClassicDynamics"));
-	Manual.bCoupled = UsesRoadModel() && !FParse::Param(FCommandLine::Get(), TEXT("Road18"));
+	const auto Flag=[](const TCHAR* Key){ return FParse::Param(FCommandLine::Get(),Key); };
+	const bool Legacy=Flag(TEXT("LegacyRide"));
+	const bool Bench=Flag(TEXT("EngineBench")) || Flag(TEXT("EngineTest"));
+	const bool Drive=Flag(TEXT("ManualRide")), WheelsRequested=Flag(TEXT("WheelRide"));
+	const bool BalanceRequested=Flag(TEXT("BalanceRide")), Classic=Flag(TEXT("ClassicDynamics"));
+	const bool Road18=Flag(TEXT("Road18"));
+	bMT07=!Legacy;
+	bManual=bMT07 && Drive && !Bench;
+	Manual.bUseWheels=bManual && WheelsRequested;
+	Manual.bUseBalance=UsesWheels() && BalanceRequested;
+	Manual.bRoadModel=UsesBalance() && County::Enabled() && !Classic;
+	Manual.bCoupled=UsesRoadModel() && !Road18;
+	if (HasAnyFlags(RF_ClassDefaultObject) && ((Drive && !bManual) || (WheelsRequested && !UsesWheels()) ||
+		(BalanceRequested && !UsesBalance()) || (Road18 && !UsesRoadModel()) ||
+		(Classic && !(UsesBalance() && County::Enabled()))))
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Incompatible ride flags. Selected manual=%d wheels=%d balance=%d road=%d coupled=%d"),
+			int32(bManual),int32(UsesWheels()),int32(UsesBalance()),int32(UsesRoadModel()),int32(UsesCoupled()));
+	}
 	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
@@ -33,7 +45,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 	Steering.Reset();
 	History = {};
 	Speed = LeanDegrees = 0.f;
-	Remainder = 0.;
+	Clock.Recover();
 	bBlocked = false;
 	bLeftPavement = false;
 	if (bCounty)
@@ -41,24 +53,42 @@ void UAssistedRide::Reset(const FTransform& Start)
 	GetOwner()->SetActorTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events)
+float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events,
+	FRiderActuators* Actuators, FCourseEvaluation* Course)
 {
 	constexpr double Step = FEngineModel::StepSeconds;
-	constexpr int32 MaxSteps = 8;
-	Commands = Input;
-	Commands.Throttle = Input.bValid ? FMath::Clamp(Input.Throttle, 0.f, 1.f) : 0.f;
-	Commands.FrontBrake = FMath::Clamp(Input.FrontBrake, 0.f, 1.f);
-	Commands.RearBrake = FMath::Clamp(Input.RearBrake, 0.f, 1.f);
-	Commands.Steer = FMath::Clamp(Input.Steer, -1.f, 1.f);
-	if (!Input.bSteeringValid) Steering.Reset();
-	if (UsesBalance() && (!Input.bSteeringValid || !Input.bValid)) Manual.Balance.ClearInput();
-	Remainder += DeltaSeconds;
-	const int32 Requested = FMath::FloorToInt(Remainder / Step);
-	Remainder -= Requested * Step;
-	if (Requested > MaxSteps && ++DroppedFrames == 1)
+	const int32 Count=Clock.Consume(DeltaSeconds);
+	if (Clock.Total.Capped==1 && Clock.Total.Consecutive==1)
+		UE_LOG(LogTemp,Warning,TEXT("Ride catch-up capped at %d steps (frame %.3f s)"),FSimulationClock::MaxSteps,DeltaSeconds);
+	FRiderCommands Sample=Input;
+	if (Count && Events)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Ride catch-up capped at %d steps (frame %.3f s)"), MaxSteps, DeltaSeconds);
+		const double Now=FPlatformTime::Seconds();
+		if (Actuators && Sample.Sequence && (Now<Sample.SampleTimeSeconds ||
+			Now-Sample.SampleTimeSeconds>FRiderBuffer::Timeout))
+		{
+			Events->Clear(true);
+			Sample={};
+		}
+		Events->Consume(Now);
+		if (Events->Awaiting() && Sample.bValid)
+		{
+			Sample={};
+			Sample.FrontBrake=Input.FrontBrake;
+			Sample.RearBrake=Input.RearBrake;
+		}
 	}
+	if (!Sample.bValid)
+	{
+		if (Actuators) Actuators->Reset();
+		if (Course) Course->Interrupt();
+		Commands={};
+		if (bManual && Manual.State.Gear) Manual.State.bNeedClutch=true;
+		if (bManual) Manual.State.CrankSteps=0;
+	}
+	if (!Sample.bSteeringValid) Steering.Reset();
+	if (UsesBalance() && (!Sample.bSteeringValid || !Sample.bValid)) Manual.Balance.ClearInput();
+	if (!Count) return 0.f;
 
 	AActor* Bike = GetOwner();
 	const UBoxComponent* Body = CastChecked<UBoxComponent>(Bike->GetRootComponent());
@@ -66,13 +96,10 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	const FVector Start = Bike->GetActorLocation();
 	const bool bSupported = UsesWheels() || GetWorld()->LineTraceTestByChannel(Start,
 		Start - FVector(0, 0, Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
-	const float Braking = Commands.FrontBrake * FrontDeceleration + Commands.RearBrake * RearDeceleration;
 	const double YawLimit = FMath::DegreesToRadians(double(MaxYawRate));
 	float TravelCm = 0.f;
 	if (bManual)
 	{
-		// Even a zero-step frame must remember that control was lost.
-		if (!Commands.bValid && Manual.State.Gear) Manual.State.bNeedClutch = true;
 		auto& Params = Manual.Settings;
 		Params.RiderKg = MT07.RiderKg;
 		Params.DriveScale = MT07.DriveScale;
@@ -83,21 +110,20 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		Params.SpeedLimit = CruiseSpeed;
 	}
 
-	for (int32 Index = 0; Index < FMath::Min(Requested, MaxSteps); ++Index)
+	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		if (Index == 0 && Events)
-		{
-			Events->Consume(FPlatformTime::Seconds());
-			if (Events->Awaiting() && Commands.bValid)
-			{
-				Commands = {};
-				Steering.Reset();
-			}
-		}
+		const FVector Previous=Course ? Bike->GetActorLocation() : FVector::ZeroVector;
+		Commands=Actuators ? Actuators->Step(Sample) : Sample;
+		Commands.Throttle=Commands.bValid ? FMath::Clamp(Commands.Throttle,0.f,1.f) : 0.f;
+		Commands.Steer=Commands.bSteeringValid ? FMath::Clamp(Commands.Steer,-1.f,1.f) : 0.f;
+		Commands.FrontBrake=FMath::Clamp(Commands.FrontBrake,0.f,1.f);
+		Commands.RearBrake=FMath::Clamp(Commands.RearBrake,0.f,1.f);
+		const float Braking=Commands.FrontBrake*FrontDeceleration+Commands.RearBrake*RearDeceleration;
 		// A held throttle must not re-launch the bike in the small gap left by a blocking sweep.
 		// Keep the MT-07 parked at impact until the rider resets.
 		if (!bSupported || (bMT07 && bBlocked))
 		{
+			if (!Index && Events && Events->LastCount && Events->Last[0]==ERiderEvent::Kill) Manual.Kill();
 			Speed = 0.f;
 			MT07.Reset();
 			Manual.Recover();
@@ -168,6 +194,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				{
 					bLeftPavement=true;
 					StopOffRoad();
+					Clock.Cancel(Count-Index-1);
 					break;
 				}
 				Delta.Z=Proposed.Z*100.+96.-From.Z;
@@ -198,6 +225,8 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				Manual.Recover();
 			}
 		}
+		if (Course) Course->Step(Previous,Bike->GetActorLocation(),Speed,Commands.bValid && bSupported &&
+			!bBlocked && !IsFallen() && (!UsesWheels() || Manual.Contact.Front || Manual.Contact.Rear));
 		if (UsesBalance())
 		{
 			LeanDegrees = float(FMath::RadiansToDegrees(Balance().RollRad));

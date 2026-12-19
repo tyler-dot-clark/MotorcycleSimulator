@@ -20,8 +20,11 @@ void FRiderBuffer::Buttons(uint8 NewMask, double Now)
 		// Stop wins over all pending requests, even between fixed steps.
 		Clear(true);
 		Mask = NewMask;
+		bKillPending = true;
+		return;
 	}
-	else if (Awaiting())
+	if (bKillPending) return;
+	if (Awaiting())
 	{
 		if (!bNeedNeutral && NewMask == 4) bArmRequested = true;
 		return;
@@ -31,7 +34,7 @@ void FRiderBuffer::Buttons(uint8 NewMask, double Now)
 	if (bConflict && (Rising & 3)) ++Conflicts;
 	for (int32 I = 0; I < 4; ++I)
 	{
-		if (!(Rising & (1 << I)) || (bKill && I != 3) || (bConflict && I < 2)) continue;
+		if (!(Rising & (1 << I)) || (bConflict && I < 2)) continue;
 		if (Count == Capacity)
 		{
 			++Rejected;
@@ -47,8 +50,7 @@ FRiderCommands FRiderBuffer::Accept(FRiderCommands Sample, double Now, bool bNeu
 {
 	const double Age = Now - Sample.SampleTimeSeconds;
 	bool bOk = Sample.bValid && Sample.Sequence > LastSequence && Sample.SampleTimeSeconds >= LastTime &&
-		FMath::IsFinite(Age) && Age >= 0. && Age <= Timeout && FMath::IsFinite(Sample.BarDegrees) &&
-		(!Count || (Now >= FirstTime && Now - FirstTime <= Timeout));
+		FMath::IsFinite(Age) && Age >= 0. && Age <= Timeout && FMath::IsFinite(Sample.BarDegrees);
 	for (float V : { Sample.Throttle, Sample.FrontBrake, Sample.RearBrake, Sample.Clutch })
 		bOk &= V >= 0.f && V <= 1.f;
 	for (float V : { Sample.Steer, Sample.LookPitch, Sample.LookYaw, Sample.RiderShift }) bOk &= V >= -1.f && V <= 1.f;
@@ -58,11 +60,17 @@ FRiderCommands FRiderBuffer::Accept(FRiderCommands Sample, double Now, bool bNeu
 		Clear(true);
 		return {};
 	}
+	if (Count && !(Now>=FirstTime && Now-FirstTime<=Timeout))
+	{
+		// An expired shift cannot disqualify fresh brake axes.
+		++Rejected;
+		Clear(true);
+	}
 	LastTime = Sample.SampleTimeSeconds;
 	LastSequence = Sample.Sequence;
 	if (Awaiting())
 	{
-		if (bNeedArm && bArmRequested && bNeutral && (Mask & ~4) == 0)
+		if (!bKillPending && bNeedArm && bArmRequested && bNeutral && (Mask & ~4) == 0)
 		{
 			bNeedArm = false;
 			bNeedNeutral = true; // require release of the arming button itself
@@ -83,6 +91,13 @@ FRiderCommands FRiderBuffer::Accept(FRiderCommands Sample, double Now, bool bNeu
 void FRiderBuffer::Consume(double Now)
 {
 	LastCount = 0;
+	if (bKillPending)
+	{
+		bKillPending = false;
+		Last[LastCount++] = ERiderEvent::Kill;
+		++Delivered[uint8(ERiderEvent::Kill)];
+		return;
+	}
 	if (Count && (!FMath::IsFinite(Now) || !FMath::IsFinite(FirstTime) || Now < FirstTime || Now - FirstTime > Timeout))
 	{
 		++Rejected;

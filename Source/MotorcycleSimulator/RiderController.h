@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
-#include "RiderCommands.h"
+#include "RiderActuators.h"
 #include "RiderController.generated.h"
 
 class UInputAction;
@@ -25,6 +25,7 @@ public:
 	void RequireNeutral();
 	bool IsAwaitingNeutral() const { return Events.Awaiting(); }
 	FRiderBuffer Events;
+	FRiderActuators Actuators;
 	TSharedPtr<FRiderRig> Rig;
 	bool IsBenchOpen() const { return Controls.IsValid(); }
 	bool IsGraphicsOpen() const { return GraphicsPanel.IsValid(); }
@@ -37,8 +38,8 @@ public:
 	bool UsingUsb() const;
 	bool UsbLost() const;
 	bool HasUsbClutch() const;
-	bool IsHoldingClutchRelease() const { return bHoldRelease; }
-	bool IsRapidReleaseHeld() const { return bRapidHeld; }
+	bool IsHoldingClutchRelease() const { return Actuators.bHold && Actuators.Pull>0.f; }
+	bool IsRapidReleaseHeld() const { return Actuators.bRapid; }
 	bool ShowClutchHint() const { return ClutchHintSeconds > 0.f; }
 	virtual void FlushPressedKeys() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
@@ -88,10 +89,6 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.08", ClampMax="4"))
 	float ClutchReleaseSeconds = 1.2f;
-	static constexpr float RapidReleaseSeconds = .08f;
-	float KeyPull = 0.f;
-	bool bHoldRelease = false;
-	bool bRapidHeld = false;
 	float ClutchHintSeconds = 0.f;
 
 	// Full-stroke digital brake times. Each end keeps its own pressure.
@@ -103,8 +100,6 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.05", ClampMax="0.6"))
 	float TrailPressure = .25f;
-	float KeyFrontPressure = 0.f;
-	float KeyRearPressure = 0.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
 	float SteerUnitsPerSecond = 10.f;
@@ -114,6 +109,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ThrottleAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ThrottleTriggerAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ClutchAction;
@@ -139,7 +137,5 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ResetAction;
 
-	float Throttle = 0.f;
-	float Steer = 0.f;
 	bool bResetHeld = false;
 };

@@ -248,6 +248,22 @@ namespace
 				break;
 			case 100:
 				Check(C.bValid && !C.Throttle,TEXT("deliberate return to keyboard"));
+				Tap(EKeys::Gamepad_DPad_Up);
+				Tap(EKeys::Gamepad_Special_Right);
+				Tap(EKeys::Gamepad_Special_Left);
+				Rider->FlushPressedKeys();
+				Check(Queue.KillPending() && Queue.Pending()==1,TEXT("gamepad kill survives focus flush before step"));
+				break;
+			case 103:
+				Check(!C.bValid && Queue.NeedsArm() && Count[0]==3 && Count[2]==1 && Count[3]==2,
+					TEXT("gamepad kill supersedes shift and start"));
+				Tap(EKeys::Gamepad_Special_Right);
+				break;
+			case 106:
+				Check(C.bValid && !C.Throttle && !Queue.Awaiting() && Count[2]==1 && Count[3]==2,
+					TEXT("gamepad rearm without starter leak"));
+				UE_LOG(LogTemp, Display,TEXT("InputTest simulated gamepad after flush up=%u start=%u kill=%u valid=%d"),
+					Count[0],Count[2],Count[3],C.bValid);
 				Finish();
 				break;
 			}

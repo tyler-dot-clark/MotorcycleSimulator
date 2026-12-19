@@ -8,16 +8,6 @@ namespace ManualGearbox
 
 	void Process(FManualState& S, const FRiderCommands& Input, ERiderEvent Event, double V, double RearOmega, float Open)
 	{
-		if (Event == ERiderEvent::Kill)
-		{
-			S.bKilled = true;
-			S.bStalled = false;
-			S.bRunning = false;
-			S.CrankSteps = S.StallSteps = 0;
-			S.Omega = S.Rpm = 0.;
-			S.bNeedClutch = S.Gear != 0;
-			return;
-		}
 		if (!Input.bValid) return;
 		if (Event == ERiderEvent::Start)
 		{
@@ -55,6 +45,15 @@ void FManualDrive::ResetOff(bool bKilled)
 	State.Omega = State.Rpm = 0.;
 }
 
+void FManualDrive::Kill()
+{
+	State.bKilled = true;
+	State.bStalled = State.bRunning = State.bCut = State.bLocked = false;
+	State.CrankSteps = State.StallSteps = State.ShiftSteps = 0;
+	State.Omega = State.Rpm = State.DriveNm = State.ClutchNm = State.StarterNm = State.CapacityNm = 0.;
+	State.bNeedClutch = State.Gear != 0;
+}
+
 void FManualDrive::Recover()
 {
 	// Keep quick retries after riding or stalling. Repositioning must never
@@ -69,6 +68,9 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	constexpr double Dt = FEngineModel::StepSeconds;
 	FManualState& S = State;
 	const FManualSettings& P = Settings;
+	// Prioritize stop even for synthetic event spans or a fallen chassis.
+	for (ERiderEvent Event : Events)
+		if (Event == ERiderEvent::Kill) { Kill(); Events = {}; break; }
 	if (bUseBalance && Balance.State.bFallen) return 0.;
 	if (!FMath::IsFinite(V) || (!bCoupled && V < 0.)) { Recover(); return 0.; }
 	if (!FMath::IsFinite(Input.RiderShift)) return Step(V,FRiderCommands{},Events);
@@ -86,7 +88,6 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	for (ERiderEvent Event : Events)
 	{
 		Process(S, Input, Event, FMath::Abs(V), bUseWheels ? FMath::Abs(Wheels.Rear.Omega) : 0., Open);
-		if (Event == ERiderEvent::Kill) break;
 	}
 	if (S.CrankSteps && S.Gear && Input.Clutch < Open) S.CrankSteps = 0;
 	const bool bStarting = S.CrankSteps > 0;

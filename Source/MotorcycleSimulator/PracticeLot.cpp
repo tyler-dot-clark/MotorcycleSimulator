@@ -1,4 +1,5 @@
 #include "PracticeLot.h"
+#include "CourseEvaluation.h"
 #include "FlintScene.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -69,14 +70,15 @@ namespace PracticeLot
 
 	void MarkCourse(FBatch* White, FBatch* Amber, FBatch* Mint)
 	{
+		using namespace PracticeCourse;
 		// The 60 m approach leads into two tangent 12 m quarter circles.
 		for (double Side : {-1.0, 1.0})
 		{
-			const double Offset = Side * 200;
-			Place(White, FVector(-2000, -1200 + Offset, 0), FVector(6000, 12, 1));
-			Place(White, FVector(3750, 1200 + Offset, 0), FVector(700, 12, 1));
-			Place(Amber, FVector(4400, 1200 + Offset, 0), FVector(600, 20, 1));
-			Place(Amber, FVector(4400 + Side * 300, 1200, 0), FVector(20, 400, 1));
+			const double Offset = Side * HalfWidth;
+			Stripe(White, FVector(StartX, -Radius + Offset, 0), FVector(RightEntryX, -Radius + Offset, 0), 12);
+			Stripe(White, LeftGate + FVector(0, Offset, 0), Box + FVector(-BoxHalfLength, Offset, 0), 12);
+			Place(Amber, Box + FVector(0, Offset, 0), FVector(2 * BoxHalfLength, 20, 1));
+			Place(Amber, Box + FVector(Side * BoxHalfLength, 0, 0), FVector(20, 2 * HalfWidth, 1));
 
 			constexpr int32 Segments = 24;
 			for (int32 Index = 0; Index < Segments; ++Index)
@@ -85,27 +87,27 @@ namespace PracticeLot
 				const double B = 90.0 * (Index + 1) / Segments;
 				for (double Turn : {-1.0, 1.0})
 				{
-					const FVector Center(Turn > 0 ? 1000 : 3400, 0, 0);
-					const FVector Radius(0, Turn * (-1200 + Offset), 0);
-					const FVector Start = Center + FRotator(0, A, 0).RotateVector(Radius);
-					const FVector End = Center + FRotator(0, B, 0).RotateVector(Radius);
+					const FVector Center(Turn > 0 ? RightEntryX : LeftGate.X, 0, 0);
+					const FVector Edge(0, Turn * (-Radius + Offset), 0);
+					const FVector Start = Center + FRotator(0, A, 0).RotateVector(Edge);
+					const FVector End = Center + FRotator(0, B, 0).RotateVector(Edge);
 					Stripe(White, Start, End, 12);
 					if (Side > 0 && Index % 8 == 4)
 					{
-						const FVector Tip = Center + FRotator(0, A, 0).RotateVector(FVector(0, -1200 * Turn, 0));
+						const FVector Tip = Center + FRotator(0, A, 0).RotateVector(FVector(0, -Radius * Turn, 0));
 						Chevron(Mint, Tip, A);
 					}
 				}
 			}
 		}
-		Place(Mint, FVector(-5000, -1200, 0.2), FVector(22, 400, 1));
-		for (int32 X = -4500; X <= 500; X += 1000)
+		Place(Mint, FVector(StartX, -Radius, 0.2), FVector(22, 2 * HalfWidth, 1));
+		for (double X = StartX + 500.; X < RightEntryX; X += 1000.)
 		{
-			Chevron(Mint, FVector(X, -1200, 0), 0);
-			Place(Amber, FVector(X + 500, -1500, 0), FVector(16, 130, 1));
+			Chevron(Mint, FVector(X, -Radius, 0), 0);
+			Place(Amber, FVector(X + 500, -Radius - HalfWidth - 100., 0), FVector(16, 130, 1));
 		}
-		Place(Mint, FVector(2200, 0, 0), FVector(386, 20, 1));
-		Place(Mint, FVector(3400, 1200, 0), FVector(20, 386, 1));
+		Place(Mint, RightGate, FVector(2 * HalfWidth - 14., 20, 1));
+		Place(Mint, LeftGate, FVector(20, 2 * HalfWidth - 14., 1));
 	}
 }
 
@@ -148,12 +150,14 @@ void APracticeLot::PostInitializeComponents()
 	MarkCourse(White, Amber, Mint);
 
 	// Static gate cones leave four metres clear between their rubber feet.
+	using namespace PracticeCourse;
 	FBatch* Rubber = Batch(Cube, {0.024f, 0.03f, 0.038f}, true);
 	FBatch* Orange = Batch(Cone, {1.0f, 0.13f, 0.01f}, true);
 	FBatch* Reflector = Batch(Cylinder, {0.89f, 0.9f, 0.93f});
 	for (double Side : {-1.0, 1.0})
 	{
-		for (FVector Base : {FVector(2200 + Side * 220, 0, 0), FVector(3400, 1200 + Side * 220, 0)})
+		const double FootOffset = Side * (HalfWidth + 20.);
+		for (FVector Base : {RightGate + FVector(FootOffset, 0, 0), LeftGate + FVector(0, FootOffset, 0)})
 		{
 			Place(Rubber, Base + FVector(0, 0, 2), {40, 40, 4});
 			Place(Orange, Base + FVector(0, 0, 44), {38, 38, 80});
@@ -165,7 +169,7 @@ void APracticeLot::PostInitializeComponents()
 	UTextRenderComponent* Stop = NewObject<UTextRenderComponent>(this);
 	Stop->SetupAttachment(RootComponent);
 	Stop->SetMobility(EComponentMobility::Static);
-	Stop->SetRelativeLocationAndRotation(FVector(4400, 1200, 1), FRotator(90, 180, 0));
+	Stop->SetRelativeLocationAndRotation(Box + FVector(0, 0, 1), FRotator(90, 180, 0));
 	Stop->SetHorizontalAlignment(EHTA_Center);
 	Stop->SetVerticalAlignment(EVRTA_TextCenter);
 	Stop->SetText(FText::FromString(TEXT("STOP")));

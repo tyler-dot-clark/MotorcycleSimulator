@@ -178,6 +178,13 @@ struct FRiderUsb::FImpl
 		{
 			if (!(AxisMask & (1u << Slot))) continue;
 			const DIPROPRANGE& Range = Ranges[Slot];
+			if (Values[Slot]<Range.lMin || Values[Slot]>Range.lMax)
+			{
+				// Missing mapped channels invalidate drive. Never convert an
+				// impossible raw sample to valid full throttle.
+				Out.AxisMask &= uint8(~(1u<<Slot));
+				continue;
+			}
 			const double Level = (double(Values[Slot]) - Range.lMin) / (double(Range.lMax) - Range.lMin);
 			Out.Axes[Slot] = float(FMath::Clamp(Level, 0., 1.));
 		}

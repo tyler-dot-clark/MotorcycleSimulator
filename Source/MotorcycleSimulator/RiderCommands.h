@@ -33,9 +33,10 @@ struct FRiderBuffer
 	FRiderCommands Accept(FRiderCommands Sample, double Now, bool bNeutral);
 	void Consume(double Now);
 	bool Awaiting() const { return bNeedNeutral || bNeedArm; }
+	bool KillPending() const { return bKillPending; }
 	bool NeedsArm() const { return bNeedArm; }
 	uint8 Held() const { return Mask; }
-	int32 Pending() const { return Count; }
+	int32 Pending() const { return Count + int32(bKillPending); }
 	uint32 Delivered[4] = {};
 	uint32 Conflicts = 0;
 	uint32 Rejected = 0;
@@ -43,6 +44,7 @@ struct FRiderBuffer
 	int32 LastCount = 0;
 
 private:
+	bool bKillPending = false; // Only consumption acknowledges a stop.
 	uint8 Mask = 0;
 	bool bNeedNeutral = true;
 	bool bNeedArm = false;

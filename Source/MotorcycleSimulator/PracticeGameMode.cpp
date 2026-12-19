@@ -69,7 +69,7 @@ void APracticeHUD::DrawHUD()
 #if WITH_DEV_AUTOMATION_TESTS
 	if (const FNeutralBench* Bench = Bike->GetEngineBench())
 	{
-		DrawEngineBench(Bench->Engine.Read(), Rider->IsAwaitingNeutral(), Bench->Clock.Dropped);
+		DrawEngineBench(Bench->Engine.Read(), Rider->IsAwaitingNeutral(), Bench->Clock.DroppedSteps());
 		return;
 	}
 #endif

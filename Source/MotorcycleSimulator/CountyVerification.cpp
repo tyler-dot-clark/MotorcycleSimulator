@@ -18,6 +18,7 @@ bool VerifyCountyGeometry(UWorld& World);
 bool VerifySteering18();
 bool VerifyRoad18();
 bool VerifyDynamics19();
+bool VerifyReliability20();
 bool VerifyTrail19();
 TFunction<int32(AMotorcyclePawn&)> MakeCountyDrive();
 
@@ -445,6 +446,7 @@ namespace CountyTest
 					const bool Handling=VerifySteering18();
 					const bool Wheels=VerifyRoad18();
 					if (!Samples || !Handling || !Wheels) return Finish(TEXT("road model"));
+					if (Ride.UsesCoupled() && !VerifyReliability20()) return Finish(TEXT("simulation reliability"));
 					if (Ride.UsesCoupled() && (!VerifyDynamics19() || !VerifyTrail19())) return Finish(TEXT("coupled model"));
 				}
 				Tap(EKeys::M); Tap(EKeys::G);

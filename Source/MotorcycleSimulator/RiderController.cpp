@@ -54,6 +54,13 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (!Controls && Params.Event==IE_Pressed &&
+		(Params.Key==EKeys::K || Params.Key==EKeys::Gamepad_Special_Left) &&
+		(bMapOpen || IsGraphicsOpen() || IsTuningOpen()))
+	{
+		Events.Buttons(8,FPlatformTime::Seconds());
+		return true;
+	}
 	if (Params.Key == EKeys::F5 && County::Enhanced())
 	{
 		if (Params.Event == IE_Pressed) ToggleGraphics();
@@ -281,7 +288,8 @@ void ARiderController::SetupInputComponent()
 		return Action;
 	};
 
-	ThrottleAction = MapAxis(TEXT("Throttle"), EKeys::W, EKeys::Gamepad_RightTriggerAxis, .05f);
+	ThrottleAction = MapAxis(TEXT("Throttle"), EKeys::W, EKeys::Invalid, 0.f);
+	ThrottleTriggerAction = MapAxis(TEXT("ThrottleTrigger"), EKeys::Invalid, EKeys::Gamepad_RightTriggerAxis, .05f);
 	ClutchAction = MapAxis(TEXT("Clutch"), EKeys::C, EKeys::Gamepad_LeftShoulder, 0.f);
 	// Sample the trigger independently so it never inherits the keyboard pressure ramp.
 	FrontBrakeAction = MapAxis(TEXT("FrontBrake"), EKeys::SpaceBar, EKeys::Invalid, 0.f);
@@ -329,13 +337,8 @@ void ARiderController::RequireNeutral()
 	Events.Clear(false);
 	KeyMask = PadMask = 0;
 	bResetHeld = false;
-	KeyPull = 0.f;
-	KeyFrontPressure = KeyRearPressure = 0.f;
-	bHoldRelease = false;
-	bRapidHeld = false;
+	Actuators = {};
 	ClutchHintSeconds = 0.f;
-	Throttle = 0.f;
-	Steer = 0.f;
 }
 
 FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
@@ -357,6 +360,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	Commands.SampleTimeSeconds = FPlatformTime::Seconds();
 
 	float Drive = FMath::Clamp(Input->GetActionValue(ThrottleAction).Get<float>(), 0.f, 1.f);
+	const float PadThrottle = FMath::Clamp(Input->GetActionValue(ThrottleTriggerAction).Get<float>(),0.f,1.f);
 	const float Space = FMath::Clamp(Input->GetActionValue(FrontBrakeAction).Get<float>(), 0.f, 1.f);
 	const float Trigger = FMath::Clamp(Input->GetActionValue(FrontTriggerAction).Get<float>(), 0.f, 1.f);
 	const float Front = FMath::Max(Space, Trigger);
@@ -372,32 +376,35 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	const bool bForward = bCoupled && IsInputKeyDown(EKeys::U);
 	const bool bBack = bCoupled && IsInputKeyDown(EKeys::J);
 	Commands.RiderShift = float(bForward) - float(bBack);
-	bRapidHeld = bCoupled && !HasUsbClutch() && IsInputKeyDown(EKeys::Z);
-	if (Bike && Bike->GetRide().IsManual())
-	{
-		// Digital lever only. Calibrated hardware replaces this level below.
-		const bool bHoldingX = IsInputKeyDown(EKeys::X);
-		const float LeverDt = FMath::Clamp(DeltaSeconds, 0.f, 8.f / 120.f);
-		ClutchHintSeconds = FMath::Max(0.f, ClutchHintSeconds - DeltaSeconds);
-		bHoldRelease = !HasUsbClutch() && !Events.Awaiting() && bHoldingX && Commands.Clutch == 0.f && KeyPull > 0.f;
-		if (Commands.Clutch > 0.f)
-			KeyPull = FMath::Min(1.f, KeyPull + LeverDt / ClutchPullSeconds);
-		else if (!bHoldingX)
-		{
-			const float ReleaseTime = bRapidHeld ? RapidReleaseSeconds : ClutchReleaseSeconds;
-			KeyPull = FMath::Max(0.f, KeyPull - LeverDt / ReleaseTime);
-		}
-		Commands.Clutch = KeyPull;
-		if (IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
-	}
-	Throttle = Events.Awaiting() ? 0.f : FMath::FInterpConstantTo(Throttle, Drive, DeltaSeconds, ThrottleUnitsPerSecond);
-	// Only the legacy ride uses a frame-based steering ramp. MT-07 assistance runs at 120 Hz.
-	Steer = Bike && Bike->GetRide().IsMT07() ? Turn : FMath::FInterpConstantTo(Steer, Turn, DeltaSeconds, SteerUnitsPerSecond);
+	auto& A = Actuators;
+	A.bManual = Bike && Bike->GetRide().IsManual();
+	A.bBalance = Bike && Bike->GetRide().UsesBalance();
+	A.bLegacy = Bike && !Bike->GetRide().IsMT07();
+	A.bUsbThrottle = UsingUsb() && Rig->Profile.Axes[1].Channel>=0;
+	A.bUsbClutch = HasUsbClutch();
+	A.bUsbFront = UsingUsb() && Rig->Profile.Axes[3].Channel>=0;
+	A.bUsbRear = UsingUsb() && Rig->Profile.Axes[4].Channel>=0;
+	A.bRapid = bCoupled && !A.bUsbClutch && IsInputKeyDown(EKeys::Z);
+	A.bHold = A.bManual && !A.bUsbClutch && IsInputKeyDown(EKeys::X) && Commands.Clutch==0.f;
+	ClutchHintSeconds = FMath::Max(0.f, ClutchHintSeconds - DeltaSeconds);
+	if (A.bManual && IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
+
+	const bool bLight = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	A.KeyThrottle = Drive;
+	A.KeyFront = Space * (bLight ? TrailPressure : 1.f);
+	A.KeyRear = Rear * (bLight && !IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom) ? TrailPressure : 1.f);
+	A.Trigger = Trigger;
+	A.ThrottleRate = ThrottleUnitsPerSecond;
+	A.SteerRate = SteerUnitsPerSecond;
+	A.ApplySeconds = BrakeApplySeconds;
+	A.EaseSeconds = BrakeReleaseSeconds;
+	A.PullSeconds = ClutchPullSeconds;
+	A.ReleaseSeconds = ClutchReleaseSeconds;
 	Commands.bSteeringValid = true;
-	Commands.Throttle = Throttle;
+	Commands.Throttle = PadThrottle;
 	Commands.FrontBrake = Front;
 	Commands.RearBrake = Rear;
-	Commands.Steer = Steer;
+	Commands.Steer = Turn;
 	Commands.LookYaw = Yaw;
 	Commands.LookPitch = Pitch;
 	Commands.bReset = bResetDown && !bResetHeld;
@@ -408,39 +415,11 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		Commands.bValid = Rig->Apply(Commands, Events, KeyMask | PadMask, FPlatformTime::Seconds());
 	}
 	const bool bNeutral = Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
-		!bForward && !bBack && !bRapidHeld &&
+		!bForward && !bBack && !A.bRapid &&
 		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
 		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
 	FRiderCommands Accepted = Events.Accept(Commands, FPlatformTime::Seconds(), bNeutral);
-	if (!Accepted.bValid)
-	{
-		// Keep fresh braking available during a drive lockout, without retaining a release tail.
-		KeyFrontPressure = KeyRearPressure = 0.f;
-	}
-	else if (Bike && Bike->GetRide().UsesBalance())
-	{
-		const float Dt = FMath::Clamp(DeltaSeconds, 0.f, 8.f / 120.f);
-		const auto Ramp = [&](float Current, float Target)
-		{
-			const float Seconds = Target > Current ? BrakeApplySeconds : BrakeReleaseSeconds;
-			return FMath::FInterpConstantTo(Current, Target, Dt, 1.f / Seconds);
-		};
-		const bool bLight = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
-		const float KeyTarget = bLight ? TrailPressure : 1.f;
-		if (UsingUsb() && Rig->Profile.Axes[3].Channel >= 0) KeyFrontPressure = 0.f;
-		else
-		{
-			KeyFrontPressure = Ramp(KeyFrontPressure, Space * KeyTarget);
-			Accepted.FrontBrake = FMath::Max(KeyFrontPressure, Trigger);
-		}
-		if (UsingUsb() && Rig->Profile.Axes[4].Channel >= 0) KeyRearPressure = 0.f;
-		else
-		{
-			const float RearTarget = IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom) ? 1.f : KeyTarget;
-			KeyRearPressure = Ramp(KeyRearPressure, Rear * RearTarget);
-			Accepted.RearBrake = KeyRearPressure;
-		}
-	}
+	if (!Accepted.bValid) A.Reset();
 	return Accepted;
 }
 
@@ -460,7 +439,12 @@ void ARiderController::TickControls()
 		bAutoOpen = false;
 		OpenControls();
 	}
-	if (Controls || ((IsTuningOpen() || bMapOpen || IsGraphicsOpen()) && UsingUsb())) Rig->Poll();
+	if (Controls) Rig->Poll(); // F4 is a separate, stationary device preview.
+	else if ((IsTuningOpen() || bMapOpen || IsGraphicsOpen()) && UsingUsb())
+	{
+		Rig->Poll();
+		Rig->CheckStop(Events,KeyMask | PadMask,FPlatformTime::Seconds());
+	}
 }
 
 void ARiderController::OpenControls()

@@ -11,6 +11,7 @@ struct FRiderRig
 	void Demo();
 	void NextDevice(bool bRefresh);
 	void Poll();
+	void CheckStop(FRiderBuffer& Events, uint8 Keys, double Now) const;
 	void Filter(double Now);
 	float Filtered[5] = {};
 	void PreviewButtons(uint32 State);

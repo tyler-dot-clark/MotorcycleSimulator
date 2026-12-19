@@ -1,6 +1,9 @@
 #include "RiderRig.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ManualDrive.h"
+#include "RiderActuators.h"
+#include "SimulationClock.h"
 #include <limits>
 
 bool VerifyRiderBuffer()
@@ -97,6 +100,16 @@ bool VerifyRiderBuffer()
 	Reject(Snapshot(T + .01), T, TEXT("future timestamp"));
 	Reject(Snapshot(T - .01), T, TEXT("backward timestamp"));
 	Reject(Snapshot(Late), Late, TEXT("expired edge invalidates fresh input"));
+	FRiderBuffer OldEdge;
+	OldEdge.Accept(Snapshot(T),T,true);
+	Tap(OldEdge,Up);
+	auto Fresh=Snapshot(Late);
+	Fresh.Throttle=1.f;
+	Fresh.FrontBrake=.6f;
+	Fresh.RearBrake=.4f;
+	const auto Retained=OldEdge.Accept(Fresh,Late,false);
+	Check(!Retained.bValid && Retained.Throttle==0.f && Retained.FrontBrake==.6f &&
+		Retained.RearBrake==.4f && !OldEdge.Pending(),TEXT("fresh brake after expired edge"));
 	Reject({}, T, TEXT("invalid source"));
 	auto Bad = Snapshot(T);
 	Bad.Clutch = 1.1f;
@@ -118,6 +131,72 @@ bool VerifyRiderBuffer()
 	Overflow.Accept(Snapshot(T), T, true);
 	for (int32 I = 0; I <= FRiderBuffer::Capacity; ++I) Tap(Overflow, Up);
 	Check(Overflow.NeedsArm() && !Overflow.Pending() && Overflow.Rejected == 1, TEXT("overflow fails closed"));
+
+	// Start from a running drivetrain in first. No mechanical step is due until
+	// after the fault, well beyond the ordinary event lifetime.
+	auto VerifyStop = [&](FRiderBuffer& Queue, const TCHAR* Case)
+	{
+		FManualDrive Drive;
+		Drive.State.Gear = 1;
+		FRiderActuators Controls;
+		Controls.bManual = Controls.bBalance = true;
+		Controls.Gas = Controls.Pull = Controls.Front = 1.f;
+		FSimulationClock Clock;
+		Check(Clock.Consume(.001) == 0 && Queue.KillPending() && Queue.Pending() == 1, Case);
+		const double Now = T + .235;
+		auto Brake = Snapshot(Now);
+		Brake.Throttle = 1.f;
+		Brake.FrontBrake = .6f;
+		Brake.RearBrake = .4f;
+		const auto Inhibited = Queue.Accept(Brake, Now, false);
+		const int32 Count = Clock.Consume(.234);
+		Queue.Consume(Now);
+		const auto Command = Controls.Step(Inhibited);
+		double Speed = Drive.Step(4., Command, TConstArrayView<ERiderEvent>(Queue.Last, Queue.LastCount));
+		const auto& S = Drive.State;
+		Check(Count == 8 && Queue.LastCount == 1 && Queue.Last[0] == ERiderEvent::Kill &&
+			!Command.bValid && Command.Throttle == 0.f && Controls.Gas == 0.f && Controls.Pull == 0.f &&
+			S.bKilled && !S.bRunning && !S.CrankSteps && S.Gear == 1 && S.Rpm == 0. &&
+			S.DriveNm == 0. && S.ClutchNm == 0. && S.FrontNm > 0. && S.RearNm > 0. && Speed < 4., Case);
+		for (int32 I = 1; I < Count; ++I) Speed = Drive.Step(Speed, Controls.Step(Inhibited));
+		Queue.Consume(Now);
+		Drive.Recover();
+		Check(S.bKilled && !S.bRunning && !S.Gear && S.Rpm == 0. && !Queue.LastCount &&
+			Queue.NeedsArm() && Queue.Delivered[3] == 1 && !Queue.Delivered[0] && !Queue.Delivered[2], Case);
+		return Drive;
+	};
+	enum class EInterruption { Invalid, Stale, Flush, Reset, Timeout };
+	auto Interrupt = [&](EInterruption Fault, const TCHAR* Case)
+	{
+		FRiderBuffer Queue;
+		Queue.Accept(Snapshot(T), T, true);
+		Tap(Queue, Up);
+		Tap(Queue, Start);
+		Tap(Queue, Kill);
+		Tap(Queue, Start);
+		switch (Fault)
+		{
+		case EInterruption::Invalid: Queue.Accept({}, T, false); break;
+		case EInterruption::Stale: Queue.Accept(Snapshot(T), Late, false); break;
+		case EInterruption::Flush: Queue.Clear(true); Queue.Clear(false); break;
+		case EInterruption::Reset: Queue.Clear(false); break;
+		case EInterruption::Timeout: break; // No further input until the hitch.
+		}
+		VerifyStop(Queue, Case);
+	};
+	Interrupt(EInterruption::Invalid, TEXT("kill after invalid input"));
+	Interrupt(EInterruption::Stale, TEXT("kill after stale input"));
+	Interrupt(EInterruption::Flush, TEXT("kill across focus flush"));
+	Interrupt(EInterruption::Reset, TEXT("kill across queue reset"));
+	Interrupt(EInterruption::Timeout, TEXT("kill beyond event timeout"));
+	// Also check the mechanical boundary directly, bypassing queue arbitration.
+	FManualDrive Mixed;
+	auto Pulled = Snapshot(T);
+	Pulled.Clutch = Pulled.Throttle = 1.f;
+	const ERiderEvent Conflicting[] = {ERiderEvent::Down, ERiderEvent::Kill, ERiderEvent::Start};
+	Mixed.Step(0., Pulled, Conflicting);
+	Check(Mixed.State.bKilled && !Mixed.State.Gear && !Mixed.State.CrankSteps && !Mixed.State.bRunning,
+		TEXT("drivetrain prioritizes kill over simultaneous shift and restart"));
 
 	FRiderRig Rig;
 	FString Reason;
@@ -199,6 +278,62 @@ bool VerifyRiderBuffer()
 	Rig.Raw.ButtonMask = 1u << 5;
 	Check(!Rig.CanUse(Reason) && !Rig.Apply(Input, Stream, 0, T), TEXT("missing assigned button"));
 	Rig.Raw.ButtonMask = MAX_uint32;
+	// A buffered, already released kill switch must survive rejection of a
+	// separate bad axis in that same USB report.
+	FRiderBuffer UsbQueue;
+	UsbQueue.Accept(Snapshot(T), T, true);
+	Rig.Profile.Buttons[3] = 3;
+	Rig.Raw.Changes.Add(1u << 3);
+	Rig.Raw.Changes.Add(0);
+	Rig.Raw.Axes[7] = std::numeric_limits<float>::quiet_NaN();
+	Input = Snapshot(T);
+	Input.bValid = Rig.Apply(Input, UsbQueue, Start | Up, T);
+	Check(!Input.bValid && !UsbQueue.Accept(Input, T, false).bValid, TEXT("reject malformed USB axis"));
+	auto Recovered = VerifyStop(UsbQueue, TEXT("USB kill despite malformed axis"));
+	Rig.Raw.Changes.Reset();
+	Rig.Profile.Axes[2].Channel = -1;
+	Rig.Profile.Axes[1].Channel = 7;
+	double ReconnectTime = T + .25;
+	auto Reconnect = [&](float Level, uint8 Keys)
+	{
+		const double Now = ReconnectTime;
+		ReconnectTime += FEngineModel::StepSeconds;
+		Rig.LastPoll = Now;
+		Rig.Raw.Axes[7] = Level;
+		auto Sample = Snapshot(Now);
+		Sample.bValid = Rig.Apply(Sample, UsbQueue, Keys, Now);
+		auto Accepted = UsbQueue.Accept(Sample, Now, Sample.Throttle == 0.f);
+		UsbQueue.Consume(Now);
+		Recovered.Step(0., Accepted, TConstArrayView<ERiderEvent>(UsbQueue.Last, UsbQueue.LastCount));
+		return Accepted;
+	};
+	// A USB report drained during a menu still carries its stop edge.
+	FRiderBuffer Paused;
+	Rig.Raw.Changes.Add(1u<<3);
+	Rig.CheckStop(Paused,0,Rig.LastPoll);
+	Rig.Raw.Changes.Reset();
+	Paused.Clear(false);
+	Check(Paused.KillPending(),TEXT("paused USB stop retained"));
+	FRiderBuffer Stale;
+	Rig.CheckStop(Stale,Start,Rig.LastPoll+.234);
+	Check(Stale.KillPending() && Stale.NeedsArm(),TEXT("stale assigned stop fails closed"));
+	Rig.bLive = false;
+	Check(!Reconnect(1.f, 0).bValid, TEXT("USB unavailable"));
+	Check(Recovered.State.bKilled && UsbQueue.Delivered[3]==2,TEXT("unavailable assigned stop fails closed"));
+	Rig.bLive = true;
+	const auto OpenThrottle = Reconnect(1.f, Start);
+	Reconnect(0.f, Start);
+	Check(!OpenThrottle.bValid && !OpenThrottle.Throttle && UsbQueue.NeedsArm() && Recovered.State.bKilled,
+		TEXT("held throttle and held starter block reconnect"));
+	Reconnect(0.f, 0);
+	Reconnect(0.f, Start);
+	Reconnect(0.f, 0);
+	Check(!UsbQueue.Awaiting() && Recovered.State.bKilled && !Recovered.State.CrankSteps && !UsbQueue.Delivered[2],
+		TEXT("USB rearm is separate from restart"));
+	const auto Cranking = Reconnect(0.f, Start);
+	for (int32 I = 1; I < 36; ++I) Reconnect(0.f, 0);
+	Check(Cranking.bValid && Recovered.State.bRunning && !Recovered.State.bKilled && Recovered.State.Rpm > 0. &&
+		UsbQueue.Delivered[2] == 1, TEXT("intentional neutral restart after USB rearm"));
 	Rig.Profile.DeviceId = TEXT("other");
 	Check(!Rig.CanUse(Reason), TEXT("different device"));
 	Rig.Poll();

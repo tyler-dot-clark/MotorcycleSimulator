@@ -3,14 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "County.h"
+#include "CourseEvaluation.h"
 #include "MotorcyclePawn.generated.h"
 
 class UAssistedRide;
 class UBikeVisuals;
 class UCameraComponent;
 class UEngineVoice;
-
-enum class ECourseStage : uint8 { RightGate, LeftGate, StopBox, Hit, Miss };
 
 UCLASS()
 class MOTORCYCLESIMULATOR_API AMotorcyclePawn : public APawn
@@ -22,10 +21,11 @@ public:
 	void CycleView();
 	bool IsInspecting() const { return ViewIndex != 0; }
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	const UAssistedRide& GetRide() const { return *Ride; }
 	int32 VoiceCallbacks() const;
-	ECourseStage GetStage() const { return Stage; }
+	ECourseStage GetStage() const { return Course.GetStage(); }
 	int32 GetResetCount() const { return ResetCount; }
 	bool IsFlint() const { return bFlint; }
 	bool IsCounty() const { return bCounty; }
@@ -46,7 +46,6 @@ private:
 #endif
 	friend class FRideTuning;
 	void PreviewTuning();
-	void UpdateCourse(const FVector& Previous, float DeltaSeconds);
 	void UpdateView(float DeltaSeconds, float TravelCm);
 
 	UPROPERTY(VisibleAnywhere)
@@ -100,8 +99,10 @@ private:
 	int32 Completed = 0;
 	int32 NextSector = 1;
 	int32 PendingStation = INDEX_NONE;
-	ECourseStage Stage = ECourseStage::RightGate;
-	float StopTimer = 0.f;
+	FCourseEvaluation Course;
+	double LastActiveTick = 0.;
+	double ActiveWallSeconds = 0.;
+	double MaxWallFrame = 0.;
 	float HeadYaw = 0.f;
 	float HeadPitch = 0.f;
 	int32 ResetCount = 0;

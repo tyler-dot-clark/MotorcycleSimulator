@@ -64,6 +64,17 @@ void AMotorcyclePawn::BeginPlay()
 		Ride->UsesBalance() ? TEXT("Dynamic balance") : TEXT("Assisted balance"), EyeHeight, HorizontalFOV);
 }
 
+void AMotorcyclePawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	UE_LOG(LogTemp,Display,TEXT("Timing20 pawn activeWallSec=%.6f maxWallMs=%.3f"),ActiveWallSeconds,MaxWallFrame*1000.);
+#if WITH_DEV_AUTOMATION_TESTS
+	if (Bench) Bench->Clock.Report(TEXT("Neutral"));
+	else
+#endif
+		Ride->Clock.Report(TEXT("Ride"));
+	Super::EndPlay(Reason);
+}
+
 int32 AMotorcyclePawn::VoiceCallbacks() const { return Voice->RenderCount(); }
 
 void AMotorcyclePawn::Tick(float DeltaSeconds)
@@ -73,9 +84,23 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	if (Rider) Rider->TickControls();
 	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen()))
 	{
+		LastActiveTick=0.;
+		Ride->Clock.Pause();
+#if WITH_DEV_AUTOMATION_TESTS
+		if (Bench) Bench->Clock.Pause();
+#endif
 		Voice->UpdateVoice(0.f, 0.f, 0.f, EVoicePhase::Paused, 0.f);
 		return;
 	}
+	// Independent monotonic, unscaled measurement. Fixed-rate tests deliberately
+	// deliver game delta that need not match the host's tick intervals.
+	const double Now=FPlatformTime::Seconds();
+	if (LastActiveTick>0.)
+	{
+		ActiveWallSeconds+=Now-LastActiveTick;
+		MaxWallFrame=FMath::Max(MaxWallFrame,Now-LastActiveTick);
+	}
+	LastActiveTick=Now;
 	FRiderCommands Input = Rider ? Rider->SampleCommands(DeltaSeconds) : FRiderCommands{};
 #if WITH_DEV_AUTOMATION_TESTS
 	if (RoadTestInput && Input.bValid)
@@ -86,9 +111,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 #endif
 	if (Input.bReset || (Rider && PendingStation != INDEX_NONE))
 	{
+		Ride->ApplyPendingKill(Rider->Events);
 		Rider->RequireNeutral();
 #if WITH_DEV_AUTOMATION_TESTS
-		if (Bench) *Bench = FNeutralBench{};
+		if (Bench) { Bench->Clock.Recover(); Bench->Engine.Reset(); }
 #endif
 		FTransform Restart = Start;
 		if (bCounty)
@@ -117,8 +143,8 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			Restart = Route.Spawn(Progress);
 		}
 		Ride->Reset(Restart);
-		HeadYaw = HeadPitch = StopTimer = 0.f;
-		Stage = ECourseStage::RightGate;
+		HeadYaw = HeadPitch = 0.f;
+		Course.Reset();
 		++ResetCount;
 		ViewIndex = 0;
 		UpdateView(0.f, 0.f);
@@ -132,8 +158,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		if (Count && Rider) Rider->Events.Consume(FPlatformTime::Seconds());
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			if (!Bench->Engine.Step(Input.Throttle, 2. * Input.RearBrake))
+			const auto Command=Rider ? Rider->Actuators.Step(Input) : FRiderCommands{};
+			if (!Bench->Engine.Step(Command.Throttle, 2. * Command.RearBrake))
 			{
+				Bench->Clock.Cancel(Count-Index);
 				Bench->Engine.Reset();
 				if (Rider) Rider->RequireNeutral();
 				break;
@@ -143,8 +171,9 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		return;
 	}
 #endif
-	const FVector Previous = GetActorLocation();
-	const float TravelCm = bOffRoute ? 0.f : Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr);
+	if (bOffRoute && Rider) Ride->ApplyPendingKill(Rider->Events);
+	const float TravelCm = bOffRoute ? 0.f : Ride->Advance(DeltaSeconds, Input, Rider ? &Rider->Events : nullptr,
+		Rider ? &Rider->Actuators : nullptr,bFlint ? nullptr : &Course);
 	if (bCounty)
 	{
 		bOffRoute=Ride->bLeftPavement;
@@ -153,7 +182,6 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			SafePose=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
 	}
 	else if (bFlint) UpdateRoad();
-	else UpdateCourse(Previous, DeltaSeconds);
 	UpdateView(DeltaSeconds, TravelCm);
 }
 
@@ -195,28 +223,6 @@ void AMotorcyclePawn::UpdateRoad()
 		++NextSector;
 	}
 	Progress = Nearest.D;
-}
-
-void AMotorcyclePawn::UpdateCourse(const FVector& Previous, float DeltaSeconds)
-{
-	const FVector Here = GetActorLocation();
-	if (Stage == ECourseStage::RightGate && Previous.Y < 0 && Here.Y >= 0 && FMath::Abs(Here.X - 2200) <= 200)
-	{
-		Stage = ECourseStage::LeftGate;
-	}
-	else if (Stage == ECourseStage::LeftGate && Previous.X < 3400 && Here.X >= 3400 && FMath::Abs(Here.Y - 1200) <= 200)
-	{
-		Stage = ECourseStage::StopBox;
-	}
-	if (Stage == ECourseStage::StopBox)
-	{
-		StopTimer = Ride->GetSpeedKmh() < 0.72f ? StopTimer + DeltaSeconds : 0.f;
-		if (StopTimer >= 0.5f)
-		{
-			const bool bInside = FMath::Abs(Here.X - 4400) <= 300 && FMath::Abs(Here.Y - 1200) <= 200;
-			Stage = bInside ? ECourseStage::Hit : ECourseStage::Miss;
-		}
-	}
 }
 
 void AMotorcyclePawn::PreviewTuning()

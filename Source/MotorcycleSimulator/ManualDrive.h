@@ -49,6 +49,7 @@ struct FManualDrive
 	void Reset() { State = {}; Wheels = {}; Contact = {}; Balance.Reset(); bParked = true; }
 	void ResetOff(bool bKilled = false);
 	void Recover();
+	void Kill();
 	// Road speed remains with the common movement owner. One fixed step, never a device poll.
 	double Step(double SpeedMps, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events = {});
 private:

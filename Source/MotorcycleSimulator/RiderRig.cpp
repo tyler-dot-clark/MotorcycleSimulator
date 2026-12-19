@@ -175,14 +175,28 @@ bool FRiderRig::CanUse(FString& Reason) const
 	return true;
 }
 
+void FRiderRig::CheckStop(FRiderBuffer& Events, uint8 Keys, double Now) const
+{
+	const int32 Stop=Profile.Buttons[3];
+	if (Stop<0 || Stop>=32) return;
+	const uint32 Bit=1u<<Stop;
+	// A failed DirectInput drain (including stale or overflow) can hide a
+	// short press. Fail closed when this device owns a stop switch.
+	const bool Lost=!bLive || !(Raw.ButtonMask & Bit) || !FMath::IsFinite(Now-LastPoll) ||
+		Now<LastPoll || Now-LastPoll>FRiderBuffer::Timeout;
+	if (Lost || (Raw.Buttons & Bit) || Raw.Changes.ContainsByPredicate([Bit](uint32 State){ return (State & Bit)!=0; }))
+		Events.Buttons(Keys | 8,Now);
+}
+
 bool FRiderRig::Apply(FRiderCommands& Input, FRiderBuffer& Events, uint8 Keys, double Now) const
 {
+	CheckStop(Events,Keys,Now);
 	if (!bLive || !FMath::IsFinite(Now) || !FMath::IsFinite(LastPoll) || Now < LastPoll || Now - LastPoll > FRiderBuffer::Timeout) return false;
 	float* Targets[] = {&Input.Steer, &Input.Throttle, &Input.Clutch, &Input.FrontBrake, &Input.RearBrake};
 	for (int32 I = 0; I < 5; ++I)
 	{
 		if (Profile.Axes[I].Channel < 0) continue;
-		if (!Present(I) || !FMath::IsFinite(RawAxis(I)) || !Profile.Axes[I].Valid(I == 0)) return false;
+		if (!Present(I) || !(RawAxis(I)>=0.f && RawAxis(I)<=1.f) || !Profile.Axes[I].Valid(I == 0)) return false;
 		*Targets[I] = Output(I);
 	}
 	if (Present(0))

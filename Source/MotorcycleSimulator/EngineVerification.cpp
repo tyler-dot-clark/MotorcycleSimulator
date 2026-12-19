@@ -51,7 +51,7 @@ namespace EngineVerification
 	// Preallocate the complete bounded recording. The model has no logging or file I/O.
 	bool Replay(FEngineModel& Model, const TArray<FCommand>& Commands, int32 Rate, FTrace& Trace)
 	{
-		FEngineStepClock Clock;
+		FSimulationClock Clock;
 		Trace.Reset(StepCount);
 		for (int32 Frame = 0; Frame < 24 * Rate; ++Frame)
 		{
@@ -64,7 +64,7 @@ namespace EngineVerification
 				Trace.Add(FRecord{Input, Model.Read()});
 			}
 		}
-		return Trace.Num() == StepCount && Clock.Dropped == 0;
+		return Trace.Num() == StepCount && Clock.DroppedSteps() == 0;
 	}
 
 	int32 FirstDifference(const FTrace& A, const FTrace& B)
@@ -221,11 +221,11 @@ namespace EngineVerification
 	bool VerifyModel()
 	{
 		if (!CheckShaft() || !CheckReference()) return false;
-		FEngineStepClock Hitch;
+		FSimulationClock Hitch;
 		const int32 Executed = Hitch.Consume(.234);
 		UE_LOG(LogTemp, Display, TEXT("EngineTest hitch requested=%d executed=%d dropped=%d fraction=%.3f"),
-			Executed + Hitch.Dropped, Executed, Hitch.Dropped, Hitch.Fraction);
-		if (Executed != 8 || Hitch.Dropped != 20 || !FMath::IsNearlyEqual(Hitch.Fraction, .08, .000001)
+			Executed + Hitch.DroppedSteps(), Executed, Hitch.DroppedSteps(), Hitch.Fraction);
+		if (Executed != 8 || Hitch.DroppedSteps() != 20 || !FMath::IsNearlyEqual(Hitch.Fraction, .08, .000001)
 			|| Hitch.Consume(0.) != 0 || Hitch.Consume(.008) != 1) return false;
 
 		TArray<FCommand> Commands;
@@ -274,7 +274,7 @@ namespace EngineVerification
 			auto* PC = Cast<ARiderController>(World->GetFirstPlayerController());
 			const auto* Bike = PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			const auto* Bench = Bike ? Bike->GetEngineBench() : nullptr;
-			if (!Bench || PC->GetTuning() || Bench->Clock.Dropped) return Finish(false, TEXT("bench setup or clock"));
+			if (!Bench || PC->GetTuning() || Bench->Clock.DroppedSteps()) return Finish(false, TEXT("bench setup or clock"));
 			if (Time == 0. && Phase == EPhase::Settle) Start = Bike->GetActorTransform();
 			const auto& S = Bench->Engine.Read();
 			if (!Start.Equals(Bike->GetActorTransform()) || Bike->GetRide().GetSpeedKmh() != 0.

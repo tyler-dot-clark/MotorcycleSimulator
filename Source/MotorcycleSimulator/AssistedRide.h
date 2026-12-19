@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "RiderCommands.h"
+#include "RiderActuators.h"
+#include "SimulationClock.h"
+#include "CourseEvaluation.h"
 #include "MT07Drive.h"
 #include "ManualDrive.h"
 #include "AssistedSteering.h"
@@ -57,7 +59,15 @@ public:
 	int32 GetGear() const { return bManual ? Shaft().Gear : bMT07 ? MT07.GetGear() : -1; }
 	float GetRpm() const { return bManual ? float(Shaft().Rpm) : bMT07 ? MT07.GetRpm() : 0.f; }
 	void Reset(const FTransform& Start);
-	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events);
+	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events,
+		FRiderActuators* Actuators=nullptr, FCourseEvaluation* Course=nullptr);
+	void ApplyPendingKill(FRiderBuffer& Events)
+	{
+		if (!Events.KillPending()) return;
+		Events.Consume(FPlatformTime::Seconds());
+		if (bManual) Manual.Kill();
+	}
+	FSimulationClock Clock;
 
 	float GetSignedSpeedKmh() const { return Speed * 3.6f; }
 	float GetSpeedKmh() const { return FMath::Abs(GetSignedSpeedKmh()); }
@@ -79,7 +89,7 @@ public:
 		Steering.Reset();
 		bBlocked = true;
 	}
-	int32 GetDroppedFrames() const { return DroppedFrames; }
+	int32 GetDroppedFrames() const { return int32(FMath::Min(Clock.Total.Capped,uint64(MAX_int32))); }
 #if WITH_DEV_AUTOMATION_TESTS
 	TFunction<void(const UAssistedRide&, TConstArrayView<ERiderEvent>)> ManualRecorder;
 #endif
@@ -127,8 +137,6 @@ private:
 	FRiderCommands Commands;
 	float Speed = 0.f;
 	float LeanDegrees = 0.f;
-	double Remainder = 0.;
-	int32 DroppedFrames = 0;
 	bool bBlocked = false;
 	bool bGrades = false;
 };
