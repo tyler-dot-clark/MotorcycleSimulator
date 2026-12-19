@@ -80,6 +80,7 @@ void FPlayerExperience::UsingPad(bool bGamepad)
 
 void FPlayerExperience::Open(EScreen Next)
 {
+	Menu.StopPreview();
 	Save();
 	const auto Previous=Screen;
 	Screen=Next;
@@ -162,6 +163,7 @@ void FPlayerExperience::Disconnected()
 
 void FPlayerExperience::LostFocus()
 {
+	Menu.StopPreview();
 	// XInput can continue polling while unfocused. Forget navigation without
 	// interpreting a focus flush as physical release of a ride button.
 	for (auto It=Held.CreateIterator();It;++It)
@@ -218,11 +220,12 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 	const auto Mix=FAudioV2Settings::Get();
 	const auto Tuning=Page==FRideMenu::EPage::Bike ? PC->GetTuning() : nullptr;
 	const auto Values=Tuning ? Tuning->Current().Values : TMap<FString,float>();
+	const bool bPreviewing=Menu.PreviewRow()!=INDEX_NONE;
 	const ERideChoice Choice=Menu.Key(*PC,Key);
 	if (Settings!=Before) { bDirty=true; SaveIn=.25f; }
 	// A held direction may adjust values, but only the initial press sounds.
 	// Screen changes (including opening Map) play once in Open().
-	if (Choice==ERideChoice::None && !bRepeating)
+	if (Choice==ERideChoice::None && !bRepeating && !bPreviewing && Menu.PreviewRow()==INDEX_NONE)
 	{
 		using C=FlintAtlasCues::ECue;
 		if (!Menu.Error.IsEmpty()) Play(C::Reject);
@@ -391,7 +394,7 @@ void FPlayerExperience::Tick(float Dt)
 	if (!IsOpen()) Hint=FMath::Max(0.f,Hint-Dt);
 	if (!FApp::IsUnattended() && !FApp::HasFocus())
 	{
-		if (Repeat.IsValid() || bBack || !Held.IsEmpty() || Screen==EScreen::Map) LostFocus();
+		if (Repeat.IsValid() || bBack || !Held.IsEmpty() || Screen==EScreen::Map || Menu.PreviewRow()!=INDEX_NONE) LostFocus();
 		return;
 	}
 	if (Screen==EScreen::Map)

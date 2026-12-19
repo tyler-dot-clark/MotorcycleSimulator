@@ -36,6 +36,7 @@ namespace FlintScore
 	{
 		const int Rate;
 		FFade SceneGain, Volume;
+		FFade PreviewGain{1.f,1.f,1.f};
 		EScene Scene=EScene::Ride;
 		double Position=0.;
 
@@ -44,8 +45,11 @@ namespace FlintScore
 		double Cursor() const { return Position; }
 		float Gain() const { return SceneGain.Value; }
 
-		void Set(EScene Next, float Mix)
+		void Set(EScene Next, float Mix, bool bPreview=false)
 		{
+			// Keep audition transitions independent of player volume and transport.
+			const float TargetGain=bPreview ? 0.f : 1.f;
+			if (TargetGain!=PreviewGain.To) PreviewGain.Begin(TargetGain,bPreview ? .14f : .25f,Rate);
 			Mix=Mix>0.f ? (Mix<1.f ? Mix : 1.f) : 0.f;
 			if (Mix!=Volume.To) Volume.Begin(Mix,.025f,Rate);
 			if (Next==Scene) return;
@@ -70,7 +74,7 @@ namespace FlintScore
 			for (; I+1<Count; I+=2)
 			{
 				const float Level=SceneGain.Step();
-				const float Mix=Volume.Step();
+				const float Mix=Volume.Step()*PreviewGain.Step();
 				if ((Level==0.f && Scene==EScene::Ride) || !Samples || Frames<1)
 				{
 					Out[I]=Out[I+1]=0.f;

@@ -91,7 +91,8 @@ void AMotorcyclePawn::UpdateEnvironment(bool bHardMute)
 #endif
 	const auto& E=*Rider->Experience;
 	if (!Environment) Environment=MakeShared<FFlintEnvironment>();
-	Environment->Update(*this,E.Settings.Master*E.Settings.Environment,E.WorldAudible(),bHardMute);
+	Environment->Update(*this,E.Settings.Master*E.Settings.Environment,E.WorldAudible(),bHardMute,
+		E.Settings.EnvironmentMix,E.EnvironmentPreviewRow());
 }
 
 void AMotorcyclePawn::Tick(float DeltaSeconds)

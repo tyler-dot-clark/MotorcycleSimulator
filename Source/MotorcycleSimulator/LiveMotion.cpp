@@ -46,10 +46,10 @@ void UAssistedRide::SetEligibility(bool Eligible)
 	}
 }
 
-void UAssistedRide::RecordImpact(double NormalSpeed,bool Scrape)
+void UAssistedRide::RecordImpact(double NormalSpeed,bool Scrape,bool Grass)
 {
 	if (ImpactCooldown>0. && NormalSpeed<=ImpactEvent.NormalMps) return;
-	ImpactEvent={ImpactEvent.Serial+1,NormalSpeed,Scrape};
+	ImpactEvent={ImpactEvent.Serial+1,NormalSpeed,Scrape,Grass};
 	ImpactCooldown=.12;
 }
 
@@ -106,7 +106,7 @@ void UAssistedRide::RunBody(double Dt)
 	if (Before!=Crash.EventCount)
 	{
 		const auto& Last=Crash.Events[(Crash.EventCount-1)%FCrashBody::EventCapacity];
-		RecordImpact(Last.NormalMps,Last.bObstacle && Last.NormalMps<2.);
+		RecordImpact(Last.NormalMps,Last.bObstacle && Last.NormalMps<2.,Last.bGrass);
 	}
 	if (Crash.bStranded)
 	{

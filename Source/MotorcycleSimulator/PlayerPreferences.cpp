@@ -1,5 +1,6 @@
 #include "PlayerPreferences.h"
 #include "Dom/JsonObject.h"
+#include "FlintMixMenu.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -34,6 +35,7 @@ void FPlayerPreferences::ResetControls()
 	Motor=Mix.Motor;
 	Interface=Mix.Interface;
 	Environment=Mix.Environment;
+	EnvironmentMix=Mix.EnvironmentMix;
 	Music=Mix.Music;
 }
 
@@ -43,6 +45,8 @@ bool FPlayerPreferences::Save() const
 	Object->SetNumberField(TEXT("version"),1);
 	for (const auto& O:PlayerOptions) Object->SetNumberField(O.Key,this->*O.Member);
 	Object->SetNumberField(TEXT("music"),Music);
+	for (int32 I=0; I<FlintMixMenu::ResetRow; ++I)
+		Object->SetNumberField(FlintMixMenu::Channels[I].Key,EnvironmentMix[I]);
 	Object->SetBoolField(TEXT("invert"),bInvert);
 	TArray<TSharedPtr<FJsonValue>> Keys;
 	for (const auto& Button:Buttons) Keys.Add(MakeShared<FJsonValueString>(Button.ToString()));
@@ -76,6 +80,16 @@ bool FPlayerPreferences::Load()
 	{
 		if (!Object->TryGetNumberField(TEXT("music"),Value) || !FMath::IsFinite(Value) || Value<0. || Value>1.) return false;
 		Candidate.Music=static_cast<float>(Value);
+	}
+	// Each layer is optional in v1. Missing layers retain unity, including
+	// when a profile predates the entire environment mix.
+	for (int32 I=0; I<FlintMixMenu::ResetRow; ++I)
+	{
+		const TCHAR* Key=FlintMixMenu::Channels[I].Key;
+		if (!Object->HasField(Key)) continue;
+		if (!Object->HasTypedField<EJson::Number>(Key) || !Object->TryGetNumberField(Key,Value) ||
+			!FMath::IsFinite(Value) || Value<0. || Value>2.) return false;
+		Candidate.EnvironmentMix[I]=static_cast<float>(Value);
 	}
 	TArray<FString> Names;
 	if (!Object->TryGetStringArrayField(TEXT("layout"),Names) || Names.Num()!=Candidate.Buttons.Num()) return false;

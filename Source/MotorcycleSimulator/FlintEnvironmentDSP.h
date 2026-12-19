@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FlintMix.h"
 #include "FlintWorldFade.h"
 #include <cmath>
 #include <cstdint>
@@ -8,18 +9,22 @@
 // completed motion step. No device, game state or asset access on this path.
 namespace FlintEnvironment
 {
+	using FlintMix::ELayer;
+
 	struct FTread
 	{
-		float Pavement=0, Gravel=0, Grass=0, Scuff=0;
+		float Pavement=0, Gravel=0, Grass=0, Scuff=0, SoftScuff=0, GravelScuff=0;
 	};
 
 	struct FFrame
 	{
 		FTread Tire[2];
-		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0;
+		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0, GrassDrag=0;
 		float Strike=0;
 		std::uint32_t Hit=0, Reset=0;
-		bool Audible=false, HardMute=false;
+		bool Audible=false, HardMute=false, GrassHit=false;
+		FlintMix::FLevels Levels=FlintMix::Defaults();
+		int PreviewRow=-1;
 	};
 
 	struct FRandom
@@ -68,12 +73,14 @@ namespace FlintEnvironment
 		FRandom Random;
 		FBand Wind, Foliage, Canopy, Ripple, Stream;
 		FSwell Branches, Gust, Wash;
-		float Foam=0, Leaf=0;
+		float Foam=0, Leaf=0, Shield=0;
 
 		float Bed(const FFrame& Gain,float Dt,float Ratio,float Breeze,float River,bool Recorded)
 		{
-			const float Air=Wind.Next(Random.Noise(),.0055f*Ratio,.032f*Ratio)
-				*(.15f+.13f*Gust.Next(Random,Dt,.34f))*Gain.Air;
+			// Broad, slow helmet pressure with a second high-frequency rolloff.
+			const float Pressure=Wind.Next(Random.Noise(),.006f*Ratio,(.024f+.009f*Gain.Air)*Ratio);
+			Shield+=.042f*Ratio*(Pressure-Shield);
+			const float Air=Shield*(.035f+.066f*Gust.Next(Random,Dt,.34f))*Gain.Air;
 			const float Movement=Breeze*Branches.Next(Random,Dt,.88f);
 			Leaf*=1.f-67.f*Dt;
 			if (Random.Unit()<Dt*(3.f+Movement*37.f)) Leaf=Random.Unit();
@@ -86,7 +93,8 @@ namespace FlintEnvironment
 			Foam*=1.f-55.f*Dt;
 			if (Random.Unit()<Dt*8.f) Foam=Random.Unit();
 			const float Detail=Ripple.Next(Random.Noise(),.14f*Ratio,.45f*Ratio)*(.003f+.014f*Foam);
-			return Air+Leaves+(Body*(.7f+.51f*Flow)+Detail)*Gain.Water;
+			return Air*FlintMix::Level(Gain.Levels,ELayer::Wind)+Leaves*FlintMix::Level(Gain.Levels,ELayer::Foliage)
+				+(Body*(.7f+.51f*Flow)+Detail)*Gain.Water*FlintMix::Level(Gain.Levels,ELayer::Water);
 		}
 	};
 
@@ -95,24 +103,41 @@ namespace FlintEnvironment
 		FRandom Random;
 		FBand Road, Rub, Earth, Hiss;
 		FSwell Bumps;
-		float Stone=0, Stalk=0;
+		float Stone=0, Brush=0, Casing=0;
+		float Band=0, Low=0;
 
-		float Roll(const FTread& G,float Dt,float Ratio)
+		// Damped rubber resonance follows slip, road speed and contact texture.
+		// No free-running oscillator or exposed white-noise band.
+		float Rubber(float Input,const FTread& G,float Texture,float Ratio)
+		{
+			const float W=(.055f+.038f*G.Scuff+.050f*G.Pavement+.012f*Texture)*Ratio;
+			Low+=W*Band;
+			Band+=W*(Input-Low-(.090f+.048f*Texture)*Band);
+			return Band;
+		}
+
+		float Roll(const FTread& G,float Dt,float Ratio,const FlintMix::FLevels& Levels)
 		{
 			const float Texture=Bumps.Next(Random,Dt,.089f);
 			const float Rumbling=Road.Next(Random.Noise(),.012f*Ratio,.064f*Ratio);
 			const float Swish=Hiss.Next(Random.Noise(),.093f*Ratio,.30f*Ratio);
 			const float Soft=Earth.Next(Random.Noise(),.005f*Ratio,.021f*Ratio);
-			const float Scrub=Rub.Next(Random.Noise(),.108f*Ratio,.40f*Ratio);
+			const float Grain=Rub.Next(Random.Noise(),.013f*Ratio,.133f*Ratio);
+			const float Scrub=Rubber(Grain,G,Texture,Ratio);
 			Stone*=1.f-310.f*Dt;
 			if (Random.Unit()<Dt*(14.f+G.Gravel*116.f)) Stone=Random.Unit();
-			Stalk*=1.f-55.f*Dt;
-			if (Random.Unit()<Dt*(9.f+G.Grass*46.f)) Stalk=Random.Unit();
-			const float Paved=.078f*Rumbling+.013f*Swish;
+			// A continuous brush on turf, without discrete high-frequency drops.
+			Brush+=.061f*Ratio*(Grain-Brush);
+			Casing+=.083f*Ratio*(Rumbling-Casing);
+			const float Paved=.061f*Casing+.0035f*Swish;
 			const float Loose=.15f*Rumbling+(.016f+.18f*Stone)*Swish;
-			const float Verge=.24f*Soft+(.011f+.064f*Stalk)*Swish;
-			return (.73f+.54f*Texture)*(G.Pavement*Paved+G.Gravel*Loose+G.Grass*Verge)
-				+G.Scuff*(.038f*Scrub+.062f*Rumbling);
+			const float Verge=.119f*Soft+(.023f+.024f*Texture)*Brush;
+			// Change output gains only. The slip resonance still follows road speed
+			// even if the player turns the pavement bed down to zero.
+			const float Gravel=FlintMix::Level(Levels,ELayer::Gravel), Grass=FlintMix::Level(Levels,ELayer::Grass);
+			const float Rolling=G.Pavement*Paved*FlintMix::Level(Levels,ELayer::Pavement)+G.Gravel*Loose*Gravel+G.Grass*Verge*Grass;
+			return (.73f+.54f*Texture)*Rolling+(G.SoftScuff*Grass+G.GravelScuff*Gravel)*(.048f*Brush+.028f*Soft)
+				+G.Scuff*(.011f*Scrub+.012f*Casing)*FlintMix::Level(Levels,ELayer::Slip);
 		}
 	};
 
@@ -120,15 +145,19 @@ namespace FlintEnvironment
 	{
 		float Low=0, Sharp=0, Phase=0, Tone=0, Cooldown=0, Resonance=0, Rattle=0;
 		FBand Shell, Drag;
-		void Trigger(float Strength,FRandom& Random)
+		float Turf=0, GrassBlade=0;
+		bool SoftHit=false;
+		void Trigger(float Strength,FRandom& Random,bool Grass=false)
 		{
 			if (Cooldown>0 || Strength<=0) return;
+			SoftHit=Grass;
 			Tone=68.f+36.f*Random.Unit();
 			Low=Sharp=Strength;
 			Phase=Resonance=0;
 			Cooldown=.103f;
 		}
-		float Next(FRandom& Random,float Dt,float Ratio,float Scrape)
+		float Next(FRandom& Random,float Dt,float Ratio,float Scrape,float GrassDrag,float Texture,
+			const FlintMix::FLevels& Levels)
 		{
 			if (Cooldown>0)
 			{
@@ -139,13 +168,19 @@ namespace FlintEnvironment
 			Rattle*=1.f-156.f*Dt;
 			if (Random.Unit()<Dt*49.f) Rattle=Random.Unit();
 			const float Grind=Drag.Next(Random.Noise(),.016f*Ratio,.084f*Ratio);
-			float Y=Scrape*(.11f*Grind+(.032f+.22f*Rattle)*Rough);
+			Turf+=.039f*Ratio*(Grind-Turf);
+			GrassBlade+=(.09f+.079f*Texture)*Ratio*(Rough-GrassBlade);
+			// The normal rigid scrape is still available on asphalt and barriers.
+			const float Impacts=FlintMix::Level(Levels,ELayer::Impacts), Grass=FlintMix::Level(Levels,ELayer::Grass);
+			float Y=Scrape*(.11f*Grind+(.032f+.22f*Rattle)*Rough)*Impacts
+				+GrassDrag*(.086f*Turf+(.009f+.100f*Texture*Texture)*GrassBlade)*Grass;
 			if (Low>.0001f)
 			{
 				Phase+=Dt*6.2831853f*Tone*(1.f+.63f*Sharp);
 				Resonance+=Dt*6.2831853f*(483.f+Tone);
-				Y+=Low*(.122f*std::sin(Phase)+.19f*Grind+.026f*std::sin(Resonance))
-					+Sharp*(.22f*Rough+.042f*std::sin(2.63f*Resonance));
+				if (SoftHit) Y+=Low*(.061f*std::sin(Phase)+.12f*Turf)*Grass;
+				else Y+=(Low*(.122f*std::sin(Phase)+.19f*Grind+.026f*std::sin(Resonance))
+					+Sharp*(.22f*Rough+.042f*std::sin(2.63f*Resonance)))*Impacts;
 				Low*=1.f-21.f*Dt;
 				Sharp*=1.f-76.f*Dt;
 			}
@@ -191,7 +226,8 @@ namespace FlintEnvironment
 		FlintAudio::FWorldFade Left, Right;
 		FFrame G;
 		FRandom Random{0x8710953u};
-		FSwell Breeze;
+		FSwell Breeze, DragTexture;
+		FRandom Tufts{0x6a20013u};
 		FEar Ears[2]{{{3423u}},{{96283u}}};
 		FPatch Patches[2]{{{925321u}},{{431913u}}};
 		FCall Call;
@@ -209,7 +245,9 @@ namespace FlintEnvironment
 			Ease(A.Pavement,B.Pavement,Rate);
 			Ease(A.Grass,B.Grass,Rate);
 			Ease(A.Gravel,B.Gravel,Rate);
-			Ease(A.Scuff,B.Scuff,Rate);
+			Ease(A.Scuff,B.Scuff,Rate*.32f);
+			Ease(A.SoftScuff,B.SoftScuff,Rate*.32f);
+			Ease(A.GravelScuff,B.GravelScuff,Rate*.32f);
 		}
 	public:
 		FMix(int Rate,bool InitiallyAudible)
@@ -218,6 +256,10 @@ namespace FlintEnvironment
 		void Render(const FFrame& T,float* Out,int Count,const std::int16_t* River=nullptr,int RiverFrames=0)
 		{
 			const bool Wake=T.Audible && !T.HardMute;
+			// Commit edits while the world is still silent. Once SetAudible
+			// starts the return ramp, even a single old block can leak a muted layer.
+			const bool WasSilent=Left.Silent();
+			const bool PreviewBirds=Wake && T.PreviewRow==static_cast<int>(ELayer::Birds);
 			Left.SetAudible(Wake);
 			Right.SetAudible(Wake);
 			if (First || G.Reset!=T.Reset || T.HardMute)
@@ -225,14 +267,19 @@ namespace FlintEnvironment
 				// Recovery and travel can replace everything between two audio blocks.
 				Strike={};
 				Call={};
-				Call.Wait=First ? 1.9f : 3.5f+Random.Unit()*12.f;
+				Call.Wait=PreviewBirds ? .10f : (First ? 1.9f : 3.5f+Random.Unit()*12.f);
 				G=T;
 				G.Volume=0;
 				Left.ClearHistory();
 				Right.ClearHistory();
 				First=false;
 			}
-			if (Wake && T.Hit!=G.Hit) Strike.Trigger(T.Strike,Random);
+			if (WasSilent)
+			{
+				G.Levels=T.Levels;
+				G.Volume=T.Volume;
+			}
+			if (Wake && T.Hit!=G.Hit) Strike.Trigger(T.Strike,Random,T.GrassHit);
 			G.Hit=T.Hit;
 			const bool Recorded=River && RiverFrames>1;
 			int I=0;
@@ -247,10 +294,13 @@ namespace FlintEnvironment
 					continue;
 				}
 				Ease(G.Volume,T.Volume,220.f*Dt);
+				for (int N=0;N<static_cast<int>(ELayer::Count);++N)
+					Ease(G.Levels[N],T.Levels[N],180.f*Dt);
 				Ease(G.Forest,T.Forest,5.f*Dt);
 				Ease(G.Water,T.Water,7.f*Dt);
 				Ease(G.Air,T.Air,32.f*Dt);
 				Ease(G.Scrape,T.Scrape,98.f*Dt);
+				Ease(G.GrassDrag,T.GrassDrag,42.f*Dt);
 				Ease(G.Tire[0],T.Tire[0],100.f*Dt);
 				Ease(G.Tire[1],T.Tire[1],100.f*Dt);
 
@@ -269,14 +319,26 @@ namespace FlintEnvironment
 					if (Cursor>=RiverFrames) Cursor-=RiverFrames;
 				}
 				const float Branches=Breeze.Next(Random,Dt,4.4f);
-				const float Front=Patches[0].Roll(G.Tire[0],Dt,Ratio);
-				const float Rear=Patches[1].Roll(G.Tire[1],Dt,Ratio);
-				const float Body=Strike.Next(Random,Dt,Ratio,G.Scrape);
-				const float Song=Call.Next(Random,Dt)*G.Forest;
+				const float Front=Patches[0].Roll(G.Tire[0],Dt,Ratio,G.Levels);
+				const float Rear=Patches[1].Roll(G.Tire[1],Dt,Ratio,G.Levels);
+				const float Movement=DragTexture.Next(Tufts,Dt,.082f);
+				const float Body=Strike.Next(Random,Dt,Ratio,G.Scrape,G.GrassDrag,Movement,G.Levels);
+				const float Song=Call.Next(Random,Dt)*G.Forest*FlintMix::Level(G.Levels,ELayer::Birds);
+				if (PreviewBirds && Call.Wait>1.f) Call.Wait=.8f;
 				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded);
 				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded);
 				Out[I]=Left.Process(L+Front+.78f*Rear+Body+Song*(1.f-Call.Pan))*G.Volume;
 				Out[I+1]=Right.Process(R+.78f*Front+Rear+Body+Song*(1.f+Call.Pan))*G.Volume;
+				// Multiple 200% layers can coincide with a severe impact. Keep
+				// quieter samples exact and preserve the stereo image on peaks.
+				const float Peak=std::fmax(std::abs(Out[I]),std::abs(Out[I+1]));
+				if (Peak>.8f)
+				{
+					const float Excess=Peak-.8f;
+					const float Trim=(.8f+.15f*Excess/(.15f+Excess))/Peak;
+					Out[I]*=Trim;
+					Out[I+1]*=Trim;
+				}
 			}
 			if (I<Count) Out[I]=0;
 		}

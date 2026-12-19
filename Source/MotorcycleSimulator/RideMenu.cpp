@@ -5,6 +5,7 @@
 #include "CountyGraphics.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "FlintMixMenu.h"
 #include "GameFramework/HUD.h"
 #include "MotorcyclePawn.h"
 #include "PlayerExperience.h"
@@ -95,7 +96,8 @@ namespace RideMenuUI
 		TEXT("Set the volume of the surroundings and road sounds.")
 	};
 	static_assert(UE_ARRAY_COUNT(Mix)==UE_ARRAY_COUNT(MixHelp));
-	int32 EngineMixRow() { return int32(UE_ARRAY_COUNT(Mix)); }
+	int32 EnvironmentMixRow() { return int32(UE_ARRAY_COUNT(Mix)); }
+	int32 EngineMixRow() { return EnvironmentMixRow()+1; }
 	using FGraphics=CountyGraphics::FSettings;
 	struct FDisplay
 	{
@@ -136,12 +138,20 @@ namespace RideMenuUI
 		}
 	}
 	static constexpr float RowStart=199.f,RowHeight=53.f;
+	static constexpr float PreviewLeft=344.f,PreviewWidth=86.f;
+	static_assert(FlintMixMenu::ResetRow+1<=10, "Environment mix must fit the pause menu.");
 	static constexpr int32 BackHit=-2;
 }
 
 void FRideMenu::Reset()
 {
 	*this=FRideMenu{};
+}
+
+int32 FRideMenu::PreviewRow() const
+{
+	return bPreview && Page==EPage::EnvironmentMix && Prompt==EPrompt::None && CanAdjust(Selected)
+		? Selected : INDEX_NONE;
 }
 
 int32 FRideMenu::Count() const
@@ -154,8 +164,9 @@ int32 FRideMenu::Count() const
 	case EPage::Controls: return UE_ARRAY_COUNT(Controls)+2;
 	case EPage::Graphics: return UE_ARRAY_COUNT(Display);
 	case EPage::Audio:
-		if(FAudioV2Settings::IsRequested()) return UE_ARRAY_COUNT(Mix)+1;
-		return UE_ARRAY_COUNT(Mix);
+		return EngineMixRow()+(FAudioV2Settings::IsRequested() ? 1 : 0);
+	case EPage::EnvironmentMix:
+		return FlintMixMenu::ResetRow+1;
 	case EPage::EngineMix:
 		return AudioV2Menu::ResetRow+1;
 	case EPage::Layout: return UE_ARRAY_COUNT(Action);
@@ -166,7 +177,8 @@ int32 FRideMenu::Count() const
 bool FRideMenu::CanAdjust(int32 Row) const
 {
 	using namespace RideMenuUI;
-	if(Page==EPage::Audio) return Row<int32(UE_ARRAY_COUNT(Mix));
+	if(Page==EPage::Audio) return Row<EnvironmentMixRow();
+	if(Page==EPage::EnvironmentMix) return Row>=0 && Row<FlintMixMenu::ResetRow;
 	if(Page==EPage::Controls) return Row<int32(UE_ARRAY_COUNT(Controls));
 	if(Page==EPage::EngineMix) return Row<Count()-1;
 	return Page==EPage::Bike || Page==EPage::Graphics;
@@ -200,6 +212,11 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 			if(Selected>=2 && Selected<=7 && G!=CountyGraphics::Current()) G.Preset=4;
 		}
 		if(G!=CountyGraphics::Current() && !CountyGraphics::Apply(G)) Error=TEXT("Could not save these graphics settings.");
+	}
+	else if(Page==EPage::EnvironmentMix)
+	{
+		float& V=P.EnvironmentMix[Selected];
+		V=float(FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.0);
 	}
 	else if(Page==EPage::EngineMix)
 	{
@@ -239,6 +256,7 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		case EPrompt::Title: return ERideChoice::Title;
 		case EPrompt::Exit: return ERideChoice::Exit;
 		case EPrompt::Restore: P.ResetControls(); break;
+		case EPrompt::RestoreEnvironment: P.EnvironmentMix=FlintMix::Defaults(); break;
 		case EPrompt::RestoreMix:
 			if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the engine mix.");
 			break;
@@ -271,7 +289,22 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		Selected=0;
 	}
 	else if(Page==EPage::Controls && Selected==9) Prompt=EPrompt::Restore;
-	else if(Page==EPage::Audio && Selected==RideMenuUI::EngineMixRow())
+	else if(Page==EPage::Audio && Selected==RideMenuUI::EnvironmentMixRow())
+	{
+		Page=EPage::EnvironmentMix;
+		Selected=0;
+	}
+	else if(Page==EPage::EnvironmentMix)
+	{
+		if(CanAdjust(Selected)) bPreview=!bPreview;
+		else
+		{
+			StopPreview();
+			Prompt=EPrompt::RestoreEnvironment;
+			bConfirm=false;
+		}
+	}
+	else if(Page==EPage::Audio && Selected==RideMenuUI::EngineMixRow() && FAudioV2Settings::IsRequested())
 	{
 		Page=EPage::EngineMix;
 		Selected=0;
@@ -314,13 +347,24 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		if(I==BackHit) K=EKeys::Escape;
 		else if(!bBinding && I>=0 && I<Count())
 		{
+			K=EKeys::Enter;
 			if(Prompt!=EPrompt::None) bConfirm=I==1;
 			else
 			{
+				if(Selected!=I) StopPreview();
 				Selected=I;
-				if((X-Left)/Scale<540 && CanAdjust(I)) K=EKeys::Left;
+				const float LocalX=(X-Left)/Scale;
+				if(CanAdjust(I))
+				{
+					// Enter toggles a preview here. The arrows still adjust its level.
+					if(Page==EPage::EnvironmentMix)
+					{
+						if(LocalX<PreviewLeft || LocalX>PreviewLeft+PreviewWidth)
+							K=LocalX<540 ? EKeys::Left : EKeys::Right;
+					}
+					else if(LocalX<540) K=EKeys::Left;
+				}
 			}
-			if(K!=EKeys::Left) K=EKeys::Enter;
 		}
 		else return ERideChoice::None;
 	}
@@ -341,9 +385,11 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 	}
 	if(K==EKeys::Escape)
 	{
+		StopPreview();
 		if(Prompt!=EPrompt::None) { Prompt=EPrompt::None; bConfirm=false; }
 		else if(Page==EPage::Main) return ERideChoice::Resume;
 		else if(Page==EPage::Layout) { Page=EPage::Controls; Selected=8; }
+		else if(Page==EPage::EnvironmentMix) { Page=EPage::Audio; Selected=RideMenuUI::EnvironmentMixRow(); }
 		else if(Page==EPage::EngineMix) { Page=EPage::Audio; Selected=RideMenuUI::EngineMixRow(); }
 		else
 		{
@@ -361,7 +407,11 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 			if(bDown || K==EKeys::Right) bConfirm=true;
 			if(bUp || K==EKeys::Left) bConfirm=false;
 		}
-		else if(bUp || bDown) Selected=(Selected+Count()+(bUp ? -1 : 1))%Count();
+		else if(bUp || bDown)
+		{
+			StopPreview();
+			Selected=(Selected+Count()+(bUp ? -1 : 1))%Count();
+		}
 		else if(K==EKeys::Left || K==EKeys::Right) Adjust(PC,K==EKeys::Left ? -1 : 1);
 	}
 	return ERideChoice::None;
@@ -386,7 +436,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			if(I>=0 && I<Count())
 			{
 				if(Prompt!=EPrompt::None) bConfirm=I==1;
-				else if(Selected!=I) { Selected=I; Changed=Now; Error.Reset(); }
+				else if(Selected!=I) { StopPreview(); Selected=I; Changed=Now; Error.Reset(); }
 			}
 		}
 		LastMouse=Mouse;
@@ -431,7 +481,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	Box(141,78,5,5,Amber);
 	Text(TEXT("FLINT COUNTY     /     MT-07"),186,94,13,Mint,true);
 	static constexpr const TCHAR* Headers[]={TEXT("Ride paused"),TEXT("Motorcycle settings"),TEXT("Controls"),
-		TEXT("Display & graphics"),TEXT("Audio"),TEXT("Button layout"),TEXT("Engine mix")};
+		TEXT("Display & graphics"),TEXT("Audio"),TEXT("Button layout"),TEXT("Engine mix"),TEXT("Environment mix")};
 	Text(Headers[static_cast<int32>(Page)],109,148,31,Ice,true);
 	Box(104,185,548,1,Rule);
 	const float Pulse=1.f-FMath::Clamp(static_cast<float>(Now-Changed)/.17f,0.f,1.f);
@@ -452,10 +502,33 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 		else if(Page==EPage::Controls && I>=8)
 			Label=I==8 ? TEXT("Button layout") : TEXT("Restore default controls");
-		else if(Page==EPage::Audio && I==UE_ARRAY_COUNT(Mix))
+		else if(Page==EPage::Audio && I==EnvironmentMixRow())
+		{
+			Label=TEXT("Environment mix");
+			Help=TEXT("Preview and adjust individual road and nature sounds.");
+		}
+		else if(Page==EPage::Audio && I==EngineMixRow())
 		{
 			Label=TEXT("Engine mix (V2)");
 			Help=TEXT("Compare the original voice and your custom mix.");
+		}
+		else if(Page==EPage::EnvironmentMix)
+		{
+			bAdjust=CanAdjust(I);
+			if(bAdjust)
+			{
+				const auto& Channel=FlintMixMenu::Channels[I];
+				Label=Channel.Label;
+				Help=Channel.Help;
+				const float V=P.EnvironmentMix[I];
+				Option=FString::Printf(TEXT("%.0f%%"),V*100.f);
+				Fraction=V*.5f;
+			}
+			else
+			{
+				Label=TEXT("Restore default mix");
+				Help=TEXT("Reset only the nine environment channels to 100%.");
+			}
 		}
 		else if(Page==EPage::EngineMix)
 		{
@@ -528,7 +601,9 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 		else if(Page==EPage::Main && (I==3 || I==7)) Box(110,B+26,538,1,Rule);
 		const FLinearColor Ink=bCurrent ? Navy : Ice;
-		Text(Label,117+(bCurrent ? 8-6*Pulse : 0),B,15,Ink,bCurrent);
+		const bool bChannel=Page==EPage::EnvironmentMix && bAdjust;
+		Text(Label,117+(bCurrent ? 8-6*Pulse : 0),B,bChannel ? 14 : 15,Ink,bCurrent);
+		if(bChannel) Chip(PreviewRow()==I ? TEXT("Stop") : TEXT("Preview"),PreviewLeft,B,PreviewWidth);
 		if(!Option.IsEmpty()) Text(Option,540,B,14,bCurrent ? Navy : Mint,true,true);
 		if(bAdjust)
 		{
@@ -548,6 +623,11 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const bool bEdit=CanAdjust(Selected);
 		Chip(bEdit ? (bPad ? TEXT("D-pad") : TEXT("<  >")) : (bPad ? TEXT("A") : TEXT("Enter")),319,799,72);
 		Text(bEdit ? TEXT("Adjust") : Page==EPage::Layout ? TEXT("Reassign") : TEXT("Select"),404,799,14,Ice);
+		if(Page==EPage::EnvironmentMix && bEdit)
+		{
+			Chip(bPad ? TEXT("A") : TEXT("Enter"),492,799,58);
+			Text(PreviewRow()==INDEX_NONE ? TEXT("Preview") : TEXT("Stop"),562,799,14,Ice);
+		}
 	}
 	if(Page==EPage::Main)
 	{
@@ -594,7 +674,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	{
 		Box(850,304,680,292,Panel);
 		Box(850,304,94,4,Amber);
-		Text(Value.IsEmpty() ? TEXT("AUDIO V2") : Title,890,354,15,Amber,true);
+		const bool bEnvironment=Page==EPage::EnvironmentMix || (Page==EPage::Audio && Selected==EnvironmentMixRow());
+		Text(Value.IsEmpty() ? (bEnvironment ? TEXT("ENVIRONMENT") : TEXT("AUDIO V2")) : Title,890,354,15,Amber,true);
 		Text(Value.IsEmpty() ? Title : Value,890,411,32,Ice,true);
 		if(Fill>=0)
 		{
@@ -602,12 +683,21 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Box(890,466,FMath::Clamp(Fill,0.f,1.f)*600,5,Mint);
 		}
 		Text(Detail,890,508,15,Ice);
-		Text(Page==EPage::Bike ? TEXT("Fine-tune your motorcycle with F2 while riding.") :
-			Page==EPage::Graphics ? TEXT("More graphics options are available with F5 while riding.") :
-			Page==EPage::EngineMix ? (FAudioV2Settings::Get().bEnabled ?
-				TEXT("Auto-saved locally. Resume to hear your mix.") :
-				TEXT("Original voice selected. Enable Audio V2 to hear edits.")) :
-			TEXT("Volume changes apply across rides."),890,552,13,Dim);
+		const TCHAR* Hint=TEXT("Volume changes apply across rides.");
+		if(Page==EPage::Bike) Hint=TEXT("Fine-tune your motorcycle with F2 while riding.");
+		else if(Page==EPage::Graphics) Hint=TEXT("More graphics options are available with F5 while riding.");
+		else if(bEnvironment && (P.Master==0.f || P.Environment==0.f))
+			Hint=TEXT("Muted. Raise Master volume and Environment in Audio.");
+		else if(Page==EPage::EnvironmentMix && CanAdjust(Selected))
+		{
+			if(Fill==0.f) Hint=TEXT("This channel is muted. Raise its level to hear it.");
+			else if(PreviewRow()!=INDEX_NONE) Hint=TEXT("Preview looping. Change the level as you listen.");
+			else Hint=TEXT("Preview one sound at a time. The default level is 100%.");
+		}
+		else if(Page==EPage::EngineMix)
+			Hint=FAudioV2Settings::Get().bEnabled ? TEXT("Auto-saved locally. Resume to hear your mix.") :
+				TEXT("Original voice selected. Enable Audio V2 to hear edits.");
+		Text(Hint,890,552,13,Dim);
 	}
 	if(bLost || !Error.IsEmpty())
 	{
@@ -633,6 +723,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Question=TEXT("Restore controls?"); Help=TEXT("Replace all gamepad settings and button assignments."); Confirm=TEXT("Restore"); break;
 		case EPrompt::RestoreMix:
 			Question=TEXT("Restore default mix?"); Help=TEXT("Enable Audio V2 and reset its six gains to 100%."); Confirm=TEXT("Restore"); break;
+		case EPrompt::RestoreEnvironment:
+			Question=TEXT("Restore environment mix?"); Help=TEXT("Reset only the nine environment channels to 100%."); Confirm=TEXT("Restore"); break;
 		case EPrompt::Swap:
 			Question=TEXT("Swap two buttons?");
 			Help=FString::Printf(TEXT("%s  %s     /     %s  %s"),Button(P.Buttons[SwapIndex]),Action[Selected],Button(P.Buttons[Selected]),Action[SwapIndex]);

@@ -6,6 +6,7 @@
 #include "CountyMap.h"
 #include "CountyDestinations.h"
 #include "Engine/World.h"
+#include "FlintMixMenu.h"
 #include "InputKeyEventArgs.h"
 #include "ISubmixBufferListener.h"
 #include "Misc/FileHelper.h"
@@ -44,6 +45,19 @@ struct FFlintSoundReview
 	TSharedRef<FFlintTap,ESPMode::ThreadSafe> Tap=MakeShared<FFlintTap,ESPMode::ThreadSafe>();
 	bool bActive=false,bDone=false,bFailed=false,bLoose=false;
 	const bool bMax=FParse::Param(FCommandLine::Get(),TEXT("SoundMax"));
+	const bool bMixer=FParse::Param(FCommandLine::Get(),TEXT("SoundMix"));
+	int32 CheckFrom=0;
+	enum class EListen { Skip, Audible, Quiet };
+	EListen Listen=EListen::Skip;
+	void CheckWindow(int32 End)
+	{
+		if (Listen==EListen::Skip) return;
+		float Peak=0.f;
+		for (int32 I=CheckFrom;I<End;++I) Peak=FMath::Max(Peak,FMath::Abs(Tap->Audio[I]));
+		UE_LOG(LogTemp,Display,TEXT("SoundMix window=%d muted=%d peak=%.8f"),Phase,int(Listen==EListen::Quiet),Peak);
+		Check(End>CheckFrom && (Listen==EListen::Quiet ? Peak<1.e-6f : Peak>1.e-5f),TEXT("preview output or leakage"));
+		Listen=EListen::Skip;
+	}
 	uint64 Freeze=0;
 	int32 Phase=0,Resets=0;
 	double Start=FPlatformTime::Seconds(),Next=0.;
@@ -95,7 +109,11 @@ struct FFlintSoundReview
 			auto Device=World.GetAudioDevice();
 			if (!Device) return;
 			PC->bReplayPadAxes=true;
-			if (bMax) E.Settings.Master=E.Settings.Interface=E.Settings.Environment=E.Settings.Music=E.Settings.Motor=1.f;
+			if (bMax)
+			{
+				E.Settings.Master=E.Settings.Interface=E.Settings.Environment=E.Settings.Music=E.Settings.Motor=1.f;
+				E.Settings.EnvironmentMix.fill(2.f);
+			}
 			Device->RegisterSubmixBufferListener(Tap,Device->GetMainSubmixObject());
 			bActive=true;
 		}
@@ -115,6 +133,75 @@ struct FFlintSoundReview
 		};
 		auto Frozen=[&](){Check(R.Clock.Total.Executed==Freeze,TEXT("simulation frozen throughout menu"));};
 		const auto& County=FCounty::Get();
+		// Use the actual pause menu and audio device, with a fresh disposable profile.
+		if (bMixer && Phase>=2)
+		{
+			constexpr int32 First=3, After=First+3*FlintMixMenu::ResetRow;
+			if (Phase>2 && Phase<=After+3) Frozen();
+			CheckWindow(N);
+			auto Window=[&](const FString& Name,double Length,EListen Expected,double Settle=.32)
+			{
+				CheckFrom=N+2*FMath::RoundToInt(Settle*Hz);
+				Listen=Expected;
+				Mark(*Name,Length);
+			};
+			auto Repeat=[&](FKey K,int32 Times){ for(int32 I=0;I<Times;++I) Press(K); };
+			if (Phase==2)
+			{
+				Freeze=R.Clock.Total.Executed;
+				Press(EKeys::Escape);
+				Repeat(EKeys::Down,7); Press(EKeys::Enter);
+				Repeat(EKeys::Down,RideMenuUI::EnvironmentMixRow()); Press(EKeys::Enter);
+				Window(TEXT("Pause score"),1.65,EListen::Audible,1.1);
+			}
+			else if (Phase<After)
+			{
+				const int32 Row=(Phase-First)/3, Stage=(Phase-First)%3;
+				if (Stage==0)
+				{
+					if (Row)
+					{
+						Repeat(EKeys::Right,20);
+						Press(EKeys::Down);
+					}
+					Press(Row%2 ? EKeys::Gamepad_FaceButton_Bottom : EKeys::Enter);
+				}
+				else if (Stage==1) Repeat(EKeys::Right,20);
+				else Repeat(EKeys::Left,40);
+				const int32 Level=Stage==0 ? 1 : Stage==1 ? 2 : 0;
+				Check(E.EnvironmentPreviewRow()==Row && E.Settings.EnvironmentMix[Row]==float(Level),TEXT("live preview gain"));
+				Window(FString::Printf(TEXT("%s %d"),FlintMixMenu::Channels[Row].Label,Level*100),
+					Level ? 1.7 : .7,Level ? EListen::Audible : EListen::Quiet,Level ? .21 : .43);
+			}
+			else if (Phase==After)
+			{
+				Press(EKeys::Enter);
+				Window(TEXT("Score return"),1.3,EListen::Audible,.55);
+			}
+			else if (Phase==After+1)
+			{
+				Repeat(EKeys::Right,20);
+				E.Settings.Environment=0.f;
+				Press(EKeys::Enter);
+				Window(TEXT("Environment mute"),1.,EListen::Quiet,.5);
+			}
+			else if (Phase==After+2)
+			{
+				E.Settings.Environment=.6f;
+				Window(TEXT("Preview restored"),1.35,EListen::Audible);
+			}
+			else if (Phase==After+3)
+			{
+				// With engine off and the environment muted, only the resume gesture
+				// should play. Detect a score burst or a preview left running.
+				E.Settings.Environment=0.f;
+				Press(EKeys::Gamepad_Special_Right);
+				Check(E.WorldAudible() && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("resume stops preview"));
+				Window(TEXT("Resume"),1.35,EListen::Quiet,.45);
+			}
+			else return Finish(World);
+			return;
+		}
 		switch (Phase)
 		{
 		case 0: Mark(TEXT("Title"),3.3); break;

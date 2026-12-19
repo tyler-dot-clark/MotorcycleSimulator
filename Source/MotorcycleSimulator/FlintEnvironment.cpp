@@ -5,7 +5,7 @@
 #include "Components/AudioComponent.h"
 #include "CountyDestinations.h"
 #include "Engine/Engine.h"
-#include "FlintEnvironmentDSP.h"
+#include "FlintMixPreview.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
@@ -65,13 +65,16 @@ namespace FlintEnvironment
 	{
 		FBus Bus;
 		FMix Mix;
+		FPreview Preview;
 		bool bActive=false;
 	public:
-		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false) {}
+		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false), Preview(Rate) {}
 		virtual int32 GetNumChannels() const override { return 2; }
 		virtual int32 OnGenerateAudio(float* Out,int32 Count) override
 		{
-			Mix.Render(Bus->Receive(),Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
+			const auto& Frame=Bus->Receive();
+			Mix.Render(Frame,Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
+			Preview.Add(Frame,Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
 			if (!bActive)
 			{
 				for (int32 I=0;I<Count;++I)
@@ -100,8 +103,17 @@ namespace FlintEnvironment
 		case EWheelSurface::Gravel: T.Gravel=Level; break;
 		case EWheelSurface::Grass: T.Grass=Level; break;
 		}
-		const double Sliding=FMath::Max(FMath::Abs(End.Slip),1.65*FMath::Abs(LateralRad));
-		T.Scuff=float(Load*FMath::SmoothStep(.12,.48,Sliding)*FMath::SmoothStep(.7,8.,FMath::Max(Speed,Rolling)));
+		// A single high slip ratio also occurs under normal tread deformation.
+		// Use confirmed breakaway, sustained slip or a genuine lateral scrub.
+		const double Sustained=FMath::Min(FMath::Abs(End.Slip),FMath::Abs(End.PatchSlip));
+		const double Longitudinal=End.bLocked ? 1. : FMath::SmoothStep(.17,.57,
+			End.bSpinning ? FMath::Abs(End.Slip) : Sustained);
+		const double Lateral=FMath::SmoothStep(.105,.30,FMath::Abs(LateralRad));
+		const double Motion=FMath::SmoothStep(.9,7.,FMath::Max(Speed,Rolling));
+		const float Scuff=float(FMath::Min(1.,Load*Motion*FMath::Max(Longitudinal,Lateral)));
+		if (End.Surface==EWheelSurface::Asphalt) T.Scuff=Scuff;
+		else if (End.Surface==EWheelSurface::Gravel) T.GravelScuff=Scuff;
+		else T.SoftScuff=Scuff;
 		return T;
 	}
 
@@ -180,6 +192,7 @@ struct FFlintEnvironmentSession
 		T.Reset=Generation;
 		T.Hit=Hit;
 		T.Strike=Strength;
+		T.GrassHit=Impact.bGrass;
 		const double Speed=Ride.GetSpeedKmh()/3.6;
 		T.Air=float(FMath::SmoothStep(.4,5.,Speed)*FMath::Pow(FMath::Min(Speed/44.,1.),1.26));
 		// Free-body motion owns a different contact model. Wheel telemetry
@@ -193,7 +206,11 @@ struct FFlintEnvironmentSession
 		}
 		if (Ride.IsSlidingBody() ||
 			(Ride.IsBlocked() && Impact.bScrape && !Ride.IsFallen() && !Ride.IsAirborne() && !Ride.IsStranded()))
-			T.Scrape=float(FMath::SmoothStep(.15,7.,Speed));
+		{
+			const float Body=float(FMath::SmoothStep(.15,7.,Speed));
+			T.GrassDrag=Body*Ride.SlidingGrassShare();
+			T.Scrape=Body-T.GrassDrag;
+		}
 		Bus->Send(T);
 	}
 };
@@ -201,7 +218,8 @@ struct FFlintEnvironmentSession
 FFlintEnvironment::FFlintEnvironment()=default;
 FFlintEnvironment::~FFlintEnvironment()=default;
 
-void FFlintEnvironment::Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,bool bHardMute)
+void FFlintEnvironment::Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,bool bHardMute,
+	const FlintMix::FLevels& Levels,int32 PreviewRow)
 {
 	if (!GEngine || !GEngine->UseSound() || !FApp::CanEverRenderAudio()) return;
 	if (!Session) Session=MakeUnique<FFlintEnvironmentSession>();
@@ -216,11 +234,13 @@ void FFlintEnvironment::Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,
 	T.Volume=FMath::Clamp(Volume,0.f,1.f);
 	T.Audible=bAudible && !bHardMute;
 	T.HardMute=bHardMute;
+	T.Levels=Levels;
+	T.PreviewRow=(bHardMute || bAudible) ? INDEX_NONE : PreviewRow;
 	FlintEnvironment::Habitat(Bike.GetActorLocation()*.01,T);
 	S.Publish(Bike,Bike.GetRide(),T);
 	if (!IsValid(S.Voice.Get()))
 	{
-		if (!T.Audible) return;
+		if (!T.Audible && T.PreviewRow==INDEX_NONE) return;
 		auto* Sound=NewObject<UFlintEnvironmentWave>(&Bike);
 		Sound->Feed=S.Bus;
 		Sound->NumChannels=2;

@@ -21,6 +21,7 @@ public:
 	bool Input(const FInputKeyEventArgs& Event);
 	bool IsOpen() const { return Screen!=EScreen::Ride; }
 	bool WorldAudible() const { return Screen==EScreen::Ride && !bAwaitingArrival; }
+	int32 EnvironmentPreviewRow() const { return Screen==EScreen::Pause ? Menu.PreviewRow() : INDEX_NONE; }
 	void TravelApplied();
 	bool IsTitle() const { return Screen==EScreen::Title; }
 	bool Enabled() const { return bEnabled; }

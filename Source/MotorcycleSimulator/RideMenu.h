@@ -10,6 +10,7 @@ class UCanvas;
 namespace RideMenuUI
 {
 	const TCHAR* Button(FKey Key);
+	int32 EnvironmentMixRow();
 	int32 EngineMixRow();
 }
 
@@ -23,17 +24,20 @@ struct FRideMenu
 	void Draw(ARiderController& PC, AHUD& HUD, UCanvas& Canvas, bool bPad, bool bLost);
 	bool IsBinding() const { return bBinding; }
 	int32 GetSelection() const { return Selected; }
+	int32 PreviewRow() const;
+	void StopPreview() { bPreview=false; }
 
 private:
 	friend class FPlayerExperience;
-	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout, EngineMix };
-	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix };
+	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout, EngineMix, EnvironmentMix };
+	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment };
 	EPage Page=EPage::Main;
 	EPrompt Prompt=EPrompt::None;
 	int32 Selected=0;
 	int32 SwapIndex=INDEX_NONE;
 	bool bBinding=false;
 	bool bConfirm=false;
+	bool bPreview=false;
 	FString Error;
 	double Changed=0.;
 	FVector2D LastMouse=FVector2D(-1,-1);

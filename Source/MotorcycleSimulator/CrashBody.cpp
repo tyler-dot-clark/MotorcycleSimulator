@@ -133,7 +133,7 @@ void FCrashBody::Strand(EStop Why)
 	Stop=Why;
 }
 
-void FCrashBody::Record(FVector PointM,FVector Normal,bool bObstacle)
+void FCrashBody::Record(FVector PointM,FVector Normal,bool bObstacle,bool bGrass)
 {
 	const FVector AtPoint=Velocity+Omega.Cross(PointM-Center);
 	const double Closing=FMath::Max(0.,-AtPoint.Dot(Normal));
@@ -141,7 +141,7 @@ void FCrashBody::Record(FVector PointM,FVector Normal,bool bObstacle)
 	const double Slip=FVector::VectorPlaneProject(AtPoint,Normal).Size();
 	if (EventDelay<=0. && (Closing>1.1 || Slip>1.7))
 	{
-		Events[EventCount++%EventCapacity]={PointM,Closing,Slip,bObstacle};
+		Events[EventCount++%EventCapacity]={PointM,Closing,Slip,bObstacle,bGrass};
 		EventDelay=.12;
 	}
 }
@@ -221,7 +221,8 @@ void FCrashBody::Ground(double Dt)
 {
 	using namespace CrashModel;
 	FConstraint Contacts[UE_ARRAY_COUNT(Probes)];
-	int32 Count=0;
+	int32 Count=0, GrassCount=0;
+	GrassShare=0.f;
 	bSupported=false;
 	bool bTiresOnly=true;
 	double Closing=0.;
@@ -253,11 +254,14 @@ void FCrashBody::Ground(double Dt)
 		const double Speed=-(Velocity+Omega.Cross(Hit.ArmM)).Dot(N);
 		Closing=FMath::Max(Closing,Speed);
 		if (Speed>1.75) Hit.Target=FMath::Min(2.2,Speed*.15);
-		Record(Center+Hit.ArmM,N,false);
+		const bool bGrass=Surface.Kind==CountySurface::EKind::Grass;
+		if (bGrass) ++GrassCount;
+		Record(Center+Hit.ArmM,N,false,bGrass);
 		Up+=N;
 		if (Index>=Wheels) bTiresOnly=false;
 	}
 	if (!Count) { QuietSeconds=0.; return; }
+	GrassShare=float(GrassCount)/float(Count);
 	bSupported=true;
 	LastNormal=Up.GetSafeNormal();
 	// Split position repair from velocity impulses. A second solver iteration

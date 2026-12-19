@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "FlintMix.h"
 #include "FlintEnvironment.generated.h"
 
 class AMotorcyclePawn;
@@ -22,7 +23,8 @@ class FFlintEnvironment
 public:
 	FFlintEnvironment();
 	~FFlintEnvironment();
-	void Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,bool bHardMute);
+	void Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,bool bHardMute,
+		const FlintMix::FLevels& Levels,int32 PreviewRow);
 private:
 	TUniquePtr<struct FFlintEnvironmentSession> Session;
 };

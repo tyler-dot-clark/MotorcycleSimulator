@@ -14,7 +14,7 @@ struct FCrashBody
 	{
 		FVector PointM=FVector::ZeroVector;
 		double NormalMps=0., SlipMps=0.;
-		bool bObstacle=false;
+		bool bObstacle=false, bGrass=false;
 	};
 
 	// VisualRoot is the actor with its complete visual rotation, in Unreal cm.
@@ -31,6 +31,8 @@ struct FCrashBody
 	double Distance=0., Impact=0.; // grounded travel in metres, peak closing speed m/s
 	bool bCrashed=false, bSleeping=false, bLanded=false, bStranded=false, bSupported=false;
 	EStop Stop=EStop::None;
+	// Audio telemetry only. The rigid body can straddle a verge after tire contact ends.
+	float GrassShare=0.f;
 	// The next serial overwrites the oldest event, even without an audio consumer.
 	static constexpr int32 EventCapacity=4;
 	FEvent Events[EventCapacity];
@@ -42,7 +44,7 @@ private:
 	double QuietSeconds=0., EventDelay=0.;
 
 	void Strand(EStop Why);
-	void Record(FVector PointM,FVector Normal,bool bObstacle);
+	void Record(FVector PointM,FVector Normal,bool bObstacle,bool bGrass=false);
 	void Move(AActor& Bike,double Dt);
 	void Ground(double Dt);
 };

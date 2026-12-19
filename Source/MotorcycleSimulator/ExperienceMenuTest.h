@@ -5,6 +5,7 @@
 #include "CountyGraphics.h"
 #include "CountyMap.h"
 #include "Dom/JsonObject.h"
+#include "FlintMixMenu.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
 #include "Engine/GameViewportClient.h"
@@ -51,6 +52,24 @@ struct FExperienceMenuTest
 		{
 			for(int32 I=0; I<Times; ++I) { Push(K,true); Push(K,false); }
 		};
+		// Use the viewport's cached pointer, never the desktop cursor. Coordinates
+		// are in the 1600 x 900 menu, independent of resolution and letterboxing.
+		auto Click=[&](double MenuX,double MenuY)
+		{
+			auto* Client=PC.GetWorld()->GetGameViewport();
+			auto* View=Client ? Client->GetGameViewport() : nullptr;
+			if(!View || View->HasMouseCapture() || View->GetSizeXY().GetMin()<=0) return false;
+			const auto Geometry=View->GetCachedGeometry();
+			const FVector2D Size(View->GetSizeXY());
+			const FVector2D Target=Size*.5+FVector2D(MenuX-800.,MenuY-450.)*FMath::Min(Size.X/1600.,Size.Y/900.);
+			const auto Pos=Geometry.LocalToAbsolute(Target*FVector2D(Geometry.GetLocalSize())/Size);
+			TSet<FKey> Keys;
+			View->OnMouseMove(Geometry,FPointerEvent(0,Pos,Pos,Keys,EKeys::Invalid,0.f,FModifierKeysState()));
+			float X=0.f,Y=0.f;
+			if(!PC.GetMousePosition(X,Y) || FMath::Abs(X-Target.X)>=4 || FMath::Abs(Y-Target.Y)>=4) return false;
+			Tap(EKeys::LeftMouseButton);
+			return true;
+		};
 		auto Axis=[&](float V)
 		{
 			PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftY,IE_Axis,V));
@@ -78,6 +97,7 @@ struct FExperienceMenuTest
 		{
 		case 1:
 			Check(E.Screen==EScreen::Ride && P==Defaults,TEXT("stationary ride with default controls"));
+			Check(P.Music==.30f,TEXT("factory music level is 30 percent"));
 			PausedLocation=Bike.GetActorLocation();
 			BeforeReset=Bike.GetResetCount();
 			Tap(Start);
@@ -110,24 +130,8 @@ struct FExperienceMenuTest
 			break;
 		case 5:
 		{
-			// Only move the test viewport's cached pointer, never the desktop cursor.
-			auto* Client=PC.GetWorld()->GetGameViewport();
-			auto* View=Client ? Client->GetGameViewport() : nullptr;
-			bool bPointer=false;
-			if(View && !View->HasMouseCapture() && View->GetSizeXY().GetMin()>0)
-			{
-				const auto Geometry=View->GetCachedGeometry();
-				const FVector2D Size(View->GetSizeXY());
-				// Aim at (300, 278) on the 1600 x 900 menu, including any letterboxing.
-				const FVector2D Target=Size*.5+FVector2D(-500,-172)*FMath::Min(Size.X/1600.,Size.Y/900.);
-				const auto Pos=Geometry.LocalToAbsolute(Target*FVector2D(Geometry.GetLocalSize())/Size);
-				TSet<FKey> Keys;
-				View->OnMouseMove(Geometry,FPointerEvent(0,Pos,Pos,Keys,EKeys::Invalid,0.f,FModifierKeysState()));
-				float X=0.f,Y=0.f;
-				bPointer=PC.GetMousePosition(X,Y) && FMath::Abs(X-Target.X)<4 && FMath::Abs(Y-Target.Y)<4;
-			}
-			if(bPointer) Tap(EKeys::LeftMouseButton);
-			else { Tap(EKeys::Down); Tap(EKeys::Enter); }
+			const bool bPointer=Click(300,278);
+			if(!bPointer) { Tap(EKeys::Down); Tap(EKeys::Enter); }
 			UE_LOG(LogTemp,Display,TEXT("Ride21 menu mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured viewport pointer)"));
 			Check(E.Screen==EScreen::Map,TEXT("open map from pause"));
 			Tap(EKeys::G);
@@ -212,7 +216,7 @@ struct FExperienceMenuTest
 			Tap(Down); Tap(A); Tap(Left);
 			Check(FMath::IsNearlyEqual(P.Master,.95f),TEXT("master volume"));
 			Tap(Down,3); Tap(Left);
-			Check(FMath::IsNearlyEqual(P.Music,.75f),TEXT("lower menu music"));
+			Check(FMath::IsNearlyEqual(P.Music,.25f),TEXT("lower menu music"));
 			Tap(Down); Tap(Left);
 			Check(FMath::IsNearlyEqual(P.Environment,.55f),TEXT("lower environment"));
 			Tap(Up,4);
@@ -229,18 +233,94 @@ struct FExperienceMenuTest
 			}
 			Tap(Up,4);
 			Check(P==Adjusted,TEXT("independent group restoration"));
+			Tap(Down,RideMenuUI::EnvironmentMixRow()); Tap(A);
+			const auto EngineMix=FAudioV2Settings::Get();
+			Check(Paused(0) && P.EnvironmentMix==FlintMix::Defaults() && E.Menu.PreviewRow()==INDEX_NONE,
+				TEXT("environment mix opens at unity with preview off"));
+			Tap(Left,21);
+			Check(P.EnvironmentMix[0]==0.f,TEXT("wind clamps at mute"));
+			Tap(Right,41);
+			Check(P.EnvironmentMix[0]==2.f,TEXT("wind clamps at 200 percent"));
+			Tap(Left,20);
+			auto Channels=Adjusted;
+			for (int32 Row=0;Row<FlintMixMenu::ResetRow;++Row)
+			{
+				Tap(A);
+				Check(Paused(Row) && E.Menu.PreviewRow()==Row,TEXT("preview selected layer"));
+				Tap(Left,Row+1);
+				Channels.EnvironmentMix[Row]=float((19-Row)/20.0);
+				Check(P==Channels && E.Menu.PreviewRow()==Row,FlintMixMenu::Channels[Row].Label);
+				Tap(A);
+				Check(E.Menu.PreviewRow()==INDEX_NONE && P==Channels,TEXT("stop without changing gain"));
+				Tap(A); Tap(Down);
+				Check(Paused(Row+1) && E.Menu.PreviewRow()==INDEX_NONE,TEXT("changing row stops preview"));
+			}
 			auto ControlsReset=P;
 			ControlsReset.ResetControls();
-			Check(ControlsReset.Music==P.Music && ControlsReset.Environment==P.Environment && ControlsReset.Master==P.Master,
+			Check(ControlsReset.Music==P.Music && ControlsReset.Environment==P.Environment && ControlsReset.Master==P.Master &&
+				ControlsReset.EnvironmentMix==P.EnvironmentMix,
 				TEXT("controls reset preserves sound mix"));
+			Tap(A); Tap(A);
+			Check(P==Channels && Paused(FlintMixMenu::ResetRow),TEXT("environment restore defaults to cancel"));
+			Tap(A); Tap(Right); Tap(A);
+			Check(P==Adjusted && FAudioV2Settings::Get()==EngineMix,TEXT("restore only environment channels"));
+			Tap(Down); Tap(Left); Tap(A);
+			Check(Paused(0) && E.Menu.PreviewRow()==0 && P.EnvironmentMix[0]==.95f,TEXT("preview adjusted wind"));
 			break;
 		}
 		case 16:
+			Shot(TEXT("Ride21EnvironmentMix"));
+			break;
+		case 17:
+		{
+			const auto Saved=P;
+			Tap(B);
+			Check(Paused(RideMenuUI::EnvironmentMixRow()) && E.Menu.PreviewRow()==INDEX_NONE,
+				TEXT("back stops preview and returns to environment mix row"));
+			Tap(EKeys::Enter); Tap(EKeys::Down); Tap(EKeys::Enter);
+			Check(!E.IsPad() && Paused(1) && E.EnvironmentPreviewRow()==1 && P==Saved,TEXT("keyboard preview"));
+			Tap(EKeys::Right);
+			Check(E.EnvironmentPreviewRow()==1 && P.EnvironmentMix[1]==1.05f,TEXT("keyboard adjusts live preview"));
+			Tap(EKeys::Left); Tap(EKeys::Enter);
+			Check(E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("keyboard stops preview"));
+			const bool bPointer=Click(387,278);
+			UE_LOG(LogTemp,Display,TEXT("Ride21 environment mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured viewport pointer)"));
+			if(bPointer)
+			{
+				Check(E.EnvironmentPreviewRow()==1 && P==Saved,TEXT("click preview leaves gain unchanged"));
+				Check(Click(448,278) && P.EnvironmentMix[1]==.95f && E.EnvironmentPreviewRow()==1,TEXT("left arrow while previewing"));
+				Check(Click(632,278) && P==Saved && E.EnvironmentPreviewRow()==1,TEXT("right arrow while previewing"));
+				Check(Click(387,278) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("click stop"));
+				Check(Click(387,226) && E.EnvironmentPreviewRow()==0 && P==Saved,TEXT("click preview on a different row"));
+				Tap(EKeys::MouseScrollDown);
+				Check(Paused(1) && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("mouse wheel stops preview"));
+			}
+			Tap(EKeys::Enter);
+			Check(E.EnvironmentPreviewRow()==1,TEXT("preview before focus loss"));
+			E.LostFocus();
+			Check(Paused(1) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("focus loss stops preview"));
+			Tap(EKeys::Enter); Tap(EKeys::Escape);
+			Check(Paused(RideMenuUI::EnvironmentMixRow()) && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("Escape stops preview"));
+			Tap(A); Tap(A);
+			Check(E.EnvironmentPreviewRow()==0,TEXT("preview before disconnect"));
+			E.Disconnected();
+			Check(E.Lost() && Paused(0) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("disconnect stops preview"));
+			Tap(EKeys::Escape);
+			Check(E.Screen==EScreen::Ride && !E.Lost(),TEXT("keyboard resumes after disconnect"));
+			Tap(Start); Tap(Down,7); Tap(A); Tap(Down,RideMenuUI::EnvironmentMixRow()); Tap(A); Tap(A);
+			Check(E.EnvironmentPreviewRow()==0,TEXT("preview before direct resume"));
+			Tap(Start);
+			Check(E.Screen==EScreen::Ride && E.Menu.PreviewRow()==INDEX_NONE && P==Saved,TEXT("Start stops preview on direct resume"));
+			Tap(Start); Tap(Down,7); Tap(A);
+			Check(Paused(0),TEXT("return to master volume after environment mix"));
+			break;
+		}
+		case 18:
 			Shot(TEXT("Ride21Audio"));
 			if(FAudioV2Settings::IsRequested()) break;
 			Step+=2;
 			break;
-		case 17:
+		case 19:
 			{
 				const auto Original=P;
 				Tap(Down,RideMenuUI::EngineMixRow()); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
@@ -266,10 +346,10 @@ struct FExperienceMenuTest
 					TEXT("exhaust step to 105 percent"));
 				break;
 			}
-		case 18:
+		case 20:
 			Shot(TEXT("Ride21AudioV2"));
 			break;
-		case 19:
+		case 21:
 			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(Paused(RideMenuUI::EngineMixRow()),TEXT("return from engine mix")); }
 			Tap(B); Check(Paused(7),TEXT("return from audio"));
 			Tap(Up,4); Tap(A); Tap(A);
@@ -278,33 +358,59 @@ struct FExperienceMenuTest
 			Tap(Up); Tap(A);
 			Check(E.Screen==EScreen::Ride,TEXT("first recovery resumes"));
 			break;
-		case 20:
+		case 22:
 			Check(Bike.GetResetCount()==BeforeReset+1,TEXT("first recovery executed once"));
 			Tap(Start); Tap(Down,2); Tap(A);
 			break;
-		case 21:
+		case 23:
 			Check(Bike.GetResetCount()==BeforeReset+2,TEXT("second recovery executed once"));
 			Tap(Start); Tap(Down,3); Tap(A); Tap(Right); Tap(A);
 			break;
-		case 22:
+		case 24:
 		{
 			Check(Bike.GetResetCount()==BeforeReset+3 && Bike.GetActorLocation().Equals(FCounty::Get().Spawn(0,25.).GetLocation(),5.),TEXT("confirmed home reset"));
 			Check(Bike.CameraIndex()==0 && E.Screen==EScreen::Ride,TEXT("helmet ride restored"));
 			FPlayerPreferences Disk;
 			Check(Disk.Load() && Disk==P && FMath::IsNearlyEqual(P.Steering,1.05f) && FMath::IsNearlyEqual(P.Master,.95f),TEXT("saved preferences read back"));
-			// Exercise the pre-music v1 format using only the automation profile.
+			// Exercise older v1 profiles using only the automation file.
 			const FString Profile=FPaths::ProjectSavedDir()/TEXT("Automation/Player.json");
 			FString Json;
 			TSharedPtr<FJsonObject> Legacy;
 			if (FFileHelper::LoadFileToString(Json,*Profile) &&
 				FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Legacy) && Legacy.IsValid())
 			{
+				auto WriteProfile=[&]()
+				{
+					Json.Reset();
+					return FJsonSerializer::Serialize(Legacy.ToSharedRef(),TJsonWriterFactory<>::Create(&Json)) &&
+						FFileHelper::SaveStringToFile(Json,*Profile);
+				};
 				Legacy->RemoveField(TEXT("music"));
-				Json.Reset();
 				auto Expected=P;
-				Expected.Music=.8f;
-				Check(FJsonSerializer::Serialize(Legacy.ToSharedRef(),TJsonWriterFactory<>::Create(&Json)) &&
-					FFileHelper::SaveStringToFile(Json,*Profile) && Disk.Load() && Disk==Expected,TEXT("legacy mix defaults only music"));
+				Expected.Music=.30f;
+				Check(WriteProfile() && Disk.Load() && Disk==Expected,TEXT("legacy mix defaults only music"));
+				Legacy->SetNumberField(TEXT("music"),P.Music);
+				for (const auto& Channel:FlintMixMenu::Channels) Legacy->RemoveField(Channel.Key);
+				Expected=P;
+				Expected.EnvironmentMix=FlintMix::Defaults();
+				Check(WriteProfile() && Disk.Load() && Disk==Expected,TEXT("legacy profile defaults only environment channels"));
+				Legacy->SetNumberField(TEXT("envWind"),0.);
+				Expected.EnvironmentMix[0]=0.f;
+				Check(WriteProfile() && Disk.Load() && Disk==Expected,TEXT("partial environment mix preserves mute"));
+				Legacy->SetNumberField(TEXT("envWind"),2.1);
+				Check(WriteProfile() && !Disk.Load() && Disk==Expected,TEXT("reject invalid gain without changing settings"));
+				Legacy->SetStringField(TEXT("envWind"),TEXT("1.0"));
+				Check(WriteProfile() && !Disk.Load() && Disk==Expected,TEXT("reject nonnumeric gain without changing settings"));
+				for (int32 Row=0;Row<FlintMixMenu::ResetRow;++Row)
+					Expected.EnvironmentMix[Row]=float(Row)/4.f;
+				Check(Expected.Save() && Disk.Load() && Disk==Expected,TEXT("round trip all nine distinct gains"));
+				// Explicit levels, including the previous default and mute, take precedence.
+				Expected=P;
+				for (float SavedLevel : {0.f,.30f,.80f})
+				{
+					Expected.Music=SavedLevel;
+					Check(Expected.Save() && Disk.Load() && Disk==Expected,TEXT("preserve explicit music setting"));
+				}
 				Check(P.Save() && Disk.Load() && Disk==P,TEXT("restore automation profile"));
 			}
 			else Check(false,TEXT("read automation profile"));

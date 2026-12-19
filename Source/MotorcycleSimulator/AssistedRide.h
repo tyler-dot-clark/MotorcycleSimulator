@@ -50,13 +50,14 @@ public:
 	bool IsFallen() const { return IsCrashed() || (UsesBalance() && Balance().bFallen); }
 	bool IsCrashed() const { return bDynamic && Crash.bCrashed; }
 	bool IsSlidingBody() const { return IsCrashed() && Crash.bSupported && !Crash.bSleeping && !Crash.bStranded; }
+	float SlidingGrassShare() const { return IsSlidingBody() ? Crash.GrassShare : 0.f; }
 	bool IsAirborne() const { return bDynamic && !Crash.bCrashed && !Crash.bStranded; }
 	bool IsStranded() const { return bDynamic && Crash.bStranded; }
 	bool IsOffRoad() const { return bLeftPavement; }
 	bool CanCredit() const { return (!UsesCoupled() || bEligible) && !bDynamic && CountyPose.bValid && !bLeftPavement && !bBlocked; }
 	uint32 MotionEpoch=0;
 	FString MotionDebug() const;
-	struct FImpactEvent { uint32 Serial=0; double NormalMps=0.; bool bScrape=false; };
+	struct FImpactEvent { uint32 Serial=0; double NormalMps=0.; bool bScrape=false, bGrass=false; };
 	const FImpactEvent& LastImpact() const { return ImpactEvent; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
@@ -118,7 +119,7 @@ private:
 	void RunBody(double Dt);
 	void Strand(const TCHAR* Why);
 	void SetEligibility(bool Eligible);
-	void RecordImpact(double NormalSpeed,bool Scrape);
+	void RecordImpact(double NormalSpeed,bool Scrape,bool Grass=false);
 	bool bDynamic=false,bEligible=false;
 	FCrashBody Crash;
 	FImpactEvent ImpactEvent;

@@ -2,6 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ExperienceLampTest.h"
 #include "ExperienceMenuTest.h"
+#include "FlintMix.h"
 #include "Framework/Application/SlateApplication.h"
 
 namespace ExperienceVerification
@@ -96,7 +97,10 @@ namespace ExperienceVerification
 						UE_LOG(LogTemp,Display,TEXT("ExperienceTest reload V2 exhaust=%.2f"),FAudioV2Settings::Get().Exhaust);
 					}
 					Check(FMath::IsNearlyEqual(E.Settings.Steering,1.05f) && FMath::IsNearlyEqual(E.Settings.Master,.95f),TEXT("cross-process controls and audio"));
-					Check(FMath::IsNearlyEqual(E.Settings.Music,.75f) && FMath::IsNearlyEqual(E.Settings.Environment,.55f),TEXT("cross-process music and environment"));
+					Check(FMath::IsNearlyEqual(E.Settings.Music,.25f) && FMath::IsNearlyEqual(E.Settings.Environment,.55f),TEXT("cross-process music and environment"));
+					auto ExpectedMix=FlintMix::Defaults();
+					ExpectedMix[static_cast<int32>(FlintMix::ELayer::Wind)]=.95f;
+					Check(E.Settings.EnvironmentMix==ExpectedMix,TEXT("cross-process individual environment gains"));
 					const FKey Starts[]={EKeys::LeftMouseButton,A,B,X,EKeys::Gamepad_FaceButton_Top,Start,Back,
 						LB,EKeys::Gamepad_RightShoulder,Up,Down,EKeys::Gamepad_DPad_Left,Right,EKeys::Enter,EKeys::SpaceBar};
 					if (!E.Ready()) { Wait=0.; return; }

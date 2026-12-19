@@ -64,7 +64,7 @@ namespace FlintScore
 		virtual int32 OnGenerateAudio(float* Out, int32 Count) override
 		{
 			const uint32 Cmd=Bus->Command.load(std::memory_order_relaxed);
-			Player.Set(static_cast<EScene>(Cmd & 3u),static_cast<float>(Cmd>>2)/10000.f);
+			Player.Set(static_cast<EScene>(Cmd & 3u),static_cast<float>(Cmd>>3)/10000.f,(Cmd&4u)!=0);
 			Player.Render(Bus->Samples.GetData(),Bus->Samples.Num()/2,Out,Count);
 			return Count;
 		}
@@ -87,7 +87,7 @@ struct FFlintMenuSession
 	FlintScore::FBus Bus;
 	TFuture<FlintScore::FBus> Pending;
 	TStrongObjectPtr<UAudioComponent> Voice;
-	bool bUnavailable=false;
+	bool bUnavailable=false, bPreviewDucked=false;
 
 	FFlintMenuSession()
 	{
@@ -115,7 +115,7 @@ struct FFlintMenuSession
 			}
 		}
 		const uint32 Gain=static_cast<uint32>(FMath::RoundToInt(FMath::Clamp(Volume,0.f,1.f)*10000.f));
-		Bus->Command.store((Gain<<2)|static_cast<uint32>(Scene),std::memory_order_relaxed);
+		Bus->Command.store((Gain<<3)|(bPreviewDucked ? 4u : 0u)|static_cast<uint32>(Scene),std::memory_order_relaxed);
 		if (IsValid(Voice.Get()) || Scene==FlintScore::EScene::Ride || !Gain) return;
 		auto* Sound=NewObject<UFlintMenuWave>(Owner);
 		Sound->Feed=Bus;
@@ -149,5 +149,8 @@ void FPlayerExperience::UpdateMenuMusic()
 	if (Screen==EScreen::Title) Next=FlintScore::EScene::Title;
 	else if (Screen==EScreen::Pause) Next=FlintScore::EScene::Pause;
 	else if (!WorldAudible()) Next=FlintScore::EScene::Map;
+	// Keep the cursor moving during auditions. When Start resumes directly
+	// from a preview, leave the score down through the entire ride release.
+	if (Next!=FlintScore::EScene::Ride) MenuMusic->bPreviewDucked=EnvironmentPreviewRow()!=INDEX_NONE;
 	MenuMusic->Update(PC,Next,Settings.Master*Settings.Music);
 }
