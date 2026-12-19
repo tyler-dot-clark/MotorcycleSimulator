@@ -17,6 +17,8 @@
 bool VerifyCountyGeometry(UWorld& World);
 bool VerifySteering18();
 bool VerifyRoad18();
+bool VerifyDynamics19();
+bool VerifyTrail19();
 TFunction<int32(AMotorcyclePawn&)> MakeCountyDrive();
 
 namespace CountyTest
@@ -43,6 +45,10 @@ namespace CountyTest
 		bool bProfile=FParse::Param(FCommandLine::Get(),TEXT("CountyProfile"));
 		int32 Pass=0;
 		double Clock=0., LastFrame=0., Worst=0.;
+		float NormalPull=0.f;
+		bool bPitchView=FParse::Param(FCommandLine::Get(),TEXT("PitchView"));
+		double PeakGap=0., ReleaseTime=0.;
+		bool bCaptured=false;
 		TArray<double> Frames;
 
 		void Finish(const TCHAR* Error=nullptr)
@@ -142,7 +148,9 @@ namespace CountyTest
 				return;
 			}
 			if (bTerrainViews && ++TerrainFrames<4) return;
-			if ((!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : bTerrainViews ? TerrainWait : .33)) return;
+			const bool PitchRun=bPitchView || Phase>=43;
+			if (!PitchRun && (!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : bTerrainViews ? TerrainWait : .33)) return;
+			if (PitchRun && Phase==0 && Time<2.) return;
 			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesBalance() || !PC->GetCountyMap())
 				return Finish(TEXT("map or possession"));
 			auto Key=[&](FKey K,bool bDown)
@@ -224,6 +232,75 @@ namespace CountyTest
 			auto& Ride=Bike->TestRide();
 			const auto& Map=FCounty::Get();
 			const auto Pos=Bike->CountyPosition();
+			// Actual keyboard path, including first gear launch, upshift and
+			// a rapid second-gear release on the store straight. No pose injection.
+			if (PitchRun)
+			{
+				if (Time>12. || Ride.IsBlocked() || Ride.IsFallen() || !Ride.UsesCoupled())
+					return Finish(TEXT("pitch replay timeout, impact or fall"));
+				const auto Next=[&](){++Phase; Time=0.;};
+				const double Mph=Ride.GetSignedSpeedKmh()*RideUnits::MphPerKmh;
+				if (Phase==0 || Phase==43)
+				{
+					Ride.Reset(Map.Spawn(0,45.));
+					if (!Ride.Shaft().bRunning) Tap(EKeys::I);
+					Key(EKeys::C,true);
+					if (bPitchView && !PC->ShowTelemetry()) Tap(EKeys::F3);
+					Phase=44; Time=0.;
+				}
+				else if (Phase==44 && Time>.8)
+				{
+					if (!Ride.Shaft().bRunning) return Finish(TEXT("pitch start"));
+					Tap(EKeys::Q); Next();
+				}
+				else if (Phase==45 && Time>.2)
+				{
+					if (Ride.GetGear()!=1) return Finish(TEXT("pitch gear one"));
+					Key(EKeys::C,false); Key(EKeys::T,true); Next();
+				}
+				else if (Phase==46 && Time>1.5)
+				{
+					Key(EKeys::T,false); Key(EKeys::W,true); Next();
+				}
+				else if (Phase==47 && Mph>=31.)
+				{
+					Key(EKeys::C,true); Next();
+				}
+				else if (Phase==48 && Time>.2) { Tap(EKeys::E); Next(); }
+				else if (Phase==49 && Mph<=30.05 && Ride.GetRpm()>9750.)
+				{
+					if (Ride.GetGear()!=2 || Mph<29. || Ride.GetCommands().Clutch<.99f)
+						return Finish(TEXT("pitch gear two or release speed"));
+					UE_LOG(LogTemp,Display,TEXT("CountyTest release19 gear=2 mph=%.3f rpm=%.1f"),Mph,Ride.GetRpm());
+					Key(EKeys::Z,true); Key(EKeys::C,false); Next();
+				}
+				else if (Phase==50 || Phase==51)
+				{
+					PeakGap=FMath::Max(PeakGap,Ride.Wheels().Front.GapM);
+					if (Phase==50 && !ReleaseTime && Ride.GetCommands().Clutch==0.f) ReleaseTime=Time;
+					if (bPitchView && !bCaptured && PeakGap>.045)
+					{
+						bCaptured=true;
+						FScreenshotRequest::RequestScreenshot(TEXT("CountyPitch19"),true,true);
+					}
+					if (Phase==50 && (PeakGap>.12 || Time>1.65))
+					{
+						Key(EKeys::W,false); Key(EKeys::Z,false); Key(EKeys::C,true); Next();
+					}
+					else if (Phase==51 && Time>1.1)
+					{
+						Key(EKeys::C,false);
+						UE_LOG(LogTemp,Display,TEXT("CountyTest landing19 leverMs=%.1f frontMm=%.1f loaded=%d"),
+							ReleaseTime*1000.,PeakGap*1000.,int32(Ride.Wheels().Front.bContact));
+						if (ReleaseTime<=0. || ReleaseTime>.13 || PeakGap<.01 || !Ride.Wheels().Front.bContact)
+							return Finish(TEXT("pitch lift or landing"));
+						if (bPitchView) return Finish(bCaptured ? nullptr : TEXT("pitch capture"));
+						Bike->SetActorTickEnabled(false);
+						Drive=MakeCountyDrive();
+					}
+				}
+				return;
+			}
 			// A fast render frame immediately after Reset can precede the first
 			// fixed step. Contact is populated by that step, never by Reset.
 			if (bProfile && Phase==1 && Time<FEngineModel::StepSeconds) return;
@@ -368,6 +445,7 @@ namespace CountyTest
 					const bool Handling=VerifySteering18();
 					const bool Wheels=VerifyRoad18();
 					if (!Samples || !Handling || !Wheels) return Finish(TEXT("road model"));
+					if (Ride.UsesCoupled() && (!VerifyDynamics19() || !VerifyTrail19())) return Finish(TEXT("coupled model"));
 				}
 				Tap(EKeys::M); Tap(EKeys::G);
 			}
@@ -440,14 +518,52 @@ namespace CountyTest
 				Key(EKeys::S,false);
 				Key(EKeys::R,true);
 			}
-			else
+			else if (Phase==36)
 			{
 				Key(EKeys::R,false);
 				if (Bike->GetResetCount()!=Resets+2 || Pos.Edge!=0 || Pos.Node!=INDEX_NONE ||
 					FMath::Abs(Pos.D-Map.Edges[0].Length+32.)>.1 || Ride.GetGear()) return Finish(TEXT("junction recovery"));
 				UE_LOG(LogTemp,Display,TEXT("CountyTest 24 stops, atlas, Home, reverse R, East Fork stall/restart and approach recovery passed"));
-				Bike->SetActorTickEnabled(false);
-				Drive=MakeCountyDrive();
+				if (!Ride.UsesCoupled()) { Bike->SetActorTickEnabled(false); Drive=MakeCountyDrive(); }
+			}
+			else if (Phase==37)
+			{
+				Ride.Reset(Map.Spawn(Map.FindEdge(TEXT("BC")),121.,1));
+				Key(EKeys::C,true);
+				Key(EKeys::U,true);
+			}
+			else if (Phase==38)
+			{
+				if (Ride.GetCommands().Clutch<.99 || Ride.Wheels().RiderShift<.6) return Finish(TEXT("pull or forward shift"));
+				Key(EKeys::C,false);
+				Key(EKeys::U,false);
+				Key(EKeys::J,true);
+			}
+			else if (Phase==39)
+			{
+				NormalPull=Ride.GetCommands().Clutch;
+				if (NormalPull<.6f || NormalPull>.85f || Ride.Wheels().RiderShift>-.5 || Ride.GetSignedSpeedKmh()>=0.)
+					return Finish(TEXT("slow release, rollback or rear shift"));
+				Key(EKeys::J,false);
+				Key(EKeys::Z,true);
+				Key(EKeys::X,true);
+			}
+			else if (Phase==40)
+			{
+				if (FMath::Abs(Ride.GetCommands().Clutch-NormalPull)>.01f) return Finish(TEXT("X pause"));
+				Key(EKeys::X,false);
+				Key(EKeys::S,true);
+			}
+			else if (Phase==41)
+			{
+				if (!PC->IsRapidReleaseHeld() || Ride.GetCommands().Clutch>0.) return Finish(TEXT("Z release"));
+				Key(EKeys::Z,false);
+			}
+			else
+			{
+				Key(EKeys::S,false);
+				if (Ride.GetSpeedKmh()!=0. || Pos.D>=121.) return Finish(TEXT("rollback rear brake catch"));
+				UE_LOG(LogTemp,Display,TEXT("CountyTest controls19 normal=%.3f U/J X Z rollbackM=%.3f caught"),NormalPull,121.-Pos.D);
 			}
 			Time=0.; ++Phase;
 		}

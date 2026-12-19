@@ -116,9 +116,10 @@ namespace Steering18Checks
 		Test.Require(!S.bMeasured && S.Intent==0., TEXT("stale measured bar input"));
 	}
 
-	void Pressure(FCheck& Test, bool bFront)
+	void Pressure(FCheck& Test, bool bFront, bool Coupled=false)
 	{
 		FManualDrive Bike;
+		Bike.bCoupled=Coupled;
 		Bike.bUseBalance = Bike.bUseWheels = Bike.bRoadModel = true;
 		double V = 30.*Mph;
 		Bike.Wheels.Front.Omega = V/WheelDynamics::FrontRadiusM;
@@ -144,9 +145,17 @@ namespace Steering18Checks
 		}
 		Test.Require(Initial-V>.8 && MinBar>0. && MinLean>16. && Heading>20.*Deg &&
 			S.YawRate>.1, TEXT("trail brake interrupted turn"));
-		UE_LOG(LogTemp,Display,TEXT("Steering18 sustained %s mph=%.2f->%.2f minBarDeg=%.3f minLeanDeg=%.2f headingDeg=%.2f"),
-			bFront ? TEXT("front") : TEXT("rear"),Initial/Mph,V/Mph,MinBar,MinLean,Heading/Deg);
+		UE_LOG(LogTemp,Display,TEXT("%s sustained %s mph=%.2f->%.2f minBarDeg=%.3f minLeanDeg=%.2f headingDeg=%.2f"),
+			Coupled ? TEXT("Steering19") : TEXT("Steering18"), bFront ? TEXT("front") : TEXT("rear"),Initial/Mph,V/Mph,MinBar,MinLean,Heading/Deg);
 	}
+}
+
+bool VerifyTrail19()
+{
+	Steering18Checks::FCheck Test;
+	Steering18Checks::Pressure(Test,true,true);
+	Steering18Checks::Pressure(Test,false,true);
+	return Test.Failures==0;
 }
 
 bool VerifySteering18()

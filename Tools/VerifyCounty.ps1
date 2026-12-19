@@ -13,6 +13,8 @@ param(
     [switch]$NoTSR,
     [switch]$ReloadGraphics,
     [switch]$ClassicDynamics,
+    [switch]$Road18,
+    [switch]$PitchView,
     [switch]$TerrainViews
 )
 $ErrorActionPreference='Stop'
@@ -20,14 +22,18 @@ $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project=Join-Path $root 'MotorcycleSimulator.uproject'
-if (@($Views,$TerrainViews,$DistanceViews,$Profile,$Soak,$Short,$Graphics | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
+if (@($Views,$TerrainViews,$DistanceViews,$Profile,$Soak,$Short,$Graphics,$PitchView | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Select one run type' }
+if ($PitchView -and ($ClassicDynamics -or $Road18)) {throw 'Pitch replay requires coupled dynamics'}
 $name=if ($Short) { 'CountyShort' } elseif ($Profile) { 'CountyProfile' } elseif ($TerrainViews) { 'CountyTerrainViews' } elseif ($Views) { 'CountyViews' } else { "CountyTest-$Rate" }
 if ($Graphics) { $name='CountyGraphicsTest' }
+if ($PitchView) { $name='CountyPitch19' }
 if ($DistanceViews) { $name='CountyDistanceViews' }
 $suffix=if ($Quality -ne 'High') { "-$Quality" } else { '' }
 $log=Join-Path $root "Saved\Logs\$name$suffix.log"
 $extra=if ($Profile -or $Short) {
     '-CountyProfile','-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=500','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0,r.VSync 0,t.MaxFPS 0"'
+} elseif ($PitchView) {
+    '-PitchView','-benchmark',"-fps=$Rate",'-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-nosound','-seconds=90','-noraytracing'
 } elseif ($DistanceViews -or $Graphics) {
     "-$name",'-RenderOffscreen','-windowed','-dx12','-ResX=1920','-ResY=1080','-muteaudio','-AudioMixer','-seconds=160','-noraytracing','-ExecCmds="r.AntiAliasingMethod 2,r.Shadow.Virtual.ResolutionLodBiasDirectional 0,r.Shadow.Virtual.SMRT.RayCountDirectional 4,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.ScreenPercentage 100,r.DynamicRes.OperationMode 0"'
 } elseif ($Views -or $TerrainViews) {
@@ -36,6 +42,11 @@ $extra=if ($Profile -or $Short) {
     '-benchmark',"-fps=$Rate",'-nullrhi','-nosound','-seconds=160'
 }
 if ($Soak) { $extra+='-CountySoak' }
+if ($Road18) {
+    if ($ClassicDynamics) { throw 'Select one comparison mode' }
+    $extra+='-Road18'
+    $log=$log.Replace('.log','-Road18.log')
+}
 if ($ClassicDynamics) {
     $extra+='-ClassicDynamics'
     $log=$log.Replace('.log','-Classic.log')
@@ -47,7 +58,7 @@ if ($GoldenHour) {
     $extra+='-GoldenHour'
     $log=$log.Replace('.log','-Golden.log')
 }
-$rendered=$Views -or $Profile -or $Short -or $TerrainViews -or $DistanceViews -or $Graphics
+$rendered=$Views -or $Profile -or $Short -or $TerrainViews -or $DistanceViews -or $Graphics -or $PitchView
 if ($rendered -and $Quality -ne 'Performance') {
     if ($TSR) { $extra+='-CountyTSR' }
     if ($NoTSR) { $extra+='-CountyNoTSR' }
@@ -76,7 +87,19 @@ if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material')) {
     throw "County verification failed. See $log"
 }
+if ($PitchView) {
+    $frames=Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\CountyPitch19*.png') |
+        Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
+    if (!$frames) { throw 'Missing pitch replay screenshot' }
+}
 if (!$rendered -and !$ClassicDynamics) {
+    if (!$Road18) {
+        foreach ($marker in 'Dynamics19 steps=\d+ failures=0','Steering19 sustained front','Steering19 sustained rear','CountyTest controls19 .* caught','CountyTest landing19 .* loaded=1') {
+            $hit=Select-String -LiteralPath $log -Pattern "LogTemp: .*$marker"
+            if (!$hit) { throw "Missing coupled dynamics evidence for $marker" }
+            $hit.Line
+        }
+    }
     foreach ($marker in 'CountyContact stations=\d+ .*failures=0','Road18 steps=\d+ failures=0','Road18 verticalSweep60mph .*unloaded=0','Steering18 samples=\d+ failures=0') {
         $hit = Select-String -LiteralPath $log -Pattern "LogTemp: .*$marker"
         if (!$hit) { throw "Missing road dynamics evidence for $marker" }
