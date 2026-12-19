@@ -1,6 +1,9 @@
 #include "County.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "CountyDestinations.h"
+#include "MotorcyclePawn.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -212,6 +215,73 @@ namespace CountyChecks
 				!Fixture.Locate(Q,FVector::RightVector,A).bValid,TEXT("stacked crossing"),TEXT("BC/CD"));
 		}
 
+		void Parking()
+		{
+			const auto* PC=World.GetFirstPlayerController();
+			auto* Rider=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+			const auto& Sites=CountyDestinations();
+			Expect(Rider && Sites.Num()==6,TEXT("six destinations"),TEXT("registry"));
+			if (!Rider || Sites.Num()!=6) return;
+			const FTransform Original=Rider->GetActorTransform();
+			const int32 Resets=Rider->GetResetCount();
+			// Survey points from the candidate brief, independently of the paint generator.
+			const FVector Expected[]={{-1135.2,29.7,0.},{4107.,210.3,199.},{269.,690.3,0.},
+				{-674.2,690.3,0.},{-2636.,-550.3,0.},{1033.,2669.7,0.}};
+			FTransform Pose=FTransform::Identity;
+			int32 Edge=INDEX_NONE;
+			TSet<int32> Approved;
+			for (int32 I=0;I<Sites.Num();++I)
+			{
+				const auto& Site=Sites[I];
+				const bool bSafe=ResolveCountyTravel(*Rider,Site.Id,Pose,Edge);
+				Expect(bSafe && Edge==Site.Edge && !Approved.Contains(Edge) && Site.Point.Equals(Expected[I],.01) &&
+					Pose.GetLocation().Equals(Site.Point*100.+FVector(0,0,96),.01) &&
+					Pose.GetRotation().GetForwardVector().Dot(-Map.Edges[Site.Edge].Samples[0].R)>.9999,
+					TEXT("approved bay and heading"),Site.Id);
+				Approved.Add(Edge);
+			}
+			// Every node must have a path to all six lots without route-specific graph data.
+			for (int32 Origin=0;Origin<Map.Nodes.Num();++Origin)
+			{
+				TSet<int32> Seen;
+				TArray<int32> Pending={Origin};
+				while (Pending.Num())
+				{
+					const int32 At=Pending.Pop(EAllowShrinking::No);
+					if (Seen.Contains(At)) continue;
+					Seen.Add(At);
+					for (int32 E : Map.Nodes[At].Edges) Pending.Add(Map.Edges[E].Other(At));
+				}
+				for (const auto& Site : Sites)
+					Expect(Seen.Contains(Map.Edges[Site.Edge].A),TEXT("unreachable lot"),Site.Id,Origin);
+			}
+			for (const TCHAR* Bad : {TEXT(""),TEXT("AB"),TEXT("retired-site"),TEXT("fire-tower-old")})
+				Expect(!Rider->RequestTravel(Bad),TEXT("invalid ID accepted"),Bad);
+
+			// Query a real collision object at the bay and in the exit corridor.
+			auto* Blocker=World.SpawnActor<AActor>();
+			Expect(Blocker!=nullptr,TEXT("blocker fixture"),TEXT("parking"));
+			if (!Blocker) return;
+			auto* Box=NewObject<UBoxComponent>(Blocker);
+			Blocker->SetRootComponent(Box);
+			Box->InitBoxExtent(FVector(35,35,35));
+			Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Box->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+			Box->RegisterComponent();
+			const auto& Site=Sites[0];
+			for (double Distance : {0.,12.})
+			{
+				Blocker->SetActorLocation((Site.Point-Map.Edges[Site.Edge].Samples[0].R*Distance)*100.+FVector(0,0,96));
+				Expect(!Rider->RequestTravel(Site.Id),TEXT("blocked travel accepted"),Site.Id,Distance);
+			}
+			Blocker->Destroy();
+			Expect(!Rider->HasPendingTravel() && Rider->GetActorTransform().Equals(Original) &&
+				Rider->GetResetCount()==Resets,TEXT("travel rejection changed rider"),Site.Id);
+			UE_LOG(LogTemp,Display,TEXT("CountyTest parking bays=%d origins=%d invalid=4 blockers=2 cumulativeFailures=%d"),
+				Approved.Num(),Map.Nodes.Num(),Failures);
+		}
+
 		bool Run()
 		{
 			const double Start=FPlatformTime::Seconds();
@@ -225,12 +295,7 @@ namespace CountyChecks
 			Topology(13,10);
 			Topology(21,13);
 			Topology(24,14);
-			for (int32 N=1;N<Map.Nodes.Num();++N)
-			{
-				const int32 Next=Map.HomeEdge[N];
-				Expect(Map.Nodes[N].Edges.Contains(Next) && Map.ToHome[Map.Edges[Next].Other(N)]<Map.ToHome[N],
-					TEXT("home directions"),Map.Nodes[N].Id);
-			}
+			Parking();
 			for (int32 I=0;I<Map.Edges.Num();++I) Lanes(I);
 			Stacked();
 			for (int32 Hz : {30,60,120})

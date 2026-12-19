@@ -115,6 +115,11 @@ void ARiderController::SendButtons()
 	Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds());
 }
 
+bool ARiderController::IsMapOpen() const
+{
+	return Experience && Experience->Screen==FPlayerExperience::EScreen::Map;
+}
+
 void ARiderController::ReadPadButton(const FKey& Key, bool bDown)
 {
 	if (!Experience) return;
@@ -123,7 +128,7 @@ void ARiderController::ReadPadButton(const FKey& Key, bool bDown)
 		const bool bMap = bPadBack && !bDown && !bPadChord;
 		bPadBack = bDown;
 		bPadChord = false;
-		if (bMap && Experience->Enabled()) Experience->OpenMap();
+		if (bMap && Atlas) Experience->OpenMap();
 		return;
 	}
 
@@ -174,7 +179,7 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	const bool bPad = Button.IsGamepadKey();
 	const bool bPressed = Params.Event==IE_Pressed;
 	const bool bReleased = Params.Event==IE_Released;
-	const bool bPanel = bMapOpen || IsGraphicsOpen() || IsTuningOpen();
+	const bool bPanel = IsGraphicsOpen() || IsTuningOpen();
 	const bool bInactive = FApp::CanEverRender() && !FApp::IsUnattended() && !FApp::HasFocus();
 	const bool bInitialPoll = bPad && ConnectionFrame==GFrameCounter && ConnectedDevices.Contains(Params.InputDevice);
 	if (bPad && Experience && Params.Event==IE_Axis)
@@ -226,7 +231,7 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 		if (Experience->Input(Params) || Experience->IsOpen()) return true;
 		// A held keyboard key may send repeats after the menu consumed its press.
 		if (Params.Event==IE_Repeat && !IsInputKeyDown(Button)) return true;
-		if (Experience->Enabled() && bPressed && Button==EKeys::M)
+		if (Atlas && bPressed && Button==EKeys::M)
 		{
 			Experience->OpenMap();
 			return true;
@@ -254,32 +259,6 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 		return true;
 	}
 	if (IsGraphicsOpen()) return true;
-	if (Atlas && !Controls && !IsTuningOpen() && Params.Key != EKeys::F1)
-	{
-		if (Params.Key == EKeys::M && Params.Event == IE_Pressed)
-		{
-			const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
-			if (bMapOpen || (Bike && Bike->GetRide().GetSpeedKmh() < .1f))
-			{
-				MapWarningUntil = 0.;
-				bMapOpen = !bMapOpen;
-				RequireNeutral();
-			}
-			else MapWarningUntil = FPlatformTime::Seconds() + 2.;
-			return true;
-		}
-		if (bMapOpen)
-		{
-			if (Params.Key == EKeys::G && Params.Event == IE_Pressed)
-			{
-				Atlas->bHome = !Atlas->bHome;
-				return true;
-			}
-			// Keep actual held levels so the release gate sees them on resume.
-			// Skip rider event queues, jumps and other panels while parked.
-			return Super::InputKey(Params);
-		}
-	}
 	if (Params.Key == EKeys::F1)
 	{
 		if (Params.Event == IE_Pressed)
@@ -429,8 +408,6 @@ void ARiderController::OnUnPossess()
 	Experience.Reset();
 	if (IsGraphicsOpen()) ToggleGraphics();
 	Atlas.Reset();
-	bMapOpen = false;
-	MapWarningUntil = 0.;
 	if (Controls) CloseControls(false);
 	Rig.Reset();
 	RequireNeutral();
@@ -562,8 +539,8 @@ void ARiderController::HandlePadLoss()
 	PadGas = PadFront = PadSteer = PadYaw = PadPitch = 0.f;
 	ResetMenuInput();
 	Events.Clear(true);
-	if (Experience && Experience->Enabled() && !Experience->IsTitle() &&
-		!IsTuningOpen() && !IsGraphicsOpen() && !IsBenchOpen() && !bMapOpen)
+	if (Experience && (Experience->Enabled() || IsMapOpen()) && !Experience->IsTitle() &&
+		!IsTuningOpen() && !IsGraphicsOpen() && !IsBenchOpen())
 		Experience->Disconnected();
 }
 
@@ -581,7 +558,7 @@ void ARiderController::TickFeedback(float Dt)
 {
 	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	const bool bActive = Bike && Experience && Experience->IsPad() && !Experience->IsOpen() &&
-		!IsGraphicsOpen() && !IsTuningOpen() && !IsBenchOpen() && !bMapOpen &&
+		!IsGraphicsOpen() && !IsTuningOpen() && !IsBenchOpen() &&
 		Experience->Settings.Vibration>0.f && FApp::HasFocus() &&
 		FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached();
 	if (!bActive)
@@ -702,7 +679,8 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		Rig->Poll();
 		Commands.bValid = Rig->Apply(Commands, Events, KeyMask | PadMask, FPlatformTime::Seconds());
 	}
-	const bool bNeutral = !bPadNeedsNeutral && Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
+	const bool bNeutral = !bPadNeedsNeutral && (!Experience || !Experience->WaitingForMapRelease()) &&
+		Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
 		!bForward && !bBack && !A.bRapid &&
 		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
 		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
@@ -721,7 +699,7 @@ void ARiderController::TickControls()
 	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty())
 	{
 		if (!Atlas) Atlas = MakeShared<FCountyMap>();
-		if (!bMapOpen && !bPlayerMenu) Atlas->Track(*Bike);
+		if (!bPlayerMenu) Atlas->Track(*Bike);
 	}
 	if (bAutoOpen && !bPlayerMenu && Rig && !IsTuningOpen() && !IsGraphicsOpen())
 	{
@@ -729,7 +707,7 @@ void ARiderController::TickControls()
 		OpenControls();
 	}
 	if (Controls) Rig->Poll(); // F4 is a separate, stationary device preview.
-	else if ((IsTuningOpen() || bMapOpen || IsGraphicsOpen() || bPlayerMenu) && UsingUsb())
+	else if ((IsTuningOpen() || IsGraphicsOpen() || bPlayerMenu) && UsingUsb())
 	{
 		Rig->Poll();
 		Rig->CheckStop(Events,KeyMask | PadMask,FPlatformTime::Seconds());

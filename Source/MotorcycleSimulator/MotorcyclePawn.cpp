@@ -4,6 +4,7 @@
 #include "BikeVisuals.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "CountyDestinations.h"
 #include "EngineBench.h"
 #include "EngineVoice.h"
 #include "Engine/World.h"
@@ -112,7 +113,8 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		Input.Steer = float(RoadTestInput->Y);
 	}
 #endif
-	if (Input.bReset || (Rider && (bRecover || PendingStation != INDEX_NONE)))
+	const bool bTravel=HasPendingTravel();
+	if (Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE || bTravel))
 	{
 		bRecover=false;
 		Ride->ApplyPendingKill(Rider->Events);
@@ -123,7 +125,13 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		FTransform Restart = Start;
 		if (bCounty)
 		{
-			if (PendingStation!=INDEX_NONE)
+			if (bTravel)
+			{
+				CountyStop=PendingTravelEdge;
+				PendingTravelEdge=PendingStation=INDEX_NONE;
+				SafePose=PendingTravelPose;
+			}
+			else if (PendingStation!=INDEX_NONE)
 			{
 				CountyStop=PendingStation;
 				PendingStation=INDEX_NONE;
@@ -146,7 +154,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			bOffRoute = false;
 			Restart = Route.Spawn(Progress);
 		}
-		Ride->Reset(Restart);
+		// A regular recovery retries a stall at idle. Travel must instead
+		// require a fresh start after a stall. Normal Reset retains a kill.
+		if (bTravel && Ride->IsManual() && Ride->Shaft().bStalled) Ride->Park(Restart);
+		else Ride->Reset(Restart);
 		HeadYaw = HeadPitch = RearBlend = 0.f;
 		Course.Reset();
 		++ResetCount;
@@ -191,6 +202,16 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 
 const FCountyPosition& AMotorcyclePawn::CountyPosition() const { return Ride->CountyPose; }
 
+bool AMotorcyclePawn::RequestTravel(const FString& Id)
+{
+	if (!bCounty || !Cast<ARiderController>(GetController()) || HasPendingTravel()) return false;
+	// The atlas commits only on confirmation. Leave all state alone on failure.
+	if (!ResolveCountyTravel(*this,Id,PendingTravelPose,PendingTravelEdge)) return false;
+	PendingStation=INDEX_NONE;
+	bRecover=false;
+	return true;
+}
+
 void AMotorcyclePawn::RequestStation(bool bHome)
 {
 	if (!bFlint) return;
@@ -232,7 +253,7 @@ void AMotorcyclePawn::UpdateRoad()
 void AMotorcyclePawn::Park(bool bTitle)
 {
 	CountyStop=ViewIndex=0;
-	PendingStation=INDEX_NONE;
+	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;
 	bOffRoute=bRecover=false;
 	HeadYaw=HeadPitch=RearBlend=0.f;

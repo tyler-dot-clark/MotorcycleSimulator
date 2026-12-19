@@ -406,13 +406,10 @@ namespace CountyRoads
 		for (int32 I=0;I<Exits.Num();++I)
 		{
 			const FExit& Exit=Exits[I];
-			const int32 Home=Map.HomeEdge[NodeIndex];
-			const bool bReturn=Home!=INDEX_NONE && Map.Edges[Home].Other(NodeIndex)==Exit.Node;
-			const FLinearColor Ink=bReturn ? FLinearColor(1.f,.68f,.053f) : Letter;
 			const FVector Row=Legend-Up*(HeaderHeight*.5+(I+.5)*RowHeight);
-			Face.Label(Row-R*.37,Map.Nodes[Exit.Node].Name.ToUpper(),.84,5.64,Ink);
+			Face.Label(Row-R*.37,Map.Nodes[Exit.Node].Name.ToUpper(),.84,5.64,Letter);
 			Face.Label(Row+R*3.46,FString::Printf(TEXT("%.1f"),Exit.Miles),.71,1.51,Letter);
-			Arrow(S,Row-R*3.83,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T,Ink);
+			Arrow(S,Row-R*3.83,R*FMath::Sin(Exit.Angle)+Up*FMath::Cos(Exit.Angle),T,Letter);
 		}
 		S.Reserve(P,PanelWidth*.5+.7);
 	}

@@ -609,6 +609,26 @@ void APracticeGameMode::StartPlay()
 	}
 	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
+#if WITH_EDITOR
+		if (FParse::Param(FCommandLine::Get(),TEXT("AtlasSurvey")))
+		{
+			extern void StartAtlasPostcards(APracticeGameMode*);
+			StartAtlasPostcards(this);
+			return;
+		}
+#endif
+		if (FParse::Param(FCommandLine::Get(),TEXT("TravelTest")))
+		{
+			extern void StartTravelVerification(APracticeGameMode*);
+			StartTravelVerification(this);
+			return;
+		}
+		if (FParse::Param(FCommandLine::Get(),TEXT("AtlasTest")))
+		{
+			extern void StartAtlasVerification(APracticeGameMode*);
+			StartAtlasVerification(this);
+			return;
+		}
 		if (FParse::Param(FCommandLine::Get(),TEXT("BeamTest")))
 		{
 			extern void StartBeamVerification(APracticeGameMode* Mode);

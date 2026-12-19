@@ -29,6 +29,7 @@ public:
 	void LostFocus();
 	void Shutdown();
 	void OpenMap();
+	bool WaitingForMapRelease() const;
 	bool Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike);
 	void DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike);
 	static bool WantsTitle();
@@ -38,6 +39,9 @@ private:
 	bool bSetup=false,bDirty=false,bIntro=false,bExit=false,bCanSave=true;
 	int32 Frames=0,OldLight=0;
 	float Age=0.f,Delay=0.f,Transition=0.f,Hint=0.f,SaveIn=0.f;
+	float ArrivalSeconds=0.f;
+	FString Arrival;
+	bool bMapGate=false;
 	TSet<FKey> Held;
 	FKey Repeat,Stick;
 	FVector2D Direction=FVector2D::ZeroVector;

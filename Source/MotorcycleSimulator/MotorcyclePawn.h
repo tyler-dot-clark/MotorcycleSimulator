@@ -34,6 +34,8 @@ public:
 	double RouteMetres() const { return Progress; }
 	int32 Laps() const { return Completed; }
 	void RequestStation(bool bHome);
+	bool RequestTravel(const FString& Id);
+	bool HasPendingTravel() const { return PendingTravelEdge!=INDEX_NONE; }
 	void RequestRecovery() { bRecover=true; }
 	void Park(bool bTitle);
 	void Dolly(float Age);
@@ -106,6 +108,8 @@ private:
 	int32 Completed = 0;
 	int32 NextSector = 1;
 	int32 PendingStation = INDEX_NONE;
+	int32 PendingTravelEdge = INDEX_NONE;
+	FTransform PendingTravelPose;
 	FCourseEvaluation Course;
 	double LastActiveTick = 0.;
 	double ActiveWallSeconds = 0.;

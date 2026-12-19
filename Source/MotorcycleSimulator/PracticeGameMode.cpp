@@ -78,12 +78,7 @@ void APracticeHUD::DrawHUD()
 	}
 #endif
 	const auto& Ride = Bike->GetRide();
-	if (Rider->IsMapOpen() && Rider->GetCountyMap())
-	{
-		Rider->GetCountyMap()->Draw(*this,*Canvas,*Bike,true);
-		return;
-	}
-	if (Rider->HidePanels() && !Rider->MapNeedsStop() && !Rider->IsAwaitingNeutral() && !Rider->UsbLost() &&
+	if (Rider->HidePanels() && !Rider->IsAwaitingNeutral() && !Rider->UsbLost() &&
 		!Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
@@ -356,8 +351,7 @@ void APracticeHUD::DrawHUD()
 			Prompt = Atlas->Location(Bike->CountyPosition());
 			if (!Rider->IsTuningOpen() && Canvas->SizeX > 560*S) Atlas->Draw(*this,*Canvas,*Bike,false);
 		}
-		if (Rider->MapNeedsStop()) Prompt = TEXT("Stop to open map");
-		bRouteWarning = Bike->OffRoute() || Rider->MapNeedsStop();
+		bRouteWarning = Bike->OffRoute();
 		if (Bike->OffRoute()) Prompt = TEXT("Off road   /   R  Recover");
 	}
 	else if (bFlint)

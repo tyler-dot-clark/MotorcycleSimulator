@@ -126,11 +126,10 @@ struct FExperienceMenuTest
 			else { Tap(EKeys::Down); Tap(EKeys::Enter); }
 			UE_LOG(LogTemp,Display,TEXT("Ride21 menu mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured viewport pointer)"));
 			Check(E.Screen==EScreen::Map,TEXT("open map from pause"));
-			const bool bInitial=Atlas->bHome;
+			Tap(EKeys::G);
+			Check(Atlas->Selected==INDEX_NONE,TEXT("no route shortcut"));
 			Tap(A);
-			Check(Atlas->bHome!=bInitial,TEXT("map destination toggle"));
-			Tap(EKeys::LeftMouseButton);
-			Check(Atlas->bHome==bInitial,TEXT("mouse in map"));
+			Check(Atlas->Selected!=INDEX_NONE && !Atlas->bConfirm,TEXT("focus nearby place"));
 			break;
 		}
 		case 6:

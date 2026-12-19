@@ -1,4 +1,5 @@
 #include "FlintScene.h"
+#include "AtlasSurvey.h"
 #include "Valley.h"
 #include "County.h"
 #include "CountyGraphics.h"
@@ -24,6 +25,9 @@ void BuildCountyMeadows(FFlintScene& S);
 // Group irregular geometry into cullable landscape tiles. Repeated details share an instanced batch.
 struct FFlintImpl
 {
+#if WITH_EDITOR
+	TUniquePtr<FAtlasSurvey> Survey;
+#endif
 	AActor& Owner;
 	UStaticMesh* Cube;
 	UStaticMesh* Round;
@@ -119,6 +123,9 @@ struct FFlintImpl
 
 	void Add(const FTransform& Transform,FLinearColor Color,bool bRound,bool bBlock,ECountyLayer Layer)
 	{
+#if WITH_EDITOR
+		if(Survey) Survey->Shape(Transform,Color,bRound);
+#endif
 		if (!bArt || Layer<ECountyLayer::Wood) Layer=ECountyLayer::Base;
 		const uint64 Key=uint64(Color.ToFColor(true).ToPackedRGBA()) | (uint64(bRound)<<32) | (uint64(bBlock)<<33) | (uint64(Layer)<<34);
 		auto*& Group=Batches.FindOrAdd(Key);
@@ -137,6 +144,10 @@ struct FFlintImpl
 
 	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer,FVector Lane=FVector::ZeroVector)
 	{
+#if WITH_EDITOR
+		if(Survey && Layer!=ECountyLayer::Water && Layer!=ECountyLayer::Rock)
+			Survey->Draw(A,B,C,D ? *D:C,Color.ToFColor(true),Survey->Roads ? 1:2);
+#endif
 		if (!bArt) Layer=ECountyLayer::Base;
 		const FVector N=FVector::CrossProduct(B-A,C-A).GetSafeNormal();
 		if (N.IsNearlyZero()) return;
@@ -219,6 +230,9 @@ struct FFlintImpl
 // One transient mesh per botanical variant. Each occurrence then costs a transform.
 void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
 {
+#if WITH_EDITOR
+	if(Impl.Survey) Impl.Survey->Tree(Model,Transform,Vertices);
+#endif
 	auto*& Group=Impl.Plants.FindOrAdd(Model);
 	if (!Group)
 	{
@@ -536,6 +550,13 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		Ground->RegisterComponent();
 	}
 	FFlintScene S{Impl,Route.Road,Route.Length};
+#if WITH_EDITOR
+	if(County::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("AtlasSurvey")))
+	{
+		Impl.Survey=MakeUnique<FAtlasSurvey>();
+		Impl.Survey->Roads=true;
+	}
+#endif
 	UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_Flint.M_Flint"));
 	if (!Material)
 	{
@@ -656,6 +677,9 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			UE_LOG(LogTemp,Display,TEXT("County landscape checked %d shared vertex pairs"),Impl.SeamPairs);
 #endif
 			County::BuildRoads(S);
+#if WITH_EDITOR
+			if(Impl.Survey) Impl.Survey->Roads=false;
+#endif
 			S.bCastLandscapeShadows=true;
 			County::BuildPlaces(S);
 			if (Impl.bArt) County::BuildDetails(S);
@@ -664,6 +688,9 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				County::BuildRock(S);
 			}
 			County::BuildForest(S);
+#if WITH_EDITOR
+			Impl.Survey.Reset();
+#endif
 			BuildCountyMeadows(S);
 			Impl.FinishCanopy();
 			Impl.Register(Material);

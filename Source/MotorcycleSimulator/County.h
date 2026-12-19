@@ -34,8 +34,6 @@ struct FCounty
 {
 	TArray<FCountyNode> Nodes;
 	TArray<FCountyEdge> Edges;
-	TArray<double> ToHome;
-	TArray<int32> HomeEdge;
 	double Length=0.;
 	static const FCounty& Get();
 	FCounty();

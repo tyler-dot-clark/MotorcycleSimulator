@@ -1,0 +1,463 @@
+#include "PracticeGameMode.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "AssistedRide.h"
+#include "CountyDestinations.h"
+#include "CountyImagery.h"
+#include "CountyMap.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "HAL/PlatformMemory.h"
+#include "InputKeyEventArgs.h"
+#include "MotorcyclePawn.h"
+#include "PlayerExperience.h"
+#include "RiderController.h"
+#include "Slate/SceneViewport.h"
+#include "UnrealClient.h"
+
+// Rendered DX12 test. Only the detail shots and clamp probes fix the camera
+// directly. All modal transitions, picking and fast travel use real input.
+struct FAtlasVerification
+{
+	using V=FVector2D;
+	int32 Phase=0,Checks=0,Resets=0;
+	uint64 Steps=0;
+	float Wait=.05f;
+	double ColdAt=0.,TimingAt=0.,BeforeScale=0.;
+	TArray<double> Samples;
+	V Anchor=V::ZeroVector,Before=V::ZeroVector;
+	FTransform Original;
+	bool bDone=false,bPassed=true;
+
+	void Check(bool Passed,const TCHAR* Label)
+	{
+		++Checks;
+		if (!Passed)
+		{
+			bPassed=false;
+			UE_LOG(LogTemp,Error,TEXT("AtlasTest phase=%d failed %s"),Phase,Label);
+		}
+	}
+
+	void Finish()
+	{
+		bDone=true;
+		UE_LOG(LogTemp,Display,TEXT("AtlasTest %s checks=%d"),bPassed ? TEXT("PASSED") : TEXT("FAILED"),Checks);
+		FPlatformMisc::RequestExit(false);
+	}
+
+	void Timing(const TCHAR* Label)
+	{
+		double Total=0.;
+		for (double Ms:Samples) Total+=Ms;
+		Samples.Sort();
+		Check(!Samples.IsEmpty(),TEXT("wall clock samples"));
+		if (!Samples.IsEmpty())
+		{
+			const int32 P95=FMath::FloorToInt(.95*(Samples.Num()-1));
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest %s frames=%d mean_ms=%.3f p95_ms=%.3f max_ms=%.3f"),
+				Label,Samples.Num(),Total/Samples.Num(),Samples[P95],Samples.Last());
+		}
+		TimingAt=0.;
+		Samples.Reset();
+	}
+
+	void Project(const FCountyMap& Atlas)
+	{
+		const auto& Graph=FCounty::Get();
+		auto Lens=Atlas.View;
+		int32 Bridges=0;
+		auto Test=[&](V Point)
+		{
+			for (double Zoom:{Atlas.FitScale(),Atlas.FitScale()*2.2,Atlas.MaxScale()})
+			{
+				Lens.Scale=Zoom;
+				Check(Lens.Unproject(Lens.Project(Point)).Equals(Point,1.e-6),TEXT("projection roundtrip"));
+			}
+		};
+		for (const auto& Road:Graph.Edges)
+		{
+			if (!Road.bBridge) continue;
+			++Bridges;
+			for (const auto& P:Road.Samples)
+				if (FMath::Abs(P.P.X)<2.) { Test(V(P.P)); break; }
+		}
+		Check(Bridges==4 && CountyDestinations().Num()==6,TEXT("crossings and aprons"));
+		for (const auto& D:CountyDestinations()) Test(V(D.Point));
+		for (const auto& Junction:Graph.Nodes) Test(V(Junction.P));
+		V A(-1.,2.),B(Lens.Size.X+1.,2.);
+		Check(Lens.Clip(A,B) && FMath::Abs(A.X)<.001 && FMath::Abs(B.X-Lens.Size.X)<.001,TEXT("viewport clipping"));
+		A={-1.,-1.}; B={-1.,10.};
+		Check(!Lens.Clip(A,B),TEXT("offscreen rejection"));
+	}
+
+	// Only the game viewport's cached test pointer is moved.
+	bool Point(ARiderController& PC,V Target)
+	{
+		auto* Client=PC.GetWorld()->GetGameViewport();
+		auto* View=Client ? Client->GetGameViewport() : nullptr;
+		if (!View || View->HasMouseCapture() || View->GetSizeXY().GetMin()<1) return false;
+		const auto Geometry=View->GetCachedGeometry();
+		const auto Pos=Geometry.LocalToAbsolute(Target*V(Geometry.GetLocalSize())/V(View->GetSizeXY()));
+		TSet<FKey> Keys;
+		View->OnMouseMove(Geometry,FPointerEvent(0,Pos,Pos,Keys,EKeys::Invalid,0.f,FModifierKeysState()));
+		float X=0,Y=0;
+		return PC.GetMousePosition(X,Y) && (V(X,Y)-Target).Size()<4.;
+	}
+
+	void Tick(UWorld& World,float Dt)
+	{
+		if (bDone) return;
+		// Simulate each poll of a held stick, including during tile refinement.
+		if (Phase==22)
+		{
+			auto* Controller=World.GetFirstPlayerController();
+			Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftX,IE_Axis,1.f));
+		}
+		const double Now=FPlatformTime::Seconds();
+		if (TimingAt>0.) { Samples.Add(1000.*(Now-TimingAt)); TimingAt=Now; }
+		if ((Wait-=FMath::Clamp(Dt,0.f,.065f))>0.f || FScreenshotRequest::IsScreenshotRequested()) return;
+		auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
+		auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+		if (!Bike || !PC->Experience || !PC->GetCountyMap()) return;
+		auto& E=*PC->Experience;
+		auto& Atlas=*PC->GetCountyMap();
+		const auto& Ride=Bike->GetRide();
+		const auto& View=Atlas.View;
+		const auto& Places=CountyDestinations();
+		const auto& C=Ride.GetCommands();
+		using Screen=FPlayerExperience::EScreen;
+		const FKey Back=EKeys::Gamepad_Special_Left,Start=EKeys::Gamepad_Special_Right;
+		const FKey A=EKeys::Gamepad_FaceButton_Bottom,B=EKeys::Gamepad_FaceButton_Right;
+		const FKey X=EKeys::Gamepad_FaceButton_Left,Y=EKeys::Gamepad_FaceButton_Top;
+		const FKey RB=EKeys::Gamepad_RightShoulder,LB=EKeys::Gamepad_LeftShoulder;
+		const FKey RT=EKeys::Gamepad_RightTriggerAxis,LT=EKeys::Gamepad_LeftTriggerAxis;
+		const FKey LX=EKeys::Gamepad_LeftX,LY=EKeys::Gamepad_LeftY;
+		const FKey Left=EKeys::Gamepad_DPad_Left,Right=EKeys::Gamepad_DPad_Right;
+		const FKey Down=EKeys::Gamepad_DPad_Down,Up=EKeys::Gamepad_DPad_Up;
+		const FKey Mouse=EKeys::LeftMouseButton;
+		auto Send=[&](FKey K,EInputEvent Type,float Value){PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Type,Value));};
+		auto Press=[&](FKey K){ Send(K,IE_Pressed,1.f); };
+		auto Release=[&](FKey K){ Send(K,IE_Released,0.f); };
+		auto Axis=[&](FKey K,float Value){ Send(K,IE_Axis,Value); };
+		auto Tap=[&](FKey K){ Press(K); Release(K); };
+		auto Shot=[&](const TCHAR* Name)
+		{
+			const int32 Loaded=Atlas.Imagery ? Atlas.Imagery->Resident() : 0;
+			const int32 Pending=Atlas.Imagery ? Atlas.Imagery->Pending() : 0;
+			const auto Memory=FPlatformMemory::GetStats();
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest %s center=%s scale=%.4f loaded=%d pending=%d workingMiB=%.1f"),
+				Name,*View.Center.ToString(),View.Scale,Loaded,Pending,Memory.UsedPhysical/1048576.);
+			FScreenshotRequest::RequestScreenshot(Name,true,true);
+		};
+		auto Frozen=[&](){ return Ride.Clock.Total.Executed==Steps && Bike->GetActorTransform().Equals(Original,.1) &&
+			Bike->GetResetCount()==Resets && !Atlas.Count() && !Bike->Laps(); };
+		auto Pin=[&](int32 Index)
+		{
+			return Atlas.Pins.IsValidIndex(Index) && Atlas.Pins[Index].X>=0. && Atlas.Pick(Atlas.Pins[Index])==Index;
+		};
+		auto Move=[&](V Location){ Check(Point(*PC,Location),TEXT("test viewport pointer")); };
+		const V Center=View.Size*.5;
+		Wait=.12f;
+		switch (Phase)
+		{
+		case 0:
+			if (E.IsTitle() && !E.Ready()) return;
+			if (E.IsTitle()) Tap(A);
+			Check(E.Enabled() && E.Screen==Screen::Ride && Bike->IsCounty(),TEXT("player startup"));
+			Wait=1.4f;
+			break;
+		case 1:
+			Shot(TEXT("Atlas22Ride"));
+			Wait=.5f;
+			break;
+		case 2:
+			Samples.Reserve(512);
+			TimingAt=Now;
+			Wait=2.2f;
+			break;
+		case 3:
+			Timing(TEXT("warmed helmet"));
+			Original=Bike->GetActorTransform();
+			Resets=Bike->GetResetCount();
+			Steps=Ride.Clock.Total.Executed;
+			Press(Back);
+			Check(E.Screen==Screen::Ride,TEXT("Back waits for release"));
+			ColdAt=FPlatformTime::Seconds();
+			Release(Back);
+			Check(PC->IsMapOpen() && E.IsPad(),TEXT("Back opens atlas"));
+			Wait=0.f;
+			break;
+		case 4:
+			if (!Atlas.Pins.Num() && Now-ColdAt<2.) return;
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest first atlas HUD frame observed_ms=%.3f"),1000.*(Now-ColdAt));
+			Project(Atlas);
+			Check(Frozen() && Pin(0),TEXT("mid zoom rider and store"));
+			Before=View.Center;
+			BeforeScale=View.Scale;
+			Axis(LX,.04f); Axis(LY,-.05f); Axis(LT,.03f);
+			Wait=1.4f;
+			break;
+		case 5:
+			Check(Before.Equals(View.Center,.01) && FMath::IsNearlyEqual(View.Scale,BeforeScale,1.e-6),TEXT("axis drift"));
+			Axis(LX,0); Axis(LY,0); Axis(LT,0);
+			Shot(TEXT("Atlas22Medium"));
+			break;
+		case 6:
+			Tap(EKeys::O);
+			Check(!Atlas.bOverlay && !E.IsPad(),TEXT("raw imagery"));
+			break;
+		case 7:
+			Check(Before.Equals(View.Center,.01) && FMath::IsNearlyEqual(View.Scale,BeforeScale,1.e-6),TEXT("registered imagery"));
+			Shot(TEXT("Atlas22MediumRaw"));
+			break;
+		case 8:
+			Tap(EKeys::O);
+			Tap(X);
+			Wait=1.45f;
+			break;
+		case 9:
+			Check(FMath::IsNearlyEqual(View.Scale,Atlas.FitScale(),.0001),TEXT("fit scale"));
+			for (int32 I=0;I<Places.Num();++I)
+			{
+				Check(Pin(I),TEXT("overview pin picking"));
+				Check(Atlas.Imagery && Atlas.Imagery->Photo(Places[I].Id),TEXT("postcard decoded"));
+			}
+			Shot(TEXT("Atlas22Overview"));
+			break;
+		case 10:
+			Tap(EKeys::G);
+			Check(Atlas.Selected==INDEX_NONE && Atlas.bOverlay,TEXT("retired G"));
+			Move(Center+V(48.,93.));
+			Tap(Mouse);
+			Check(Atlas.Selected==INDEX_NONE,TEXT("empty click"));
+			Move(Atlas.Pins[0]); Tap(Mouse);
+			Check(Atlas.Selected==0 && !Atlas.bConfirm,TEXT("pointer focuses pin"));
+			Wait=.85f;
+			break;
+		case 11:
+			Check(Atlas.Action.bIsValid,TEXT("action area"));
+			Move(Atlas.Action.GetCenter()); Tap(Mouse);
+			Check(Atlas.bConfirm && !Atlas.bAccept,TEXT("pointer action defaults cancel"));
+			break;
+		case 12:
+			Move(Atlas.Cancel.GetCenter()); Tap(Mouse);
+			Check(!Atlas.bConfirm && Atlas.Selected==0 && Frozen(),TEXT("pointer cancellation"));
+			Tap(EKeys::Escape);
+			Move(Center+V(95.,-60.));
+			Anchor=View.Unproject(Center+V(95.,-60.));
+			BeforeScale=View.Scale;
+			Tap(EKeys::MouseScrollUp);
+			Wait=.65f;
+			break;
+		case 13:
+			Check(View.Scale>BeforeScale && (View.Project(Anchor)-(Center+V(95.,-60.))).Size()<4.,TEXT("pointer anchored zoom"));
+			Move(Center); Press(Mouse);
+			Before=View.Center;
+			Move(Center+V(72.,20.)); Release(Mouse);
+			Check(View.Center.X<Before.X-40./View.Scale && Atlas.Selected==INDEX_NONE,TEXT("mouse drag pan"));
+			Tap(EKeys::MouseScrollDown);
+			Tap(EKeys::F6);
+			Check(Atlas.bReduced,TEXT("reduced motion"));
+			Before=View.Center;
+			Tap(EKeys::Left); Tap(EKeys::Up);
+			Check(View.Center.X<Before.X && View.Center.Y<Before.Y,TEXT("arrow pan"));
+			Tap(EKeys::Right); Tap(EKeys::Down);
+			BeforeScale=View.Scale;
+			Tap(EKeys::Equals);
+			Check(View.Scale>BeforeScale,TEXT("keyboard zoom in"));
+			Tap(EKeys::Hyphen);
+			Check(FMath::IsNearlyEqual(View.Scale,BeforeScale,.001),TEXT("keyboard zoom out"));
+			Tap(EKeys::X); Tap(EKeys::Y);
+			Check(View.Center.Equals(View.ToMetres(Original.GetLocation()),.01),TEXT("keyboard recenter"));
+			Tap(EKeys::Gamepad_RightThumbstick);
+			Check(!Atlas.bReduced,TEXT("normal motion"));
+			Axis(RT,1.f); Axis(LX,.98f); Axis(LY,.62f);
+			Before=View.Center; BeforeScale=View.Scale;
+			Wait=.42f;
+			break;
+		case 14:
+			Check(View.Center.X>Before.X && View.Center.Y<Before.Y && View.Scale>BeforeScale,TEXT("trigger zoom and stick pan"));
+			Axis(RT,0); Axis(LX,0); Axis(LY,0);
+			BeforeScale=View.Scale;
+			Axis(LT,1.f);
+			Wait=.54f;
+			break;
+		case 15:
+			Axis(LT,0);
+			Check(View.Scale<BeforeScale,TEXT("trigger zoom out"));
+			Tap(Y); Tap(A);
+			Check(Atlas.Selected==0,TEXT("nearest focus"));
+			Tap(Left);
+			Check(Atlas.Selected==4,TEXT("directional west"));
+			Tap(Right); Tap(Down); Tap(Up);
+			Check(Atlas.Selected!=4,TEXT("directional east and vertical"));
+			Tap(B);
+			for (int32 I=0;I<Places.Num();++I)
+			{
+				Tap(RB);
+				Check(Atlas.Selected==I,TEXT("bumper cycle"));
+			}
+			Tap(RB); Tap(LB);
+			Check(Atlas.Selected==5,TEXT("bumper wrap"));
+			Tap(B); Tap(EKeys::PageDown); Tap(EKeys::PageUp);
+			Check(Atlas.Selected==5,TEXT("keyboard cycle"));
+			Tap(B);
+			Atlas.SetTarget(V(0.,0.),Atlas.MaxScale()*.72);
+			Wait=1.45f;
+			break;
+		case 16:
+			Shot(TEXT("Atlas22Bridge"));
+			break;
+		case 17:
+			Atlas.SetTarget(V(Places[0].Point),Atlas.MaxScale());
+			Wait=1.45f;
+			break;
+		case 18:
+			Check(Pin(0) && FMath::IsNearlyEqual(View.Scale,Atlas.MaxScale(),.001),TEXT("max zoom lot pick"));
+			Shot(TEXT("Atlas22Lot"));
+			break;
+		case 19:
+			Tap(EKeys::O);
+			break;
+		case 20:
+			Shot(TEXT("Atlas22Raw"));
+			break;
+		case 21:
+		{
+			Tap(EKeys::O);
+			Tap(EKeys::F6);
+			for (double Sign:{-1.,1.})
+			{
+				Atlas.SetTarget(V(Sign*1.e8,Sign*1.e8),Atlas.MaxScale()*10.);
+				const V Edge=View.Unproject(Sign<0. ? V::ZeroVector : View.Size);
+				Check(Edge.Equals(V(Sign*6144.,Sign*6144.),.005) && View.Scale==Atlas.MaxScale(),TEXT("world edge clamp"));
+			}
+			Atlas.SetTarget(V(-1650.,0.),Atlas.FitScale()*3.7);
+			Tap(EKeys::F6);
+			Axis(LX,1.f);
+			Before=View.Center;
+			TimingAt=Now;
+			Wait=2.3f;
+			break;
+		}
+		case 22:
+			Timing(TEXT("rapid pan"));
+			Axis(LX,0);
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest pan start=%.2f end=%.2f scale=%.3f frozen=%d steps=%lld"),Before.X,View.Center.X,View.Scale,Frozen(),int64(Ride.Clock.Total.Executed-Steps));
+			Check(View.Center.X>Before.X+View.Size.X/View.Scale && Frozen(),TEXT("pan without simulation progress"));
+			Tap(EKeys::M);
+			Check(!E.IsOpen(),TEXT("map returns to ride"));
+			Tap(Start); Tap(Down); Tap(A);
+			Check(PC->IsMapOpen(),TEXT("pause map"));
+			Tap(B);
+			Check(E.Screen==Screen::Pause && E.Menu.GetSelection()==1,TEXT("return to map row"));
+			Tap(B);
+			Tap(EKeys::M);
+			Press(EKeys::W); Axis(RT,.95f); Axis(LT,.85f);
+			Tap(EKeys::M);
+			break;
+		case 23:
+			Check(!E.IsOpen() && !C.Throttle && !C.FrontBrake && PC->IsAwaitingNeutral(),TEXT("zoom and throttle held on exit"));
+			Axis(RT,0); Axis(LT,0);
+			break;
+		case 24:
+			Check(!C.Throttle && PC->IsAwaitingNeutral(),TEXT("keyboard still held"));
+			Release(EKeys::W);
+			break;
+		case 25:
+			Check(!PC->IsAwaitingNeutral() && !Ride.GetSpeedKmh(),TEXT("neutral restored"));
+			Steps=Ride.Clock.Total.Executed;
+			Tap(Back);
+			E.Settings.Buttons.Swap(0,6); // remapped high beam, RB still cycles pins
+			Tap(RB); Tap(RB);
+			for (FKey K:{EKeys::Q,EKeys::E,EKeys::I,EKeys::V,EKeys::N,EKeys::Home,EKeys::R,
+				EKeys::L,EKeys::Gamepad_LeftThumbstick,EKeys::Comma,EKeys::Period,EKeys::F2,EKeys::F5})
+				Tap(K);
+			E.Settings.Buttons.Swap(0,6);
+			Check(Atlas.Selected==1 && !PC->bHighBeam && !PC->TurnSignal && !PC->Events.Pending() &&
+				!Bike->IsInspecting() && !PC->IsTuningOpen() && !PC->IsGraphicsOpen(),TEXT("no action leaks after remap"));
+			Wait=1.5f;
+			break;
+		case 26:
+			Check(Atlas.Card.bIsValid && Pin(1) && !Atlas.Card.IsInside(Atlas.Pins[1]) && Frozen(),TEXT("unobstructed tower"));
+			Shot(TEXT("Atlas22Card"));
+			break;
+		case 27:
+			Press(A);
+			Check(Atlas.bConfirm && !Atlas.bAccept,TEXT("controller confirmation defaults cancel"));
+			Tap(Right);
+			Press(A); Send(A,IE_Repeat,1.f); Release(A);
+			Check(Atlas.bConfirm && Atlas.bAccept && !Bike->HasPendingTravel(),TEXT("held A cannot accept"));
+			Tap(Left); Tap(A);
+			Check(!Atlas.bConfirm && Atlas.Selected==1 && Frozen(),TEXT("decline preserves original state"));
+			Tap(EKeys::Enter); Tap(EKeys::Right); Tap(EKeys::Escape);
+			Check(!Atlas.bConfirm && Atlas.Selected==1,TEXT("keyboard cancels modal"));
+			Tap(A);
+			break;
+		case 28:
+			Check(Atlas.Cancel.bIsValid && Atlas.Accept.bIsValid && !Atlas.bAccept,TEXT("confirmation geometry"));
+			Shot(TEXT("Atlas22Confirm"));
+			break;
+		case 29:
+			Press(Back); Press(B); Release(B); Release(Back);
+			break;
+		case 30:
+			Check(Atlas.bConfirm && Ride.Shaft().bKilled && PC->Events.Delivered[3]==1 && Frozen(),TEXT("Back+B priority while confirming"));
+			Tap(EKeys::K);
+			break;
+		case 31:
+			Check(Atlas.bConfirm && PC->Events.Delivered[3]==2 && Frozen(),TEXT("keyboard kill priority"));
+			Tap(B); Tap(B);
+			Check(PC->IsMapOpen() && Atlas.Selected==INDEX_NONE,TEXT("dismiss modal then card"));
+			Tap(RB); Tap(RB); Tap(A);
+			PC->HandlePadLoss();
+			Check(E.Lost() && E.Screen==Screen::Pause && !Atlas.bConfirm && !Bike->HasPendingTravel(),TEXT("disconnect cancels confirmation"));
+			Tap(EKeys::Escape);
+			Tap(Back); Tap(RB); Tap(RB);
+			Wait=1.4f;
+			break;
+		case 32:
+			Check(Frozen() && Atlas.Selected==1,TEXT("selected tower after reconnect"));
+			Tap(A); Tap(Right); Tap(A);
+			Check(E.Screen==Screen::Map && !Atlas.bConfirm && !Bike->HasPendingTravel(),TEXT("departure easing"));
+			Wait=1.75f;
+			break;
+		case 33:
+		{
+			const auto& Pos=Bike->CountyPosition();
+			const double Error=(View.ToMetres(Bike->GetActorLocation())-V(Places[1].Point)).Size();
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest arrival id=%s error_m=%.4f gate=%d"),*Places[1].Id,Error,PC->IsAwaitingNeutral());
+			Check(!E.IsOpen() && !Bike->HasPendingTravel() && Bike->GetResetCount()==Resets+1 && Error<.03 &&
+				Pos.bLot && Pos.Edge==Places[1].Edge && !Ride.GetSpeedKmh() && !Ride.Shaft().bRunning &&
+				!Ride.Shaft().Gear && !Atlas.Count() && !Bike->Laps() && !C.Throttle,TEXT("travel from map"));
+			Shot(TEXT("Atlas22Arrival"));
+			break;
+		}
+		case 34:
+			Wait=1.5f;
+			break;
+		case 35:
+			Shot(TEXT("Atlas22Minimap"));
+			break;
+		case 36:
+			TimingAt=Now;
+			Wait=2.2f;
+			break;
+		case 37:
+			Timing(TEXT("post-travel helmet"));
+			return Finish();
+		}
+		if (!bPassed) return Finish();
+		++Phase;
+	}
+};
+
+void StartAtlasVerification(APracticeGameMode* Mode)
+{
+	auto Test=MakeShared<FAtlasVerification>();
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float Dt)
+	{
+		if (World==Mode->GetWorld()) Test->Tick(*World,Dt);
+	});
+}
+#endif

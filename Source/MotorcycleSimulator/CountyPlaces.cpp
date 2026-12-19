@@ -1,4 +1,5 @@
 #include "County.h"
+#include "CountyDestinations.h"
 
 namespace FlintHomes
 {
@@ -73,10 +74,11 @@ namespace CountyPlaces
 		}
 		void Bays(int32 Count, double X) const
 		{
+			constexpr double Spacing=FCountyDestination::SpacingM;
 			for (int32 I=0;I<=Count;++I)
 			{
-				Box({X+I*3.2,29.7,.008},{.087,5.5,.012},Chalk);
-				if (I<Count) Box({X+I*3.2+1.6,32.4,.008},{3.2,.087,.012},Chalk);
+				Box({X+I*Spacing,FCountyDestination::OffsetM,.008},{.087,5.5,.012},Chalk);
+				if (I<Count) Box({X+(I+.5)*Spacing,32.4,.008},{Spacing,.087,.012},Chalk);
 			}
 		}
 		void SignRoof(double X, double Y, double Span, double Depth, double H, double Rise, FLinearColor Roof) const
@@ -92,7 +94,6 @@ namespace CountyPlaces
 	void FireTower(const FFrontage& Lot)
 	{
 		Lot.Board(TEXT("FIRE TOWER"),Fir);
-		Lot.Bays(6,1.);
 		const FVector Base(-6.,42.,0.);
 		auto Corner=[&](int32 Index,int32 Floor)
 		{
@@ -148,7 +149,6 @@ namespace CountyPlaces
 	void Mill(const FFrontage& Lot)
 	{
 		Lot.Board(TEXT("OLD MILL"),Brick);
-		Lot.Bays(7,-21.);
 		Lot.Box({0.,42.,4.55},{21.,12.,10.7},Brick,true);
 		Lot.Box({0.,42.,1.06},{21.42,12.4,3.18},Stone);
 		Lot.SignRoof(0.,42.,11.1,6.72,9.81,4.5,Iron);
@@ -216,7 +216,6 @@ namespace CountyPlaces
 	void Landing(const FFrontage& Lot)
 	{
 		Lot.Board(TEXT("CANOE RENTAL"),Blue);
-		Lot.Bays(5,-21.);
 		Lot.Box({-7.,40.,1.8},{11.,8.,4.38},Cedar,true);
 		Lot.SignRoof(-7.,40.,6.9,6.6,3.78,2.42,Fir);
 		Lot.Box({-7.,35.89,2.1},{8.94,.29,1.97},Glass);
@@ -409,7 +408,6 @@ namespace CountyPlaces
 	void Milltown(const FFrontage& Lot)
 	{
 		Lot.Board(TEXT("MAIN STREET"),Fir);
-		Lot.Bays(9,-14.4);
 		Lot.Box({0.,33.68,.07},{54.,1.29,.23},Stone);
 		Shop(Lot,-18.,17.9,6.45,Chalk,Red,TEXT("RIDGE  DINER"));
 		Shop(Lot,0.,17.8,9.68,Brick,Fir,TEXT("MILLTOWN  GOODS"));
@@ -432,7 +430,6 @@ namespace CountyPlaces
 	void Dam(const FFrontage& Lot)
 	{
 		Lot.Board(TEXT("LOOKOUT DAM"),Blue);
-		Lot.Bays(6,1.);
 		for (double X : {-18.,0.,18.})
 		{
 			for (double Side : {-1.,1.})
@@ -649,13 +646,14 @@ void County::BuildPlaces(FFlintScene& S)
 	{
 		if (Road.bLot)
 		{
-			const FFrontage Lot{S,Road.At(64.)};
+			const FFrontage Lot{S,Road.At(FCountyDestination::StationM)};
+			for (const auto& Site : CountyDestinations())
+				if (Site.EdgeId==Road.Id) Lot.Bays(Site.BayCount,Site.FirstStripeM);
 			S.Reserve(Lot.At({0.,23.,0.}),39.);
 			if (Road.Id==TEXT("AB"))
 			{
 				S.Reserve(Lot.At({-31.,10.,0.}),5.);
 				ValleyFarms::TradingPost(S,Lot.At({0.,18.,0.}),true);
-				Lot.Bays(4,-24.);
 				Lot.Bays(4,11.2);
 				Powerline(S);
 			}

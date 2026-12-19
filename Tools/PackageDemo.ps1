@@ -53,6 +53,10 @@ function Test-DemoArchive([string]$Windows,[string]$Audit) {
         $required+=Get-ChildItem "$root\Content\$directory" -Filter '*.uasset' -Recurse |
             ForEach-Object { 'MotorcycleSimulator/'+$_.FullName.Substring($root.Length+1).Replace('\','/') }
     }
+    $tiles=Get-Content "$root/Content/Atlas/v1/catalog.txt"
+    if ($tiles.Count -lt 100 -or $tiles -notcontains 'overview') { throw 'Missing County aerial imagery' }
+    $required+='MotorcycleSimulator/Content/Atlas/v1/catalog.txt'
+    $required+=@($tiles | ForEach-Object { "MotorcycleSimulator/Content/Atlas/v1/$_.jpg" })
     foreach ($entry in $required) {
         if ($names -notcontains $entry) { throw "Missing runtime file: $entry. See $Audit\Inventory.txt" }
     }

@@ -1,6 +1,7 @@
 #include "PlayerExperience.h"
 #include "AssistedRide.h"
 #include "CountyMap.h"
+#include "CountyDestinations.h"
 #include "CountyGraphics.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
@@ -14,7 +15,7 @@ namespace
 	{
 		if (!County::Enhanced() || !Option(TEXT("ManualRide")) || Option(TEXT("ControllerBench")) ||
 			Option(TEXT("EngineBench")) || Option(TEXT("ClassicDynamics")) || Option(TEXT("Road18"))) return false;
-		if (Option(TEXT("ExperienceTest")) && Option(TEXT("CountyTest"))) return true;
+		if ((Option(TEXT("ExperienceTest")) || Option(TEXT("AtlasTest"))) && Option(TEXT("CountyTest"))) return true;
 		return !FApp::IsUnattended() && !Option(TEXT("CountyTest")) && !Option(TEXT("RideViews")) &&
 			!Option(TEXT("ManualTest")) && !Option(TEXT("InputTest")) && !Option(TEXT("RideTest"));
 	}
@@ -49,7 +50,7 @@ void FPlayerExperience::Init(ARiderController& Owner)
 	PC=&Owner;
 	bEnabled=Interactive() && PC->GetWorld()->GetMapName().EndsWith(TEXT("FlintBend"));
 	if (!bEnabled) return;
-	if (!Option(TEXT("ExperienceTest")) || Option(TEXT("ExperienceReload")))
+	if (!Option(TEXT("AtlasTest")) && (!Option(TEXT("ExperienceTest")) || Option(TEXT("ExperienceReload"))))
 	{
 		bCanSave=Settings.Load();
 		if (!bCanSave) UE_LOG(LogTemp,Warning,TEXT("Player settings unsupported or damaged. Defaults active, original file protected."));
@@ -76,6 +77,16 @@ void FPlayerExperience::Open(EScreen Next)
 	Save();
 	const auto Previous=Screen;
 	Screen=Next;
+	if (Next==EScreen::Map)
+	{
+		// FlushPressedKeys clears EnhancedInput levels. Keep a separate release
+		// gate for drive keys still physically held as the ride disappears.
+		for (const FKey& K : {EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::SpaceBar,EKeys::C,
+			EKeys::T,EKeys::R,EKeys::X,EKeys::Z,EKeys::U,EKeys::J})
+			if (PC->IsInputKeyDown(K)) Held.Add(K);
+		bMapGate=true;
+		ArrivalSeconds=0.f;
+	}
 	Repeat=Stick=EKeys::Invalid;
 	Direction=FVector2D::ZeroVector;
 	bBack=bChord=false;
@@ -124,6 +135,8 @@ void FPlayerExperience::Disconnected()
 void FPlayerExperience::LostFocus()
 {
 	Held.Reset();
+	if (Screen==EScreen::Map)
+		if (auto* Atlas=PC->GetCountyMap()) Atlas->ClearInput();
 	Repeat=Stick=EKeys::Invalid;
 	Direction=FVector2D::ZeroVector;
 	bBack=bChord=false;
@@ -131,9 +144,21 @@ void FPlayerExperience::LostFocus()
 
 void FPlayerExperience::OpenMap()
 {
-	if (!bEnabled || !PC->GetCountyMap()) return;
+	if (!PC->GetCountyMap() || (Screen!=EScreen::Ride && Screen!=EScreen::Pause)) return;
 	bFromMenu=Screen==EScreen::Pause;
 	Open(EScreen::Map);
+	PC->GetCountyMap()->Begin(*PC,bPad);
+}
+
+bool FPlayerExperience::WaitingForMapRelease() const
+{
+	if (!bMapGate || Held.IsEmpty()) return false;
+	for (const FKey& K : Held)
+		if (K==EKeys::W || K==EKeys::A || K==EKeys::S || K==EKeys::D || K==EKeys::SpaceBar ||
+			K==EKeys::C || K==EKeys::T || K==EKeys::R || K==EKeys::X || K==EKeys::Z || K==EKeys::U ||
+			K==EKeys::J || Settings.Buttons.Contains(K) || K==EKeys::Gamepad_DPad_Up ||
+			K==EKeys::Gamepad_DPad_Down) return true;
+	return false;
 }
 
 void FPlayerExperience::Navigate(FKey Key)
@@ -157,13 +182,24 @@ void FPlayerExperience::Navigate(FKey Key)
 
 bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 {
-	if (!bEnabled) return false;
 	const FKey K=Event.Key;
 	const bool Down=Event.Event==IE_Pressed;
+	if (Event.Event==IE_Released)
+	{
+		Held.Remove(K);
+		if (Screen==EScreen::Ride && Held.IsEmpty()) bMapGate=false;
+	}
+	// The lightweight County launchers share map input, but have no title or pause.
+	if (!bEnabled && Screen!=EScreen::Map) return false;
 	if (Event.Event==IE_Axis)
 	{
-		if (Screen!=EScreen::Pause) return IsOpen();
+		if (Screen!=EScreen::Pause && Screen!=EScreen::Map) return IsOpen();
 		if ((K==EKeys::MouseX || K==EKeys::MouseY) && FMath::Abs(Event.AmountDepressed)>1.f) UsingPad(false);
+		if (Screen==EScreen::Map)
+		{
+			PC->GetCountyMap()->Input(*PC,Event);
+			return true;
+		}
 		if (K!=EKeys::Gamepad_LeftX && K!=EKeys::Gamepad_LeftY) return true;
 		(K==EKeys::Gamepad_LeftX ? Direction.X : Direction.Y)=Event.AmountDepressed;
 		const double Peak=FMath::Max(FMath::Abs(Direction.X),FMath::Abs(Direction.Y));
@@ -184,14 +220,15 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 	}
 	if (Event.Event==IE_Released)
 	{
-		Held.Remove(K);
 		if (Repeat==MenuKey(K)) Repeat=EKeys::Invalid;
 		if (IsOpen() && !IsTitle())
 		{
+			if (Screen==EScreen::Map) PC->GetCountyMap()->Input(*PC,Event);
 			if (K==EKeys::K || (bChord && K==EKeys::Gamepad_FaceButton_Right)) PC->Events.Buttons(0,FPlatformTime::Seconds());
 			if (K==EKeys::Gamepad_Special_Left)
 			{
-				if (bBack && !bChord && Screen==EScreen::Map) Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
+				if (bBack && !bChord && Screen==EScreen::Map && PC->GetCountyMap()->Back(true))
+					Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
 				bBack=bChord=false;
 			}
 			return true;
@@ -225,18 +262,14 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		PC->Events.Buttons(8,FPlatformTime::Seconds());
 		return true;
 	}
-	if (K==EKeys::Gamepad_Special_Right && !Menu.IsBinding()) { Open(EScreen::Ride); Play(true); return true; }
-	const FKey Normal=MenuKey(K);
 	if (Screen==EScreen::Map)
 	{
-		if (K==EKeys::G || Normal==EKeys::Enter || K==EKeys::LeftMouseButton)
-		{
-			auto* Atlas=PC->GetCountyMap();
-			if (Atlas) Atlas->bHome=!Atlas->bHome;
-		}
-		else if (K==EKeys::M || Normal==EKeys::Escape) Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
+		if (bBack) { bChord=true; return true; }
+		if (PC->GetCountyMap()->Input(*PC,Event)) Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
 		return true;
 	}
+	if (K==EKeys::Gamepad_Special_Right && !Menu.IsBinding()) { Open(EScreen::Ride); Play(true); return true; }
+	const FKey Normal=MenuKey(K);
 	if (Menu.IsBinding()) Navigate(K);
 	else if (Normal==EKeys::Left || Normal==EKeys::Right || Normal==EKeys::Up || Normal==EKeys::Down)
 	{
@@ -271,24 +304,38 @@ void FPlayerExperience::Title(AMotorcyclePawn& Bike,float Dt)
 
 void FPlayerExperience::Tick(float Dt)
 {
-	if (!bEnabled) return;
+	if (!bEnabled && Screen!=EScreen::Map && ArrivalSeconds<=0.f) return;
 	auto* Bike=Cast<AMotorcyclePawn>(PC->GetPawn());
 	if (!Bike || !Bike->HasActorBegunPlay()) return;
 	Dt=FMath::Clamp(Dt,0.f,.065f);
 	Age+=Dt;
 	Transition=FMath::Max(0.f,Transition-Dt);
+	ArrivalSeconds=FMath::Max(0.f,ArrivalSeconds-Dt);
 	if (bDirty && (SaveIn-=Dt)<=0.f) Save();
 	if (IsTitle()) Title(*Bike,Dt);
 	if (!IsOpen()) Hint=FMath::Max(0.f,Hint-Dt);
 	if (!FApp::IsUnattended() && !FApp::HasFocus())
 	{
-		if (Repeat.IsValid() || bBack || !Held.IsEmpty()) LostFocus();
+		if (Repeat.IsValid() || bBack || !Held.IsEmpty() || Screen==EScreen::Map) LostFocus();
 		return;
+	}
+	if (Screen==EScreen::Map)
+	{
+		auto* Atlas=PC->GetCountyMap();
+		if (Atlas->Advance(*PC,Dt))
+		{
+			const auto& Destination=CountyDestinations()[Atlas->Selected];
+			Arrival=Destination.Name+TEXT("   /   ")+Destination.Road;
+			ArrivalSeconds=3.4f;
+			Hint=0.f;
+			Open(EScreen::Ride);
+			Transition=.38f;
+		}
 	}
 	if (Screen==EScreen::Pause && Repeat.IsValid() && (Delay-=Dt)<=0.f)
 	{
 		if (!Menu.IsBinding()) Navigate(Repeat);
 		Delay=.12f;
 	}
-	UpdateAmbience();
+	if (bEnabled) UpdateAmbience();
 }

@@ -412,7 +412,7 @@ namespace CountyTest
 				if (!Phase) { Tap(EKeys::M); Tap(EKeys::G); }
 				else if (Phase==1)
 				{
-					if (!PC->IsMapOpen() || !PC->GetCountyMap()->bHome) return Finish(TEXT("open map"));
+					if (!PC->IsMapOpen() || PC->GetCountyMap()->Selected!=INDEX_NONE) return Finish(TEXT("open map"));
 					FScreenshotRequest::RequestScreenshot(TEXT("CountyAtlas"),false,true);
 				}
 				else if (Phase==2) { Tap(EKeys::M); Tap(EKeys::H); }
@@ -472,7 +472,7 @@ namespace CountyTest
 			}
 			else if (Phase==1)
 			{
-				if (!PC->IsMapOpen() || !PC->GetCountyMap()->bHome) return Finish(TEXT("map toggle"));
+				if (!PC->IsMapOpen() || PC->GetCountyMap()->Selected!=INDEX_NONE) return Finish(TEXT("map toggle"));
 				Tap(EKeys::N); Tap(EKeys::I); Key(EKeys::W,true);
 				Tap(EKeys::M);
 			}

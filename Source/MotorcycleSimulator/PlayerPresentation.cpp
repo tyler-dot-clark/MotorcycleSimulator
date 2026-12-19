@@ -88,7 +88,12 @@ bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bi
 	if (!IsOpen()) return false;
 	if (Screen==EScreen::Map)
 	{
-		if (const auto* Atlas=PC->GetCountyMap()) Atlas->Draw(HUD,Canvas,Bike,true);
+		if (const auto* Atlas=PC->GetCountyMap())
+		{
+			Atlas->Draw(HUD,Canvas,Bike,true);
+			if (Atlas->Fade>0.f)
+				HUD.DrawRect(FLinearColor(0,0,0,FMath::SmoothStep(.12f,1.f,Atlas->Fade)),0,0,Canvas.SizeX,Canvas.SizeY);
+		}
 		return true;
 	}
 	if (Screen==EScreen::Pause)
@@ -135,22 +140,23 @@ bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bi
 	const float Pulse=.78f+.21f*FMath::Sin(3.2f*Age);
 	Box(X,Y+208*S,5*S,31*S,Mint*Pulse);
 	Label(TEXT("PRESS ANY BUTTON TO START"),X+23*S,Y+207*S,18*S,FLinearColor(1,1,1,Pulse));
-	Label(TEXT("DEVELOPMENT    /    0.4.21"),X,H-57*S,11*S,FLinearColor(.65f,.79f,.82f));
+	Label(TEXT("DEVELOPMENT    /    0.4.22"),X,H-57*S,11*S,FLinearColor(.65f,.79f,.82f));
 	if (Transition>0) Box(0,0,W,H,FLinearColor(0,0,0,Transition/.36f));
 	return true;
 }
 
 void FPlayerExperience::DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike)
 {
-	if (!bEnabled || IsOpen() || PC->IsTuningOpen() || PC->HidePanels()) return;
+	if ((!bEnabled && ArrivalSeconds<=0.f) || IsOpen() || PC->IsTuningOpen() || PC->HidePanels()) return;
 	const float W=Canvas.SizeX,H=Canvas.SizeY,S=FMath::Min(W/1600,H/900);
-	if (Hint>0 && !Bike.IsInspecting() && !PC->ShowTelemetry())
+	if ((ArrivalSeconds>0.f || Hint>0.f) && !Bike.IsInspecting() && !PC->ShowTelemetry())
 	{
-		const float Alpha=FMath::Min(1.f,Hint*2);
-		HUD.DrawRect(FLinearColor(.002f,.013f,.021f,.88f*Alpha),W/2-206*S,H*.078f,412*S,52*S);
-		HUD.DrawRect(FLinearColor(.1f,.92f,.74f,Alpha),W/2-206*S,H*.078f,4*S,52*S);
-		FCanvasTextItem Item(FVector2D(W/2,H*.078f+26*S),FText::FromString(
-			bPad ? TEXT("Hold BACK and tap X to start") : TEXT("Start engine     /     I   or   BACK + X")),
+		const float Alpha=FMath::Min(1.f,FMath::Max(ArrivalSeconds,Hint)*2);
+		const float Width=(ArrivalSeconds>0.f ? 464.f : 412.f)*S;
+		HUD.DrawRect(FLinearColor(.002f,.013f,.021f,.88f*Alpha),W/2-Width*.5,H*.078f,Width,52*S);
+		HUD.DrawRect(FLinearColor(.1f,.92f,.74f,Alpha),W/2-Width*.5,H*.078f,4*S,52*S);
+		const TCHAR* Message=bPad ? TEXT("Hold BACK and tap X to start") : TEXT("Start engine     /     I   or   BACK + X");
+		FCanvasTextItem Item(FVector2D(W/2,H*.078f+26*S),FText::FromString(ArrivalSeconds>0.f ? *Arrival : Message),
 			FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(16*S))),FLinearColor(1,1,1,Alpha));
 		Item.bCentreX=Item.bCentreY=true;
 		Item.Font=GEngine->GetMediumFont();

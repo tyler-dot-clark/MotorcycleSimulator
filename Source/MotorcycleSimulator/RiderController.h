@@ -40,8 +40,7 @@ public:
 	bool IsBenchOpen() const { return Controls.IsValid(); }
 	bool IsGraphicsOpen() const { return GraphicsPanel.IsValid(); }
 	void ToggleGraphics();
-	bool IsMapOpen() const { return bMapOpen; }
-	bool MapNeedsStop() const { return FPlatformTime::Seconds() < MapWarningUntil; }
+	bool IsMapOpen() const;
 	const FCountyMap* GetCountyMap() const { return Atlas.Get(); }
 	FCountyMap* GetCountyMap() { return Atlas.Get(); }
 	void CloseControls(bool bUseDevice);
@@ -106,8 +105,6 @@ private:
 	TSharedPtr<SRideTuning> Panel;
 	bool bTelemetry = false;
 	bool bHidePanels = false;
-	bool bMapOpen = false;
-	double MapWarningUntil = 0.;
 	TSharedPtr<FCountyMap> Atlas;
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.5", ClampMax="30"))
