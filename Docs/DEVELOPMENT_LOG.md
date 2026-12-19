@@ -2,7 +2,7 @@
 
 ## 2026-12-19 — Sprint 22.1 · Reliability and aerial quality
 
-Local only by director instruction. Recovery branch `codex/pre-sprint22-1` protects 755a526. The original 1,214 images also remain in ignored QA storage. Final tested source **5993512** includes the runtime fixes at fb74082, art at 1caf2c5, and the soak at 87013dd. Documentation followed verification. No changes to road geometry, lighting, rider mappings, dynamics, brakes, engine, profiles or audio assets. No external publication.
+Completed locally under the overnight instructions. The director then authorized publishing the reviewed commits and `v0.4-atlas-reliability` tag to the public repository. Recovery branch `codex/pre-sprint22-1` protects 755a526. The original 1,214 images also remain in ignored QA storage. Final tested source **5993512** includes the runtime fixes at fb74082, art at 1caf2c5, and the soak at 87013dd. Documentation followed verification. No changes to road geometry, lighting, rider mappings, dynamics, brakes, engine, profiles or audio assets. Personal audio, saves, captures and the packaged executable remain local.
 
 ### Reproduction and correction
 

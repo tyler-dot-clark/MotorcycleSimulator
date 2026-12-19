@@ -1,6 +1,6 @@
 # Sprint 22.1 · Overnight reliability and atlas quality
 
-[Project status](PROJECT_STATUS.md) assigns this pass. [Sprint 22](SPRINT_HISTORY.md) remains the geographic and riding baseline. Recovery branch `codex/pre-sprint22-1` holds 755a526. All changes stay local by director instruction.
+[Project status](PROJECT_STATUS.md) assigns this pass. [Sprint 22](SPRINT_HISTORY.md) remains the geographic and riding baseline. Recovery branch `codex/pre-sprint22-1` holds 755a526. The director subsequently authorized the public GitHub milestone `v0.4-atlas-reliability`. Personal recordings, profiles, captures and packages remain local.
 
 ## Acceptance
 

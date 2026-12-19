@@ -2,7 +2,7 @@
 
 **Current sprint** — Sprint 22.1 · Overnight reliability and atlas quality. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
-**Baseline** — Recovery branch `codex/pre-sprint22-1` holds the last Sprint 22 build at 755a526. Sprint 22.1 stays local, including its revised atlas artwork.
+**Baseline** — Recovery branch `codex/pre-sprint22-1` holds the last Sprint 22 build at 755a526. The Sprint 22.1 publication scope includes the revised atlas artwork and excludes private recordings, profiles, test captures and local builds.
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
