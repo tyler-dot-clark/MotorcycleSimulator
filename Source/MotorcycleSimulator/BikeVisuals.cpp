@@ -1465,7 +1465,7 @@ bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
 #endif
 
 void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
-	const FWheelState* Wheels)
+	const FWheelState* Wheels, bool bRigidPose)
 {
 	if (!Steering)
 	{
@@ -1476,7 +1476,17 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	const FQuat Bars(Axis, FMath::DegreesToRadians(BarDegrees));
 	Steering->SetRelativeRotation(Bars);
 
-	if (Wheels)
+	if (bRigidPose && Wheels)
+	{
+		// The body solver already placed and oriented the whole chassis. Never
+		// reconstruct the last road lean, suspension stroke or heave a second time.
+		SetRelativeLocationAndRotation(RestOrigin, FQuat::Identity);
+		ForkSlider->SetRelativeLocation(FVector::ZeroVector);
+		Swingarm->SetRelativeLocationAndRotation(FVector::ZeroVector, FQuat::Identity);
+		FrontDegrees = float(FMath::RadiansToDegrees(-Wheels->Front.Angle));
+		RearDegrees = float(FMath::RadiansToDegrees(-Wheels->Rear.Angle));
+	}
+	else if (Wheels)
 	{
 		// Reconstruct the pose from completed state. No suspension forces or time integration here.
 		const double FrontPatch = Wheels->Front.RoadOffsetM+Wheels->Front.GapM;

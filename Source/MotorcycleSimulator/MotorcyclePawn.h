@@ -27,6 +27,7 @@ public:
 	int32 VoiceCallbacks() const;
 	ECourseStage GetStage() const { return Course.GetStage(); }
 	int32 GetResetCount() const { return ResetCount; }
+	const FTransform& GetSafePose() const { return SafePose; }
 	bool IsFlint() const { return bFlint; }
 	bool IsCounty() const { return bCounty; }
 	const FCountyPosition& CountyPosition() const;
@@ -54,6 +55,12 @@ private:
 	friend class FRideTuning;
 	void PreviewTuning();
 	void UpdateView(float DeltaSeconds, float TravelCm);
+	void RememberRideView();
+	void FollowCrash(float DeltaSeconds);
+	double EntryYaw = 0.;
+	FVector ViewArm = FVector(-32., 0., 89.);
+	FQuat ViewGaze = FQuat::Identity;
+	float ViewLens = 90.f;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UAssistedRide> Ride;

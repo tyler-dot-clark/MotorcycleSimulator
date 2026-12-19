@@ -41,6 +41,9 @@ struct FWheelEnd
 
 struct FWheelState
 {
+	// Only the live County pawn has another motion owner to accept a fall.
+	bool bLiveMotion = false;
+	double SideGravity = 0.; // m/s^2 downhill along local right
 	FWheelEnd Front, Rear;
 	double AccelMps2 = 0., YawRate = 0., TireLossJ = 0.;
 	bool bRoadModel = false, bInitialized = false;

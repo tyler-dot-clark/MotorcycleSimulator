@@ -10,6 +10,8 @@
 #include "AssistedSteering.h"
 #include "RideUnits.h"
 #include "County.h"
+#include "CrashBody.h"
+#include "CountySurface.h"
 #include "AssistedRide.generated.h"
 
 // Four seconds at 30 Hz, independent of rendering and whether telemetry is visible.
@@ -45,7 +47,16 @@ public:
 	bool UsesBalance() const { return Manual.bUseBalance; }
 	bool UsesRoadModel() const { return Manual.bRoadModel; }
 	bool UsesCoupled() const { return Manual.bCoupled; }
-	bool IsFallen() const { return UsesBalance() && Balance().bFallen; }
+	bool IsFallen() const { return IsCrashed() || (UsesBalance() && Balance().bFallen); }
+	bool IsCrashed() const { return bDynamic && Crash.bCrashed; }
+	bool IsAirborne() const { return bDynamic && !Crash.bCrashed && !Crash.bStranded; }
+	bool IsStranded() const { return bDynamic && Crash.bStranded; }
+	bool IsOffRoad() const { return bLeftPavement; }
+	bool CanCredit() const { return !bDynamic && CountyPose.bValid && !bLeftPavement && !bBlocked; }
+	uint32 MotionEpoch=0;
+	FString MotionDebug() const;
+	struct FImpactEvent { uint32 Serial=0; double NormalMps=0.; bool bScrape=false; };
+	const FImpactEvent& LastImpact() const { return ImpactEvent; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
 	const FBrakeHistory& BrakeHistory() const { return History; }
@@ -97,6 +108,21 @@ public:
 
 private:
 	friend class FRideTuning;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend struct FLiveVerification;
+#endif
+	float StepLive(double Dt,TConstArrayView<ERiderEvent> Edges);
+	void Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why);
+	void RunBody(double Dt);
+	void Strand(const TCHAR* Why);
+	void SetEligibility(bool Eligible);
+	void RecordImpact(double NormalSpeed,bool Scrape);
+	bool bDynamic=false;
+	FCrashBody Crash;
+	FImpactEvent ImpactEvent;
+	double SlipTime=0.,ImpactCooldown=0.;
+	const TCHAR* Reason=TEXT("spawn");
+	CountySurface::FHit FrontPatch,RearPatch;
 	bool bMT07 = true;
 	bool bManual = false;
 	FManualDrive Manual;

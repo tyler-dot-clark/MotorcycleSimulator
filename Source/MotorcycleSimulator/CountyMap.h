@@ -85,6 +85,7 @@ private:
 	FString File;
 	int32 Discovered = 0;
 	int32 LastReset = INDEX_NONE;
+	uint32 LastMotionEpoch = 0;
 	int32 LastRoad = INDEX_NONE;
 	double EntryD = 0.;
 	double LastD = 0.;

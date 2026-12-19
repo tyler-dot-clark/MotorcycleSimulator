@@ -39,7 +39,7 @@ struct FCounty
 	FCounty();
 	int32 FindEdge(const TCHAR* Id) const;
 	int32 FindNode(const TCHAR* Id) const;
-	FCountyPosition Locate(FVector P,FVector Heading,const FCountyPosition& Last) const;
+	FCountyPosition Locate(FVector P,FVector Heading,const FCountyPosition& Last,bool bFootprint=false) const;
 	FTransform Spawn(int32 Edge,double Distance,int32 Direction=1) const;
 	double Ground(FVector P) const;
 	double Clearance(FVector P) const;
@@ -61,6 +61,11 @@ namespace County
 	void BuildPlaces(FFlintScene& S);
 	void BuildTerrain(FFlintScene& S);
 	double Slope(FVector P); // rise/run on the rendered triangle
+	bool TerrainPoint(FVector P,double& Z,FVector& Face);
+	constexpr double WaterZ=-6.;
+	FVector RoadToe(const FFlintPoint& Site,double Side);
+	struct FFillet { FVector A,B,C,D; };
+	const TArray<FFillet>& Fillets();
 	double ForestCover(FVector P); // 0..1, P.Z in metres
 	void BuildRock(FFlintScene& S);
 #if WITH_DEV_AUTOMATION_TESTS

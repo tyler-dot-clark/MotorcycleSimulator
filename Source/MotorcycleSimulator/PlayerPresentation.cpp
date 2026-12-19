@@ -1,4 +1,5 @@
 #include "PlayerExperience.h"
+#include "AssistedRide.h"
 #include "CanvasItem.h"
 #include "Components/AudioComponent.h"
 #include "CountyLoading.h"
@@ -149,7 +150,8 @@ void FPlayerExperience::DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcycleP
 {
 	if ((!bEnabled && ArrivalSeconds<=0.f) || IsOpen() || PC->IsTuningOpen() || PC->HidePanels()) return;
 	const float W=Canvas.SizeX,H=Canvas.SizeY,S=FMath::Min(W/1600,H/900);
-	if ((ArrivalSeconds>0.f || Hint>0.f) && !Bike.IsInspecting() && !PC->ShowTelemetry())
+	if ((ArrivalSeconds>0.f || Hint>0.f) && !Bike.IsInspecting() && !PC->ShowTelemetry() &&
+		!Bike.GetRide().IsCrashed() && !Bike.GetRide().IsStranded())
 	{
 		const float Alpha=FMath::Min(1.f,FMath::Max(ArrivalSeconds,Hint)*2);
 		const float Width=(ArrivalSeconds>0.f ? 464.f : 412.f)*S;

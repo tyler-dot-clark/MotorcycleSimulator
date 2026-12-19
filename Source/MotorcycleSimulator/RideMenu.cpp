@@ -22,7 +22,7 @@ namespace RideMenuUI
 		TEXT("Shift up"), TEXT("Shift down"), TEXT("Rear brake"), TEXT("Clutch"),
 		TEXT("Cycle camera"), TEXT("Recover motorcycle"), TEXT("Toggle high beam"), TEXT("Look back (hold)")
 	};
-	static const TCHAR* Button(FKey K)
+	const TCHAR* Button(FKey K)
 	{
 		if(K==EKeys::Gamepad_LeftShoulder) return TEXT("LB");
 		if(K==EKeys::Gamepad_RightShoulder) return TEXT("RB");
@@ -482,7 +482,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		{
 			const auto& Edges=FCounty::Get().Edges;
 			const int32 Index=Bike->CountyPosition().Edge;
-			if(Edges.IsValidIndex(Index))
+			if(Bike->CountyPosition().bValid && Edges.IsValidIndex(Index))
 			{
 				Box(1060,725,470,127,Panel);
 				Box(1060,725,5,127,Amber);

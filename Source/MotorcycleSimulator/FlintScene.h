@@ -34,6 +34,7 @@ struct FFlintScene
 	void GroundTile(FIntPoint Index, int32 Width, int32 Height, struct FProcMeshSection&& Section);
 	void Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors);
 	void Box(FVector P, FVector Size, FLinearColor Color, double Yaw = 0., bool bBlock = false);
+	void Obstacle(FVector P,FVector Size,double Yaw=0.);
 	void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color, bool bBlock = false); // local Y width, Z height
 	void Cylinder(FVector P, double Radius, double Height, FLinearColor Color, bool bBlock = false);
 	void Rod(FVector A, FVector B, double Radius, FLinearColor Color); // cylinder

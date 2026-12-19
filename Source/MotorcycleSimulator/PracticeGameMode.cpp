@@ -78,8 +78,13 @@ void APracticeHUD::DrawHUD()
 	}
 #endif
 	const auto& Ride = Bike->GetRide();
+	const bool bAftermath = Ride.IsCrashed() || Ride.IsStranded();
+	const bool bLive = Bike->IsCounty() && Ride.UsesCoupled();
+	// A glancing contact in the live model only suspends discovery and
+	// recovery-pose updates. The rider can still steer clear of the rail.
+	const bool bStopped = Ride.IsBlocked() && !bLive;
 	if (Rider->HidePanels() && !Rider->IsAwaitingNeutral() && !Rider->UsbLost() &&
-		!Ride.IsFallen() && !Ride.IsBlocked() && !Bike->OffRoute()) return;
+		!Ride.IsFallen() && !Ride.IsStranded() && !bStopped && (!Bike->OffRoute() || bLive)) return;
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
 	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);
@@ -92,6 +97,16 @@ void APracticeHUD::DrawHUD()
 		DrawText(Text, Ink, X*S, Y*S, GEngine->GetMediumFont(), Scale*S);
 	};
 
+	if (bAftermath && !Rider->IsTuningOpen())
+	{
+		const TCHAR* Key = Pad ? RideMenuUI::Button(Player->Settings.Buttons[5]) : TEXT("R");
+		const float Left = .5f*Canvas->SizeX/S - 109.f;
+		DrawRect(Dark, Left*S, 24*S, 218*S, 36*S);
+		DrawRect(Amber, Left*S, 24*S, 3*S, 36*S);
+		Label(Ride.IsStranded() ? TEXT("STRANDED") : TEXT("BIKE DOWN"), Left+14, 33, Amber, .9f);
+		Label(FString::Printf(TEXT("%s   Recover"), Key), Left+119, 33, White, .94f);
+		if (Rider->HidePanels() && !Rider->UsbLost()) return;
+	}
 	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
 	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
 	const bool bFlint = Bike->IsFlint();
@@ -149,7 +164,7 @@ void APracticeHUD::DrawHUD()
 			const TCHAR* State = bLift ? TEXT("LIFT") : End.bLocked ? TEXT("LOCK") : TEXT("SPIN");
 			Label(FString::Printf(TEXT("%s  %s"),Name,State),X+13,33,Ink,.96f);
 		};
-		if (Width >= 850 && Ride.IsFallen())
+		if (Width >= 850 && Ride.IsFallen() && !bAftermath)
 		{
 			const float Left = Width*.5f-125;
 			DrawRect(Dark,Left*S,24*S,250*S,45*S);
@@ -157,12 +172,26 @@ void APracticeHUD::DrawHUD()
 			Label(Wheels.bPitchFall ? TEXT("PITCH LIMIT") : TEXT("BIKE DOWN"),Left+16,38,Coral);
 			Label(TEXT("R   Recover"),Left+147,38,White);
 		}
-		else if (Width >= 800 && !Ride.IsBlocked() && !Ride.IsFallen())
+		else if (Width >= 800 && !Ride.IsBlocked() && !Ride.IsFallen() && !bAftermath)
 		{
 			Warning(Front,TEXT("FRONT"),Width*.5f-125);
 			Warning(Rear,TEXT("REAR"),Width*.5f+3);
 		}
 
+		if (Rider->ShowTelemetry() && bLive && Width >= 930.f)
+		{
+			const float Span = FMath::Min(558.f,Width-566.f);
+			const float Left = (Width-Span)*.5f;
+			const float Row = Height-106.f;
+			const float TextScale = FMath::Min(.89f,Span/610.f);
+			const auto& Pose = Bike->GetSafePose();
+			const FVector P = Pose.GetLocation() * .01;
+			DrawRect(Dark,Left*S,Row*S,Span*S,82*S);
+			DrawRect(Mint,Left*S,Row*S,3*S,82*S);
+			Label(Ride.MotionDebug(),Left+14,Row+7,White,TextScale);
+			Label(FString::Printf(TEXT("RECOVER    %.1f   %.1f   %.1f m      Heading   %.1f deg"),
+				P.X,P.Y,P.Z,Pose.Rotator().Yaw),Left+14,Row+60,Mint,TextScale);
+		}
 		const float X = Width-268.f;
 		const float Y = bFlint ? 247.f : 24.f;
 		const bool bRoad = Ride.UsesRoadModel();
@@ -278,7 +307,7 @@ void APracticeHUD::DrawHUD()
 		}
 	}
 
-	if (Ride.IsManual() && !Rider->IsTuningOpen())
+	if (Ride.IsManual() && !Rider->IsTuningOpen() && !bAftermath)
 	{
 		const auto& Shaft = Ride.Shaft();
 		const auto& Setup = Ride.Setup();
@@ -311,7 +340,7 @@ void APracticeHUD::DrawHUD()
 		Label(TEXT("Friction zone"),110,Y+51,Mint,.8f);
 		Label(TEXT("Released"),205,Y+51,Pale,.8f);
 		const TCHAR* Hint = Ride.IsFallen() ? TEXT("Bike down    /    R   Recover") :
-			Ride.IsBlocked() ? TEXT("R   Recover motorcycle") :
+			bStopped ? TEXT("R   Recover motorcycle") :
 			Rider->Events.NeedsArm() ? TEXT("Release all, tap I to rearm") :
 			Rider->IsAwaitingNeutral() ? TEXT("Release all controls") :
 			bStop ? (Shaft.Gear ? TEXT("Hold C, tap I to start") : TEXT("Tap I to start engine")) :
@@ -321,7 +350,7 @@ void APracticeHUD::DrawHUD()
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
 		if (Pad)
 		{
-			if (Ride.IsFallen() || Ride.IsBlocked()) Hint=TEXT("Use Recover motorcycle");
+			if (Ride.IsFallen() || bStopped) Hint=TEXT("Use Recover motorcycle");
 			else if (Rider->Events.NeedsArm()) Hint=TEXT("Release, BACK + X to rearm");
 			else if (!Rider->IsAwaitingNeutral() && bStop) Hint=Shaft.Gear ? TEXT("Pull clutch, BACK + X") : TEXT("BACK + X    Start engine");
 			else if (!Shaft.CrankSteps && !Shaft.bNeedClutch && !Rider->IsAwaitingNeutral())
@@ -351,8 +380,9 @@ void APracticeHUD::DrawHUD()
 			Prompt = Atlas->Location(Bike->CountyPosition());
 			if (!Rider->IsTuningOpen() && Canvas->SizeX > 560*S) Atlas->Draw(*this,*Canvas,*Bike,false);
 		}
-		bRouteWarning = Bike->OffRoute();
-		if (Bike->OffRoute()) Prompt = TEXT("Off road   /   R  Recover");
+		bRouteWarning = Bike->OffRoute() && (!bLive || !Bike->CountyPosition().bValid);
+		if (bRouteWarning) Prompt = bLive ? TEXT("Off pavement") : TEXT("Off road   /   R  Recover");
+		if (Ride.IsAirborne()) Prompt = TEXT("Airborne");
 	}
 	else if (bFlint)
 	{
@@ -431,11 +461,14 @@ void APracticeHUD::DrawHUD()
 	case ECourseStage::Miss: Prompt = TEXT("Outside box   /   R to retry"); break;
 	default: break;
 	}
-	if (Bike->IsInspecting()) Prompt = Pad ? TEXT("Exterior camera") : TEXT("V   Next view     /     R   Reset");
-	if (Ride.IsBlocked() && !Bike->OffRoute()) Prompt = Pad ? TEXT("Blocked    /    Recover bike") : TEXT("Blocked   /   R to reset");
-	if (Pad && Bike->OffRoute()) Prompt = TEXT("Off road    /    Recover bike");
+	if (Bike->IsInspecting()) Prompt = Pad ? TEXT("Exterior camera") : bLive ? TEXT("V   Next view") : TEXT("V   Next view     /     R   Reset");
+	if (bStopped && !Bike->OffRoute()) Prompt = Pad ? TEXT("Blocked    /    Recover bike") : TEXT("Blocked   /   R to reset");
+	if (Pad && Bike->OffRoute() && !bLive) Prompt = TEXT("Off road    /    Recover bike");
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
 	if (Rider->Events.NeedsArm()) Prompt = Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I");
+	if (bAftermath) Prompt = Pad ?
+		FString::Printf(TEXT("RS   Look     /     %s   View"), RideMenuUI::Button(Player->Settings.Buttons[4])) :
+		FString(TEXT("Arrows   Look     /     V   View"));
 	if (Rider->UsbLost()) Prompt = TEXT("USB lost   /   F4 to reconnect");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
 	Label(Prompt, 40, 127, bRouteWarning || Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);

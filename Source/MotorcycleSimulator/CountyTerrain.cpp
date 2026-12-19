@@ -4,7 +4,7 @@
 
 namespace CountyLand
 {
-	constexpr double Water=-6., Bed=-10., Subgrade=-.14;
+	constexpr double Water=County::WaterZ, Bed=-10., Subgrade=-.14;
 	constexpr int32 Tile=48;
 	double Noise(double X,double Y)
 	{
@@ -212,7 +212,7 @@ namespace CountyLand
 
 		// Same NW-SE diagonal as the index buffer. Return the local triangle plane
 		// rather than a bilinear approximation that would float roots on steep banks.
-		double Sample(FVector P,double* Slope=nullptr) const
+		double Sample(FVector P,double* Slope=nullptr,FVector* Face=nullptr) const
 		{
 			const int32 I=FMath::Clamp(Algo::UpperBound(X,P.X)-1,0,W-2);
 			const int32 J=FMath::Clamp(Algo::UpperBound(Y,P.Y)-1,0,H-2);
@@ -222,6 +222,7 @@ namespace CountyLand
 			const double A=Z[K], B=Z[K+1], C=Z[K+W+1], D=Z[K+W];
 			const double RiseX=U>V ? B-A : C-D, RiseY=U>V ? C-B : D-A;
 			if (Slope) *Slope=FMath::Sqrt(FMath::Square(RiseX/DX)+FMath::Square(RiseY/DY));
+			if (Face) *Face=FVector(-RiseX/DX,-RiseY/DY,1.).GetSafeNormal();
 			return A+U*RiseX+V*RiseY;
 		}
 
@@ -291,6 +292,15 @@ namespace CountyLand
 double FCounty::Ground(FVector P) const
 {
 	return CountyLand::Field().Sample(P);
+}
+
+bool County::TerrainPoint(FVector P,double& Z,FVector& Face)
+{
+	const auto& Land=CountyLand::Field();
+	if (P.ContainsNaN() || P.X<Land.X[0] || P.X>Land.X.Last() || P.Y<Land.Y[0] || P.Y>Land.Y.Last())
+		return false;
+	Z=Land.Sample(P,nullptr,&Face);
+	return true;
 }
 
 double County::Slope(FVector P)

@@ -63,7 +63,7 @@ namespace CountyPlaces
 			// Upstream of the driveway. Leave all 56 m of access open.
 			const FVector Post(-31.,9.,0.);
 			S.Reserve(At(Post),4.);
-			for (double Y : {-1.61,1.61}) Box(Post+FVector(0,Y,1.49),{.14,.14,3.31},Timber);
+			for (double Y : {-1.61,1.61}) Box(Post+FVector(0,Y,1.49),{.14,.14,3.31},Timber,true);
 			Box(Post+Up*2.52,{.28,4.05,1.29},Chalk);
 			Box(Post+Up*2.52,{.32,3.92,1.16},Paint);
 			for (double Side : {-1.,1.})
@@ -103,7 +103,7 @@ namespace CountyPlaces
 		// Four tapered steel frames, alternating stair flights, glazed cab and wraparound catwalk.
 		for (int32 Face=0;Face<4;++Face)
 		{
-			Lot.Box(Corner(Face,0),{1.65,1.65,1.98},Stone);
+			Lot.Box(Corner(Face,0),{1.65,1.65,1.98},Stone,true);
 			for (int32 I=0;I<9;++I)
 			{
 				const FVector A=Corner(Face,I), B=Corner(Face+1,I);
@@ -546,7 +546,7 @@ namespace CountyPlaces
 			{
 				const int32 Style=bFarm ? -1 : I+int32(Road.Id[1]);
 				FlintHomes::CountyParcel(S,P,Side,Style);
-				if (County::Enhanced()) County::DressDrive(S,P,Side,Style);
+				County::DressDrive(S,P,Side,Style);
 			}
 		}
 

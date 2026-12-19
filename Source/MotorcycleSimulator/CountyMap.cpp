@@ -1,4 +1,5 @@
 #include "CountyMap.h"
+#include "AssistedRide.h"
 #include "County.h"
 #include "CountyDestinations.h"
 #include "CountyImagery.h"
@@ -101,18 +102,22 @@ void FCountyMap::Track(const AMotorcyclePawn& Bike)
 	// discoveries during a storage outage instead of writing every frame.
 	if (DiscoveryRetryAt>0. && FPlatformTime::Seconds()>=DiscoveryRetryAt) SaveDiscovery();
 	const auto& P = Bike.CountyPosition();
+	const auto& Ride = Bike.GetRide();
 	if (!P.bValid || P.bLot || P.Node != INDEX_NONE || !Roads.IsValidIndex(P.Edge) ||
-		Roads[P.Edge].bVisited || Bike.OffRoute())
+		Roads[P.Edge].bVisited || Bike.OffRoute() || (Ride.UsesCoupled() && !Ride.CanCredit()))
 	{
 		LastRoad = INDEX_NONE;
 		return;
 	}
 	// Require 25 m of net movement on this road. No credit for sampling a
 	// junction mouth or jumping to a different spawn on the same road.
-	if (P.Edge != LastRoad || Bike.GetResetCount()!=LastReset || FMath::Abs(P.D-LastD)>10.)
+	// A brief flight or excursion can start and finish between two rendered frames.
+	if (P.Edge != LastRoad || Bike.GetResetCount()!=LastReset || FMath::Abs(P.D-LastD)>10. ||
+		Ride.MotionEpoch != LastMotionEpoch)
 	{
 		LastRoad = P.Edge;
 		LastReset = Bike.GetResetCount();
+		LastMotionEpoch = Ride.MotionEpoch;
 		EntryD = P.D;
 	}
 	LastD = P.D;
@@ -164,6 +169,7 @@ bool FCountyMap::WriteDiscovery() const
 
 FString FCountyMap::Location(const FCountyPosition& P) const
 {
+	if (!P.bValid) return TEXT("Off pavement");
 	const auto& Map = FCounty::Get();
 	if (Map.Nodes.IsValidIndex(P.Node)) return Map.Nodes[P.Node].Name;
 	if (!Map.Edges.IsValidIndex(P.Edge)) return TEXT("Flint County");
@@ -730,7 +736,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 				const auto& Road=Roads[I];
 				if (!Road.Range.Intersect(Visible)) continue;
 				const auto& Path=Level<UE_ARRAY_COUNT(Tolerance) ? Road.Lods[Level] : Road.Points;
-				const bool Current=I==Position.Edge && !bExpanded;
+				const bool Current=Position.bValid && I==Position.Edge && !bExpanded;
 				const double Width=S*(bExpanded ? 2.45 : Current ? 4.25 : 3.2);
 				const C Paint=Current ? Mint : Road.bVisited ? C(.53f,.97f,.82f) : C(.97f,.91f,.76f);
 				const C Color=Casing ? Alpha(Ink,FadeRoads*.68) : Alpha(Paint,FadeRoads*(bExpanded ? .88 : 1.));
@@ -784,7 +790,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	Art.Label(TEXT("FLINT COUNTY"),Origin+V(14,18)*S,12,White,0.,TEXT("BlackItalic"));
 	Art.Label(FString::Printf(TEXT("%d / %d"),Discovered,Network.Edges.Num()),Origin+V(241,18)*S,11,Mint,1.);
 	Art.Label(TEXT("N"),Origin+V(262,18)*S,10,White,.5,TEXT("BlackItalic"));
-	if (Network.Edges.IsValidIndex(Position.Edge))
+	if (Position.bValid && Network.Edges.IsValidIndex(Position.Edge))
 	{
 		const auto& Edge=Network.Edges[Position.Edge];
 		const bool Junction=Network.Nodes.IsValidIndex(Position.Node);
@@ -794,5 +800,6 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		Art.Label(Network.Nodes[TargetNode].Name,Bottom+V(13,17)*S,13,White);
 		Art.Label(Junction ? FString(TEXT("Junction")) : Miles,Bottom+V(266,17)*S,12,Mint,1.);
 	}
+	else Art.Label(TEXT("Flint County"),Bottom+V(13,17)*S,13,White);
 	Art.Label(Pad ? TEXT("BACK   Map      START   Pause") : TEXT("M   Map      N   Jump      Home   Start"),Bottom+V(13,44)*S,10,Pale);
 }

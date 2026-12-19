@@ -889,6 +889,7 @@ void County::BuildForest(FFlintScene& S)
 		const double H=Site.GetScale3D().Z;
 		const auto& Model=H<4. ? Sapling : Plants.FarTrees[I%3];
 		const double Size=H/(H<4. ? 4.3 : 18.);
+		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size);
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
 	FRandomStream Stream(705377);
@@ -932,6 +933,9 @@ void County::BuildForest(FFlintScene& S)
 		TArray<FSite> Sites;
 		explicit FBand(int32 Max) : Limit(Max) { Sites.Reserve(Max); }
 	};
+	// Reserve independent streams for the cosmetic planting. Grass budget
+	// and brush variation must never move a solid trunk between profiles.
+	FRandomStream GroundCover(169212);
 	FBand Close(2900),Far(17200),Brush(16700),Grass(bEnhanced ? 169000 : 52000),Hills(85000);
 	// Showcase fills the outer verge without changing other groups' placement or orientation.
 	FRandomStream ExtraStream(163490);
@@ -965,6 +969,7 @@ void County::BuildForest(FFlintScene& S)
 			const double Seed=Range(-10.,10.);
 			for (int32 Band=0; Band<8; ++Band)
 			{
+				if (Band==4) Swap(Stream,GroundCover);
 				constexpr double Spacing[]={11.,8.5,8.5,9.,3.9,1.75,8.9,6.1};
 				constexpr double From[]={10.,16.,25.,34.,8.,6.22,11.,14.};
 				constexpr double To[]={15.,24.,33.,43.,11.5,7.45,22.,38.};
@@ -1031,7 +1036,7 @@ void County::BuildForest(FFlintScene& S)
 						Queue(Brush,Sapling,Root,Range(.67,1.44));
 					else
 					{
-						const bool bBank=bEnhanced && FMath::Abs(Root.X)<174.;
+						const bool bBank=FMath::Abs(Root.X)<174.;
 						const int32 Kind=bBank && Stream.FRand()<.76 ? 2 : Stream.RandRange(0,2);
 						const bool bPine=!bBank && A.P.Z>30. && Stream.FRand()<.18+.13*FMath::Sin(.025*D);
 						const bool bOpen=bEnhanced && Habit.FRand()<.76-.54*ForestCover(Root);
@@ -1045,6 +1050,7 @@ void County::BuildForest(FFlintScene& S)
 					}
 				}
 			}
+			Swap(Stream,GroundCover);
 		}
 	}
 	// Distant hedgerows divide the farms into irregular fields in the west.
@@ -1301,6 +1307,12 @@ void County::BuildForest(FFlintScene& S)
 	{
 		for (const auto& Site : Band->Sites)
 		{
+			if (Band==&Close || Band==&Far)
+			{
+				// Only the lower trunk blocks. Keep leaf clusters, twigs and
+				// the background canopy layer out of motorcycle sweeps.
+				S.Obstacle(Site.Root+Up*(1.8*Site.Size),FVector(.49,.49,4.2)*Site.Size);
+			}
 			FRotator Rotation(0.,Range(0.,360.),0.);
 			if (bEnhanced && (Band==&Grass || Band==&Extra || Site.Model==&Forest.Branch))
 			{

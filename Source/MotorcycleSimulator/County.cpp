@@ -263,17 +263,20 @@ double FCounty::Clearance(FVector P) const
 	return Hit.bValid ? FVector::Dist2D(P,Edges[Hit.Edge].At(Hit.D).P) : 999.;
 }
 
-FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition& Last) const
+FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition& Last,bool bFootprint) const
 {
+	// Footprint queries find the physical XY candidate even when arriving
+	// from grass or above. CountySurface decides whether its elevation applies.
 	// A lot's far corner can be closer to another arm than its own road.
 	for (int32 Index=0;Index<Edges.Num();++Index)
 	{
 		const auto& Lot=Edges[Index];
-		if (!Lot.bLot || (Last.bValid && Last.Edge!=Index)) continue;
+		if (!Lot.bLot || (!bFootprint && Last.bValid && Last.Edge!=Index)) continue;
 		const auto& First=Lot.Samples[0];
 		const FVector Local=P-First.P;
 		const double D=Local.Dot(First.T), Right=Local.Dot(First.R);
-		if (D>=36. && D<=92. && Right>5. && Right<=32.75 && FMath::Abs(Local.Z)<1.5)
+		if (D>=36. && D<=92. && Right>5. && Right<=(bFootprint ? 33. : 32.75) &&
+			(bFootprint || FMath::Abs(Local.Z)<1.5))
 		{
 			FCountyPosition Bay;
 			Bay.Edge=Index; Bay.bValid=Bay.bLot=true;
@@ -284,7 +287,7 @@ FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition&
 		}
 	}
 	// P is the deck position. Only a connected exit can change a tracked road.
-	FCountyPosition Hit=Nearest(P,true,Last.bValid ? Last.Edge : -1);
+	FCountyPosition Hit=Nearest(P,!bFootprint,Last.bValid ? Last.Edge : -1);
 	if (!Hit.bValid) return Hit;
 	const auto& E=Edges[Hit.Edge];
 	const auto A=E.At(Hit.D);
@@ -315,7 +318,7 @@ FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition&
 		}
 	}
 	const bool bChange=Last.bValid && Last.Edge!=Hit.Edge;
-	Hit.bValid=(!bChange || Last.Node==Near) && End>=County::Cut-.001 &&
+	Hit.bValid=(bFootprint || !bChange || Last.Node==Near) && End>=County::Cut-.001 &&
 		FVector::DistSquared2D(P,A.P)<=5.38*5.38;
 	return Hit;
 }

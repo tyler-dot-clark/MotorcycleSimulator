@@ -189,9 +189,7 @@ namespace CountyRoads
 					// Feather the exposed base course into the sampled terrain.
 					auto Toe=[&](const FFlintPoint& Site)
 					{
-						FVector P=Site.P+Site.R*(Side*(6.33+.12*FMath::Cos(Site.D*.281)));
-						P.Z=FCounty::Get().Ground(P)-.046;
-						return P;
+						return County::RoadToe(Site,Side);
 					};
 					const FVector P=A.P+A.R*(Side*County::HalfWidth)+Up*Drop;
 					const FVector Q=B.P+B.R*(Side*County::HalfWidth)+Up*Drop;
@@ -227,7 +225,7 @@ namespace CountyRoads
 		const FVector Bar=Out.P+Up*.009;
 		S.Quad(Bar-R*3.77,Bar-R*3.77+T*.425,Bar-R*.21+T*.425,Bar-R*.21,White);
 		const FVector P=Out.P-R*5.92+Up*2.06;
-		S.Box(P-Up*1.03,{.078,.078,2.7},Zinc);
+		S.Box(P-Up*1.03,{.078,.078,2.7},Zinc,0.,true);
 		const double Yaw=T.Rotation().Yaw;
 		for (int32 I=0;I<8;++I)
 		{
@@ -378,10 +376,10 @@ namespace CountyRoads
 		const FVector Center=P+Up*(1.76+Height*.5);
 		for (double Y : {-PostOffset,PostOffset})
 		{
-			S.Box(Center+R*Y-T*.155-Up*1.13,{.18,.17,Height+2.09},Zinc,Yaw);
-			S.Box(P+R*Y+Up*.059,{.36,.34,.54},Rim,Yaw);
+			S.Box(Center+R*Y-T*.155-Up*1.13,{.18,.17,Height+2.09},Zinc,Yaw,true);
+			S.Box(P+R*Y+Up*.059,{.36,.34,.54},Rim,Yaw,true);
 		}
-		S.Box(Center,{.145,PanelWidth+.19,Height+.19},White,Yaw);
+		S.Box(Center,{.145,PanelWidth+.19,Height+.19},White,Yaw,true);
 		if (County::Enhanced())
 		{
 			TGuardValue<ECountyLayer> Hardware(S.Layer,ECountyLayer::Metal);
@@ -470,8 +468,8 @@ namespace CountyRoads
 	{
 		const FVector P=Site.P+Site.R*(Side*5.91)+Up*1.82;
 		const double Yaw=Site.T.Rotation().Yaw;
-		S.Box(P-Up*1.07,{.072,.084,2.35},Zinc,Yaw);
-		S.Box(P,{.114,.782,.983},Black,Yaw);
+		S.Box(P-Up*1.07,{.072,.084,2.35},Zinc,Yaw,true);
+		S.Box(P,{.114,.782,.983},Black,Yaw,true);
 		const FVector Out=Site.R*(Side*.295);
 		for (double Face : {-1.,1.})
 		{
@@ -533,7 +531,7 @@ namespace CountyRoads
 				if (County::Showcase()) GuardFace(S,P,Q,A.R*Side,B.R*Side);
 				if (County::Enhanced() && FMath::Fmod(D,16.)==0.) County::Reflector(S,P,Q);
 				S.Beam(P+Up*.127,Q+Up*.127,.206,.054,Rim);
-				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw);
+				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw,true);
 				if (Magnitude>.289 && D-LastChevron>=24.)
 				{
 					Chevron(S,A,Side);
@@ -575,8 +573,8 @@ namespace CountyRoads
 					const FVector A=Rail+FVector(I*5.,0.,1.01);
 					const FVector B=A+FVector(5.,0.,0.);
 					const FVector Crown=(A+B)*.5+Up*1.84;
-					S.Beam(A,Crown,.216,.166,Iron);
-					S.Beam(Crown,B,.216,.166,Iron);
+					S.Beam(A,Crown,.216,.166,Iron,true);
+					S.Beam(Crown,B,.216,.166,Iron,true);
 					S.Beam(A+Up*1.84,B+Up*1.84,.254,.217,Iron);
 					S.Box(Crown,{.468,.286,.264},Iron);
 				}
@@ -598,6 +596,71 @@ namespace CountyRoads
 	}
 }
 
+FVector County::RoadToe(const FFlintPoint& Site,double Side)
+{
+	FVector P=Site.P+Site.R*(Side*(6.33+.12*FMath::Cos(Site.D*.281)));
+	P.Z=FCounty::Get().Ground(P)-.046;
+	return P;
+}
+
+// The asphalt is raised 14 cm above the subgrade. Use the same sloping gravel
+// faces for contact and rendering, including junctions and the back of each lot.
+const TArray<County::FFillet>& County::Fillets()
+{
+	static const TArray<FFillet> Quads=[]
+	{
+		TArray<FFillet> Result;
+		const auto& Map=FCounty::Get();
+		auto Foot=[&](FVector P)
+		{
+			P.Z=Map.Ground(P)-.02;
+			return P;
+		};
+		for (const auto& E : Map.Edges)
+		{
+			if (!E.bLot) continue;
+			const auto A=E.At(36.), B=E.At(92.);
+			const FVector T=A.P+A.R*33., R=B.P+B.R*33.;
+			const FVector L=Foot(T+(-A.T+A.R)*.76), H=Foot(R+(A.T+A.R)*.76);
+			Result.Add(FFillet{T,R,H,L});
+			for (double Sign : {-1.,1.})
+			{
+				FVector V=(Sign<0. ? A.P : B.P)+A.R*HalfWidth;
+				FVector F=Foot(V+A.T*(Sign*.62));
+				for (int32 J=1;J<=14;++J)
+				{
+					const FVector W=V+A.R*(27.5/14.);
+					const FVector G=J==14 ? (Sign<0. ? L : H) :
+						Foot(W+A.T*(Sign*(.78+.16*FMath::Cos(J*1.7))));
+					Result.Add(Sign>0. ? FFillet{V,F,G,W} : FFillet{V,W,G,F});
+					V=W;
+					F=G;
+				}
+			}
+		}
+		for (const auto& Node : Map.Nodes)
+		{
+			const auto& Ring=Node.Polygon;
+			// Offset along the outward bisector at the join between adjacent faces.
+			auto Outer=[&](int32 I)
+			{
+				const FVector P=Ring[I];
+				const FVector T=(Ring[(I+1)%Ring.Num()]-Ring[(I+Ring.Num()-1)%Ring.Num()]).GetSafeNormal2D();
+				return Foot(P+FVector(T.Y,-T.X,0.)*.84);
+			};
+			for (int32 I=0,J=Ring.Num()-1;I<Ring.Num();J=I++)
+			{
+				const FVector A=Ring[J], B=Ring[I];
+				if (FMath::IsNearlyEqual(FVector::Dist2D(A,B),2.*HalfWidth,.001) &&
+					FMath::IsNearlyEqual(FVector::Dist2D((A+B)*.5,Node.P),Cut,.001)) continue;
+				Result.Add(FFillet{A,Outer(J),Outer(I),B});
+			}
+		}
+		return Result;
+	}();
+	return Quads;
+}
+
 void County::BuildRoads(FFlintScene& S)
 {
 	const auto& Map=FCounty::Get();
@@ -607,6 +670,10 @@ void County::BuildRoads(FFlintScene& S)
 	for (const auto& Edge : Map.Edges) CountyRoads::Pave(S,Edge,Detail);
 	if (Showcase()) UE_LOG(LogTemp,Display,TEXT("County pavement seals=%d leaves=%d stones=%d"),Detail.Seals,Detail.Leaves,Detail.Stones);
 	for (int32 I=0;I<Map.Nodes.Num();++I) CountyRoads::Intersection(S,Map,I);
+	{
+		TGuardValue<ECountyLayer> Gravel(S.Layer,ECountyLayer::Gravel);
+		for (const auto& Q : Fillets()) S.Quad(Q.A,Q.B,Q.C,Q.D,{.151f,.132f,.096f});
+	}
 	S.bCastLandscapeShadows=true;
 	for (const auto& Edge : Map.Edges)
 	{

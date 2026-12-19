@@ -24,7 +24,7 @@ namespace ValleyFarms
 		};
 		for (double Y : {-1.24,1.24})
 		{
-			S.Cylinder(Base+FVector(0,Y,3.53),.097,7.22,Aqua);
+			S.Cylinder(Base+FVector(0,Y,3.53),.097,7.22,Aqua,County::Enabled());
 			S.Cylinder(Base+FVector(0,Y,.33),.25,.89,Steel);
 		}
 		Panel(3.62,.22,3.7,1.77,Flame);
@@ -52,8 +52,8 @@ namespace ValleyFarms
 
 	void Pump(FFlintScene& S, FVector Base)
 	{
-		S.Box(Base+FVector(0,0,.55),{.75,.6,1.1},Flame);
-		S.Box(Base+FVector(0,0,1.32),{.82,.66,.68},Cream);
+		S.Box(Base+FVector(0,0,.55),{.75,.6,1.1},Flame,0.,County::Enabled());
+		S.Box(Base+FVector(0,0,1.32),{.82,.66,.68},Cream,0.,County::Enabled());
 		S.Box(Base+FVector(0,0,1.69),{.86,.69,.11},Flame);
 		S.Box(Base+FVector(0,0,1.4),{.62,.68,.28},Charcoal);
 		for (double Side : {-1.,1.})
@@ -166,7 +166,7 @@ namespace ValleyFarms
 		}
 
 		// Ribbed tin porch, transoms, painted kick-plates and striped valance.
-		Box({0,22,2.13},{25,10,4.32},Cream);
+		S.Box(Origin+FVector(0,22,2.13),{25,10,4.32},Cream,0.,bCounty);
 		Box({0,22,4.26},{25.6,10.6,.33},Aqua);
 		Box({0,22,.55},{25.12,10.12,.64},Flame);
 		Box({0,16,.12},{26,2.3,.23},Steel);
@@ -205,7 +205,7 @@ namespace ValleyFarms
 		{
 			const FVector Root=Origin+FVector(5.25*Side,Island,0);
 			S.Box(Root+FVector(0,0,.1),{4.5,1.4,.2},Cream,0.,bCounty);
-			S.Cylinder(Root+FVector(0,0,2.67),.16,5.34,Aqua);
+			S.Cylinder(Root+FVector(0,0,2.67),.16,5.34,Aqua,bCounty);
 			for (double Sign : {-1.,1.})
 			{
 				Pump(S,Root+FVector(1.14*Sign,0,.2));

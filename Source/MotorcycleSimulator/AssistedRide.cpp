@@ -48,6 +48,14 @@ void UAssistedRide::Reset(const FTransform& Start)
 	Clock.Recover();
 	bBlocked = false;
 	bLeftPavement = false;
+	bDynamic=false;
+	Crash={};
+	FrontPatch={};
+	RearPatch={};
+	SlipTime=ImpactCooldown=0.;
+	ImpactEvent={};
+	Reason=TEXT("reset");
+	++MotionEpoch;
 	if (bCounty)
 		CountyPose=FCounty::Get().Locate(Start.GetLocation()*.01-FVector(0,0,.96),Start.GetRotation().GetForwardVector(),{});
 	GetOwner()->SetActorTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
@@ -118,6 +126,23 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 		Commands.Steer=Commands.bSteeringValid ? FMath::Clamp(Commands.Steer,-1.f,1.f) : 0.f;
 		Commands.FrontBrake=FMath::Clamp(Commands.FrontBrake,0.f,1.f);
 		Commands.RearBrake=FMath::Clamp(Commands.RearBrake,0.f,1.f);
+		if (bCounty && UsesCoupled())
+		{
+			const TConstArrayView<ERiderEvent> Edges=Index==0 && Events ?
+				TConstArrayView<ERiderEvent>(Events->Last,Events->LastCount) : TConstArrayView<ERiderEvent>();
+			if (bDynamic)
+			{
+				Commands={};
+				Commands.LookYaw=Sample.LookYaw;
+				Commands.LookPitch=Sample.LookPitch;
+			}
+			TravelCm+=StepLive(Step,Edges);
+			if (!bDynamic) History.Record(Commands,LeanDegrees);
+#if WITH_DEV_AUTOMATION_TESTS
+			if (ManualRecorder) ManualRecorder(*this,Edges);
+#endif
+			continue;
+		}
 		const float Braking=Commands.FrontBrake*FrontDeceleration+Commands.RearBrake*RearDeceleration;
 		// A held throttle must not re-launch the bike in the small gap left by a blocking sweep.
 		// Keep the MT-07 parked at impact until the rider resets.

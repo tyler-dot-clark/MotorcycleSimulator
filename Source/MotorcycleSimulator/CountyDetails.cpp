@@ -68,6 +68,8 @@ namespace CountyDetails
 		const double Back=bWagon ? Tail+.08 : -.78;
 		const double RoofBack=bWagon ? Back+.29 : Back+.07;
 		const double Floor=(2.38+Tail)*.5;
+		V.S.Obstacle(V.At({Floor,0.,.65}),{2.38-Tail,1.85,1.05},V.Yaw);
+		V.S.Obstacle(V.At({(RoofBack+.64)*.5,0.,1.43}),{.71-RoofBack,1.58,.69},V.Yaw);
 		V.Box({Floor,0.,.54},{2.38-Tail,1.32,.4},Rubber);
 		V.Box({Floor,0.,.955},{2.38-Tail,1.86,.23},Paint);
 		V.Box({.006,0.,.561},{2.116,1.865,.58},Paint);
@@ -187,6 +189,8 @@ namespace CountyDetails
 
 	void Tractor(const FSite& V)
 	{
+		V.S.Obstacle(V.At({0.,0.,.87}),{3.66,1.52,1.48},V.Yaw);
+		V.S.Obstacle(V.At({-.77,0.,2.13}),{1.82,1.4,1.17},V.Yaw);
 		V.Box({0.,0.,.685},{3.545,1.04,.52},Slate);
 		V.Box({1.094,0.,1.257},{1.795,1.137,.842},Fir);
 		V.Box({-.77,0.,1.81},{1.82,1.391,1.728},Glass);
@@ -580,7 +584,7 @@ void County::BuildDetails(FFlintScene& S)
 				for (double X : {-18.,15.}) Bench({S,V.At({X,35.,0.}),V.X});
 			}
 			if (E.Id==TEXT("WH")) Market(V);
-			if (County::Showcase() && E.Id==TEXT("AB")) ServiceYard(V);
+			if (E.Id==TEXT("AB")) ServiceYard(V);
 			if (E.Id==TEXT("SJ")) Kiosk({S,V.At({9.,36.,0.}),V.X},TEXT("LAKE ACCESS"));
 			if (E.Id==TEXT("LA")) Bench({S,V.At({-16.,35.,0.}),V.X});
 			if (E.Id==TEXT("KL")) Bench({S,V.At({-19.,35.,0.}),V.X});

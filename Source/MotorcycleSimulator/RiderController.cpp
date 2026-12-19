@@ -709,6 +709,17 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
 		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
 	FRiderCommands Accepted = Events.Accept(Commands, FPlatformTime::Seconds(), bNeutral);
+	// A fresh inhibited sample can still look around or recover a downed
+	// bike. Invalid samples and the propulsion gate remain untouched.
+	if (!Accepted.bValid && Accepted.Sequence==Commands.Sequence)
+	{
+		if (Bike && (Bike->GetRide().IsCrashed() || Bike->GetRide().IsAirborne() || Bike->GetRide().IsStranded()))
+		{
+			Accepted.bReset=Commands.bReset;
+			Accepted.LookYaw=Commands.LookYaw;
+			Accepted.LookPitch=Commands.LookPitch;
+		}
+	}
 	if (!Accepted.bValid) A.Reset();
 	return Accepted;
 }

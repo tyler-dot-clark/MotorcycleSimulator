@@ -202,7 +202,7 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 		{
 			W.bCoupled=true;
 			RoadSuspension::StepCoupled(W,P,Contact,Mass,V,Settings.RiderKg,Input.bValid ? Input.RiderShift : 0.);
-			if (W.bPitchFall) { Balance.State.bFallen=true; return 0.; }
+			if (W.bPitchFall) { Balance.State.bFallen=true; return W.bLiveMotion ? V : 0.; }
 		}
 		else RoadSuspension::Step(W,P,Contact,Mass,V);
 		// Replace baseline rolling resistance with a load-dependent term.

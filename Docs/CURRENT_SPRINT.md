@@ -1,11 +1,10 @@
-# Sprint 22.1 · Overnight reliability and atlas quality
+# Sprint 23 · Keep the ride alive
 
-[Project status](PROJECT_STATUS.md) assigns this pass. [Sprint 22](SPRINT_HISTORY.md) remains the geographic and riding baseline. Recovery branch `codex/pre-sprint22-1` holds 755a526. The director subsequently authorized the public GitHub milestone `v0.4-atlas-reliability`. Personal recordings, profiles, captures and packages remain local.
+[Project status](PROJECT_STATUS.md) assigns this local-only sprint. [Prior work](SPRINT_HISTORY.md) and recovery branch `codex/pre-sprint23` preserve b835631.
 
 ## Acceptance
 
-1. Reproduce or clear each review finding. Require the [24-view sweep](COUNTY_ATLAS.md) at 900p and 1080p to reach full available imagery with zero stationary requests, uploads and evictions, within the existing memory budget.
-2. Exercise held controls through direct and paused map entry, focus flush, reconnect, remapping, confirmation and arrival. Obstruct a confirmed trip, check state and navigation, then complete a retry. Verify temporary discovery write failure and subsequent recovery.
-3. Compare rendered views of six destinations, four crossings, overview, slopes, fields, confirmations, minimap and arrival. Preserve the survey, motorcycle model, bindings, lighting, audio and graphics settings.
-4. Measure at least 30 real minutes of mixed navigation and riding at 1080p High with at least 100 arrivals and recoveries. Compare the 60 FPS riding objective with the profile baseline.
-5. Run Full on final source, package and repeat Atlas and Travel at both resolutions. Check player controls, lights, local audio, shortcuts and title entry. Leave the game closed with local evidence and [remaining checks](KNOWN_ISSUES.md).
+1. Ride from Winchester Pike onto grass for more than three seconds and deliberately return. Preserve existing paved response. Sample each tire independently and rejoin other roads only by physical contact. Apply across Flint County.
+2. Carry motion through low-sides, tips, impacts, banks and jumps with oriented fixed-step contact. Distinguish scrapes, hard strikes, airborne landings, sleeping and stranded states. No stop on a route boundary or elapsed fall timer.
+3. Keep view controls, lighting, kill, neutral gating, map, pause and approved recovery working. Reject off-road, airborne or crash credit. Show recovery only when needed.
+4. Compare deterministic runs at 30/60/120, capture actual gameplay, exercise menus and six recovery cases, cross all bridges, run Full on final source and check 1080p High pacing. Verify packaged Windows gameplay, launchers and private audio. No public push or automatic publication.

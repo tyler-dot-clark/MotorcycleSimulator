@@ -7,6 +7,11 @@ class ARiderController;
 class AHUD;
 class UCanvas;
 
+namespace RideMenuUI
+{
+	const TCHAR* Button(FKey Key);
+}
+
 enum class ERideChoice : uint8 { None, Resume, Map, Recover, Home, Title, Exit };
 
 // Player-facing menu state. The controller owns input capture and the ride owns pause.

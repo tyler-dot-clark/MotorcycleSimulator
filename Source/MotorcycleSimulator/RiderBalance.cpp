@@ -103,6 +103,11 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 	const double RearThreshold = Rear/(Setup.Cornering*RearStatic);
 	const bool bGround = W.Front.bContact || W.Rear.bContact;
 	S.AirSteps = bGround ? 0 : S.AirSteps+1;
+	// On loose ground the virtual rider cannot brace against free space.
+	// Fade body support only when actual lean exceeds remaining tire capacity.
+	const double ExcessLean=FMath::Abs(FMath::Tan(S.RollRad))-(Front+Rear)/(Mass*G);
+	const double Loss=W.bLiveMotion && FMath::Min(W.Front.SurfaceGrip,W.Rear.SurfaceGrip)<.9 ?
+		FMath::SmoothStep(.01,.14,ExcessLean)*FMath::SmoothStep(2.,5.,V) : 0.;
 	const double Aid = bGround ? Setup.BalanceAssist : 0.;
 	// Integrate the rolling relaxation equation exactly for constant slip.
 	// Below 8 m/s bound the time constant so side force unwinds near rest.
@@ -149,7 +154,7 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 		Lateral(W.Front, FrontStatic, Setup.Cornering*S.FrontSlipRad + Camber, Front, W.bRoadModel);
 		Lateral(W.Rear, RearStatic, Setup.Cornering*S.RearSlipRad + Camber, Rear, W.bRoadModel);
 		const double Ay = (W.Front.LateralN + W.Rear.LateralN)/Mass;
-		const double SideAccel = Ay - V*S.YawRate;
+		const double SideAccel = Ay + W.SideGravity - V*S.YawRate;
 		S.SideMps += Dt*SideAccel;
 		S.YawRate += Dt*(A*W.Front.LateralN - B*W.Rear.LateralN)/(.50*Mass);
 		if (V < .05 && bGround)
@@ -166,14 +171,15 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 		const double Error = S.TargetRollRad - S.RollRad;
 		const double Feet = 48.*Error - 12.*S.RollRate;
 		const double Body = .6*SideAccel*Cos - 3.*S.RollRate + (S.bMeasured ? 0. : 11.*Error);
-		S.SupportNm = Aid*RollInertia*FMath::Clamp(FMath::Lerp(Feet,Body,Blend),-16.,16.);
+		S.SupportNm = (1.-Loss)*Aid*RollInertia*FMath::Clamp(FMath::Lerp(Feet,Body,Blend),-16.,16.);
 		const double Moment = bGround ? Mass*H*(G*Sin-Ay*Cos) : 0.;
 		S.RollRate += Dt*((Moment+S.SupportNm)/RollInertia - Setup.RollDamping*S.RollRate);
 		S.RollRad += Dt*S.RollRate;
-		if (FMath::Abs(S.RollRad) >= Fall || S.AirSteps >= 24 || FMath::Abs(S.SideMps) > FMath::Max(2.5,.42*V))
+		if (FMath::Abs(S.RollRad) >= Fall || (!W.bLiveMotion && S.AirSteps >= 24) || FMath::Abs(S.SideMps) > FMath::Max(2.5,.42*V))
 		{
 			// End of the supported, small-slip model. Latch until reset instead of extrapolating.
 			S.bFallen = true;
+			if (W.bLiveMotion) break; // pass unclamped roll, yaw and lateral velocity to the body
 			S.RollRad = FMath::Clamp(S.RollRad,-Fall,Fall);
 			S.BarRate = S.RollRate = S.SideMps = S.YawRate = S.SupportNm = S.AssistNm = S.TrailNm = 0.;
 			ClearInput();

@@ -24,7 +24,7 @@ public:
 
 	/** Travel since last frame in cm. Positive roll and steering move the rider right. */
 	void UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
-		const FWheelState* Wheels);
+		const FWheelState* Wheels, bool bRigidPose = false);
 
 	/** Signal is -1 left, +1 right. Advance with gameplay delta, zero when paused.
 	 *  bEnabled controls projection alone for matched performance measurements. */

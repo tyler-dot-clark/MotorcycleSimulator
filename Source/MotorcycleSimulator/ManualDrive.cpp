@@ -144,6 +144,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	const double Next = bUseWheels ? SolveWheels(V,FreeOmega,Limit,Input) : SolveIdeal(V,FreeOmega,Limit);
 	if (bUseBalance && Balance.State.bFallen)
 	{
+		if (Wheels.bLiveMotion) return Next;
 		// End the attempt. Preserve the fall pose until deliberate recovery.
 		State = {};
 		State.bRunning = false;

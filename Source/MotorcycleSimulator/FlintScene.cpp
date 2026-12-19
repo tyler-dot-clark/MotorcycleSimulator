@@ -34,6 +34,7 @@ struct FFlintImpl
 	UMaterialInterface* Surface;
 	TMap<FIntVector,FProcMeshSection> Tiles;
 	TMap<uint64,UInstancedStaticMeshComponent*> Batches;
+	UInstancedStaticMeshComponent* Obstacles=nullptr;
 	TArray<TPair<FVector,double>> Plots;
 	TMap<FName,UInstancedStaticMeshComponent*> Plants;
 	UMaterialInterface* Foliage=nullptr;
@@ -212,6 +213,11 @@ struct FFlintImpl
 
 	void Register(UMaterialInterface* Landscape)
 	{
+		if (Obstacles)
+		{
+			Obstacles->RegisterComponent();
+			UE_LOG(LogTemp,Display,TEXT("County static crash proxies=%d"),Obstacles->GetInstanceCount());
+		}
 		for (auto& Pair : Plants) Pair.Value->RegisterComponent();
 		for (auto& Pair : Batches) Pair.Value->RegisterComponent();
 		for (auto& Pair : Tiles)
@@ -360,6 +366,27 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 	Frame.ScaleTranslation(100.);
 	Group->AddInstance(Frame);
 	++Impl.Instances;
+}
+
+// Query-only cores for composite scenery. Do not draw these in the aerial
+// survey or let their tops catch the older downward Visibility support test.
+void FFlintScene::Obstacle(FVector P,FVector Size,double Yaw)
+{
+	auto*& Group=Impl.Obstacles;
+	if (!Group)
+	{
+		Group=Impl.Part<UInstancedStaticMeshComponent>();
+		Group->SetStaticMesh(Impl.Cube);
+		Group->SetCastShadow(false);
+		Group->SetHiddenInGame(true);
+		Group->SetVisibility(false);
+		Group->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Group->SetCollisionObjectType(ECC_WorldStatic);
+		Group->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Group->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+		Group->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+	}
+	Group->AddInstance(FTransform(FRotator(0.,Yaw,0.),100.*P,Size));
 }
 
 void FFlintScene::Box(FVector P,FVector Size,FLinearColor Color,double Yaw,bool bBlock)
@@ -608,34 +635,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 					const FVector Lip(0.,0.,.21);
 					for (auto Side : {TPair<FVector,FVector>(Q,R),TPair<FVector,FVector>(R,T),TPair<FVector,FVector>(T,P)})
 						S.Quad(Side.Key,Side.Value,Side.Value-Lip,Side.Key-Lip,{.088f,.078f,.064f});
-					if (Impl.bArt)
-					{
-						// A sloping gravel fillet covers the exposed asphalt base.
-						// Keep the flat apron and collision surface unchanged.
-						S.Layer=ECountyLayer::Gravel;
-						for (double Sign : {-1.,1.})
-						{
-							FVector V=Sign<0. ? P : Q;
-							const FVector Out=A.T*Sign;
-							auto Toe=[&](FVector Top,double Width)
-							{
-								FVector Foot=Top+Out*Width;
-								Foot.Z=Map.Ground(Foot)-.02;
-								return Foot;
-							};
-							FVector F=Toe(V,.62);
-							for (int32 J=1;J<=14;++J)
-							{
-								const FVector W=V+A.R*(27.5/14.);
-								const FVector G=Toe(W,.78+.16*FMath::Cos(J*1.7));
-								const FLinearColor Gravel(.151f,.132f,.096f);
-								if (Sign>0.) S.Quad(V,F,G,W,Gravel);
-								else S.Quad(V,W,G,F,Gravel);
-								V=W;
-								F=G;
-							}
-						}
-					}
+					// County::BuildRoads adds shared shoulder geometry around this apron.
 					S.Reserve((P+R)*.5,36.);
 				}
 			}
@@ -682,7 +682,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 #endif
 			S.bCastLandscapeShadows=true;
 			County::BuildPlaces(S);
-			if (Impl.bArt) County::BuildDetails(S);
+			County::BuildDetails(S);
 			{
 				TGuardValue<ECountyLayer> Rock(S.Layer,ECountyLayer::Rock);
 				County::BuildRock(S);

@@ -8,7 +8,7 @@ namespace CountyContact
 	// The road mesh joins the perpendiculars at neighboring stations. Find the
 	// interpolated perpendicular through P. This avoids the gaps in station that
 	// a nearest-segment projection produces on the inside of a climbing bend.
-	static void Patch(const FCountyEdge& Road, int32 Span, FVector P, double Pavement, bool bTown,
+	void Patch(const FCountyEdge& Road, int32 Span, FVector P, double Pavement, bool bTown,
 		double Roughness, double& Height, double& Grip, EWheelSurface& Surface)
 	{
 		const auto& Knots=Road.Samples;
