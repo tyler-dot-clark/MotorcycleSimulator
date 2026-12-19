@@ -224,6 +224,8 @@ foreach ($hz in 30,60,120) { .\Tools\VerifyManual.ps1 -WheelRide -Rate $hz }
 
 ## Manual ride and audio
 
+Audio V2 uses the Editor only. Preserve earlier automation outputs, then use Tools/VerifyManual.ps1 -Rate 60 -AudioV2 -CompareSession <identifier> with a prepared private bank and unused output names. Require the unchanged startup and bypass probes, six measurable gain effects, bounded maximum mix, load sweeps every 250 RPM, sustained limiter audio, a real shift, overrun and clutch return. Compare the same 60 Hz command history on both voices. Inspect onset, wrap steps, changes in loudness and repeated pulses by ear. Run Tools/VerifyExperience.ps1 -HD -AudioV2Session <identifier> to test menu navigation, separate test settings, cancellation, reset and reload. Verify the preview shortcut separately with muted CountyTest. Preserve originals and check the default and previous preview independently.
+
 For a private Editor comparison, preserve automation audio and run Tools/VerifyManual.ps1 -Rate 60 before repeating with -CompareSession and a prepared local session name. Use fresh output paths. Require unchanged standard exports, identical ignition, nonzero sample contribution in range, signed torque reversal at lift and return to the original voice when disconnected. Check the common trace, loudness, peaks, seams and level-matched renders. Muted replay tests loading only. Never package review files.
 
 Run serially after building the Development Editor. All profile fixtures and recordings stay under Saved.

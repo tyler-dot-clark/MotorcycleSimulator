@@ -5,6 +5,7 @@ param(
     [switch]$WheelRide,
     [switch]$BalanceRide,
     [switch]$Lap,
+    [switch]$AudioV2,
     [ValidatePattern('^[A-Za-z0-9_-]{1,64}$')][string]$CompareSession,
     [string]$Engine = $env:UE59_ROOT
 )
@@ -28,6 +29,10 @@ $extra = if ($Views -or $Mixer) {
     '-benchmark',"-fps=$Rate",'-nullrhi','-nosound'
 }
 if ($Mixer -and !$Views) { $extra += '-NoCaptures' }
+if ($AudioV2) {
+    if (!$CompareSession) { throw 'Specify the private comparison session' }
+    $extra += '-MT07AudioV2'
+}
 if ($CompareSession) {
     if ($Views -or $Mixer -or $Lap -or $Rate -ne 60) { throw 'Comparison requires the fixed 60 Hz manual replay' }
     $extra += '-MT07Compare', "-MT07Session=$CompareSession"

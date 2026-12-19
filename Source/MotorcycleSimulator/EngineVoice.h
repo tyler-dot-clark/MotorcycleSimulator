@@ -28,7 +28,7 @@ class UEngineVoice final : public UActorComponent
 public:
 	// Rpm from the last completed step, throttle and volume 0..1, load -1 (overrun) to +1.
 	void UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
-		bool bCut = false, uint32 CutSerial = 0);
+		bool bCut = false, uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f);
 	int32 RenderCount() const;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 

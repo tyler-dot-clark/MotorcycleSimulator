@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AudioV2Settings.h"
 #include "CountyGraphics.h"
 #include "CountyMap.h"
 #include "Engine/GameViewportClient.h"
@@ -211,8 +212,45 @@ struct FExperienceMenuTest
 		}
 		case 16:
 			Shot(TEXT("Ride21Audio"));
+#if WITH_EDITOR
+			if(FAudioV2Settings::IsPreview()) break;
+#endif
+			Step+=2;
 			break;
+#if WITH_EDITOR
 		case 17:
+			{
+				const auto Original=P;
+				Tap(Down,3); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("preview mix defaults"));
+				Tap(Down); Tap(A);
+				Check(!FAudioV2Settings::Get().bEnabled,TEXT("original voice"));
+				Tap(Left);
+				Check(FAudioV2Settings::Get().bEnabled,TEXT("preview voice"));
+				FAudioV2Settings Expected;
+				for(const auto& Channel:AudioV2Menu::Channels)
+				{
+					Tap(Down); Tap(Left);
+					Expected.*Channel.Member=.95f;
+					Check(FAudioV2Settings::Get()==Expected,Channel.Label);
+				}
+				Tap(Down); Tap(A); Tap(B);
+				Check(FAudioV2Settings::Get()==Expected,TEXT("cancel preview reset"));
+				Tap(A); Tap(Right); Tap(A);
+				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("confirm preview reset"));
+				Tap(Down,2); Tap(Right);
+				Check(Paused(1) && P==Original && FMath::IsNearlyEqual(FAudioV2Settings::Get().Exhaust,1.05f),
+					TEXT("preview edits separate from user profile"));
+				break;
+			}
+		case 18:
+			Shot(TEXT("Ride21AudioV2"));
+			break;
+#endif
+		case 19:
+#if WITH_EDITOR
+			if(FAudioV2Settings::IsPreview()) { Tap(B); Check(Paused(3),TEXT("return from engine mix")); }
+#endif
 			Tap(B); Check(Paused(7),TEXT("return from audio"));
 			Tap(Up,4); Tap(A); Tap(A);
 			Check(Paused(3),TEXT("return home defaults to cancel"));
@@ -220,15 +258,15 @@ struct FExperienceMenuTest
 			Tap(Up); Tap(A);
 			Check(E.Screen==EScreen::Ride,TEXT("first recovery resumes"));
 			break;
-		case 18:
+		case 20:
 			Check(Bike.GetResetCount()==BeforeReset+1,TEXT("first recovery executed once"));
 			Tap(Start); Tap(Down,2); Tap(A);
 			break;
-		case 19:
+		case 21:
 			Check(Bike.GetResetCount()==BeforeReset+2,TEXT("second recovery executed once"));
 			Tap(Start); Tap(Down,3); Tap(A); Tap(Right); Tap(A);
 			break;
-		case 20:
+		case 22:
 		{
 			Check(Bike.GetResetCount()==BeforeReset+3 && Bike.GetActorLocation().Equals(FCounty::Get().Spawn(0,25.).GetLocation(),5.),TEXT("confirmed home reset"));
 			Check(Bike.CameraIndex()==0 && E.Screen==EScreen::Ride,TEXT("helmet ride restored"));

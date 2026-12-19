@@ -24,8 +24,8 @@ struct FRideMenu
 	int32 GetSelection() const { return Selected; }
 
 private:
-	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout };
-	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap };
+	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout, EngineMix };
+	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix };
 	EPage Page=EPage::Main;
 	EPrompt Prompt=EPrompt::None;
 	int32 Selected=0;
@@ -38,6 +38,7 @@ private:
 	float Scale=1.f, Left=0.f, Top=0.f;
 
 	int32 Count() const;
+	bool CanAdjust(int32 Row) const;
 	int32 Hit(FVector2D Mouse) const;
 	void Adjust(ARiderController& PC, int32 Direction);
 	ERideChoice Select(ARiderController& PC);

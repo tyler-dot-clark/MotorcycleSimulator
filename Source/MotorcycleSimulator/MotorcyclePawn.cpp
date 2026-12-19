@@ -345,7 +345,8 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 			const auto& Mix=Rider->Experience->Settings;
 			Gain*=Mix.Master*Mix.Motor;
 		}
-		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial);
+		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial,
+			Gear, Controls.bValid ? Controls.Clutch : 0.f);
 	}
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);

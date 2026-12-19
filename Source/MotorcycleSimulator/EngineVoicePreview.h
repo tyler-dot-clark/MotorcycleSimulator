@@ -11,7 +11,7 @@ namespace EngineVoice
 {
 	struct FPreviewBank
 	{
-		static constexpr int32 MaxLoops = 6;
+		static constexpr int32 MaxLoops = 24;
 		struct FLoop
 		{
 			FRecording Samples;
@@ -41,6 +41,7 @@ namespace EngineVoice
 			}
 		};
 		TArray<FLoop> Loops;
+		FLoop Shift{}, Lever{};
 
 		// Called once on the game thread before publishing the feed. Never accept arbitrary paths.
 		bool Load(FString& Folder)
@@ -53,10 +54,11 @@ namespace EngineVoice
 					!(C >= 'A' && C <= 'Z') && C != '-' && C != '_') return false;
 			Folder = FPaths::ProjectSavedDir() / TEXT("EngineAudio/Review") / Session;
 			const FString Bank = Folder / TEXT("Bank");
-			const FString Manifest = Bank / TEXT("manifest.csv");
+			const bool bV2 = FParse::Param(FCommandLine::Get(), TEXT("MT07AudioV2"));
+			const FString Manifest = Bank / (bV2 ? TEXT("v2.csv") : TEXT("manifest.csv"));
 			TArray<FString> Rows;
 			if (IFileManager::Get().FileSize(*Manifest) > 4096 ||
-				!FFileHelper::LoadFileToStringArray(Rows, *Manifest) || Rows.IsEmpty() || Rows.Num() > MaxLoops) return false;
+				!FFileHelper::LoadFileToStringArray(Rows, *Manifest) || Rows.IsEmpty() || Rows.Num() > (bV2 ? MaxLoops : 6)) return false;
 			TArray<FLoop> Pending;
 			uint32 Used = 0;
 			for (const FString& Row : Rows)
@@ -66,16 +68,17 @@ namespace EngineVoice
 				if (Row.ParseIntoArray(Columns, TEXT(","), false) != 4) return false;
 				for (const FString& Field : Columns) if (!Field.IsNumeric()) return false;
 				const int32 Slot = FCString::Atoi(*Columns[0]);
-				if (Columns[0].Len() != 1 || Slot < 1 || Slot > MaxLoops || (Used & (1u << Slot))) return false;
+				if (Slot < 1 || Slot > (bV2 ? MaxLoops : 6) || Columns[0] != FString::FromInt(Slot) || (Used & (1u << Slot))) return false;
 				Used |= 1u << Slot;
 				FLoop& Loop = Pending.AddDefaulted_GetRef();
 				Loop.Rpm = FCString::Atof(*Columns[1]);
 				Loop.Load = FCString::Atof(*Columns[2]);
 				Loop.Gain = FCString::Atof(*Columns[3]);
-				if (!(Loop.Rpm >= 2400.f && Loop.Rpm <= 8500.f && FMath::Abs(Loop.Load) <= 1.f &&
+				if (!(Loop.Rpm >= (bV2 ? 1700.f : 2400.f) && Loop.Rpm <= (bV2 ? 10800.f : 8500.f) && FMath::Abs(Loop.Load) <= 1.f &&
 					Loop.Gain > 0.f && Loop.Gain <= 4.f) ||
 					!Loop.ReadPCM(Bank / (Columns[0] + TEXT(".wav")))) return false;
 			}
+			if (bV2 && (!Shift.ReadPCM(Bank / TEXT("Shift.wav")) || !Lever.ReadPCM(Bank / TEXT("Lever.wav")))) return false;
 			Loops = MoveTemp(Pending);
 			return true;
 		}

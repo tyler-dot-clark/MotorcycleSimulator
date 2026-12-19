@@ -1,5 +1,15 @@
 # Development log
 
+## Local MT-07 Audio V2 · full-range listening preview
+
+Separate Development Editor preview on the local listening branch. Original launchers, package, wind removal, simulation inputs and dynamics retained. The private bank uses seven pull loops, six overrun loops, six unloaded loops, one light-drive approximation and two isolated mechanical events. Retained the original startup, idle and shutdown. Replaced two noisy upper overrun candidates during audition. After listening to the first 18-loop render, added low unloaded and higher overrun material and refined light-drive sensitivity and high-RPM balance. RPM, load and timbre are provisional. Steady notes can repeat, and high-RPM overrun near the limiter relies on synthesis.
+
+Build.bat MotorcycleSimulatorEditor Win64 Development -WaitMutex succeeded in 11 incremental actions plus four after refinement. Existing Fab dependency and newer MSVC warnings, unavailable non-Windows SDKs. Tools/VerifyManual.ps1 -Rate 60 passed on the default path, with -AudioV2 -CompareSession and separately with a copy of the prior preview bank. Each reported 1,858 samples in two cycles with no failures or losses. Preserved automation audio before reruns. Standard regression WAVs and both previous unadjusted preview renders retained their hashes. Original ZIP and startup WAV hashes also unchanged.
+
+Final A/B used a single ideal-road manual drivetrain, 120 Hz simulation and 60 Hz updates to the actual voice generators. Each exported 1,246,400 mono frames at 48 kHz. Startup, idle, kill and bypass comparisons passed before listening adjustments. Peak 10,009.8 RPM with 11 cuts and 50 cut frames, minimum cut-frame RMS 0.150. Six individual gain probes changed RMS by 0.0139–0.1276. Separate neutral, drive and overrun probes exercised 2,500 through 10,000 RPM in 250 RPM increments. Recorded contribution required through 9,200 for overrun and through 10,000 otherwise. Matched listening copies measured −20.0 LUFS each and −7.5 / −7.7 dBTP using fixed gain and short file-edge fades. Checked loop seams and listened to the exports. Muted local browser test decoded both tracks, switched and sought to the limiter.
+
+Tools/VerifyExperience.ps1 -HD -AudioV2Session passed the 58 menu checks and reported 28 first-pass and 471 reload checks. Inspected the 1080p menu and confirmed a separate test exhaust value of 105% persisted. Offscreen muted CountyTest with the preview shortcut arguments loaded the private recording and 20 loops and passed. These runtime checks verify loading and automated controls. Physical controller and live-speaker listening were not tested. No full suite, packaging, uploads or publication. Keep all source media, cues, settings, shortcut and listening outputs local.
+
 ## MT-07 listening experiment · private Editor preview
 
 Local listening work after Sprint 23. The default ride, wind removal, player settings, normal launchers and package remain unchanged. Personal media, sample banks, analyses, comparison renders, traces and the separate shortcut stay in ignored storage. Original archive and four-second voice hashes rechecked unchanged.

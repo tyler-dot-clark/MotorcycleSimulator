@@ -1,5 +1,6 @@
 #include "RideMenu.h"
 
+#include "AudioV2Settings.h"
 #include "CanvasItem.h"
 #include "CountyGraphics.h"
 #include "Engine/Canvas.h"
@@ -146,15 +147,35 @@ int32 FRideMenu::Count() const
 	case EPage::Bike: return UE_ARRAY_COUNT(BikeOptions);
 	case EPage::Controls: return UE_ARRAY_COUNT(Controls)+2;
 	case EPage::Graphics: return UE_ARRAY_COUNT(Display);
-	case EPage::Audio: return UE_ARRAY_COUNT(Mix);
+	case EPage::Audio:
+#if WITH_EDITOR
+		if(FAudioV2Settings::IsPreview()) return UE_ARRAY_COUNT(Mix)+1;
+#endif
+		return UE_ARRAY_COUNT(Mix);
+	case EPage::EngineMix:
+#if WITH_EDITOR
+		return AudioV2Menu::ResetRow+1;
+#else
+		return 0;
+#endif
 	case EPage::Layout: return UE_ARRAY_COUNT(Action);
 	}
 	return 0;
 }
 
+bool FRideMenu::CanAdjust(int32 Row) const
+{
+	using namespace RideMenuUI;
+	if(Page==EPage::Audio) return Row<int32(UE_ARRAY_COUNT(Mix));
+	if(Page==EPage::Controls) return Row<int32(UE_ARRAY_COUNT(Controls));
+	if(Page==EPage::EngineMix) return Row<Count()-1;
+	return Page==EPage::Bike || Page==EPage::Graphics;
+}
+
 void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 {
 	using namespace RideMenuUI;
+	if(!CanAdjust(Selected)) return;
 	auto& P=PC.Experience->Settings;
 	if(Page==EPage::Bike)
 	{
@@ -180,7 +201,20 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 		}
 		if(G!=CountyGraphics::Current() && !CountyGraphics::Apply(G)) Error=TEXT("Could not save these graphics settings.");
 	}
-	else if(Page==EPage::Audio || (Page==EPage::Controls && Selected<8))
+#if WITH_EDITOR
+	else if(Page==EPage::EngineMix)
+	{
+		auto Next=FAudioV2Settings::Get();
+		if(!Selected) Next.bEnabled=!Next.bEnabled;
+		else
+		{
+			float& V=Next.*AudioV2Menu::Channels[Selected-1].Member;
+			V=FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.f;
+		}
+		if(!Next.Save()) Error=TEXT("Could not save the preview mix. Previous values retained.");
+	}
+#endif
+	else if(Page==EPage::Audio || Page==EPage::Controls)
 	{
 		const auto& L=Page==EPage::Audio ? Mix[Selected] : Controls[Selected];
 		if(!L.Member) P.bInvert=!P.bInvert;
@@ -203,6 +237,11 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		case EPrompt::Title: return ERideChoice::Title;
 		case EPrompt::Exit: return ERideChoice::Exit;
 		case EPrompt::Restore: P.ResetControls(); break;
+#if WITH_EDITOR
+		case EPrompt::RestoreMix:
+			if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the preview mix.");
+			break;
+#endif
 		case EPrompt::Swap:
 			if(P.Buttons.IsValidIndex(SwapIndex)) P.Buttons.Swap(Selected,SwapIndex);
 			break;
@@ -232,6 +271,14 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		Selected=0;
 	}
 	else if(Page==EPage::Controls && Selected==9) Prompt=EPrompt::Restore;
+#if WITH_EDITOR
+	else if(Page==EPage::Audio && Selected==UE_ARRAY_COUNT(RideMenuUI::Mix))
+	{
+		Page=EPage::EngineMix;
+		Selected=0;
+	}
+	else if(Page==EPage::EngineMix && Selected==AudioV2Menu::ResetRow) Prompt=EPrompt::RestoreMix;
+#endif
 	else if(Page==EPage::Layout) bBinding=true;
 	else Adjust(PC,1);
 	return ERideChoice::None;
@@ -273,8 +320,7 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 			else
 			{
 				Selected=I;
-				if((X-Left)/Scale<540 && (Page==EPage::Bike || Page==EPage::Graphics || Page==EPage::Audio ||
-					(Page==EPage::Controls && I<8))) K=EKeys::Left;
+				if((X-Left)/Scale<540 && CanAdjust(I)) K=EKeys::Left;
 			}
 			if(K!=EKeys::Left) K=EKeys::Enter;
 		}
@@ -300,6 +346,7 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		if(Prompt!=EPrompt::None) { Prompt=EPrompt::None; bConfirm=false; }
 		else if(Page==EPage::Main) return ERideChoice::Resume;
 		else if(Page==EPage::Layout) { Page=EPage::Controls; Selected=8; }
+		else if(Page==EPage::EngineMix) { Page=EPage::Audio; Selected=UE_ARRAY_COUNT(Mix); }
 		else
 		{
 			Selected=Page==EPage::Bike ? 4 : Page==EPage::Controls ? 5 : Page==EPage::Graphics ? 6 : 7;
@@ -386,7 +433,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	Box(141,78,5,5,Amber);
 	Text(TEXT("FLINT COUNTY     /     MT-07"),186,94,13,Mint,true);
 	static constexpr const TCHAR* Headers[]={TEXT("Ride paused"),TEXT("Motorcycle settings"),TEXT("Controls"),
-		TEXT("Display & graphics"),TEXT("Audio"),TEXT("Button layout")};
+		TEXT("Display & graphics"),TEXT("Audio"),TEXT("Button layout"),TEXT("Engine mix")};
 	Text(Headers[static_cast<int32>(Page)],109,148,31,Ice,true);
 	Box(104,185,548,1,Rule);
 	const float Pulse=1.f-FMath::Clamp(static_cast<float>(Now-Changed)/.17f,0.f,1.f);
@@ -407,6 +454,38 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 		else if(Page==EPage::Controls && I>=8)
 			Label=I==8 ? TEXT("Button layout") : TEXT("Restore default controls");
+#if WITH_EDITOR
+		else if(Page==EPage::Audio && I==UE_ARRAY_COUNT(Mix))
+		{
+			Label=TEXT("Engine mix (V2)");
+			Help=TEXT("Compare the original voice and your custom mix.");
+		}
+		else if(Page==EPage::EngineMix)
+		{
+			const auto& Settings=FAudioV2Settings::Get();
+			bAdjust=CanAdjust(I);
+			if(I==0)
+			{
+				Label=TEXT("Engine sound");
+				Option=Settings.bEnabled ? TEXT("Audio V2") : TEXT("Original");
+				Help=TEXT("Switch voices while keeping your mix settings.");
+			}
+			else if(I==AudioV2Menu::ResetRow)
+			{
+				Label=TEXT("Restore default mix");
+				Help=TEXT("Enable Audio V2 and reset its six gains to 100%.");
+			}
+			else
+			{
+				const auto& Channel=AudioV2Menu::Channels[I-1];
+				Label=Channel.Label;
+				Help=Channel.Help;
+				const float V=Settings.*Channel.Member;
+				Option=FString::Printf(TEXT("%.0f%%"),V*100.f);
+				Fraction=V*.5f;
+			}
+		}
+#endif
 		else if(Page==EPage::Controls || Page==EPage::Audio)
 		{
 			bAdjust=true;
@@ -470,7 +549,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	Text(Page==EPage::Main ? TEXT("Resume") : bBinding ? TEXT("Cancel") : TEXT("Back"),179,799,14,Ice);
 	if(!bBinding)
 	{
-		const bool bEdit=Page!=EPage::Main && Page!=EPage::Layout && !(Page==EPage::Controls && Selected>=8);
+		const bool bEdit=CanAdjust(Selected);
 		Chip(bEdit ? (bPad ? TEXT("D-pad") : TEXT("<  >")) : (bPad ? TEXT("A") : TEXT("Enter")),319,799,72);
 		Text(bEdit ? TEXT("Adjust") : Page==EPage::Layout ? TEXT("Reassign") : TEXT("Select"),404,799,14,Ice);
 	}
@@ -519,8 +598,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	{
 		Box(850,304,680,292,Panel);
 		Box(850,304,94,4,Amber);
-		Text(Title,890,354,15,Amber,true);
-		Text(Value,890,411,32,Ice,true);
+		Text(Value.IsEmpty() ? TEXT("AUDIO V2") : Title,890,354,15,Amber,true);
+		Text(Value.IsEmpty() ? Title : Value,890,411,32,Ice,true);
 		if(Fill>=0)
 		{
 			Box(890,466,600,5,Rule);
@@ -529,6 +608,11 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		Text(Detail,890,508,15,Ice);
 		Text(Page==EPage::Bike ? TEXT("Fine-tune your motorcycle with F2 while riding.") :
 			Page==EPage::Graphics ? TEXT("More graphics options are available with F5 while riding.") :
+#if WITH_EDITOR
+			Page==EPage::EngineMix ? (FAudioV2Settings::Get().bEnabled ?
+				TEXT("Auto-saved locally. Resume to hear your mix.") :
+				TEXT("Original voice selected. Enable Audio V2 to hear edits.")) :
+#endif
 			TEXT("Volume changes apply across rides."),890,552,13,Dim);
 	}
 	if(bLost || !Error.IsEmpty())
@@ -553,6 +637,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Question=TEXT("Exit Flint County?"); Help=TEXT("End this ride and close the simulator."); Confirm=TEXT("Exit game"); break;
 		case EPrompt::Restore:
 			Question=TEXT("Restore controls?"); Help=TEXT("Replace all gamepad settings and button assignments."); Confirm=TEXT("Restore"); break;
+		case EPrompt::RestoreMix:
+			Question=TEXT("Restore default mix?"); Help=TEXT("Enable Audio V2 and reset its six gains to 100%."); Confirm=TEXT("Restore"); break;
 		case EPrompt::Swap:
 			Question=TEXT("Swap two buttons?");
 			Help=FString::Printf(TEXT("%s  %s     /     %s  %s"),Button(P.Buttons[SwapIndex]),Action[Selected],Button(P.Buttons[Selected]),Action[SwapIndex]);
