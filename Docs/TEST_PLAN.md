@@ -2,6 +2,8 @@
 
 ## Live crashes · Sprint 23
 
+For cockpit regression run the [Hurricane Creek capture](DEVELOPMENT_LOG.md#2026-12-19--sprint-23-follow-up--cockpit-trails-and-wind) with -LiveCockpit, -LiveShots and an active mixer. Compare the moving mirrors, stalks, display, levers and tank against the stationary reference. The title and settled ride must have zero active wind loops. Listen separately for menu cues, ignition and engine playback on the personal profile.
+
 After building Development Editor, run `Tools\VerifyLive.ps1 -Shots`. For the standalone use `Tools\VerifyLive.ps1 -Windows .\Packaged\<stamp>\Windows -Rate 60 -Shots`. Use one Unreal process at a time. Each invocation creates isolated user directories under `Saved/Automation/QA23`. Preserve local screenshots and QA logs outside Git.
 
 The game replays matched approaches on Winchester Pike at 30, 60 and 120 fixed game frames/s, using a 30 Hz steering controller and the real 120 Hz pawn. The initial speed, tip, airborne heave and bank setup are fixture inputs. It checks three seconds of two-wheel grass travel, deliberate return, grip loss, a moving slide and ten seconds of supported rest. Then it exercises standing and moving tips, pause, held RT and Y recovery, barrier angles, separation and landing, four bridge crossings, a mountain bank, water, held R, emergency kill, map travel, disconnect, reconnect, orbit, world bounds and acquisition of a different road. Compare equal step numbers and allow 0.02 m per coordinate or supported distance and 0.02 m/s peak impact for floating-point and contact iteration differences. These cadences do not measure wall performance. Run the Full regression profile separately.

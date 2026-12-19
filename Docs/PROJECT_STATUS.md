@@ -6,7 +6,7 @@
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Ready for local playtesting. Full passed 25/25 on 74def7d. The 30/60/120 game cadences agreed across 62 samples. Windows Development 20261219-132620-250 passed the 60 Hz crash, controller, lighting and travel replays. [Evidence and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Local Windows Development 20261219-135910-460 includes the cockpit motion fix and removes generated wind. The 66 mph Hurricane Creek camera check and 60 Hz live-motion replay passed on 06866af. Full passed 25/25 on 74def7d before the follow-up. [Evidence and limitations](DEVELOPMENT_LOG.md).
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of recovery, orbit, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 

@@ -9,7 +9,7 @@
 3. Keep view controls, lighting, kill, neutral gating, map, pause and approved recovery working. Reject off-road, airborne or crash credit. Show recovery only when needed.
 4. Compare deterministic runs at 30/60/120, capture actual gameplay, exercise menus and six recovery cases, cross all bridges, run Full on final source and check 1080p High pacing. Verify packaged Windows gameplay, launchers and private audio. No public push or automatic publication.
 
-**Verification** — Ready for local playtesting. Full passed 25/25 on 74def7d. The 30/60/120 game cadences agreed across 62 samples. Windows Development 20261219-132620-250 passed the 60 Hz crash, controller, lighting and travel replays. [Evidence and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Local Windows Development 20261219-135910-460 includes the cockpit motion fix and removes generated wind. The 66 mph Hurricane Creek camera check and 60 Hz live-motion replay passed on 06866af. Full passed 25/25 on 74def7d before the follow-up. [Evidence and limitations](DEVELOPMENT_LOG.md).
 
 ## Two rides to try
 
