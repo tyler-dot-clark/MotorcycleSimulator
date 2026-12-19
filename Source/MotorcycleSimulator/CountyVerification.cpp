@@ -48,6 +48,9 @@ namespace CountyTest
 		double Clock=0., LastFrame=0., Worst=0.;
 		float NormalPull=0.f;
 		bool bPitchView=FParse::Param(FCommandLine::Get(),TEXT("PitchView"));
+		// Camera and terrain sequences also pass through phase 43.
+		// Only a pitch capture or the completed controls exercise enters this replay.
+		bool bPitchRun=bPitchView;
 		double PeakGap=0., ReleaseTime=0.;
 		bool bCaptured=false;
 		TArray<double> Frames;
@@ -149,9 +152,8 @@ namespace CountyTest
 				return;
 			}
 			if (bTerrainViews && ++TerrainFrames<4) return;
-			const bool PitchRun=bPitchView || Phase>=43;
-			if (!PitchRun && (!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : bTerrainViews ? TerrainWait : .33)) return;
-			if (PitchRun && Phase==0 && Time<2.) return;
+			if (!bPitchRun && (!bProfile || Phase==0) && Time<(Phase==0 ? 2. : bViews ? 1.25 : bTerrainViews ? TerrainWait : .33)) return;
+			if (bPitchRun && Phase==0 && Time<2.) return;
 			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesBalance() || !PC->GetCountyMap())
 				return Finish(TEXT("map or possession"));
 			auto Key=[&](FKey K,bool bDown)
@@ -235,7 +237,7 @@ namespace CountyTest
 			const auto Pos=Bike->CountyPosition();
 			// Actual keyboard path, including first gear launch, upshift and
 			// a rapid second-gear release on the store straight. No pose injection.
-			if (PitchRun)
+			if (bPitchRun)
 			{
 				if (Time>12. || Ride.IsBlocked() || Ride.IsFallen() || !Ride.UsesCoupled())
 					return Finish(TEXT("pitch replay timeout, impact or fall"));
@@ -565,6 +567,7 @@ namespace CountyTest
 			{
 				Key(EKeys::S,false);
 				if (Ride.GetSpeedKmh()!=0. || Pos.D>=121.) return Finish(TEXT("rollback rear brake catch"));
+				bPitchRun=true;
 				UE_LOG(LogTemp,Display,TEXT("CountyTest controls19 normal=%.3f U/J X Z rollbackM=%.3f caught"),NormalPull,121.-Pos.D);
 			}
 			Time=0.; ++Phase;
