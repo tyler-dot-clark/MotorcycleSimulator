@@ -1,4 +1,5 @@
 #include "AssistedRide.h"
+#include "CountyContact.h"
 #include "FlintScene.h"
 
 #include "Components/BoxComponent.h"
@@ -11,6 +12,7 @@ UAssistedRide::UAssistedRide()
 		!FParse::Param(FCommandLine::Get(), TEXT("EngineBench"));
 	Manual.bUseWheels = bManual && FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 	Manual.bUseBalance = UsesWheels() && FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
+	Manual.bRoadModel = UsesBalance() && County::Enabled() && !FParse::Param(FCommandLine::Get(), TEXT("ClassicDynamics"));
 	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
@@ -114,6 +116,12 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				};
 				Manual.Contact.Front = Supported(Center + Offset);
 				Manual.Contact.Rear = Supported(Center - Offset);
+				if (UsesRoadModel() && bCounty)
+				{
+					Manual.Contact.Roughness = Manual.WheelSetup.Roughness;
+					CountyContact::Sample(CountyPose,Center*.01 - FVector(0,0,.96),
+						Bike->GetActorForwardVector(),Manual.Contact);
+				}
 				if (!UsesBalance()) Manual.Contact.YawDemand = Steering.Step(Commands.Steer, Speed, TurnRadius, YawLimit);
 			}
 			const TConstArrayView<ERiderEvent> Edges = Index == 0 && Events ?

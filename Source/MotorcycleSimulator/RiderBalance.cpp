@@ -14,16 +14,26 @@ namespace RiderBalance
 		return End.bContact ? FMath::Sqrt(FMath::Max(0., End.BudgetN*End.BudgetN - End.LongN*End.LongN)) : 0.;
 	}
 
-	void Lateral(FWheelEnd& End, double NominalLoad, double Coefficient, double Available)
+	void Lateral(FWheelEnd& End, double NominalLoad, double Coefficient, double Available, bool bRoadModel)
 	{
 		// Separate cornering stiffness at static sag from the instantaneous grip ceiling.
 		// Scaling both by pitch transfer created a yaw impulse even at small slip angles.
-		End.LateralN = FMath::Clamp(NominalLoad * Coefficient, -Available, Available);
+		const double Demand = NominalLoad * Coefficient;
+		End.LateralN = FMath::Clamp(Demand, -Available, Available);
+		if (bRoadModel && Available > 0.)
+		{
+			// Round the knee with a quadratic matching the linear and flat slopes.
+			// Re-evaluate the friction circle immediately even while the tire deforms.
+			const double Width = .15*Available;
+			const double Excess = FMath::Abs(Demand)-Available;
+			if (FMath::Abs(Excess) < Width)
+				End.LateralN = FMath::Sign(Demand)*(Available-FMath::Square(Width-Excess)/(4.*Width));
+		}
 		End.Usage = End.BudgetN > 0. ? FMath::Min(1., FMath::Sqrt(
 			End.LongN*End.LongN + End.LateralN*End.LateralN) / End.BudgetN) : 0.;
 	}
 
-	void Steer(FBalanceState& S, double Parking, double Blend, double Reference, double Aid, double Skid)
+	void Steer(FBalanceState& S, double Parking, double Blend, double Reference, double Aid, double Skid, double Inertia)
 	{
 		// Virtual rider asks for opposite steer on entry and steers into the lean to catch it.
 		// This is a bar servo only. No chassis state is assigned to its reference.
@@ -33,8 +43,10 @@ namespace RiderBalance
 		const double Desired = FMath::Lerp(Parking, FMath::Clamp(Road,-.31,.31), Blend);
 		const double Passive = -20.*S.BarRad - 2.*S.BarRate;
 		const double Servo = 160.*(Desired-S.BarRad) - 8.*S.BarRate;
-		S.AssistNm = Aid * FMath::Clamp(Servo - Passive - S.RiderNm, -36., 36.);
-		S.BarRate += Dt*(S.RiderNm + Passive + S.AssistNm)/.14;
+		// At full assist the virtual rider anticipates most contact feedback.
+		// Measured angles bypass this entire torque solve.
+		S.AssistNm = Aid * FMath::Clamp(Servo - Passive - S.RiderNm - .925*S.TrailNm, -36., 36.);
+		S.BarRate += Dt*(S.RiderNm + Passive + S.AssistNm + S.TrailNm)/Inertia;
 		S.BarRad += Dt*S.BarRate;
 		if (FMath::Abs(S.BarRad) >= Stop)
 		{
@@ -91,8 +103,20 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 	const bool bGround = W.Front.bContact || W.Rear.bContact;
 	S.AirSteps = bGround ? 0 : S.AirSteps+1;
 	const double Aid = bGround ? Setup.BalanceAssist : 0.;
+	// Integrate the rolling relaxation equation exactly for constant slip.
+	// Below 8 m/s bound the time constant so side force unwinds near rest.
+	const double Gain = W.bRoadModel ? 1.-FMath::Exp(-Dt*FMath::Max(V,8.)/Setup.RelaxationM) : 1.;
+	const double Inertia = W.bRoadModel ? Setup.SteeringInertia : .14;
+	const double Trail = W.bRoadModel && W.Front.bContact ? Setup.TrailM *
+		FMath::Cos(FMath::DegreesToRadians(double(Setup.RakeDeg))) * FMath::SmoothStep(.05,2.,V) : 0.;
 	for (int32 I=0; I<Substeps; ++I)
 	{
+		// Resolve the last side force and current normal load perpendicular to
+		// the leaned wheel. A balanced turn largely cancels these two moments.
+		const double Cos = FMath::Cos(S.RollRad);
+		const double Sin = FMath::Sin(S.RollRad);
+		const double SideN = FMath::Clamp(W.Front.LateralN,-Front,Front);
+		S.TrailNm = FMath::Clamp(Trail*(W.Front.LoadN*Sin-SideN*Cos),-15.,15.);
 		if (!S.bMeasured)
 		{
 			// Ease the bars toward the slide as the rear tire starts to saturate.
@@ -103,15 +127,26 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 			const double Excess = FMath::Abs(Slip)-RearThreshold;
 			const double Skid = Excess <= -Width ? 0. : Excess >= Width ? Excess :
 				FMath::Square(Excess+Width)/(4.*Width);
-			Steer(S,Parking,Blend,Reference,Aid,Slip < 0. ? -Skid : Skid);
+			Steer(S,Parking,Blend,Reference,Aid,Slip < 0. ? -Skid : Skid,Inertia);
 		}
 
 		// Single-track small-angle slip. Fade steering and camber near rest.
-		S.FrontSlipRad = (V*S.BarRad - S.SideMps - A*S.YawRate)/Reference;
-		S.RearSlipRad = (B*S.YawRate - S.SideMps)/Reference;
+		const double FrontSlip = (V*S.BarRad - S.SideMps - A*S.YawRate)/Reference;
+		const double RearSlip = (B*S.YawRate - S.SideMps)/Reference;
+		if (W.bRoadModel)
+		{
+			// Discard patch memory on separation. Recontact builds force from zero.
+			S.FrontSlipRad = W.Front.bContact && V>=.05 ? FMath::Lerp(S.FrontSlipRad,FrontSlip,Gain) : 0.;
+			S.RearSlipRad = W.Rear.bContact && V>=.05 ? FMath::Lerp(S.RearSlipRad,RearSlip,Gain) : 0.;
+		}
+		else
+		{
+			S.FrontSlipRad = FrontSlip;
+			S.RearSlipRad = RearSlip;
+		}
 		const double Camber = .3*S.RollRad*V/Reference;
-		Lateral(W.Front, FrontStatic, Setup.Cornering*S.FrontSlipRad + Camber, Front);
-		Lateral(W.Rear, RearStatic, Setup.Cornering*S.RearSlipRad + Camber, Rear);
+		Lateral(W.Front, FrontStatic, Setup.Cornering*S.FrontSlipRad + Camber, Front, W.bRoadModel);
+		Lateral(W.Rear, RearStatic, Setup.Cornering*S.RearSlipRad + Camber, Rear, W.bRoadModel);
 		const double Ay = (W.Front.LateralN + W.Rear.LateralN)/Mass;
 		const double SideAccel = Ay - V*S.YawRate;
 		S.SideMps += Dt*SideAccel;
@@ -120,12 +155,11 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 
 		// Artificial balance at walking speed and partial sideslip compensation on road.
 		// A measured angle has no road-speed target lean or steering torque assistance.
-		const double Cos = FMath::Cos(S.RollRad);
 		const double Error = S.TargetRollRad - S.RollRad;
 		const double Feet = 48.*Error - 12.*S.RollRate;
 		const double Body = .6*SideAccel*Cos - 3.*S.RollRate + (S.bMeasured ? 0. : 11.*Error);
 		S.SupportNm = Aid*RollInertia*FMath::Clamp(FMath::Lerp(Feet,Body,Blend),-16.,16.);
-		const double Moment = bGround ? Mass*H*(G*FMath::Sin(S.RollRad)-Ay*Cos) : 0.;
+		const double Moment = bGround ? Mass*H*(G*Sin-Ay*Cos) : 0.;
 		S.RollRate += Dt*((Moment+S.SupportNm)/RollInertia - Setup.RollDamping*S.RollRate);
 		S.RollRad += Dt*S.RollRate;
 		if (FMath::Abs(S.RollRad) >= Fall || S.AirSteps >= 24 || FMath::Abs(S.SideMps) > FMath::Max(2.5,.42*V))
@@ -133,7 +167,7 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 			// End of the supported, small-slip model. Latch until reset instead of extrapolating.
 			S.bFallen = true;
 			S.RollRad = FMath::Clamp(S.RollRad,-Fall,Fall);
-			S.BarRate = S.RollRate = S.SideMps = S.YawRate = S.SupportNm = S.AssistNm = 0.;
+			S.BarRate = S.RollRate = S.SideMps = S.YawRate = S.SupportNm = S.AssistNm = S.TrailNm = 0.;
 			ClearInput();
 			break;
 		}

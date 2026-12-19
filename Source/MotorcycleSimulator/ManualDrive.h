@@ -38,6 +38,7 @@ struct FManualDrive
 	FManualState State;
 	bool bUseWheels = false;
 	bool bUseBalance = false;
+	bool bRoadModel = false;
 	FRiderBalance Balance;
 	FWheelSettings WheelSetup;
 	FWheelState Wheels;

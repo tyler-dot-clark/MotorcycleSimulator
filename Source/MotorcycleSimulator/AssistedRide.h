@@ -29,7 +29,7 @@ struct FBrakeHistory
 	const FPoint& At(int32 Index) const { return Samples[(Head+1+Index) % UE_ARRAY_COUNT(Samples)]; }
 };
 
-/** Flat-course motion. Only this component moves the upright collision box. */
+/** Fixed-step motion. Only this component moves the upright collision box. */
 UCLASS()
 class MOTORCYCLESIMULATOR_API UAssistedRide : public UActorComponent
 {
@@ -41,6 +41,7 @@ public:
 	bool IsManual() const { return bManual; }
 	bool UsesWheels() const { return Manual.bUseWheels; }
 	bool UsesBalance() const { return Manual.bUseBalance; }
+	bool UsesRoadModel() const { return Manual.bRoadModel; }
 	bool IsFallen() const { return UsesBalance() && Balance().bFallen; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }

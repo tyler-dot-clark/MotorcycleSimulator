@@ -1,6 +1,7 @@
 #include "County.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "CountyContact.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "CountyMap.h"
@@ -14,6 +15,8 @@
 #include "UnrealClient.h"
 
 bool VerifyCountyGeometry(UWorld& World);
+bool VerifySteering18();
+bool VerifyRoad18();
 TFunction<int32(AMotorcyclePawn&)> MakeCountyDrive();
 
 namespace CountyTest
@@ -249,6 +252,7 @@ namespace CountyTest
 				else if (Phase==1 && Time>.6)
 				{
 					if (!Ride.Shaft().bRunning) Tap(EKeys::I);
+					if (Ride.UsesRoadModel() && FParse::Param(FCommandLine::Get(),TEXT("CountyShort"))) Tap(EKeys::F3);
 					Key(EKeys::C,true); Phase=2; Time=0.;
 				}
 				else if (Phase==2 && Time>1.)
@@ -259,6 +263,11 @@ namespace CountyTest
 				else if (Phase==3 && Time>.22)
 				{
 					if (Ride.GetGear()!=1) return Finish(TEXT("first"));
+					if (Ride.UsesRoadModel() && FParse::Param(FCommandLine::Get(),TEXT("CountyShort")))
+					{
+						if (!PC->ShowTelemetry()) return Finish(TEXT("road telemetry"));
+						FScreenshotRequest::RequestScreenshot(TEXT("CountyRoadTelemetry"),true,true);
+					}
 					Key(EKeys::C,false);
 					Phase=4; Time=0.; Worst=0.; Frames.Reset();
 					if (Pass) GEngine->Exec(World,TEXT("csvprofile start"));
@@ -350,6 +359,13 @@ namespace CountyTest
 			else if (Phase==0)
 			{
 				if (Pos.Edge!=0 || Ride.Shaft().bRunning || !VerifyCountyGeometry(*World)) return Finish(TEXT("graph"));
+				if (Ride.UsesRoadModel())
+				{
+					const bool Samples=CountyContact::Verify();
+					const bool Handling=VerifySteering18();
+					const bool Wheels=VerifyRoad18();
+					if (!Samples || !Handling || !Wheels) return Finish(TEXT("road model"));
+				}
 				Tap(EKeys::M); Tap(EKeys::G);
 			}
 			else if (Phase==1)

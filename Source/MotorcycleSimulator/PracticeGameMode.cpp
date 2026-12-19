@@ -163,54 +163,70 @@ void APracticeHUD::DrawHUD()
 
 		const float X = Width-268.f;
 		const float Y = bFlint ? 247.f : 24.f;
-		const float TireHeight = Ride.UsesBalance() ? 246.f : 225.f;
+		const bool bRoad = Ride.UsesRoadModel();
+		const float TireHeight = bRoad ? 269.f : Ride.UsesBalance() ? 212.f : 193.f;
 		if (Rider->ShowTelemetry() && Width > 560 && Height >= Y+TireHeight)
 		{
 			DrawRect(Dark,X*S,Y*S,244*S,TireHeight*S);
-			Label(TEXT("TIRES"),X+14,Y+10,Mint);
-			Label(FString::Printf(TEXT("Grip   %.2f"), Ride.WheelSetup().Grip),X+158,Y+10,White,.95f);
+			Label(bRoad ? TEXT("ROAD CONTACT") : TEXT("TIRES"),X+14,Y+9,Mint);
+			Label(FString::Printf(TEXT("Grip   %.2f"), Ride.WheelSetup().Grip),X+158,Y+9,White,.95f);
 			const double Load = Front.LoadN+Rear.LoadN;
 			const float Split = Load > 0. ? float(Front.LoadN/Load) : 0.f;
 			auto Field = [&](const TCHAR* Text, float Row)
 			{
 				Label(Text,X+14,Y+Row,Pale,.87f);
 			};
-			Field(TEXT("Load    lbf"),55);
-			Field(TEXT("Wheel rpm"),96);
-			Field(TEXT("Slip"),117);
-			Field(TEXT("Travel    in"),138);
-			Field(TEXT("Grip used"),159);
-			Field(TEXT("Contact"),197);
-			DrawRect(Rail,(X+14)*S,(Y+79)*S,216*S,5*S);
+			Field(TEXT("Load    lbf"),49);
+			Field(TEXT("Wheel rpm"),81);
+			Field(TEXT("Slip"),100);
+			Field(TEXT("Travel    in"),119);
+			Field(TEXT("Grip used"),138);
+			Field(TEXT("Contact"),167);
+			if (bRoad)
+			{
+				Field(TEXT("Surface"),205);
+				Field(TEXT("Grip factor"),224);
+				Field(TEXT("Lift    in"),243);
+			}
+			DrawRect(Rail,(X+14)*S,(Y+69)*S,216*S,5*S);
 			if (Load > 0.)
 			{
-				DrawRect(Mint,(X+14)*S,(Y+79)*S,216*Split*S,5*S);
-				DrawRect(Amber,(X+14+216*Split)*S,(Y+79)*S,216*(1-Split)*S,5*S);
+				DrawRect(Mint,(X+14)*S,(Y+69)*S,216*Split*S,5*S);
+				DrawRect(Amber,(X+14+216*Split)*S,(Y+69)*S,216*(1-Split)*S,5*S);
 			}
 			const auto Column = [&](const FWheelEnd& End, const TCHAR* Name, float Offset, FLinearColor Ink)
 			{
 				const float Left = X+Offset;
 				const FLinearColor Limit = End.Usage >= .98 ? Coral : Ink;
-				Label(Name,Left,Y+35,Ink,.88f);
-				Label(FString::Printf(TEXT("%.0f"),End.LoadN*.224809),Left,Y+55,White);
-				Label(FString::Printf(TEXT("%.0f"),End.Omega*30./UE_DOUBLE_PI),Left,Y+96,White,.92f);
-				Label(FString::Printf(TEXT("%+.0f%%"),End.Slip*100.),Left,Y+117,White,.92f);
-				Label(FString::Printf(TEXT("%+.2f"),End.CompressionM*100.*RideUnits::InchesPerCm),Left,Y+138,White,.92f);
-				Label(FString::Printf(TEXT("%.0f%%"),End.Usage*100.),Left,Y+159,Limit,.92f);
-				DrawRect(Rail,Left*S,(Y+181)*S,53*S,4*S);
-				DrawRect(Limit,Left*S,(Y+181)*S,53*S*float(End.Usage),4*S);
+				Label(Name,Left,Y+30,Ink,.88f);
+				Label(FString::Printf(TEXT("%.0f"),End.LoadN*.224809),Left,Y+49,White);
+				Label(FString::Printf(TEXT("%.0f"),End.Omega*30./UE_DOUBLE_PI),Left,Y+81,White,.92f);
+				Label(FString::Printf(TEXT("%+.0f%%"),End.Slip*100.),Left,Y+100,White,.92f);
+				Label(FString::Printf(TEXT("%+.2f"),End.CompressionM*100.*RideUnits::InchesPerCm),Left,Y+119,White,.92f);
+				Label(FString::Printf(TEXT("%.0f%%"),End.Usage*100.),Left,Y+138,Limit,.92f);
+				DrawRect(Rail,Left*S,(Y+157)*S,53*S,4*S);
+				DrawRect(Limit,Left*S,(Y+157)*S,53*S*float(End.Usage),4*S);
 				const TCHAR* State = !End.bContact ? TEXT("OFF") : End.bLocked ? TEXT("LOCK") :
 					End.bSpinning ? TEXT("SPIN") : TEXT("ON");
-				Label(State,Left,Y+197,(!End.bContact || End.bLocked || End.bSpinning) ? Coral : White,.87f);
+				Label(State,Left,Y+167,(!End.bContact || End.bLocked || End.bSpinning) ? Coral : White,.87f);
+				if (bRoad)
+				{
+					const TCHAR* Surface = End.Surface == EWheelSurface::Grass ? TEXT("Grass") :
+						End.Surface == EWheelSurface::Gravel ? TEXT("Gravel") : TEXT("Asphalt");
+					Label(Surface,Left,Y+205,End.Surface == EWheelSurface::Asphalt ? White : Amber,.87f);
+					Label(FString::Printf(TEXT("%.2fx"),End.SurfaceGrip),Left,Y+224,White,.87f);
+					Label(FString::Printf(TEXT("%.2f"),End.GapM*100.*RideUnits::InchesPerCm),Left,Y+243,
+						End.GapM > .005 ? Amber : White,.87f);
+				}
 			};
 			Column(Front,TEXT("FRONT"),102,Mint);
 			Column(Rear,TEXT("REAR"),177,Amber);
 			if (Ride.UsesBalance())
 			{
 				const auto& State = Ride.Balance();
-				Field(TEXT("Slip angle"),218);
-				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.FrontSlipRad)),X+102,Y+218,White,.92f);
-				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.RearSlipRad)),X+177,Y+218,White,.92f);
+				Field(TEXT("Slip angle"),186);
+				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.FrontSlipRad)),X+102,Y+186,White,.92f);
+				Label(FString::Printf(TEXT("%+.1f°"),FMath::RadiansToDegrees(State.RearSlipRad)),X+177,Y+186,White,.92f);
 			}
 		}
 
@@ -234,20 +250,21 @@ void APracticeHUD::DrawHUD()
 				DrawRect(Ink,(Center+Offset-2)*S,(Mid-4)*S,4*S,8*S);
 				Label(FString::Printf(TEXT("%+.1f°"),Angle),X+186,Top+Row,White,.9f);
 			};
-			RailAngle(State.bMeasured ? TEXT("USB bars") : TEXT("Bars"),36,FMath::RadiansToDegrees(State.BarRad),10.,Mint);
-			RailAngle(TEXT("Lean"),58,Ride.GetLeanDegrees(),55.,Amber);
-			Label(FString::Printf(TEXT("Roll   %+.1f°/s"),FMath::RadiansToDegrees(State.RollRate)),X+14,Top+83,White,.9f);
-			Label(FString::Printf(TEXT("Yaw   %+.1f°/s"),FMath::RadiansToDegrees(State.YawRate)),X+128,Top+83,White,.9f);
-			Label(FString::Printf(TEXT("Side speed    %+.1f mph"),State.SideMps*3.6*RideUnits::MphPerKmh),X+14,Top+104,White,.9f);
-			DrawRect(Rail,(X+14)*S,(Top+129)*S,216*S,S);
+			RailAngle(State.bMeasured ? TEXT("USB bars") : TEXT("Bars"),32,FMath::RadiansToDegrees(State.BarRad),10.,Mint);
+			RailAngle(TEXT("Lean"),51,Ride.GetLeanDegrees(),55.,Amber);
+			Label(FString::Printf(TEXT("Roll   %+.1f°/s"),FMath::RadiansToDegrees(State.RollRate)),X+14,Top+70,White,.9f);
+			Label(FString::Printf(TEXT("Yaw   %+.1f°/s"),FMath::RadiansToDegrees(State.YawRate)),X+128,Top+70,White,.9f);
+			Label(FString::Printf(TEXT("Side speed    %+.1f mph"),State.SideMps*3.6*RideUnits::MphPerKmh),X+14,Top+89,White,.9f);
+			DrawRect(Rail,(X+14)*S,(Top+109)*S,216*S,S);
 			const auto Moment = [&](const TCHAR* Name, float Row, double Nm)
 			{
 				Label(Name,X+14,Top+Row,Pale,.86f);
 				Label(FString::Printf(TEXT("%+.1f lb-ft"),Nm*.737562),X+140,Top+Row,White,.9f);
 			};
-			Moment(TEXT("Rider steering"),136,State.RiderNm);
-			Moment(TEXT("Steering assist"),156,State.AssistNm);
-			Moment(TEXT("Roll support"),176,State.SupportNm);
+			Moment(TEXT("Rider steering"),116,State.RiderNm);
+			Moment(TEXT("Steering assist"),136,State.AssistNm);
+			Moment(TEXT("Roll support"),156,State.SupportNm);
+			if (bRoad) Moment(TEXT("Trail torque"),176,State.TrailNm);
 		}
 	}
 

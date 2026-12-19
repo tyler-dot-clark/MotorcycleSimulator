@@ -12,6 +12,7 @@ param(
     [switch]$TSR,
     [switch]$NoTSR,
     [switch]$ReloadGraphics,
+    [switch]$ClassicDynamics,
     [switch]$TerrainViews
 )
 $ErrorActionPreference='Stop'
@@ -35,6 +36,10 @@ $extra=if ($Profile -or $Short) {
     '-benchmark',"-fps=$Rate",'-nullrhi','-nosound','-seconds=160'
 }
 if ($Soak) { $extra+='-CountySoak' }
+if ($ClassicDynamics) {
+    $extra+='-ClassicDynamics'
+    $log=$log.Replace('.log','-Classic.log')
+}
 if ($Short) { $extra+='-CountyShort' }
 if ($suffix) { $extra+="-County$Quality" }
 if ($GoldenHour) {
@@ -70,6 +75,13 @@ if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     ($Quality -eq 'Showcase' -and $rendered -and !($results -match 'mirrors=live')) -or
     (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material')) {
     throw "County verification failed. See $log"
+}
+if (!$rendered -and !$ClassicDynamics) {
+    foreach ($marker in 'CountyContact stations=\d+ .*failures=0','Road18 steps=\d+ failures=0','Steering18 samples=\d+ failures=0') {
+        $hit = Select-String -LiteralPath $log -Pattern "LogTemp: .*$marker"
+        if (!$hit) { throw "Missing road dynamics evidence for $marker" }
+        $hit.Line
+    }
 }
 if ($Quality -eq 'Performance') {
     if ($results -match 'County (root shade|clear sky panorama|Showcase detail)') { throw "Unexpected enhanced assets on Performance" }

@@ -1243,22 +1243,26 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	if (Wheels)
 	{
 		// Reconstruct the pose from completed state. No suspension forces or time integration here.
-		const double Front = Wheels->Front.CompressionM;
-		const double Rear = Wheels->Rear.CompressionM;
-		const double Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rear-Front, WheelDynamics::WheelbaseM)), -4.5, 4.5);
-		const double Heave = FMath::Clamp(-50.*(Front+Rear), -4., 4.);
+		const double FrontPatch = Wheels->Front.RoadOffsetM+Wheels->Front.GapM;
+		const double RearPatch = Wheels->Rear.RoadOffsetM+Wheels->Rear.GapM;
+		const double Front = Wheels->Front.CompressionM-FrontPatch;
+		const double Rear = Wheels->Rear.CompressionM-RearPatch;
+		const double PitchLimit = Wheels->bRoadModel ? 14. : 4.5;
+		const double HeightLimit = Wheels->bRoadModel ? 30. : 4.;
+		const double Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rear-Front, WheelDynamics::WheelbaseM)), -PitchLimit, PitchLimit);
+		const double Heave = FMath::Clamp(-50.*(Front+Rear), -HeightLimit, HeightLimit);
 		const FQuat Body = FRotator(Pitch, 0., LeanDegrees).Quaternion();
 		SetRelativeLocationAndRotation(RestOrigin + FVector(0.,0.,Heave), Body);
 
-		// Ground the hubs on the flat course by sliding along the fork and rotating
+		// Place hubs on their sampled patches plus lift by sliding along the fork and rotating
 		// the swingarm around its pin. Up is the ground normal in chassis coordinates.
 		const FVector Up = Body.UnrotateVector(FVector::UpVector);
 		const FVector ForkUp = Bars.UnrotateVector(Up);
-		const double FrontZ = TreadHeight(ForkUp.Y, FrontRadius, 6.);
+		const double FrontZ = TreadHeight(ForkUp.Y, FrontRadius, 6.) + 100.*FrontPatch;
 		ForkSlider->SetRelativeLocation(Axis*((FrontZ-Heave-Up.Dot(FrontHub))/Up.Dot(Axis)));
 
 		const FVector Arm = RearHub-ArmPivot;
-		const double RearZ = TreadHeight(Up.Y, RearRadius, 9.);
+		const double RearZ = TreadHeight(Up.Y, RearRadius, 9.) + 100.*RearPatch;
 		const double Radius = Arm.Size()*FMath::Sqrt(Up.X*Up.X+Up.Z*Up.Z);
 		const double ArmAngle = FMath::Atan2(Up.Dot(Arm), Up.X*Arm.Z-Up.Z*Arm.X)
 			- FMath::Asin(FMath::Clamp((RearZ-Heave-Up.Dot(ArmPivot))/Radius, -1., 1.));

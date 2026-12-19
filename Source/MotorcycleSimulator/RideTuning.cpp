@@ -86,6 +86,20 @@ FRideTuning::FRideTuning(AMotorcyclePawn& Bike, ARiderController& Controller, co
 		Bind(Handling, TEXT("TorqueNm"), TEXT("Raw steering torque"), TEXT("lb-ft"), TEXT("Bar torque at full unassisted input."), B.TorqueNm, D.TorqueNm, 2, 18, .25f, 1.f, .73756215f);
 		Bind(Handling, TEXT("Cornering"), TEXT("Tire cornering stiffness"), TEXT("/rad"), TEXT("Higher builds side force at smaller slip angles."), B.Cornering, D.Cornering, 7, 15, .25f);
 		Bind(Handling, TEXT("RollDamping"), TEXT("Roll damping"), TEXT("/s"), TEXT("Higher resists rapid lean changes."), B.RollDamping, D.RollDamping, 1, 4, .1f);
+
+		// All v5 rides share a profile. Keep the road values intact on comparison rides.
+		auto& W = Ride.Manual.WheelSetup;
+		const auto& Factory = DefaultRide.Manual.WheelSetup;
+		constexpr float InchPerM = RideUnits::InchesPerCm * 100.f;
+		constexpr float LbFt2PerKgM2 = RideUnits::FeetPerMetre * RideUnits::FeetPerMetre / .45359237f;
+		Bind(Road, TEXT("Roughness"), TEXT("Road texture"), TEXT("%"), TEXT("Zero removes small bumps, keeping hills."), W.Roughness, Factory.Roughness, 0, 2, 5, 1.f, 100.f);
+		Bind(Road, TEXT("LooseGrip"), TEXT("Loose surface grip"), TEXT("%"), TEXT("Scales grip on gravel and grass."), W.LooseGrip, Factory.LooseGrip, .5f, 1.3f, 1, 1.f, 100.f);
+		Bind(Road, TEXT("Rebound"), TEXT("Rebound damping"), TEXT("x"), TEXT("Higher slows suspension extension."), W.Rebound, Factory.Rebound, .6f, 1.8f, .05f);
+		Bind(Road, TEXT("Breakaway"), TEXT("Sliding grip"), TEXT("%"), TEXT("Grip retained in a sustained slide."), W.Breakaway, Factory.Breakaway, .55f, 1.f, 1, 1.f, 100.f);
+		Bind(Road, TEXT("RelaxationM"), TEXT("Tire relaxation length"), TEXT("in"), TEXT("Higher delays the buildup of side force."), B.RelaxationM, D.RelaxationM, .03f, .45f, .1f, 1.f, InchPerM);
+		Bind(Road, TEXT("TrailM"), TEXT("Steering trail"), TEXT("in"), TEXT("More trail increases self-alignment."), B.TrailM, D.TrailM, .04f, .14f, .05f, 1.f, InchPerM);
+		Bind(Road, TEXT("RakeDeg"), TEXT("Rake from vertical"), TEXT("°"), TEXT("Sets the angle of the steering axis."), B.RakeDeg, D.RakeDeg, 18, 34, .1f);
+		Bind(Road, TEXT("SteeringInertia"), TEXT("Steering inertia"), TEXT("lb·ft²"), TEXT("Higher resists changes in bar speed."), B.SteeringInertia, D.SteeringInertia, .08f, .26f, .05f, 1.f, LbFt2PerKgM2);
 	}
 	else
 	{
@@ -136,6 +150,11 @@ void FRideTuning::Bind(ETuningPage Page, const TCHAR* Key, const TCHAR* Label, c
 bool FRideTuning::IsBound() const
 {
 	return Owner.IsValid() && Rider.IsValid() && Rider->GetPawn() == Owner.Get();
+}
+
+bool FRideTuning::UsesRoadModel() const
+{
+	return Owner.IsValid() && Owner->GetRide().UsesRoadModel();
 }
 
 bool FRideTuning::Report(bool bOk, const FString& Text)
@@ -212,6 +231,15 @@ bool FRideTuning::Apply(const FTuningPreset& Preset)
 		{
 			if (Candidate.Values.Contains(Key)) return Report(false, TEXT("Incomplete balance preset. Settings unchanged."));
 			Candidate.Values.Add(Key, Default(Key));
+		}
+	}
+	if (GetSchema() == ETuningSchema::BalanceV5 && Candidate.Values.Num() == 41)
+	{
+		for (const auto& Field : Options)
+		{
+			if (Field.Page != ETuningPage::Road) continue;
+			if (Candidate.Values.Contains(Field.Key)) return Report(false, TEXT("Incomplete road preset. Settings unchanged."));
+			Candidate.Values.Add(Field.Key, Default(Field.Key));
 		}
 	}
 	// The original 22-field MT-07 v2 snapshot predates the steering assist controls.

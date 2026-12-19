@@ -9,13 +9,20 @@ struct FWheelSettings
 	float FrontInertia = .55f, RearInertia = .75f; // kg m^2
 	float FrontSpring = 25000.f, RearSpring = 35000.f; // N/m at wheel
 	float DampingRatio = .75f;
+	float Roughness = 1.f, LooseGrip = 1.f;
+	float Rebound = 1.10f, Breakaway = .78f;
 };
+
+enum class EWheelSurface : uint8 { Asphalt, Gravel, Grass };
 
 struct FWheelContact
 {
 	bool Front = true, Rear = true;
 	double YawDemand = 0.; // signed rad/s from steering assistance
 	double SlopeSin = 0.; // signed along heading, uphill positive
+	double CenterZ = 0., FrontZ = 0., RearZ = 0.; // deck elevation, then relative heights in m
+	double FrontGrip = 1., RearGrip = 1., Roughness = 1.;
+	EWheelSurface FrontSurface = EWheelSurface::Asphalt, RearSurface = EWheelSurface::Asphalt;
 };
 
 struct FWheelEnd
@@ -24,12 +31,16 @@ struct FWheelEnd
 	double LoadN = 0., CompressionM = 0., TravelRate = 0.;
 	double Slip = 0., LongN = 0., LateralN = 0., Usage = 0., BudgetN = 0.;
 	bool bContact = false, bLocked = false, bSpinning = false;
+	EWheelSurface Surface = EWheelSurface::Asphalt;
+	double SurfaceGrip = 1., GapM = 0., RoadOffsetM = 0.;
+	double RoadZ = 0., VerticalMps = 0., BodyZ = 0.;
 };
 
 struct FWheelState
 {
 	FWheelEnd Front, Rear;
 	double AccelMps2 = 0., YawRate = 0., TireLossJ = 0.;
+	bool bRoadModel = false, bInitialized = false;
 };
 
 namespace WheelDynamics

@@ -39,7 +39,7 @@ namespace
 	// -TuningTest uses a fresh tuning directory. No writes to rider presets.
 	struct FTuningVerification
 	{
-		enum class EPhase { Settle, Pull, First, Launch, Open, Handling, Clutch, Wheels, ReturnToDrive, Inspect, SliderClick, Edit, Resume, Neutral, Reset, Restart, Rearm, Drive, Done };
+		enum class EPhase { Settle, Pull, First, Launch, Open, Handling, Clutch, Wheels, Road, ReturnToDrive, Inspect, SliderClick, Edit, Resume, Neutral, Reset, Restart, Rearm, Drive, Done };
 		EPhase Phase = EPhase::Settle;
 		double Time = 0.;
 		int32 Failures = 0;
@@ -57,6 +57,7 @@ namespace
 		FString HandlingScreenshot;
 		FString ClutchScreenshot;
 		FString WheelsScreenshot;
+		FString RoadScreenshot;
 		FTuningPreset Expected;
 		FTuningPreset InitialFactory;
 
@@ -182,6 +183,9 @@ namespace
 			FTuningPreset Old = InitialFactory;
 			Old.Name = TEXT("Earlier balance");
 			Old.Notes = TEXT("Preserve the lean setup");
+			for (const auto& Field : Tune.Fields())
+				if (Field.Page == ETuningPage::Road) Old.Values.Remove(Field.Key);
+			FTuningPreset Trail = Old;
 			for (const TCHAR* Key : DigitalBrakeFields) Old.Values.Remove(Key);
 			const auto Defaults = Old.Values;
 			Old.Values.FindChecked(TEXT("LeanDeg")) = 26.f;
@@ -190,7 +194,7 @@ namespace
 				TEXT("old v5 fixtures"));
 			auto Matches = [&]()
 			{
-				return Tune.Current().Values.Num() == 41 && Tune.Changes() == 1 && Tune.Get(TEXT("LeanDeg")) == 26.f
+				return Tune.Current().Values.Num() == 49 && Tune.Changes() == 1 && Tune.Get(TEXT("LeanDeg")) == 26.f
 					&& Tune.Current().Notes == Old.Notes && Tune.Get(TEXT("BrakeApplySeconds")) == .45f
 					&& Tune.Get(TEXT("BrakeReleaseSeconds")) == .40f && Tune.Get(TEXT("TrailPressure")) == .25f;
 			};
@@ -211,6 +215,27 @@ namespace
 			Old.Values.Remove(TEXT("LeanDeg"));
 			Check(Store.Save(Old, false, Error) && !Tune.Load(Old.Name)
 				&& Tune.Current().Values.OrderIndependentCompareEqual(Previous), TEXT("mixed 38-field shape rejected"));
+			Trail.Name = TEXT("Trail braking setup");
+			const auto TrailDefaults = Trail.Values;
+			Trail.Values.FindChecked(TEXT("TrailPressure")) = .32f;
+			Check(Trail.Values.Num() == 41 && Store.Save(Trail, false, Error) && Store.SaveSession(Trail, TrailDefaults, Error),
+				TEXT("trail v5 fixtures"));
+			Tune.Set(TEXT("Roughness"), 0.f);
+			Check(Tune.Load(Trail.Name) && Tune.Changes() == 1 && Tune.Get(TEXT("TrailPressure")) == .32f
+				&& Tune.Get(TEXT("Roughness")) == 1.f, TEXT("trail v5 preset with road defaults"));
+			const auto Upgraded = Tune.Current().Values;
+			Tune.Set(TEXT("TrailM"), .05f);
+			Check(Tune.RestoreSession() && Tune.Current().Values.OrderIndependentCompareEqual(Upgraded)
+				&& Store.LoadSession(Source, Error) && Source.Values.OrderIndependentCompareEqual(Trail.Values),
+				TEXT("trail v5 session migration in memory"));
+			Trail.Name = TEXT("Partial road fields");
+			Trail.Values.Add(TEXT("TrailM"), .11f);
+			Check(Store.Save(Trail, false, Error) && !Tune.Load(Trail.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Upgraded), TEXT("partial road upgrade rejected"));
+			Trail.Name = TEXT("Mixed road fields");
+			Trail.Values.Remove(TEXT("Grip"));
+			Check(Store.Save(Trail, false, Error) && !Tune.Load(Trail.Name)
+				&& Tune.Current().Values.OrderIndependentCompareEqual(Upgraded), TEXT("mixed 41-field shape rejected"));
 			Tune.Revert();
 		}
 
@@ -222,7 +247,7 @@ namespace
 			Classic.Name = TEXT("Classic setup");
 			Classic.Notes = TEXT("Copied from previous ride");
 			for (const auto& F : Tune.Fields())
-				if (F.Page == (bBalance ? ETuningPage::Handling : ETuningPage::Wheels)) Classic.Values.Remove(F.Key);
+				if (F.Page == ETuningPage::Road || F.Page == (bBalance ? ETuningPage::Handling : ETuningPage::Wheels)) Classic.Values.Remove(F.Key);
 			if (bBalance)
 			{
 				for (const TCHAR* Key : DigitalBrakeFields) Classic.Values.Remove(Key);
@@ -320,6 +345,14 @@ namespace
 					Edit(TEXT("TorqueNm"), 7.f, 9.490726f);
 					Edit(TEXT("Cornering"), 8.f, 8.f);
 					Edit(TEXT("RollDamping"), 2.f, 2.f);
+					Edit(TEXT("Roughness"), 50.f, .5f);
+					Edit(TEXT("LooseGrip"), 95.f, .95f);
+					Edit(TEXT("Rebound"), 1.2f, 1.2f);
+					Edit(TEXT("Breakaway"), 70.f, .7f);
+					Edit(TEXT("RelaxationM"), 10.f, .254f);
+					Edit(TEXT("TrailM"), 4.f, .1016f);
+					Edit(TEXT("RakeDeg"), 26.f, 26.f);
+					Edit(TEXT("SteeringInertia"), 3.f, .1264204f);
 				}
 				else
 				{
@@ -330,7 +363,7 @@ namespace
 			}
 			if (bManual)
 			{
-				Check(Tune.Fields().Num() == (bBalance ? 41 : bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
+				Check(Tune.Fields().Num() == (bBalance ? 49 : bWheels ? 39 : 31) && Tune.Get(TEXT("BitePullPercent")) == 75.f
 					&& Tune.Get(TEXT("FullPullPercent")) == 25.f, TEXT("manual factory friction zone"));
 				Edit(TEXT("BitePullPercent"), 67.f, 67.f);
 				Edit(TEXT("FullPullPercent"), 30.f, 30.f);
@@ -664,6 +697,7 @@ namespace
 					auto Panel = PC->GetTuningPanel();
 					Check(Panel && FindControl(Panel.ToSharedRef(), TEXT("Clutch")).IsValid() == bManual, TEXT("manual clutch tab"));
 					Check(Panel && FindControl(Panel.ToSharedRef(), TEXT("Wheels")).IsValid() == bWheels, TEXT("wheel ride tab"));
+					Check(Panel && FindControl(Panel.ToSharedRef(), TEXT("Road")).IsValid() == Bike->GetRide().UsesRoadModel(), TEXT("road dynamics tab"));
 					for (const TCHAR* Field : {TEXT("CenteringPerSecond"), TEXT("ParkingBoostPercent"), TEXT("SteeringFadeKmh")})
 					{
 						Check(Panel && FindControl(Panel.ToSharedRef(), Field).IsValid() == (bMT07 && !bBalance), TEXT("steering fields for selected model"));
@@ -705,6 +739,21 @@ namespace
 					}
 					FScreenshotRequest::RequestScreenshot(TEXT("TuningWheels"), true, true);
 					WheelsScreenshot = FScreenshotRequest::GetFilename();
+					Next(Tune.UsesRoadModel() ? EPhase::Road : EPhase::ReturnToDrive);
+				}
+				break;
+			case EPhase::Road:
+				if (Time <= Dt) SelectTab(*PC, TEXT("Road"));
+				if (Time >= .25)
+				{
+					auto Panel = PC->GetTuningPanel();
+					for (const auto& Field : Tune.Fields())
+					{
+						if (Field.Page == ETuningPage::Road)
+							Check(Panel && FindControl(Panel.ToSharedRef(), FName(*Field.Key)).IsValid(), TEXT("road tab control"));
+					}
+					FScreenshotRequest::RequestScreenshot(TEXT("TuningRoad"), true, true);
+					RoadScreenshot = FScreenshotRequest::GetFilename();
 					Next(EPhase::ReturnToDrive);
 				}
 				break;
@@ -714,6 +763,7 @@ namespace
 					Check(IFileManager::Get().FileSize(*HandlingScreenshot) > 0, TEXT("handling screenshot"));
 					if (bManual) Check(IFileManager::Get().FileSize(*ClutchScreenshot) > 0, TEXT("clutch screenshot"));
 					if (bWheels) Check(IFileManager::Get().FileSize(*WheelsScreenshot) > 0, TEXT("wheels screenshot"));
+					if (Tune.UsesRoadModel()) Check(IFileManager::Get().FileSize(*RoadScreenshot) > 0, TEXT("road screenshot"));
 					SelectTab(*PC, TEXT("Drive & brakes"));
 					Next(EPhase::Inspect);
 				}
@@ -810,14 +860,22 @@ namespace
 				if (Time >= .25)
 				{
 					Check(!PC->IsAwaitingNeutral(), TEXT("input rearm"));
+					// County recovers in the last safe lane. A lot resets to its start.
+					if (Bike->IsCounty())
+					{
+						const auto& HereOnRoad=Bike->CountyPosition();
+						Check(HereOnRoad.bValid && HereOnRoad.Node==INDEX_NONE && !HereOnRoad.bLot,
+							TEXT("expected a lane before recovery"));
+						Start=FCounty::Get().Spawn(HereOnRoad.Edge,HereOnRoad.D,HereOnRoad.Direction).GetLocation();
+					}
 					Key(EKeys::R, true);
 					Next(EPhase::Restart);
 				}
 				break;
 			case EPhase::Restart:
 				Key(EKeys::R, false);
-				Check(Bike->GetResetCount() == 1 && Speed == 0.f && Here.Equals(Start, .1)
-					&& Tune.Current().Values.OrderIndependentCompareEqual(Expected.Values)
+				Check(Bike->GetResetCount() == 1 && Speed == 0.f && Here.Equals(Start, .1), TEXT("reset pose or speed"));
+				Check(Tune.Current().Values.OrderIndependentCompareEqual(Expected.Values)
 					&& Tune.Current().Notes == Expected.Notes, TEXT("R reset altered tuning"));
 				Next(bManual ? EPhase::Rearm : EPhase::Drive);
 				break;

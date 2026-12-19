@@ -1,6 +1,7 @@
 #include "WheelDynamics.h"
 #include "ManualDrive.h"
 #include "MT07Reference.h"
+#include "RoadSuspension.h"
 
 namespace WheelDynamics
 {
@@ -9,12 +10,13 @@ namespace WheelDynamics
 	constexpr double PeakSlip = .10;
 	constexpr double MinSpeed = 1.5;
 
-	static double GripFactor(double LastSlip)
+	static double GripFactor(double LastSlip, double Slide)
 	{
 		// Evaluate breakaway on the previous step to preserve a monotone
-		// implicit solve. Sliding tires lose 15% of peak grip by 50% slip.
-		const double T = FMath::Clamp((FMath::Abs(LastSlip)-PeakSlip)/(.50-PeakSlip),0.,1.);
-		return 1. - .15*T*T*(3.-2.*T);
+		// implicit solve. Ease towards sliding friction after the peak.
+		const double Peak = Slide < 0. ? PeakSlip : .19;
+		const double T = FMath::Clamp((FMath::Abs(LastSlip)-Peak)/(.50-Peak),0.,1.);
+		return 1. - (Slide < 0. ? .15 : 1.-Slide)*T*T*(3.-2.*T);
 	}
 
 	// Two incremental spring/damper responses about static sag. Backward Euler,
@@ -53,11 +55,24 @@ namespace WheelDynamics
 	struct FTire
 	{
 		double Radius, Inertia, Momentum, MaxImpulse, Slope, TotalImpulse;
+		bool bProgressive;
 
-		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference)
+		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference, double Slide)
 			: Radius(R), Inertia(I), Momentum(End.Omega * I - Dt * BrakeNm),
-			MaxImpulse(Dt * Mu * End.LoadN * GripFactor(End.Slip)), Slope(MaxImpulse / (PeakSlip * Reference)),
-			TotalImpulse(MaxImpulse) {}
+			MaxImpulse(Dt * Mu * End.SurfaceGrip * End.LoadN * GripFactor(End.Slip,Slide)),
+			Slope(MaxImpulse / (PeakSlip * Reference)), TotalImpulse(MaxImpulse), bProgressive(Slide>=0.) {}
+
+		// Solve both linear pieces at end-of-step slip. Past 70% of
+		// available force the slope drops to one quarter before saturation.
+		double Traction(double FreeDelta, double Feedback) const
+		{
+			const double Raw = Slope*FMath::Abs(FreeDelta);
+			const double Gain = Slope*Feedback;
+			double Magnitude = Raw/(1.+Gain);
+			if (bProgressive && Magnitude>.7*MaxImpulse)
+				Magnitude = (.525*MaxImpulse+.25*Raw)/(1.+.25*Gain);
+			return FMath::Sign(FreeDelta)*FMath::Min(MaxImpulse,Magnitude);
+		}
 
 		void ShareGrip(const FWheelEnd& End, double SideDemand)
 		{
@@ -76,11 +91,12 @@ namespace WheelDynamics
 			const double I = Inertia + Reflected;
 			const double H = Momentum + Drive;
 			const double Free = Slope * (Radius * H - Speed * I) / (I + Slope * Radius * Radius);
-			const double Impulse = FMath::Clamp(Free, -MaxImpulse, MaxImpulse);
+			const double Impulse = bProgressive ? Traction(Radius*H/I-Speed,Radius*Radius/I) :
+				FMath::Clamp(Free, -MaxImpulse, MaxImpulse);
 			const double Omega = (H - Radius * Impulse) / I;
 			if (Omega > 0.) return {Omega, Impulse};
 			// Static brake consumes only the torque needed to stop rotation.
-			return {0., -FMath::Min(MaxImpulse, Slope * Speed)};
+			return {0., bProgressive ? Traction(-Speed,0.) : -FMath::Min(MaxImpulse, Slope * Speed)};
 		}
 	};
 
@@ -126,14 +142,27 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	auto& S = State;
 	const auto& P = WheelSetup;
 	const double Mass = MT07::CurbKg + Settings.RiderKg;
-	UpdateLoads(W, P, Contact, Mass);
-	const double Ref = FMath::Max(MinSpeed, V);
-	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref);
-	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref);
+	W.bRoadModel = bRoadModel;
+	if (bRoadModel)
+	{
+		RoadSuspension::Step(W,P,Contact,Mass,V);
+		// Replace baseline rolling resistance with a load-dependent term.
+		const double Rolling = W.Front.LoadN*(1.+2.*(1.-W.Front.SurfaceGrip))
+			+ W.Rear.LoadN*(1.+2.*(1.-W.Rear.SurfaceGrip));
+		S.RoadForceN += MT07::Rolling*(Rolling - (Contact.Front || Contact.Rear ? Mass*Gravity : 0.));
+	}
+	else UpdateLoads(W, P, Contact, Mass);
+	// A 1.5 m/s slip denominator left a compliant equilibrium on a hill
+	// even at a locked rear wheel. Resolve rolling slip closer to rest.
+	// Lateral slip and camber keep the walking-speed reference.
+	const double Ref = FMath::Max(bRoadModel ? .10 : MinSpeed, V);
+	const double Slide = bRoadModel ? P.Breakaway : -1.;
+	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref,Slide);
+	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref,Slide);
 	if (bUseBalance && V > 0.)
 	{
 		const auto& B = Balance.State;
-		const double Camber = .3*B.RollRad*V/Ref;
+		const double Camber = .3*B.RollRad*V/FMath::Max(V,MinSpeed);
 		const double K = Balance.Setup.Cornering;
 		Front.ShareGrip(W.Front,Mass*Gravity*P.FrontFraction*(K*B.FrontSlipRad+Camber));
 		Rear.ShareGrip(W.Rear,Mass*Gravity*(1.-P.FrontFraction)*(K*B.RearSlipRad+Camber));
@@ -168,8 +197,13 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	const double StaticClutch = FMath::Min(Capacity, FreeOmega * J);
 	const double StaticDrive = StaticClutch * S.Ratio * MT07::Efficiency;
 	const double Push = FMath::Max(0., StaticDrive - Dt*S.RearNm) / Rear.Radius;
+	// At a hill start the grade opposes drive before the front brake has
+	// to react. The existing stationary assist supplies any missing uphill
+	// reaction while the machine is stopped. Do not assist a forward launch.
+	const double GradeResistance = bRoadModel ? Dt*Mass*Gravity*FMath::Max(0.,Contact.SlopeSin) : 0.;
+	const double FrontHold = FMath::Max(0.,Push-GradeResistance);
 	const bool bHold = V == 0. && W.Front.Omega == 0. && W.Rear.Omega == 0. &&
-		Push <= Rear.MaxImpulse && Push <= Front.MaxImpulse && Push * Front.Radius <= Dt*S.FrontNm;
+		Push <= Rear.MaxImpulse && FrontHold <= Front.MaxImpulse && FrontHold * Front.Radius <= Dt*S.FrontNm;
 	if (bHold) High = Low = 0.;
 	for (int32 I=0; I<26 && High-Low>1.e-10; ++I)
 	{
@@ -179,12 +213,29 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 		else High = Mid;
 	}
 	double Next = High < 1.e-7 ? 0. : .5 * (Low+High);
-	FResult Result = bHold ? FResult{{0.,-Push},{0.,Push},StaticClutch,StaticDrive} : Solve(Next);
+	FResult Result = bHold ? FResult{{0.,-FrontHold},{0.,Push},StaticClutch,StaticDrive} : Solve(Next);
+	// On a descent one stopped wheel can arrest the bike while its partner
+	// still rolls. Include the free wheel's angular momentum in the impulse
+	// needed at the braked contact. Never apply torque to an open brake.
+	if (bRoadModel && Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
+		W.Front.bContact && W.Rear.bContact && (!Result.Front.Omega || !Result.Rear.Omega))
+	{
+		const double F=FMath::Min(-Front.Momentum/Front.Radius,Front.MaxImpulse);
+		const double R=FMath::Min(-Rear.Momentum/Rear.Radius,Rear.MaxImpulse);
+		const double Need=Mass*FreeV;
+		if (F>=-Front.MaxImpulse && R>=-Rear.MaxImpulse && F+R>=Need)
+		{
+			const double Share=F<0. ? F : R<0. ? Need-R : Need*F/(F+R);
+			Next=0.;
+			Result.Front={0.,-Share};
+			Result.Rear={0.,Share-Need};
+		}
+	}
 	// On a descent the compliant tire law can balance gravity at a tiny
 	// positive speed even with both wheels stopped. Capture rest only if
 	// the brake and grip left after stopping each wheel can stop the bike
 	// in this step. The existing stationary hold owns subsequent steps.
-	if (Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
+	if (!bRoadModel && Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
 		!Result.Front.Omega && !Result.Rear.Omega && Contact.Front && Contact.Rear)
 	{
 		const double F=FMath::Clamp(-Front.Momentum/Front.Radius,0.,Front.MaxImpulse);

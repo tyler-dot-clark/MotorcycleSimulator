@@ -13,6 +13,10 @@ struct FBalanceSettings
 	float TorqueNm = 8.f;
 	float Cornering = 11.f;     // lateral force per normal force per radian
 	float RollDamping = 1.8f;   // 1/s
+	float RelaxationM = .22f;  // lateral slip e-folding distance above the speed floor
+	float TrailM = .09f;       // horizontal contact lever arm
+	float RakeDeg = 24.8f;     // steering axis from vertical
+	float SteeringInertia = .14f; // kg m^2
 };
 
 // Positive means right for steering, lean, yaw and transverse velocity.
@@ -22,6 +26,7 @@ struct FBalanceState
 	double BarRad = 0., BarRate = 0., RollRad = 0., RollRate = 0.;
 	double SideMps = 0., YawRate = 0., FrontSlipRad = 0., RearSlipRad = 0.;
 	double RiderNm = 0., AssistNm = 0., SupportNm = 0.;
+	double TrailNm = 0.; // contact moment about the steering axis, before assist
 	int32 AirSteps = 0;
 	bool bMeasured = false, bFallen = false;
 };

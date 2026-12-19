@@ -6,7 +6,7 @@
 class AMotorcyclePawn;
 class ARiderController;
 
-enum class ETuningPage : uint8 { Drive, Handling, Helmet, Clutch, Wheels };
+enum class ETuningPage : uint8 { Drive, Handling, Helmet, Clutch, Wheels, Road };
 
 struct FTuningField
 {
@@ -53,6 +53,7 @@ public:
 	const FString& Message() const { return Status; }
 	bool HasError() const { return bError; }
 	ETuningSchema GetSchema() const { return Store.GetSchema(); }
+	bool UsesRoadModel() const;
 	bool HasSession() const { return Store.HasSession(); }
 	int32 Changes() const;
 	ETuningPage LastPage = ETuningPage::Drive;

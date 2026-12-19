@@ -99,6 +99,7 @@ void SRideTuning::Construct(const FArguments& Args)
 	Tab(TEXT("Drive & brakes"), ETuningPage::Drive);
 	if (bManual) Tab(TEXT("Clutch"), ETuningPage::Clutch);
 	if (bWheels) Tab(TEXT("Wheels"), ETuningPage::Wheels);
+	if (Model->UsesRoadModel()) Tab(TEXT("Road"), ETuningPage::Road);
 	Tab(TEXT("Handling"), ETuningPage::Handling);
 	Tab(TEXT("Helmet"), ETuningPage::Helmet);
 	Tab(TEXT("Presets"), ETuningPage::Drive, true);
@@ -119,7 +120,7 @@ void SRideTuning::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Label(bBalance ? TEXT("MT-07 rider balance") : bWheels ? TEXT("MT-07 wheel dynamics") : bManual ? TEXT("MT-07 manual tuning") :
+							+ SVerticalBox::Slot().AutoHeight()[ Label(Model->UsesRoadModel() ? TEXT("MT-07 road dynamics") : bBalance ? TEXT("MT-07 rider balance") : bWheels ? TEXT("MT-07 wheel dynamics") : bManual ? TEXT("MT-07 manual tuning") :
 								Model->GetSchema() == ETuningSchema::MT07V2 ? TEXT("MT-07 tuning") : TEXT("Legacy tuning"), 20, FLinearColor::White, true) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 							[
@@ -143,6 +144,7 @@ void SRideTuning::Construct(const FArguments& Args)
 						.Text_Lambda([this]
 						{
 							if (bLibrary) return FText::FromString(TEXT("Named presets keep a copy of all settings and your notes."));
+							if (CurrentPage == ETuningPage::Road) return FText::FromString(TEXT("Adjust while stopped. Use F3 to compare the front and rear tires over the same stretch."));
 							if (CurrentPage == ETuningPage::Wheels)
 							{
 								const float Front = 100.f * Model->Get(TEXT("FrontFraction"));
