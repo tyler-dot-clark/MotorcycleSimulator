@@ -6,7 +6,7 @@
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Full passed 23/23 at c08fd74. Rebuilt and reran Input and Experience at d38496c. Final Editor and Game builds at 812a211 passed compilation. Standalone ride, 1080p player flow, restart and private sound checks passed. [Measurements and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Full passed 23/23 at c08fd74. The Sprint 21 headlight refinement passed targeted Input and Experience at c20cff4. At bcb01cb both Win64 Development targets built, F5 settings and fallback passed, and the standalone passed the ride, 18 matched headlight captures, moving mount check, 1080p session, restart and private sound replay. Tune low and high separately with F5. [Measurements and limitations](DEVELOPMENT_LOG.md).
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 
