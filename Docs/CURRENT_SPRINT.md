@@ -10,4 +10,8 @@
 4. Check both projected beams, cluster and rear lights with actual rendered captures, pose probes and repeated timing windows. Compare lighting under reduced ambient light. No time-of-day cycle, new roads, traffic, hardware changes or drivetrain tuning.
 5. Exercise the [regression suite](REGRESSION.md) and inspect the Win64 Development build separately. Verify private sound locally, keep distributable output clean and relaunch. Record measurements and limitations in the [log](DEVELOPMENT_LOG.md). The [personal playtest](WINDOWS_DEMO.md#controller-playtest) and physical validation are independent gates.
 
+## Headlight refinement
+
+Use one fork frame for dipped and main optics. At fixed exposure within each triplet, compare off, low and high on sunlit asphalt, in tree shade, at Golden Hour and with reduced fill. Require restrained daylight response, a broad dipped pattern, a distinct increase at distance, and visible movement to both steering stops. Verify the live display under power, lean, pitch and braking. Keep the daylight lens lit, existing presets and private launch flow. Check the [image tolerances and F5 controls](TEST_PLAN.md#headlight-projection).
+
 Stay on this milestone for feedback. No subsequent sprint has been selected.

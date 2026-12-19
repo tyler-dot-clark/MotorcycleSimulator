@@ -14,6 +14,7 @@ public:
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	bool IsBenchmarkPending() const { return BenchmarkDelay>0; }
 	virtual FReply OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event) override;
 	virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override;
 	virtual void Tick(const FGeometry& Geometry, double Time, float Delta) override;

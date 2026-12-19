@@ -215,6 +215,9 @@ namespace CountyTest
 					PC->GetGraphicsPanel()->OnPreviewKeyDown(FGeometry(),FKeyEvent(EKeys::B,FModifierKeysState(),0,false,0,0));
 					break;
 				case 4:
+					// Saving the preceding screenshot can consume a full test interval
+					// before Slate has processed its two deferred benchmark ticks.
+					if (Panel->IsBenchmarkPending()) return;
 					if (S.Light==Initial.Light) return Finish(TEXT("benchmark committed draft"));
 					Press(EKeys::D); Press(EKeys::Enter);
 					break;

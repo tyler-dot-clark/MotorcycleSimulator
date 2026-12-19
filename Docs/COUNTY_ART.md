@@ -86,6 +86,8 @@ M_Verge blends existing scans and fine debris beside the road. Folded cards reus
 
 For a targeted rebuild with existing source textures, use the same commandlet setup below with CreateCountyArt.py -CountyDistanceOnly for M_Ground, M_Leaves, M_Twigs and M_CloudShade. CreateCountySky.py -GoldenHour separately rebuilds M_GoldenSky.
 
+Use `CreateCountyArt.py -CountyLampOnly` with the rendering commandlet options below to author only M_Headlight. This original angular mask has no source texture or external dependencies. The bike provides separate parameter sets for dipped and main optics.
+
 No generation step is needed to ride. For development only, start in a clean project checkout with the Editor closed. From PowerShell at the project root set UE59_ROOT to the engine installation if needed. Rebuilding replaces the generated graph contents. Commit any intentional edits first. The texture importer keeps existing packages.
 
 ```powershell
