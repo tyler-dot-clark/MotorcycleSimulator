@@ -409,8 +409,37 @@ return float3(1.,.49,.09)*wave*amount*Gust;
     s.save()
 
 
+def headlight():
+    s = Surface("Headlight")
+    s.mat.set_editor_property("material_domain", u.MaterialDomain.MD_LIGHT_FUNCTION)
+    # Unreal spotlight UVs encode local (up, right) / forward. Stay in projector
+    # space so an atlas tile works unchanged with steering, roll and pitch.
+    s.output("EMISSIVE_COLOR", s.math("Reflector angular distribution", """
+float2 slope = (UV - .5) * (2. * ConeTangent);
+float down = -slope.x;
+float across = abs(slope.y) / WidthTangent;
+float cutoff = smoothstep(Cut - .007, Cut + .009, down);
+// Flat fan with a central reach lobe. Reduce steep rays to compensate for
+// increasing cosine of incidence close to the front tire.
+float width = lerp(.69, 1., smoothstep(.035, .15, down));
+float fan = exp2(-2.4 * pow(across / width, 2.));
+float field = saturate(.049 / max(.025, down)) * (1. - smoothstep(.145, .31, down));
+float dipped = cutoff * field * fan * (1. - smoothstep(.83, 1.1, across));
+// The main optic adds reach without directing full output at the foreground.
+float y = (down - Aim) / .039;
+float mainLobe = exp2(-2.7 * across * across - y * y);
+float mainBeam = mainLobe * (1. - smoothstep(.04, .105, down));
+float result = lerp(dipped, mainBeam, MainWeight);
+return float3(result,result,result);
+""", UV=s.uv, ConeTangent=s.amount("ConeTangent"), WidthTangent=s.amount("WidthTangent"),
+        Cut=s.amount("Cut"), Aim=s.amount("Aim"), MainWeight=s.amount("MainWeight")))
+    s.save()
+
+
 args = u.SystemLibrary.get_command_line()
-if "-CountyDistanceOnly" in args:
+if "-CountyLampOnly" in args:
+    headlight()
+elif "-CountyDistanceOnly" in args:
     cloud_shade()
     ground()
     foliage(True)
@@ -443,7 +472,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly")):
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

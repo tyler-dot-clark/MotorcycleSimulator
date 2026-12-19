@@ -48,6 +48,8 @@ namespace CountyGraphics
 		TArray<FBand> Bands;
 	};
 	static FRuntime Scene;
+	static uint32 DisplayRevision=0;
+	uint32 Revision() { return DisplayRevision; }
 
 	static bool Flag(const TCHAR* Name) { return FParse::Param(FCommandLine::Get(),Name); }
 	bool SupportsTSR()
@@ -90,7 +92,7 @@ namespace CountyGraphics
 		return FString::Printf(TEXT("CPU %.0f	GPU %.0f	Suggested preset ready. Apply to keep."),CPU,GPU);
 	}
 
-	struct FValue { const TCHAR* Key; int32 FSettings::* Member; int32 Low,High; };
+	struct FValue { const TCHAR* Key; int32 FSettings::* Member; int32 Low,High; bool bOptional=false; };
 	static constexpr FValue Fields[]={
 		{TEXT("light"),&FSettings::Light,0,1},{TEXT("preset"),&FSettings::Preset,0,4},
 		{TEXT("aa"),&FSettings::AA,0,1},{TEXT("scale"),&FSettings::Scale,67,120},
@@ -98,7 +100,10 @@ namespace CountyGraphics
 		{TEXT("shadows"),&FSettings::Shadows,0,3},{TEXT("mirrors"),&FSettings::Mirrors,0,3},
 		{TEXT("sun"),&FSettings::Sun,50,150},{TEXT("haze"),&FSettings::Haze,0,180},
 		{TEXT("exposure"),&FSettings::Exposure,-10,10},{TEXT("wind"),&FSettings::Wind,0,200},
-		{TEXT("clouds"),&FSettings::Clouds,0,100}
+		{TEXT("clouds"),&FSettings::Clouds,0,100},
+		{TEXT("lowGain"),&FSettings::LowGain,20,200,true},{TEXT("highGain"),&FSettings::HighGain,20,200,true},
+		{TEXT("lowSpread"),&FSettings::LowSpread,12,34,true},{TEXT("highSpread"),&FSettings::HighSpread,4,13,true},
+		{TEXT("lowCutoff"),&FSettings::LowCutoff,6,30,true},{TEXT("highPitch"),&FSettings::HighPitch,-30,10,true}
 	};
 
 	static FString File()
@@ -130,6 +135,7 @@ namespace CountyGraphics
 		for (const auto& F : Fields)
 		{
 			int32 V;
+			if (F.bOptional && !Data->HasField(F.Key)) continue; // pre-refinement v1
 			if (!Data->TryGetNumberField(F.Key,V) || V<F.Low || V>F.High) return false;
 			Loaded.*F.Member=V;
 		}
@@ -197,6 +203,7 @@ namespace CountyGraphics
 			if ((Band.bGrass ? S.Grass!=Scene.Active.Grass : S.Trees!=Scene.Active.Trees)) Band.Update(S);
 		ConfigureRenderer(S);
 		Scene.Active=S;
+		++DisplayRevision;
 		UE_LOG(LogTemp,Display,TEXT("County display light=%s AA=%s scale=%d grass=%d trees=%d shadows=%d mirrors=%.0f Hz"),
 			Late ? TEXT("golden") : TEXT("day"),S.AA ? TEXT("TSR") : TEXT("TAA"),S.Scale,S.Grass,S.Trees,S.Shadows,1./MirrorInterval());
 		return true;

@@ -609,6 +609,12 @@ void APracticeGameMode::StartPlay()
 	}
 	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("BeamTest")))
+		{
+			extern void StartBeamVerification(APracticeGameMode* Mode);
+			StartBeamVerification(this);
+			return;
+		}
 		extern void StartCountyVerification(APracticeGameMode* Mode);
 		StartCountyVerification(this);
 		return;

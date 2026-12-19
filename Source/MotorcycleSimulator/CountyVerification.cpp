@@ -1,6 +1,7 @@
 #include "County.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "BikeVisuals.h"
 #include "CountyContact.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -178,7 +179,7 @@ namespace CountyTest
 				{
 				case 0:
 					if (FParse::Param(FCommandLine::Get(),TEXT("CountyReloadGraphics")) &&
-						(S.Light!=1 || S.Haze!=55 || S.Grass!=0 || S.Scale!=100 || S.AA))
+						(S.Light!=1 || S.Haze!=55 || S.Grass!=0 || S.Scale!=100 || S.AA || S.HighGain!=110))
 						return Finish(TEXT("local settings relaunch with TSR disabled"));
 					TestBike=Bike; Original=Bike->GetActorTransform(); Resets=Bike->GetResetCount();
 					Initial=S; KnownRoads=PC->GetCountyMap()->Count();
@@ -191,10 +192,22 @@ namespace CountyTest
 					FScreenshotRequest::RequestScreenshot(TEXT("CountyGraphicsMenu"),true,true);
 					break;
 				case 2:
-					Press(EKeys::Right); Press(EKeys::Enter);
+					Press(EKeys::Right);
+					// Wrap to high pitch and edit all six optical controls.
+					for (int32 Row=0; Row<6; ++Row)
+					{
+						Press(EKeys::Up);
+						Press(EKeys::Left);
+					}
+					Press(EKeys::Enter);
 					Press(EKeys::F5);
 					break;
 				case 3:
+					if (S.LowGain!=95 || S.HighGain!=Initial.HighGain-5 || S.LowSpread!=31 || S.HighSpread!=8 ||
+						S.LowCutoff!=11 || S.HighPitch!=-11 || S.Preset!=Initial.Preset ||
+						!Bike->FindComponentByClass<UBikeVisuals>() ||
+						!Bike->FindComponentByClass<UBikeVisuals>()->CheckLighting(false,0,false))
+						return Finish(TEXT("F5 optical adjustments"));
 					if (Panel || S.Light==Initial.Light || !CountyGraphics::CheckState()) return Finish(TEXT("light or persistence"));
 					FScreenshotRequest::RequestScreenshot(TEXT("CountyLightingAfter"),false,true);
 					Tap(EKeys::F5);
@@ -218,6 +231,7 @@ namespace CountyTest
 						Candidate.Light=1;
 						Candidate.Sun=75; Candidate.Haze=55; Candidate.Wind=40;
 						Candidate.Clouds=20; Candidate.Exposure=2;
+						Candidate.HighGain=110;
 						if (!CountyGraphics::Apply(Candidate)) return Finish(TEXT("quality apply"));
 					}
 					break;

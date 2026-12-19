@@ -15,10 +15,15 @@ namespace CountyGraphics
 		int32 Light=0, Preset=2, AA=0, Scale=100;
 		int32 Grass=2, Trees=2, Shadows=2, Mirrors=2;
 		int32 Sun=100, Haze=100, Exposure=0, Wind=100, Clouds=100;
+		// Gain in percent, horizontal half-spread in degrees, cutoff and pitch
+		// in tenths of a degree. The dipped cutoff is measured below horizontal.
+		int32 LowGain=100, LowSpread=32, LowCutoff=12;
+		int32 HighGain=100, HighSpread=9, HighPitch=-10;
 		bool operator==(const FSettings&) const = default;
 	};
 
 	FSettings Current();
+	uint32 Revision();
 	void PreviewLight(int32 Light);
 	FSettings Defaults();
 	void SetPreset(FSettings& S,int32 Index);

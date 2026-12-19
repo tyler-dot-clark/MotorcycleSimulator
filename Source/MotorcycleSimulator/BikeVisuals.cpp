@@ -11,6 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -31,7 +32,7 @@ namespace BikeArt
 	const FVector ArmPivot(-23, 0, 40);
 	constexpr int32 BlueLamp = 13, LeftLamp = 14, RightLamp = 15;
 	constexpr float BlinkPeriod = .7f;
-	constexpr float LowOuterDegrees = 31.f;
+	constexpr float LowOuterDegrees = 38.f, HighOuterDegrees = 16.f;
 	const FVector BeamOrigin(33, 0, -8); // 9 cm ahead of glass to clear fender at full compression
 	const FLinearColor MainOn(5.f, 4.9f, 4.6f), MainOff(.07f, .08f, .09f);
 	const FLinearColor AmberOn(6.f, 1.45f, .015f), AmberOff(.14f, .035f, .003f);
@@ -1192,6 +1193,8 @@ UBikeVisuals::UBikeVisuals()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Light(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Solid(TEXT("/Engine/EngineResources/WhiteSquareTexture"));
 	Backlight = Light.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pattern(TEXT("/Game/County/M_Headlight.M_Headlight"));
+	Reflector = Pattern.Object;
 	White = Solid.Object;
 }
 
@@ -1332,38 +1335,65 @@ void UBikeVisuals::CreateLighting(UMaterialInterface* Lens)
 	Front->RegisterComponent();
 	Rear->RegisterComponent();
 
-	// A downward flood with a narrow penumbra sets a hard upper limit in bike space.
-	// High adds a reach beam, preserving the foreground. Skip shadow maps, specular
-	// highlights and fog shafts for these two small moving sources.
-	const auto Projector = [this](float RangeM, float Power, float Pitch, float Inner, float Outer, bool bOn)
+	// Both optics share the fork's +X axis. Pitching a wide circular flood down
+	// rotates it partly onto the raked steering axis, reducing its yaw at lock.
+	// Put the cutoff, hot spot and spread in angular space inside each cone.
+	const auto Projector = [this](float RangeM, float Outer, bool bMain)
 	{
 		auto* Light = NewObject<USpotLightComponent>(GetOwner());
 		Light->SetupAttachment(Steering);
 		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetRelativeLocationAndRotation(BeamOrigin,FRotator(Pitch,0.,0.));
+		Light->SetRelativeLocation(BeamOrigin);
 		Light->SetCastShadows(false);
 		Light->SetSpecularScale(0.f);
 		Light->SetVolumetricScatteringIntensity(0.f);
 		Light->SetIntensityUnits(ELightUnits::Unitless);
 		Light->SetUseInverseSquaredFalloff(false);
 		Light->SetLightFalloffExponent(2.f);
-		Light->SetIntensity(Power);
+		Light->SetIntensity(0.f);
 		Light->SetLightColor({1.f,.955f,.875f});
 		Light->SetAttenuationRadius(RangeM*100.f);
-		Light->SetInnerConeAngle(Inner);
+		Light->SetInnerConeAngle(Outer*.81f);
 		Light->SetOuterConeAngle(Outer);
-		Light->SetVisibility(bOn);
+		if (auto* Mask=Reflector ? UMaterialInstanceDynamic::Create(Reflector,Light) : nullptr)
+		{
+			(bMain ? HighMask : LowMask)=Mask;
+			Mask->SetScalarParameterValue(TEXT("ConeTangent"),FMath::Tan(FMath::DegreesToRadians(Outer)));
+			Mask->SetScalarParameterValue(TEXT("MainWeight"),bMain ? 1.f : 0.f);
+			Light->SetLightFunctionMaterial(Mask);
+			Light->SetLightFunctionFadeDistance(RangeM*200.f);
+			Light->SetLightFunctionDisabledBrightness(0.f);
+		}
+		Light->SetVisibility(!bMain);
 		Light->RegisterComponent();
 		return Light;
 	};
-	LowBeam = Projector(LowRangeM,LowIntensity,-LowOuterDegrees-LowCutoffDegrees,28.4f,LowOuterDegrees,true);
-	HighBeam = Projector(HighRangeM,HighIntensity,HighPitchDegrees,4.f,12.f,false);
+	LowBeam = Projector(LowRangeM,LowOuterDegrees,false);
+	HighBeam = Projector(HighRangeM,HighOuterDegrees,true);
+	ApplyOptics();
+}
+
+void UBikeVisuals::ApplyOptics()
+{
+	OpticsRevision=CountyGraphics::Revision();
+	if (!LowMask || !HighMask) return;
+	const auto S=CountyGraphics::Current();
+	const auto Slope=[](float Degrees){ return FMath::Tan(FMath::DegreesToRadians(Degrees)); };
+	LowBeam->SetIntensity(LowIntensity*S.LowGain*.01f);
+	HighBeam->SetIntensity(HighIntensity*S.HighGain*.01f);
+	LowMask->SetScalarParameterValue(TEXT("WidthTangent"),Slope(S.LowSpread));
+	LowMask->SetScalarParameterValue(TEXT("Cut"),Slope(.1f*S.LowCutoff));
+	HighMask->SetScalarParameterValue(TEXT("WidthTangent"),Slope(S.HighSpread));
+	HighMask->SetScalarParameterValue(TEXT("Aim"),Slope(-.1f*S.HighPitch));
 }
 
 void UBikeVisuals::SetLighting(bool bHigh, int32 Signal, bool bBraking, float Seconds, bool bEnabled)
 {
 	using namespace BikeArt;
 	if (!LowBeam) return;
+	if (OpticsRevision!=CountyGraphics::Revision()) ApplyOptics();
+	static const auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LightFunctionQuality"));
+	bEnabled &= LowMask && HighMask && (!Quality || Quality->GetInt()>0);
 	if (LowBeam->IsVisible() != bEnabled) LowBeam->SetVisibility(bEnabled);
 	if (HighBeam->IsVisible() != (bEnabled && bHigh)) HighBeam->SetVisibility(bEnabled && bHigh);
 	if (bHighLit != bHigh)
@@ -1399,28 +1429,34 @@ bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
 {
 	using namespace BikeArt;
 	if (!Steering || Steering->GetAttachParent()!=this || !Display || !LowBeam || !HighBeam) return false;
-	const auto Mounted = [this](const USpotLightComponent* Light, float Pitch)
+	const auto Mounted = [this](const USpotLightComponent* Light)
 	{
-		const FVector Direction = Steering->GetComponentQuat().RotateVector(FRotator(Pitch,0.,0.).Vector());
+		// Compare the entire optical basis against the displayed fork slider.
+		// The wheel can spin about its axle but that axle must agree too.
 		const FVector Origin = Steering->GetComponentTransform().TransformPosition(BeamOrigin);
 		return Light->IsRegistered() && Light->GetAttachParent()==Steering
-			&& Light->GetForwardVector().Equals(Direction,.0001) && Light->GetComponentLocation().Equals(Origin,.01);
+			&& Light->GetComponentQuat().Equals(ForkSlider->GetComponentQuat(),.0001)
+			&& Light->GetRightVector().Equals(FrontWheel->GetRightVector(),.0001)
+			&& Light->GetComponentLocation().Equals(Origin,.01);
 	};
 	const auto Emits = [](UMaterialInstanceDynamic* Mat, FLinearColor Expected)
 	{
 		return Mat && Mat->K2_GetVectorParameterValue(TEXT("Color")).Equals(Expected,.001f);
 	};
 	const int32 Active = BlinkSeconds < .5f*BlinkPeriod ? Signal : 0;
-	const bool Result=Mounted(LowBeam,-LowOuterDegrees-LowCutoffDegrees) && Mounted(HighBeam,HighPitchDegrees)
+	const auto S=CountyGraphics::Current();
+	const bool Result=Mounted(LowBeam) && Mounted(HighBeam)
+		&& FMath::IsNearlyEqual(LowBeam->Intensity,LowIntensity*S.LowGain*.01f)
+		&& FMath::IsNearlyEqual(HighBeam->Intensity,HighIntensity*S.HighGain*.01f)
 		&& LowBeam->Intensity > 0.f && HighBeam->Intensity > 0.f && HighBeam->AttenuationRadius > LowBeam->AttenuationRadius
-		&& LowBeam->OuterConeAngle+LowBeam->GetRelativeRotation().Pitch < 0.
+		&& LowMask && HighMask && LowMask->K2_GetScalarParameterValue(TEXT("Cut"))>0.f
 		&& LowBeam->IsVisible() && HighBeam->IsVisible()==bHigh && Display->IsMeshSectionVisible(BlueLamp)==bHigh
 		&& Emits(HighEmitter,bHigh ? MainOn : MainOff) && Emits(TailEmitter,bBraking ? BrakeRed : RunningRed)
 		&& Signal==SelectedSignal && Display->IsMeshSectionVisible(LeftLamp)==(Active<0)
 		&& Display->IsMeshSectionVisible(RightLamp)==(Active>0)
 		&& Emits(LeftEmitter,Active < 0 ? AmberOn : AmberOff) && Emits(RightEmitter,Active > 0 ? AmberOn : AmberOff);
 	if (!Result) UE_LOG(LogTemp,Display,TEXT("Ride21 observer mount=%d/%d low=%d high=%d/%d blue=%d emit=%d tail=%d/%d blink=%d/%d lamps=%d/%d indicators=%d/%d"),
-		Mounted(LowBeam,-LowOuterDegrees-LowCutoffDegrees),Mounted(HighBeam,HighPitchDegrees),LowBeam->IsVisible(),HighBeam->IsVisible(),bHigh,Display->IsMeshSectionVisible(BlueLamp),
+		Mounted(LowBeam),Mounted(HighBeam),LowBeam->IsVisible(),HighBeam->IsVisible(),bHigh,Display->IsMeshSectionVisible(BlueLamp),
 		Emits(HighEmitter,bHigh ? MainOn : MainOff),bBrakeLit,Emits(TailEmitter,bBraking ? BrakeRed : RunningRed),Signal,SelectedSignal,
 		Display->IsMeshSectionVisible(LeftLamp),Display->IsMeshSectionVisible(RightLamp),
 		Emits(LeftEmitter,Active < 0 ? AmberOn : AmberOff),Emits(RightEmitter,Active > 0 ? AmberOn : AmberOff));

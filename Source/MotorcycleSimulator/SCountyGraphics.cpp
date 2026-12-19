@@ -33,10 +33,17 @@ namespace CountyPanel
 		{TEXT("Grass range"), &FOptions::Grass, 0, 3, 1},
 		{TEXT("Tree range"), &FOptions::Trees, 0, 3, 1},
 		{TEXT("Shadows"), &FOptions::Shadows, 0, 3, 1},
-		{TEXT("Mirror refresh"), &FOptions::Mirrors, 0, 3, 1}
+		{TEXT("Mirror refresh"), &FOptions::Mirrors, 0, 3, 1},
+		{TEXT("Low beam output"), &FOptions::LowGain, 20, 200, 5},
+		{TEXT("Half-spread"), &FOptions::LowSpread, 12, 34, 1},
+		{TEXT("Cutoff below level"), &FOptions::LowCutoff, 6, 30, 1},
+		{TEXT("High beam output"), &FOptions::HighGain, 20, 200, 5},
+		{TEXT("Half-spread"), &FOptions::HighSpread, 4, 13, 1},
+		{TEXT("Pitch"), &FOptions::HighPitch, -30, 10, 1}
 	};
 	constexpr int32 Count = UE_ARRAY_COUNT(Rows);
 	constexpr int32 QualityStart = 6;
+	constexpr int32 LampStart = 13;
 	const FLinearColor PanelColor(.008f,.017f,.026f,.99f);
 	const FLinearColor Muted(.46f,.60f,.68f);
 	const FLinearColor Accent(.12f,.94f,.74f);
@@ -139,7 +146,13 @@ void SCountyGraphics::Construct(const FArguments& Args)
 							+ SVerticalBox::Slot().AutoHeight()[ Column(0,QualityStart,TEXT("LIGHT & AIR")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,13,0,0)[ Caption(CountyGraphics::Adapter(),10,Muted,true) ]
 						]
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(QualityStart,Count,TEXT("RENDERING")) ]
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(QualityStart,LampStart,TEXT("RENDERING")) ]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)[ Column(LampStart,LampStart+3,TEXT("HEADLIGHT    /    LOW BEAM")) ]
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(LampStart+3,Count,TEXT("HEADLIGHT    /    HIGH BEAM")) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,14)
 					[
@@ -211,6 +224,8 @@ FText SCountyGraphics::Readout(int32 Index) const
 	else if (Field==&FOptions::Preset) Text=Presets[FMath::Clamp(Value,0,4)];
 	else if (Field==&FOptions::AA) Text=Value ? TEXT("TSR") : TEXT("TAA");
 	else if (Field==&FOptions::Exposure) Text=FString::Printf(TEXT("%+.1f EV"),Value*.1);
+	else if (Field==&FOptions::LowSpread || Field==&FOptions::HighSpread) Text=FString::Printf(TEXT("%d deg"),Value);
+	else if (Field==&FOptions::LowCutoff || Field==&FOptions::HighPitch) Text=FString::Printf(TEXT("%.1f deg"),Value*.1);
 	else if (Field==&FOptions::Mirrors) Text=bLiveMirrors ? Rates[FMath::Clamp(Value,0,3)] : TEXT("Static");
 	else if (Field==&FOptions::Grass || Field==&FOptions::Trees || Field==&FOptions::Shadows)
 		Text=Detail[FMath::Clamp(Value,0,3)];
@@ -242,7 +257,7 @@ void SCountyGraphics::Step(int32 Index, int32 Direction)
 	else
 	{
 		Value=Next;
-		if (Index>QualityStart) Draft.Preset=4;
+		if (Index>QualityStart && Index<LampStart) Draft.Preset=4;
 	}
 	Message=FText::FromString(TEXT("Unsaved changes. Press Enter to apply or Esc to discard."));
 }
