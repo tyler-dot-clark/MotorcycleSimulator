@@ -26,6 +26,7 @@ struct FCountyProjection
 struct FCountyMap
 {
 	FCountyMap();
+	~FCountyMap();
 	void Track(const AMotorcyclePawn& Bike);
 	FString Location(const FCountyPosition& Position) const;
 	int32 Count() const { return Discovered; }
@@ -52,6 +53,8 @@ struct FCountyMap
 private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FAtlasVerification;
+	friend struct FAtlasAudit;
+	friend struct FAtlasRejectTest;
 #endif
 	void SetTarget(FVector2D M,double Scale);
 	void Zoom(double Factor,FVector2D Anchor);
@@ -75,6 +78,9 @@ private:
 	};
 	TArray<FChartRoad> Roads;
 	FBox2D Bounds = FBox2D(ForceInit);
+	void SaveDiscovery();
+	bool WriteDiscovery() const;
+	double DiscoveryRetryAt=0.; // Real seconds, zero when clean
 	FString File;
 	int32 Discovered = 0;
 	int32 LastReset = INDEX_NONE;

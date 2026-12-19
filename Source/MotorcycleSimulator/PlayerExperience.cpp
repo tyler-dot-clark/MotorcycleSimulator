@@ -77,7 +77,7 @@ void FPlayerExperience::Open(EScreen Next)
 	Save();
 	const auto Previous=Screen;
 	Screen=Next;
-	if (Next==EScreen::Map)
+	if (Next==EScreen::Map || Next==EScreen::Pause)
 	{
 		// FlushPressedKeys clears EnhancedInput levels. Keep a separate release
 		// gate for drive keys still physically held as the ride disappears.
@@ -85,7 +85,7 @@ void FPlayerExperience::Open(EScreen Next)
 			EKeys::T,EKeys::R,EKeys::X,EKeys::Z,EKeys::U,EKeys::J})
 			if (PC->IsInputKeyDown(K)) Held.Add(K);
 		bMapGate=true;
-		ArrivalSeconds=0.f;
+		if (Next==EScreen::Map) ArrivalSeconds=0.f;
 	}
 	Repeat=Stick=EKeys::Invalid;
 	Direction=FVector2D::ZeroVector;
@@ -124,8 +124,11 @@ void FPlayerExperience::Open(EScreen Next)
 
 void FPlayerExperience::Disconnected()
 {
+	// A removed device cannot send releases. A new device's first poll will
+	// establish its own held state, while explicit ignition rearm stays required.
+	Held.Reset();
 	LostFocus();
-	if (IsTitle() || !bEnabled) return;
+	if (IsTitle() || !bEnabled || PC->IsTuningOpen() || PC->IsGraphicsOpen() || PC->IsBenchOpen()) return;
 	bLost=true;
 	Menu.Reset();
 	Open(EScreen::Pause);
@@ -134,7 +137,10 @@ void FPlayerExperience::Disconnected()
 
 void FPlayerExperience::LostFocus()
 {
-	Held.Reset();
+	// XInput can continue polling while unfocused. Forget navigation without
+	// interpreting a focus flush as physical release of a ride button.
+	for (auto It=Held.CreateIterator();It;++It)
+		if (!IsRideButton(*It)) It.RemoveCurrent();
 	if (Screen==EScreen::Map)
 		if (auto* Atlas=PC->GetCountyMap()) Atlas->ClearInput();
 	Repeat=Stick=EKeys::Invalid;
@@ -150,14 +156,28 @@ void FPlayerExperience::OpenMap()
 	PC->GetCountyMap()->Begin(*PC,bPad);
 }
 
+bool FPlayerExperience::IsRideButton(const FKey& Key) const
+{
+	return Settings.Buttons.Contains(Key) || Key==EKeys::Gamepad_DPad_Up || Key==EKeys::Gamepad_DPad_Down;
+}
+
+void FPlayerExperience::ObserveBlockedPad(const FKey& Key,bool bDown)
+{
+	if (!bDown) Held.Remove(Key);
+	else if (IsRideButton(Key))
+	{
+		Held.Add(Key);
+		bMapGate=true;
+	}
+}
+
 bool FPlayerExperience::WaitingForMapRelease() const
 {
 	if (!bMapGate || Held.IsEmpty()) return false;
 	for (const FKey& K : Held)
 		if (K==EKeys::W || K==EKeys::A || K==EKeys::S || K==EKeys::D || K==EKeys::SpaceBar ||
 			K==EKeys::C || K==EKeys::T || K==EKeys::R || K==EKeys::X || K==EKeys::Z || K==EKeys::U ||
-			K==EKeys::J || Settings.Buttons.Contains(K) || K==EKeys::Gamepad_DPad_Up ||
-			K==EKeys::Gamepad_DPad_Down) return true;
+			K==EKeys::J || IsRideButton(K)) return true;
 	return false;
 }
 
@@ -190,7 +210,7 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		if (Screen==EScreen::Ride && Held.IsEmpty()) bMapGate=false;
 	}
 	// The lightweight County launchers share map input, but have no title or pause.
-	if (!bEnabled && Screen!=EScreen::Map) return false;
+	if (!bEnabled && Screen!=EScreen::Map) return Down && Held.Contains(K);
 	if (Event.Event==IE_Axis)
 	{
 		if (Screen!=EScreen::Pause && Screen!=EScreen::Map) return IsOpen();

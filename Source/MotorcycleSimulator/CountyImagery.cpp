@@ -29,11 +29,15 @@ UTexture2D* FCountyImagery::Need(const FString& Key)
 {
 	if(auto* Entry=Cache.Find(Key))
 	{
+		++Metrics.Hits;
 		Entry->Used=Serial;
 		return Entry->Image.Get();
 	}
-	if(Loads.Num()<4 && Present.Contains(Key) && !Loads.Contains(Key))
+	if(!Present.Contains(Key)) return nullptr;
+	++Metrics.Misses;
+	if(Loads.Num()<4 && !Loads.Contains(Key))
 	{
+		++Metrics.Requests;
 		Loads.Add(Key,Async(EAsyncExecution::ThreadPool,[Module=Images,File=CountyImages::Root()/(Key+TEXT(".jpg"))]
 		{
 			FDecoded Pixels;
@@ -47,6 +51,7 @@ UTexture2D* FCountyImagery::Need(const FString& Key)
 			}
 			return Pixels;
 		}));
+		Metrics.Pending=Loads.Num();
 	}
 	return nullptr;
 }
@@ -61,6 +66,7 @@ void FCountyImagery::Poll()
 		auto P=It.Value().Get();
 		if(P.W>0)
 		{
+			++Metrics.Decodes;
 			// Reuse the LRU texture in place so a fast pan cannot accumulate
 			// discarded texture allocations between garbage collections.
 			TStrongObjectPtr<UTexture2D> Slot;
@@ -73,6 +79,8 @@ void FCountyImagery::Poll()
 				if(!Drop.IsEmpty())
 				{
 					Slot=MoveTemp(Cache.FindChecked(Drop).Image);
+					Metrics.Bytes-=uint64(Slot->GetSizeX())*Slot->GetSizeY()*4;
+					++Metrics.Evictions;
 					Cache.Remove(Drop);
 				}
 			}
@@ -95,6 +103,8 @@ void FCountyImagery::Poll()
 			auto& Entry=Cache.Add(It.Key());
 			Entry.Image=MoveTemp(Slot);
 			Entry.Used=Serial;
+			Metrics.Bytes+=uint64(P.W)*P.H*4;
+			++Metrics.Uploads;
 			--Upload;
 		}
 		else
@@ -104,6 +114,7 @@ void FCountyImagery::Poll()
 		}
 		It.RemoveCurrent();
 	}
+	Metrics.Pending=Loads.Num();
 	for(const auto& D:CountyDestinations()) Need(D.Id);
 }
 
@@ -123,6 +134,8 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 {
 	using namespace CountyImages;
 	Poll();
+	Metrics.Ready=Metrics.Visible=Metrics.Demand=0;
+	Metrics.bComplete=false;
 	if(Scale<=0.) return;
 	const FVector2D Min=Origin+FVector2D(World*.5), Max=Min+Extent/Scale;
 	const FColor Before=Canvas.DrawColor;
@@ -137,6 +150,14 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 			GuardPx+(Left-X)*Core/Span,GuardPx+(Top-Y)*Core/Span,W*Core/Span,H*Core/Span,BLEND_Opaque);
 	};
 	DrawRegion(Need(TEXT("overview")),0,0,World,0,Tile*2);
+	// Grid address is (level, column, row). References are consumed before
+	// another address is looked up, since growing the table can move strings.
+	auto KeyAt=[&](FIntVector Address)->const FString&
+	{
+		auto& Key=TileKeys.FindOrAdd(Address);
+		if (Key.IsEmpty()) Key=FString::Printf(TEXT("t_%d_%d_%d"),Address.X,Address.Y,Address.Z);
+		return Key;
+	};
 	if (Mini)
 	{
 		// Keep the overview as a fallback on jumps. Go straight to local detail
@@ -155,35 +176,96 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 			{
 				const bool bVisible=X*Span<Max.X && (X+1)*Span>Min.X && Y*Span<Max.Y && (Y+1)*Span>Min.Y;
 				if (bVisible==bPrefetch) continue;
-				auto& Key=MiniKeys.FindOrAdd(FIntVector(Level,X,Y));
-				if (Key.IsEmpty()) Key=FString::Printf(TEXT("t_%d_%d_%d"),Level,X,Y);
-				auto* Image=Need(Key);
+				auto* Image=Need(KeyAt(FIntVector(Level,X,Y)));
+				++Metrics.Demand;
 				if (!bVisible) continue;
+				++Metrics.Visible;
+				if (Image && Image->GetResource()) ++Metrics.Ready;
 				bComplete &= Image && Image->GetResource();
 				DrawRegion(Image,X*Span,Y*Span,Span,Guard,Tile);
 			}
 		}
 		MiniSampling=bComplete ? Tile/(Span*Scale) : 0.;
+		Metrics.bComplete=Metrics.Visible>0 && bComplete;
 		Canvas.DrawColor=Before;
 		return;
 	}
-	const int32 Level=FMath::Clamp(FMath::CeilToInt(FMath::Log2(Scale*World/Tile*.93)),2,LastLevel);
-	// Always composite parents first. Request visible children before the one-tile border.
-	for(int32 Border=0;Border<=1;++Border)
-	for(int32 L=2;L<=Level;++L)
+	auto VisitGrid=[&](int32 L,int32 Border,auto Visit)
 	{
 		const int32 N=1<<L;
 		const double Span=World/N;
 		const int32 X0=FMath::FloorToInt(Min.X/Span), Y0=FMath::FloorToInt(Min.Y/Span);
-		const int32 X1=FMath::FloorToInt(Max.X/Span), Y1=FMath::FloorToInt(Max.Y/Span);
+		const int32 X1=FMath::CeilToInt(Max.X/Span)-1, Y1=FMath::CeilToInt(Max.Y/Span)-1;
 		for(int32 Y=FMath::Max(0,Y0-Border);Y<=FMath::Min(N-1,Y1+Border);++Y)
 		for(int32 X=FMath::Max(0,X0-Border);X<=FMath::Min(N-1,X1+Border);++X)
 		{
-			if(Border && (L!=Level || (X>=X0 && X<=X1 && Y>=Y0 && Y<=Y1))) continue;
-			const FString Key=FString::Printf(TEXT("t_%d_%d_%d"),L,X,Y);
-			auto* Image=Need(Key);
-			if(!Border) DrawRegion(Image,X*Span,Y*Span,Span,Guard,Tile);
+			if(Border && X>=X0 && X<=X1 && Y>=Y0 && Y<=Y1) continue;
+			if(!Visit(FIntVector(L,X,Y))) return;
 		}
+	};
+
+	// Each cell needs just its sharpest available tile. Flatten the sparse
+	// levels into unique sources before admitting any work to the queue.
+	const int32 Capacity=Budget-1-CountyDestinations().Num();
+	struct FSource { FIntVector Address; int32 Cells; UTexture2D* Image; };
+	TArray<FSource,TInlineAllocator<Budget>> Sources;
+	int32 Level=FMath::Clamp(FMath::CeilToInt(FMath::Log2(Scale*World/Tile*.93)),2,LastLevel);
+	for (;;--Level)
+	{
+		Sources.Reset();
+		VisitGrid(Level,0,[&](FIntVector Address)
+		{
+			while(Address.X>2 && !Present.Contains(KeyAt(Address)))
+				Address=FIntVector(Address.X-1,Address.Y/2,Address.Z/2);
+			auto* Found=Sources.FindByPredicate([&](const FSource& S){return S.Address==Address;});
+			if(Found) ++Found->Cells;
+			else Sources.Add(FSource{Address,1,nullptr});
+			return Sources.Num()<=Capacity;
+		});
+		// Oversized displays can exceed the entire cache with visible tiles
+		// alone. Use the next complete fit instead of cycling missing tiles.
+		if(Sources.Num()<=Capacity || Level==2) break;
 	}
+	Metrics.Demand=Sources.Num();
+	for(auto& Source:Sources)
+	{
+		Source.Image=Need(KeyAt(Source.Address));
+		Metrics.Visible+=Source.Cells;
+		if(Source.Image && Source.Image->GetResource()) Metrics.Ready+=Source.Cells;
+	}
+	Metrics.bComplete=Metrics.Visible>0 && Metrics.Ready==Metrics.Visible;
+	auto DrawSource=[&](FIntVector Address,UTexture2D* Image)
+	{
+		const double Span=World/(1<<Address.X);
+		DrawRegion(Image,Address.Y*Span,Address.Z*Span,Span,Guard,Tile);
+	};
+	for(int32 L=2;L<=Level;++L)
+	{
+		if(!Metrics.bComplete && L<Level)
+		{
+			// During transitions reuse resident parents, without refreshing
+			// their LRU age or making them compete for a decode slot.
+			VisitGrid(L,0,[&](FIntVector Address)
+			{
+				if(auto* Entry=Cache.Find(KeyAt(Address))) DrawSource(Address,Entry->Image.Get());
+				return true;
+			});
+		}
+		else for(const auto& Source:Sources)
+			if(Source.Address.X==L) DrawSource(Source.Address,Source.Image);
+	}
+	// A stationary view has a deterministic working set. Do not even queue a
+	// speculative decode until all visible cells have their intended source.
+	if(Metrics.bComplete && Metrics.Demand<Capacity)
+		VisitGrid(Level,1,[&](FIntVector Address)
+		{
+			const FString& Key=KeyAt(Address);
+			if(Present.Contains(Key))
+			{
+				Need(Key);
+				++Metrics.Demand;
+			}
+			return Metrics.Demand<Capacity;
+		});
 	Canvas.DrawColor=Before;
 }

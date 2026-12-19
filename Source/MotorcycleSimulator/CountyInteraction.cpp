@@ -357,7 +357,9 @@ bool FCountyMap::Advance(ARiderController& PC,float Dt)
 	bDeparting=false;
 	auto* Bike=Cast<AMotorcyclePawn>(PC.GetPawn());
 	if (Bike && CountyDestinations().IsValidIndex(Selected) && Bike->RequestTravel(CountyDestinations()[Selected].Id)) return true;
-	Fade=0.f;
+	// The departure lock also suppressed releases. Resume from a stationary
+	// view, with no keys, analog commands or pending confirmation carried over.
+	ClearInput();
 	Error=TEXT("Parking unavailable. Choose another destination.");
 	return false;
 }

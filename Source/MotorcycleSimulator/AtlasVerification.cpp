@@ -13,6 +13,9 @@
 #include "RiderController.h"
 #include "Slate/SceneViewport.h"
 #include "UnrealClient.h"
+#include "AtlasAudit.h"
+#include "AtlasReleaseTest.h"
+#include "AtlasRejectTest.h"
 
 // Rendered DX12 test. Only the detail shots and clamp probes fix the camera
 // directly. All modal transitions, picking and fast travel use real input.
@@ -27,6 +30,10 @@ struct FAtlasVerification
 	V Anchor=V::ZeroVector,Before=V::ZeroVector;
 	FTransform Original;
 	bool bDone=false,bPassed=true;
+	FAtlasAudit Audit;
+	FAtlasReleaseTest ReleaseTest;
+	FAtlasRejectTest RejectTest;
+	const bool bAudit=FParse::Param(FCommandLine::Get(),TEXT("AtlasAudit"));
 
 	void Check(bool Passed,const TCHAR* Label)
 	{
@@ -172,6 +179,14 @@ struct FAtlasVerification
 			Wait=.5f;
 			break;
 		case 2:
+			if (bAudit)
+			{
+				Wait=0.f;
+				if (!Audit.Tick(*PC)) return;
+				UE_LOG(LogTemp,Display,TEXT("AtlasAudit views=%d converged=%d"),Audit.Index,Audit.bPassed);
+				Check(Audit.Index==24 && Audit.bPassed,TEXT("stationary atlas sweep"));
+				return Finish();
+			}
 			Samples.Reserve(512);
 			TimingAt=Now;
 			Wait=2.2f;
@@ -366,6 +381,9 @@ struct FAtlasVerification
 			Release(EKeys::W);
 			break;
 		case 25:
+			Wait=0.f;
+			if (!ReleaseTest.Tick(*PC,*Bike,Dt)) return;
+			Check(ReleaseTest.bPassed,TEXT("input release regression"));
 			Check(!PC->IsAwaitingNeutral() && !Ride.GetSpeedKmh(),TEXT("neutral restored"));
 			Steps=Ride.Clock.Total.Executed;
 			Tap(Back);
@@ -419,10 +437,16 @@ struct FAtlasVerification
 			break;
 		case 32:
 			Check(Frozen() && Atlas.Selected==1,TEXT("selected tower after reconnect"));
-			Tap(A); Tap(Right); Tap(A);
+			Tap(A); Tap(Right); Press(A); Press(LB);
 			Check(E.Screen==Screen::Map && !Atlas.bConfirm && !Bike->HasPendingTravel(),TEXT("departure easing"));
-			Wait=1.75f;
-			break;
+			Wait=.14f;
+			Phase=38;
+			return;
+		case 38:
+			Shot(TEXT("Atlas22Departure"));
+			Wait=1.6f;
+			Phase=33;
+			return;
 		case 33:
 		{
 			const auto& Pos=Bike->CountyPosition();
@@ -432,9 +456,12 @@ struct FAtlasVerification
 				Pos.bLot && Pos.Edge==Places[1].Edge && !Ride.GetSpeedKmh() && !Ride.Shaft().bRunning &&
 				!Ride.Shaft().Gear && !Atlas.Count() && !Bike->Laps() && !C.Throttle,TEXT("travel from map"));
 			Shot(TEXT("Atlas22Arrival"));
+			Check(!C.Clutch && !C.RearBrake && E.WaitingForMapRelease(),TEXT("held gamepad across travel"));
+			Release(A); Release(LB);
 			break;
 		}
 		case 34:
+			Check(!E.WaitingForMapRelease(),TEXT("travel release gate clears"));
 			Wait=1.5f;
 			break;
 		case 35:
@@ -449,6 +476,14 @@ struct FAtlasVerification
 			break;
 		case 37:
 			Timing(TEXT("post-travel helmet"));
+			Phase=39;
+			Wait=.3f;
+			return;
+		case 39:
+			Wait=0.f;
+			if (!RejectTest.Tick(*PC,*Bike,Dt)) return;
+			Checks+=ReleaseTest.Checks+RejectTest.Checks;
+			bPassed &= RejectTest.bPassed;
 			return Finish();
 		}
 		if (!bPassed) return Finish();

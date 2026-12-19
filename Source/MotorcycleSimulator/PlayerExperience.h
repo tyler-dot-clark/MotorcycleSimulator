@@ -27,6 +27,7 @@ public:
 	void UsingPad(bool bGamepad);
 	void Disconnected();
 	void LostFocus();
+	void ObserveBlockedPad(const FKey& Key,bool bDown);
 	void Shutdown();
 	void OpenMap();
 	bool WaitingForMapRelease() const;
@@ -43,6 +44,7 @@ private:
 	FString Arrival;
 	bool bMapGate=false;
 	TSet<FKey> Held;
+	bool IsRideButton(const FKey& Key) const;
 	FKey Repeat,Stick;
 	FVector2D Direction=FVector2D::ZeroVector;
 	void UpdateAmbience();

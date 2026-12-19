@@ -61,6 +61,9 @@ namespace
 		bool Route(const FKeyEvent& Event, EInputEvent Type)
 		{
 			auto* PC = Rider.Get();
+			if (PC && PC->Experience && Type==IE_Released && Event.GetKey().IsGamepadKey() &&
+				(PC->IsTuningOpen() || PC->IsGraphicsOpen() || PC->IsBenchOpen()))
+				PC->Experience->ObserveBlockedPad(Event.GetKey(),false);
 			if (!PC || !(PC->IsTuningOpen() || PC->IsGraphicsOpen()) || (!FApp::HasFocus() && !FApp::IsUnattended())) return false;
 			const FKey Key = Event.GetKey();
 			if (Key != EKeys::K && Key != EKeys::Gamepad_Special_Left && Key != EKeys::Gamepad_FaceButton_Right) return false;
@@ -205,8 +208,13 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 			if (Wait) return true; // don't navigate a menu with a pre-existing deflection
 		}
 	}
-	// XInput reports all held buttons as fresh presses immediately after
-	// connection. Ignore that poll. Subsequent held reports are IE_Repeat.
+	// XInput reports held buttons as fresh presses on connection. Record
+	// their physical state for the release gate without dispatching actions.
+	if (bPad && Experience && (bInitialPoll || bInactive) && (bPressed || bReleased))
+	{
+		if (bPressed && Params.InputDevice.IsValid()) PadDevice=Params.InputDevice;
+		Experience->ObserveBlockedPad(Button,bPressed);
+	}
 	if (bInitialPoll) return true;
 	if (!bInactive) bInactiveBack=false;
 	if ((bPanel || bInactive) && (Button==EKeys::K || Button==EKeys::Gamepad_Special_Left || Button==EKeys::Gamepad_FaceButton_Right))
@@ -500,6 +508,11 @@ void ARiderController::RequireNeutral()
 {
 	Events.Clear(false);
 	KeyMask = PadMask = 0;
+	// Gamepad buttons bypass Enhanced Input. Hand their release ownership
+	// to the same gate as menu-consumed presses before clearing ride state.
+	if (Experience)
+		for (const FKey& Key : PadHeld)
+			if (Key.IsGamepadKey()) Experience->ObserveBlockedPad(Key,true);
 	PadHeld.Reset();
 	bPadBack = bPadChord = bPanelBack = bRearLook = false;
 	bPadBrake = bPadClutch = bPadRelease = bPadRecover = false;
@@ -539,9 +552,7 @@ void ARiderController::HandlePadLoss()
 	PadGas = PadFront = PadSteer = PadYaw = PadPitch = 0.f;
 	ResetMenuInput();
 	Events.Clear(true);
-	if (Experience && (Experience->Enabled() || IsMapOpen()) && !Experience->IsTitle() &&
-		!IsTuningOpen() && !IsGraphicsOpen() && !IsBenchOpen())
-		Experience->Disconnected();
+	if (Experience) Experience->Disconnected();
 }
 
 void ARiderController::TickActor(float DeltaTime,ELevelTick TickType,FActorTickFunction& ThisTickFunction)

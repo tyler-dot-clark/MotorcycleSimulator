@@ -12,11 +12,15 @@
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
+#include "Misc/ScopeExit.h"
 #include "MotorcyclePawn.h"
 #include "PlayerExperience.h"
 #include "RiderController.h"
 #include "Styling/CoreStyle.h"
 #include "TextureResource.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 namespace CountyCartography
 {
@@ -84,8 +88,18 @@ FCountyMap::FCountyMap()
 	}
 }
 
+FCountyMap::~FCountyMap()
+{
+	// The rider may exit from a menu before another ride tick.
+	if (DiscoveryRetryAt>0. && !WriteDiscovery())
+		UE_LOG(LogTemp,Warning,TEXT("County map closed with unsaved road discovery"));
+}
+
 void FCountyMap::Track(const AMotorcyclePawn& Bike)
 {
+	// Retry even on a known road or in a parking bay. Coalesce any further
+	// discoveries during a storage outage instead of writing every frame.
+	if (DiscoveryRetryAt>0. && FPlatformTime::Seconds()>=DiscoveryRetryAt) SaveDiscovery();
 	const auto& P = Bike.CountyPosition();
 	if (!P.bValid || P.bLot || P.Node != INDEX_NONE || !Roads.IsValidIndex(P.Edge) ||
 		Roads[P.Edge].bVisited || Bike.OffRoute())
@@ -105,13 +119,47 @@ void FCountyMap::Track(const AMotorcyclePawn& Bike)
 	if (FMath::Abs(P.D-EntryD) < 25.) return;
 	Roads[P.Edge].bVisited = true;
 	++Discovered;
+	if (DiscoveryRetryAt==0.) SaveDiscovery();
+}
+
+void FCountyMap::SaveDiscovery()
+{
+	if (WriteDiscovery())
+	{
+		if (DiscoveryRetryAt>0.) UE_LOG(LogTemp,Display,TEXT("County map saved pending road discovery"));
+		DiscoveryRetryAt=0.;
+		return;
+	}
+	if (DiscoveryRetryAt==0.) UE_LOG(LogTemp,Warning,TEXT("County map could not save visited roads, retrying"));
+	DiscoveryRetryAt=FPlatformTime::Seconds()+1.;
+}
+
+bool FCountyMap::WriteDiscovery() const
+{
+	// Preserve earlier credits even if their file was unreadable on startup.
+	IFileManager& Files=IFileManager::Get();
+	const bool bReplace=Files.FileExists(*File);
 	TArray<FString> Visited;
+	if (bReplace && !FFileHelper::LoadFileToStringArray(Visited,*File)) return false;
 	const auto& Map = FCounty::Get();
 	for (int32 I=0; I<Roads.Num(); ++I)
-		if (Roads[I].bVisited) Visited.Add(Map.Edges[I].Id);
-	IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
-	if (!FFileHelper::SaveStringArrayToFile(Visited,*File))
-		UE_LOG(LogTemp,Warning,TEXT("County map could not save visited roads"));
+		if (Roads[I].bVisited) Visited.AddUnique(Map.Edges[I].Id);
+
+	// Publish the complete snapshot in one same-directory replacement. A
+	// failed write or sharing violation must leave the last good save intact.
+	const FString Folder=FPaths::GetPath(File);
+	if (!Files.MakeDirectory(*Folder,true)) return false;
+	const FString Temp=FPaths::CreateTempFilename(*Folder,TEXT("Visited-"));
+	ON_SCOPE_EXIT { if (Files.FileExists(*Temp)) Files.Delete(*Temp); };
+	if (!FFileHelper::SaveStringArrayToFile(Visited,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+		&Files,FILEWRITE_NoReplaceExisting)) return false;
+#if PLATFORM_WINDOWS
+	const FString From=Files.ConvertToAbsolutePathForExternalAppForWrite(*Temp);
+	const FString To=Files.ConvertToAbsolutePathForExternalAppForWrite(*File);
+	return ::MoveFileExW(*From,*To,bReplace ? MOVEFILE_REPLACE_EXISTING : 0)!=0;
+#else
+	return Files.Move(*File,*Temp,bReplace,false,false,true);
+#endif
 }
 
 FString FCountyMap::Location(const FCountyPosition& P) const
