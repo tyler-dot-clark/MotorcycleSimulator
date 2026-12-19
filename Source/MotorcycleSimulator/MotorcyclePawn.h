@@ -34,7 +34,12 @@ public:
 	double RouteMetres() const { return Progress; }
 	int32 Laps() const { return Completed; }
 	void RequestStation(bool bHome);
+	void RequestRecovery() { bRecover=true; }
+	void Park(bool bTitle);
+	void Dolly(float Age);
 #if WITH_DEV_AUTOMATION_TESTS
+	bool bTestDark=false;
+	int32 CameraIndex() const { return ViewIndex; }
 	const struct FNeutralBench* GetEngineBench() const { return Bench.Get(); }
 	UAssistedRide& TestRide() { return *Ride; }
 	TOptional<FVector2D> RoadTestInput;
@@ -88,6 +93,8 @@ private:
 	float BarAngle = 12.f;
 
 	int32 ViewIndex = 0;
+	bool bRecover=false;
+	float RearBlend=0.f;
 	FTransform Start;
 	void UpdateRoad();
 	bool bFlint = false;

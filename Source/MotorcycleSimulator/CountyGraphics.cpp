@@ -202,6 +202,14 @@ namespace CountyGraphics
 		return true;
 	}
 
+	void PreviewLight(int32 Light)
+	{
+		auto Preview=Current();
+		if (Light==Preview.Light) return;
+		Preview.Light=Light;
+		Update(Preview);
+	}
+
 	bool Apply(const FSettings& Draft)
 	{
 		FSettings S=Draft;

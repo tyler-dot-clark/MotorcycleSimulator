@@ -19,6 +19,7 @@ namespace CountyGraphics
 	};
 
 	FSettings Current();
+	void PreviewLight(int32 Light);
 	FSettings Defaults();
 	void SetPreset(FSettings& S,int32 Index);
 	FString Adapter();

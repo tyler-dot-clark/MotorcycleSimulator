@@ -5,7 +5,9 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Engine/Scene.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -27,6 +29,13 @@ namespace BikeArt
 	const FVector FrontHub(70, 0, FrontRadius);
 	const FVector RearHub(-70, 0, RearRadius);
 	const FVector ArmPivot(-23, 0, 40);
+	constexpr int32 BlueLamp = 13, LeftLamp = 14, RightLamp = 15;
+	constexpr float BlinkPeriod = .7f;
+	constexpr float LowOuterDegrees = 31.f;
+	const FVector BeamOrigin(33, 0, -8); // 9 cm ahead of glass to clear fender at full compression
+	const FLinearColor MainOn(5.f, 4.9f, 4.6f), MainOff(.07f, .08f, .09f);
+	const FLinearColor AmberOn(6.f, 1.45f, .015f), AmberOff(.14f, .035f, .003f);
+	const FLinearColor RunningRed(.58f, .002f, .001f), BrakeRed(7.f, .075f, .015f);
 
 	// Vertical extent of the rounded tread in Wheel() when the axle is banked.
 	double TreadHeight(double AxleZ, double Radius, double HalfWidth)
@@ -458,7 +467,7 @@ namespace BikeArt
 			Shell(Rubber,{{-61,2,83,85},{-54,31,77,87},{-46,32,75,82},{-31,29,74,80.5},
 				{-21,25,75,82},{-14,19,79,85},{-11,2,82,83}});
 			Shell(Rubber,{{-88,1,89,90},{-81,22,87,92},{-66,28,84,92},{-56,27,82,88},{-54,1,85,86}});
-			Add(Block, Red, {-90,0,87},{4,17,3},FRotator(-19,0,0));
+			Add(Block, FColor(100,8,9), {-90,0,87},{4,17,3},FRotator(-19,0,0));
 			Tube(Graphite,{-80,0,80},{-101,0,64},4);
 			Add(Block,Rubber,{-102,0,62},{1,18,10},FRotator(25,0,0));
 
@@ -516,7 +525,7 @@ namespace BikeArt
 				Tube(Alloy,{-47,S*14,53},{-41,S*12,71},2);
 				Tube(Alloy,{-47,S*14,53},{-47,S*21,53},2);
 				Tube(Rubber,{-99,0,68},{-99,S*15,68},1.6);
-				Add(Ball,Amber,{-99,S*15,68},{5,6,3});
+				Add(Ball,Graphite,{-99,S*15,68},{5,6,3});
 			}
 			Tube(Graphite,{-50,0,58},{-20,0,63},9);
 			for (int32 I=0; I<9; ++I)
@@ -758,18 +767,22 @@ namespace BikeArt
 			Add(Block,Rubber,{12,0,-10},{12,19,18},FRotator(-16,0,0));
 			Panel(Graphite,Forward,{{19,0,3},{18,13,1},{18,15,-7},{16,8,-21},{14,0,-25},{16,-8,-21},{18,-15,-7},{18,-13,1}});
 			Panel(Alloy,Forward,{{21,0,0},{21,11,-3},{20,10,-10},{17,5,-20},{16,0,-21},{17,-5,-20},{20,-10,-10},{21,-11,-3}});
-			Panel(FColor::White,Forward,{{21.5,0,-3},{21.5,10,-5},{20.5,9,-10},{17.8,4,-18},{17,0,-19},
+			Panel(Satin,Forward,{{21.5,0,-3},{21.5,10,-5},{20.5,9,-10},{17.8,4,-18},{17,0,-19},
 				{17.8,-4,-18},{20.5,-9,-10},{21.5,-10,-5}});
 			Tube(Graphite,{20.8,-9,-10},{20.8,9,-10},.9);
 			Tube(Alloy,{20.5,0,-8},{22,0,-8},7);
-			Tube(FColor::White,{22,0,-8},{22.2,0,-8},5.5);
+			Tube(RimBlack,{22,0,-8},{22.2,0,-8},5.5);
+			Tube(Alloy,{18,0,-14.6},{20.3,0,-14.6},5.7);
+			Tube(Graphite,{20.3,0,-14.6},{20.5,0,-14.6},4.9);
 			Tube(Rubber,{-9,-12,8},{-9,12,8},2.8);
 			for (double S : {-1.,1.})
 			{
 				Panel(Frost,Forward,{{19,S*4,1},{18,S*14,3},{19,S*15,-9},{17,S*8,-20},{20,S*12,-5}});
 				Panel(Rubber,{0,S,0},{{6,S*12,1},{18,S*14,3},{19,S*15,-9},{15,S*9,-20},{8,S*11,-16}});
 				Tube(Graphite,{15,S*10,-3},{12,S*21,-3},1.6);
-				Add(Ball,Amber,{12,S*21,-3},{5,7,3});
+				Add(Ball,Graphite,{12,S*21,-3},{5,7,3});
+				for (int32 Rib=0; Rib<4; ++Rib)
+					Tube(Steel,{21.9,S*(4.+Rib*.9),-5.4},{20.2,S*(3.2+Rib*.8),-12.8},.28);
 				// Upper tubes end inside the sliders even at maximum visual compression.
 				Tube(Alloy,{22,S*10,-55},{-2,S*10,5},4.1);
 				Tube(Alloy,{-2,S*10,5},{-2.3,S*10,5.7},4.6);
@@ -1133,6 +1146,10 @@ namespace BikeArt
 				Screen->CreateMeshSection(12,Cover.Points,Cover.Triangles,Cover.Normals,UV,{},{},false);
 				Screen->SetMaterial(12,Lens);
 			}
+			Lamp(BlueLamp,5.62,-4.30,{.006f,.13f,4.f});
+			Lamp(LeftLamp,-10.48,-3.34,{.025f,3.f,.14f});
+			Lamp(RightLamp,10.48,-3.34,{.025f,3.f,.14f});
+			for (int32 I : {BlueLamp,LeftLamp,RightLamp}) Screen->SetMeshSectionVisible(I,false);
 			Screen->RegisterComponent();
 
 			const auto Label = [&](double X, double Y, float Size, const FString& Value, bool bReverse=false)
@@ -1220,6 +1237,7 @@ void UBikeVisuals::BeginPlay()
 	Parts.Parent = Steering;
 	Parts.FrontEnd();
 	Display = Parts.Dashboard(Backlight,White,Segments);
+	CreateLighting(Parts.Lens);
 	Parts.Wheel(FrontWheel, true);
 	Parts.Wheel(RearWheel, false);
 	for (UInstancedStaticMeshComponent* Batch : Parts.Batches)
@@ -1227,6 +1245,188 @@ void UBikeVisuals::BeginPlay()
 		Batch->RegisterComponent();
 	}
 }
+
+void UBikeVisuals::CreateLighting(UMaterialInterface* Lens)
+{
+	using namespace BikeArt;
+	// The headstock follows the sprung chassis and the steering axis. Keep glass, emitters
+	// and projection together here, independent of rider look and fork slider travel.
+	const auto Optics = [this](USceneComponent* Mount)
+	{
+		auto* Mesh = NewObject<UProceduralMeshComponent>(GetOwner());
+		Mesh->SetupAttachment(Mount);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+		return Mesh;
+	};
+	auto* Front = Optics(Steering);
+	auto* Rear = Optics(this);
+	const auto Emitter = [this](FLinearColor Color)
+	{
+		auto* Mat = UMaterialInstanceDynamic::Create(Backlight,this);
+		Mat->SetTextureParameterValue(TEXT("Texture"),White);
+		Mat->SetVectorParameterValue(TEXT("Color"),Color);
+		return Mat;
+	};
+	const auto Fit = [](UProceduralMeshComponent* Mesh, const FSurface& Surface, UMaterialInterface* Material)
+	{
+		const int32 Index = Mesh->GetNumSections();
+		TArray<FVector2D> UV;
+		for (const FVector& P : Surface.Points) UV.Add({.5+P.Y/23.,-P.Z/22.});
+		Mesh->CreateMeshSection(Index,Surface.Points,Surface.Triangles,Surface.Normals,UV,{},{},false);
+		Mesh->SetMaterial(Index,Material);
+	};
+	const auto Dome = [](FSurface& Into, FVector Centre, double Width, double Height, double Depth)
+	{
+		const FVector Out = Depth > 0 ? FVector::ForwardVector : -FVector::ForwardVector;
+		const auto Rim = [&](int32 I)
+		{
+			const double A = I*UE_DOUBLE_PI/12.;
+			return Centre + FVector(0,Width*FMath::Cos(A),Height*FMath::Sin(A));
+		};
+		for (int32 I=0; I<24; ++I)
+			Into.Polygon(Centre+FVector(Depth,0,0),Rim(I),Rim(I+1),Out);
+	};
+
+	FSurface Dipped, Main, Stop;
+	Dome(Dipped,{22.28,0,-8},2.5,2.5,.9);
+	Dome(Main,{20.6,0,-14.6},2.16,2.16,.82);
+	for (double S : {-1.,1.})
+	{
+		Dipped.Quad({22,S*2,-2.2},{21.9,S*10,-4.1},{21.94,S*9.6,-4.96},{22,S*2.7,-3.03},FVector::ForwardVector);
+		Stop.Quad({-92.8,0,87.1},{-92.8,S*8,87.93},{-92.8,S*7.6,88.78},{-92.8,0,88.21},-FVector::ForwardVector);
+		for (int32 I=0; I<8; ++I)
+			Dome(Stop,{-92.76,S*(.5+I),86.5+I*.11},.34,.31,-.15);
+	}
+	HighEmitter = Emitter(MainOff);
+	TailEmitter = Emitter(RunningRed);
+	Fit(Front,Dipped,Emitter({2.55f,2.42f,2.25f}));
+	Fit(Front,Main,HighEmitter);
+	Fit(Rear,Stop,TailEmitter);
+	if (Lens)
+	{
+		FSurface Cover;
+		const FVector Edge[]={{22.5,0,0},{22.5,11,-3},{22,10,-10},{19,5,-20},{18,0,-22},
+			{19,-5,-20},{22,-10,-10},{22.5,-11,-3}};
+		FVector Prev = Edge[UE_ARRAY_COUNT(Edge)-1];
+		for (const FVector& P : Edge)
+		{
+			Cover.Polygon({24,0,-9},Prev,P,FVector::ForwardVector);
+			Prev=P;
+		}
+		Fit(Front,Cover,Lens);
+	}
+	LeftEmitter = Emitter(AmberOff);
+	RightEmitter = Emitter(AmberOff);
+	for (double S : {-1.,1.})
+	{
+		auto* Mat = S < 0 ? LeftEmitter.Get() : RightEmitter.Get();
+		FSurface Nose, Tail;
+		Dome(Nose,{13.8,S*21,-3},3.15,1.38,1.42);
+		Dome(Tail,{-100.8,S*15,68},2.76,1.38,-1.42);
+		Fit(Front,Nose,Mat);
+		Fit(Rear,Tail,Mat);
+	}
+	Front->RegisterComponent();
+	Rear->RegisterComponent();
+
+	// A downward flood with a narrow penumbra sets a hard upper limit in bike space.
+	// High adds a reach beam, preserving the foreground. Skip shadow maps, specular
+	// highlights and fog shafts for these two small moving sources.
+	const auto Projector = [this](float RangeM, float Power, float Pitch, float Inner, float Outer, bool bOn)
+	{
+		auto* Light = NewObject<USpotLightComponent>(GetOwner());
+		Light->SetupAttachment(Steering);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetRelativeLocationAndRotation(BeamOrigin,FRotator(Pitch,0.,0.));
+		Light->SetCastShadows(false);
+		Light->SetSpecularScale(0.f);
+		Light->SetVolumetricScatteringIntensity(0.f);
+		Light->SetIntensityUnits(ELightUnits::Unitless);
+		Light->SetUseInverseSquaredFalloff(false);
+		Light->SetLightFalloffExponent(2.f);
+		Light->SetIntensity(Power);
+		Light->SetLightColor({1.f,.955f,.875f});
+		Light->SetAttenuationRadius(RangeM*100.f);
+		Light->SetInnerConeAngle(Inner);
+		Light->SetOuterConeAngle(Outer);
+		Light->SetVisibility(bOn);
+		Light->RegisterComponent();
+		return Light;
+	};
+	LowBeam = Projector(LowRangeM,LowIntensity,-LowOuterDegrees-LowCutoffDegrees,28.4f,LowOuterDegrees,true);
+	HighBeam = Projector(HighRangeM,HighIntensity,HighPitchDegrees,4.f,12.f,false);
+}
+
+void UBikeVisuals::SetLighting(bool bHigh, int32 Signal, bool bBraking, float Seconds, bool bEnabled)
+{
+	using namespace BikeArt;
+	if (!LowBeam) return;
+	if (LowBeam->IsVisible() != bEnabled) LowBeam->SetVisibility(bEnabled);
+	if (HighBeam->IsVisible() != (bEnabled && bHigh)) HighBeam->SetVisibility(bEnabled && bHigh);
+	if (bHighLit != bHigh)
+	{
+		bHighLit = bHigh;
+		HighEmitter->SetVectorParameterValue(TEXT("Color"),bHigh ? MainOn : MainOff);
+		Display->SetMeshSectionVisible(BlueLamp,bHigh);
+	}
+	if (bBrakeLit != bBraking)
+	{
+		bBrakeLit = bBraking;
+		TailEmitter->SetVectorParameterValue(TEXT("Color"),bBraking ? BrakeRed : RunningRed);
+	}
+	if (Signal != SelectedSignal)
+	{
+		SelectedSignal = Signal;
+		BlinkSeconds = 0.f;
+	}
+	else if (Signal && Seconds > 0.f) BlinkSeconds = FMath::Fmod(BlinkSeconds+Seconds,BlinkPeriod);
+	const int32 Active = BlinkSeconds < .5f*BlinkPeriod ? Signal : 0;
+	if (Active != LitSignal)
+	{
+		LitSignal = Active;
+		LeftEmitter->SetVectorParameterValue(TEXT("Color"),Active < 0 ? AmberOn : AmberOff);
+		RightEmitter->SetVectorParameterValue(TEXT("Color"),Active > 0 ? AmberOn : AmberOff);
+		Display->SetMeshSectionVisible(LeftLamp,Active < 0);
+		Display->SetMeshSectionVisible(RightLamp,Active > 0);
+	}
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
+{
+	using namespace BikeArt;
+	if (!Steering || Steering->GetAttachParent()!=this || !Display || !LowBeam || !HighBeam) return false;
+	const auto Mounted = [this](const USpotLightComponent* Light, float Pitch)
+	{
+		const FVector Direction = Steering->GetComponentQuat().RotateVector(FRotator(Pitch,0.,0.).Vector());
+		const FVector Origin = Steering->GetComponentTransform().TransformPosition(BeamOrigin);
+		return Light->IsRegistered() && Light->GetAttachParent()==Steering
+			&& Light->GetForwardVector().Equals(Direction,.0001) && Light->GetComponentLocation().Equals(Origin,.01);
+	};
+	const auto Emits = [](UMaterialInstanceDynamic* Mat, FLinearColor Expected)
+	{
+		return Mat && Mat->K2_GetVectorParameterValue(TEXT("Color")).Equals(Expected,.001f);
+	};
+	const int32 Active = BlinkSeconds < .5f*BlinkPeriod ? Signal : 0;
+	const bool Result=Mounted(LowBeam,-LowOuterDegrees-LowCutoffDegrees) && Mounted(HighBeam,HighPitchDegrees)
+		&& LowBeam->Intensity > 0.f && HighBeam->Intensity > 0.f && HighBeam->AttenuationRadius > LowBeam->AttenuationRadius
+		&& LowBeam->OuterConeAngle+LowBeam->GetRelativeRotation().Pitch < 0.
+		&& LowBeam->IsVisible() && HighBeam->IsVisible()==bHigh && Display->IsMeshSectionVisible(BlueLamp)==bHigh
+		&& Emits(HighEmitter,bHigh ? MainOn : MainOff) && Emits(TailEmitter,bBraking ? BrakeRed : RunningRed)
+		&& Signal==SelectedSignal && Display->IsMeshSectionVisible(LeftLamp)==(Active<0)
+		&& Display->IsMeshSectionVisible(RightLamp)==(Active>0)
+		&& Emits(LeftEmitter,Active < 0 ? AmberOn : AmberOff) && Emits(RightEmitter,Active > 0 ? AmberOn : AmberOff);
+	if (!Result) UE_LOG(LogTemp,Display,TEXT("Ride21 observer mount=%d/%d low=%d high=%d/%d blue=%d emit=%d tail=%d/%d blink=%d/%d lamps=%d/%d indicators=%d/%d"),
+		Mounted(LowBeam,-LowOuterDegrees-LowCutoffDegrees),Mounted(HighBeam,HighPitchDegrees),LowBeam->IsVisible(),HighBeam->IsVisible(),bHigh,Display->IsMeshSectionVisible(BlueLamp),
+		Emits(HighEmitter,bHigh ? MainOn : MainOff),bBrakeLit,Emits(TailEmitter,bBraking ? BrakeRed : RunningRed),Signal,SelectedSignal,
+		Display->IsMeshSectionVisible(LeftLamp),Display->IsMeshSectionVisible(RightLamp),
+		Emits(LeftEmitter,Active < 0 ? AmberOn : AmberOff),Emits(RightEmitter,Active > 0 ? AmberOn : AmberOff));
+	return Result;
+}
+#endif
 
 void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
 	const FWheelState* Wheels)

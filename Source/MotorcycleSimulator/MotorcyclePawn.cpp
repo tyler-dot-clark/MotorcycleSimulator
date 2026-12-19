@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "FlintScene.h"
 #include "RiderController.h"
+#include "PlayerExperience.h"
 
 namespace
 {
@@ -82,8 +83,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
 	if (Rider) Rider->TickControls();
-	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen()))
+	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen() ||
+		(Rider->Experience && Rider->Experience->IsOpen())))
 	{
+		Ride->ApplyPendingKill(Rider->Events);
 		LastActiveTick=0.;
 		Ride->Clock.Pause();
 #if WITH_DEV_AUTOMATION_TESTS
@@ -109,8 +112,9 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		Input.Steer = float(RoadTestInput->Y);
 	}
 #endif
-	if (Input.bReset || (Rider && PendingStation != INDEX_NONE))
+	if (Input.bReset || (Rider && (bRecover || PendingStation != INDEX_NONE)))
 	{
+		bRecover=false;
 		Ride->ApplyPendingKill(Rider->Events);
 		Rider->RequireNeutral();
 #if WITH_DEV_AUTOMATION_TESTS
@@ -143,7 +147,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			Restart = Route.Spawn(Progress);
 		}
 		Ride->Reset(Restart);
-		HeadYaw = HeadPitch = 0.f;
+		HeadYaw = HeadPitch = RearBlend = 0.f;
 		Course.Reset();
 		++ResetCount;
 		ViewIndex = 0;
@@ -225,6 +229,27 @@ void AMotorcyclePawn::UpdateRoad()
 	Progress = Nearest.D;
 }
 
+void AMotorcyclePawn::Park(bool bTitle)
+{
+	CountyStop=ViewIndex=0;
+	PendingStation=INDEX_NONE;
+	SafePose=Start;
+	bOffRoute=bRecover=false;
+	HeadYaw=HeadPitch=RearBlend=0.f;
+	Course.Reset();
+	Ride->Park(bTitle ? FCounty::Get().Spawn(0,64.) : Start);
+	Bike->ResetTrip();
+	UpdateView(0.f,0.f);
+}
+
+void AMotorcyclePawn::Dolly(float Age)
+{
+	const double Phase=.16*Age;
+	const FVector Eye(301.+38.*FMath::Sin(Phase),-402.+17.*FMath::Cos(Phase),-24.+9.*FMath::Sin(.74*Phase));
+	Helmet->SetFieldOfView(41.f);
+	Helmet->SetRelativeLocationAndRotation(Eye,(FVector(59,44,-31)-Eye).Rotation());
+}
+
 void AMotorcyclePawn::PreviewTuning()
 {
 	Helmet->SetFieldOfView(HorizontalFOV);
@@ -234,6 +259,8 @@ void AMotorcyclePawn::PreviewTuning()
 void AMotorcyclePawn::CycleView()
 {
 	ViewIndex = (ViewIndex + 1) % 4;
+	if (auto* Rider=Cast<ARiderController>(GetController()); Rider && Rider->PlayerCameraManager)
+		Rider->PlayerCameraManager->StartCameraFade(.42f,0.f,.14f,FLinearColor::Black);
 	UpdateView(0.f, 0.f);
 }
 
@@ -270,15 +297,33 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		: BarAngle * Ride->GetAppliedSteer();
 	Bike->UpdatePose(Roll, Bars, TravelCm, Ride->GetDisplaySpeedMph(), Rpm, Gear,
 		Ride->UsesWheels() ? &Ride->Wheels() : nullptr);
+	const auto* Rider=Cast<ARiderController>(GetController());
+	bool bProject=true;
+#if WITH_DEV_AUTOMATION_TESTS
+	bProject=!bTestDark;
+#endif
+	Bike->SetLighting(Rider && Rider->bHighBeam,Rider ? Rider->TurnSignal : 0,
+		Controls.FrontBrake>.001f || Controls.RearBrake>.001f,DeltaSeconds,bProject);
+	RearBlend=FMath::FInterpTo(RearBlend,Rider && Rider->bRearLook ? 1.f : 0.f,DeltaSeconds,13.f);
 	if (DeltaSeconds > 0.f && Ride->IsMT07())
-		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Ride->AudioVolume(), bCut, CutSerial);
+	{
+		float Gain=Ride->AudioVolume();
+		if (Rider && Rider->Experience)
+		{
+			const auto& Mix=Rider->Experience->Settings;
+			Gain*=Mix.Master*Mix.Motor;
+		}
+		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial);
+	}
 	if (ViewIndex)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.
 		static const FVector Eyes[] = {{125, 275, 18}, {265, -165, 17}, {-260, 195, 35}};
 		// Track the center of the bike during a lift, keeping the road in view.
 		const double Raise = Ride->Wheels().bCoupled ? .65*(Bike->GetRelativeLocation().Z + OriginHeight) : 0.;
-		const FVector Eye = Eyes[ViewIndex - 1] + FVector(0.,0.,Raise);
+		const auto& Rest=Eyes[ViewIndex-1];
+		const double Orbit=Rest.Rotation().Yaw*(1.-RearBlend);
+		const FVector Eye=FRotator(0,Orbit,0).Vector()*Rest.Size2D()+FVector(0,0,Raise+Rest.Z+57.*RearBlend);
 		Helmet->SetFieldOfView(58.f);
 		Helmet->SetRelativeLocationAndRotation(Eye, (FVector(0, 0, Raise-32.) - Eye).Rotation());
 		return;
@@ -304,5 +349,6 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		const FVector LocalEye(Reach, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - Crouch);
 		Eye = Bike->GetRelativeLocation() + FRotator(Pitch,0.,0.).RotateVector(LocalEye);
 	}
-	Helmet->SetRelativeLocationAndRotation(Eye, FRotator(ViewPitch + HeadPitch + .42*Pitch, HeadYaw, Roll * RollFraction));
+	Helmet->SetRelativeLocationAndRotation(Eye, FRotator(FMath::Lerp(ViewPitch+HeadPitch,-6.f,RearBlend)+.42*Pitch,
+		FMath::Lerp(HeadYaw,180.f,RearBlend), Roll * RollFraction));
 }

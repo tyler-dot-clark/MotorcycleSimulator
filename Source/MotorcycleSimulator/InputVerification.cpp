@@ -57,6 +57,10 @@ namespace
 				Rider->InputKey(FInputKeyEventArgs::CreateSimulated(K,bDown?IE_Pressed:IE_Released,bDown?1.f:0.f));
 			};
 			auto Tap=[&](FKey K){Key(K,true);Key(K,false);};
+			auto Axis=[&](FKey K,float Value)
+			{
+				Rider->InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Axis,Value));
+			};
 			if (!bBootChecked && FParse::Param(FCommandLine::Get(),TEXT("ControllerBench")))
 			{
 				if (Wait < .5)
@@ -248,22 +252,78 @@ namespace
 				break;
 			case 100:
 				Check(C.bValid && !C.Throttle,TEXT("deliberate return to keyboard"));
-				Tap(EKeys::Gamepad_DPad_Up);
-				Tap(EKeys::Gamepad_Special_Right);
-				Tap(EKeys::Gamepad_Special_Left);
+				Tap(EKeys::Gamepad_RightShoulder);
+				Key(EKeys::Gamepad_Special_Left,true);
+				Tap(EKeys::Gamepad_FaceButton_Left);
+				Tap(EKeys::Gamepad_FaceButton_Right);
+				Key(EKeys::Gamepad_Special_Left,false);
 				Rider->FlushPressedKeys();
 				Check(Queue.KillPending() && Queue.Pending()==1,TEXT("gamepad kill survives focus flush before step"));
 				break;
 			case 103:
 				Check(!C.bValid && Queue.NeedsArm() && Count[0]==3 && Count[2]==1 && Count[3]==2,
 					TEXT("gamepad kill supersedes shift and start"));
-				Tap(EKeys::Gamepad_Special_Right);
+				Key(EKeys::Gamepad_Special_Left,true);
+				Tap(EKeys::Gamepad_FaceButton_Left);
+				Key(EKeys::Gamepad_Special_Left,false);
 				break;
 			case 106:
 				Check(C.bValid && !C.Throttle && !Queue.Awaiting() && Count[2]==1 && Count[3]==2,
 					TEXT("gamepad rearm without starter leak"));
 				UE_LOG(LogTemp, Display,TEXT("InputTest simulated gamepad after flush up=%u start=%u kill=%u valid=%d"),
 					Count[0],Count[2],Count[3],C.bValid);
+				Check(!Rider->bHighBeam && !Rider->TurnSignal,TEXT("lighting defaults"));
+				Key(EKeys::Gamepad_LeftThumbstick,true);
+				Key(EKeys::Gamepad_LeftThumbstick,true);
+				Rider->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftThumbstick,IE_Repeat,1.f));
+				Check(Rider->bHighBeam,TEXT("one beam edge per press"));
+				Key(EKeys::Gamepad_LeftThumbstick,false);
+				Tap(EKeys::L);
+				Check(!Rider->bHighBeam,TEXT("keyboard beam"));
+				Tap(EKeys::Gamepad_DPad_Left);
+				Check(Rider->TurnSignal==-1,TEXT("left signal"));
+				Tap(EKeys::Gamepad_DPad_Right);
+				Check(Rider->TurnSignal==1,TEXT("opposite signal"));
+				Tap(EKeys::Gamepad_DPad_Right);
+				Check(!Rider->TurnSignal,TEXT("cancel signal"));
+				Key(EKeys::Gamepad_RightThumbstick,true);
+				Axis(EKeys::Gamepad_RightTriggerAxis,.525f);
+				Axis(EKeys::Gamepad_LeftTriggerAxis,.2875f);
+				Axis(EKeys::Gamepad_LeftX,.57f);
+				Axis(EKeys::Gamepad_RightX,.575f);
+				Axis(EKeys::Gamepad_RightY,-.575f);
+				break;
+			case 109:
+				UE_LOG(LogTemp, Display,TEXT("InputTest gamepad RT=%.3f LT=%.3f steer=%.3f look=(%.3f,%.3f)"),
+					C.Throttle,C.FrontBrake,C.Steer,C.LookYaw,C.LookPitch);
+				Check(C.bValid && Rider->bRearLook && FMath::IsNearlyEqual(C.Throttle,.5f,.001f) &&
+					FMath::IsNearlyEqual(C.FrontBrake,.25f,.001f) && C.Steer>0.f &&
+					FMath::IsNearlyEqual(C.LookYaw,.5f,.001f) && FMath::IsNearlyEqual(C.LookPitch,-.5f,.001f),
+					TEXT("concurrent analog controls and rear look"));
+				Key(EKeys::Gamepad_RightThumbstick,false);
+				Check(!Rider->bRearLook,TEXT("release rear look"));
+				Rider->ResetMenuInput();
+				break;
+			case 112:
+				Check(!C.bValid && !C.Throttle && !C.FrontBrake && Queue.Awaiting(),TEXT("held triggers gated after menu"));
+				Axis(EKeys::Gamepad_RightTriggerAxis,0.f);
+				Axis(EKeys::Gamepad_LeftTriggerAxis,0.f);
+				Axis(EKeys::Gamepad_LeftX,.05f);
+				Axis(EKeys::Gamepad_RightX,-.05f);
+				Axis(EKeys::Gamepad_RightY,.05f);
+				break;
+			case 115:
+				Check(C.bValid && !C.Steer && !C.LookYaw && !C.LookPitch,TEXT("stick drift ignored"));
+				Key(EKeys::Gamepad_FaceButton_Bottom,true);
+				Key(EKeys::Gamepad_LeftShoulder,true);
+				Tap(EKeys::Gamepad_RightShoulder);
+				Tap(EKeys::Gamepad_FaceButton_Right);
+				break;
+			case 118:
+				Check(C.bValid && C.Clutch>0.f && C.RearBrake>0.f && Count[0]==4 && Count[1]==3,
+					TEXT("gamepad clutch, rear brake and unmodified shifting"));
+				Key(EKeys::Gamepad_FaceButton_Bottom,false);
+				Key(EKeys::Gamepad_LeftShoulder,false);
 				Finish();
 				break;
 			}

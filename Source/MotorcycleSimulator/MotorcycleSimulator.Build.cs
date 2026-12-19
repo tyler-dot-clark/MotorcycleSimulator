@@ -11,7 +11,7 @@ public class MotorcycleSimulator : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Json", "Slate", "SlateCore", "ProceduralMeshComponent", "AudioExtensions", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "MoviePlayer", "ApplicationCore", "Json", "Slate", "SlateCore", "ProceduralMeshComponent", "AudioExtensions", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore" });
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib", "user32.lib" });

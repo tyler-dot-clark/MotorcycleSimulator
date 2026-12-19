@@ -1,0 +1,232 @@
+#include "PracticeGameMode.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "ExperienceLampTest.h"
+#include "ExperienceMenuTest.h"
+#include "Framework/Application/SlateApplication.h"
+
+namespace ExperienceVerification
+{
+	struct FRun
+	{
+		FExperienceLampTest Lamps;
+		FExperienceMenuTest Menu;
+		bool bPassed=true,bDone=false;
+		int32 Phase=0,Checks=0,Shift=0;
+		uint64 Steps=0;
+		double Wait=0.,Rpm=0.,Speed=0.;
+		FTransform Pose;
+		void Check(bool OK,const TCHAR* What)
+		{
+			++Checks;
+			bPassed&=OK;
+			if (!OK) UE_LOG(LogTemp,Error,TEXT("ExperienceTest phase=%d failed %s"),Phase,What);
+		}
+		void Finish()
+		{
+			bDone=true;
+			UE_LOG(LogTemp,Display,TEXT("ExperienceTest %s checks=%d"),bPassed ? TEXT("PASSED") : TEXT("FAILED"),Checks);
+			FPlatformMisc::RequestExit(false);
+		}
+		void Tick(UWorld& World,float Dt)
+		{
+			auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
+			auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
+			if (bDone || !Bike || !PC->Experience || (Wait-=FMath::Min(Dt,.065f))>0.) return;
+			auto& E=*PC->Experience;
+			const auto& Ride=Bike->GetRide();
+			const auto& S=Ride.Shaft();
+			const auto& C=Ride.GetCommands();
+			const FKey Back=EKeys::Gamepad_Special_Left,Start=EKeys::Gamepad_Special_Right,L3=EKeys::Gamepad_LeftThumbstick;
+			const FKey X=EKeys::Gamepad_FaceButton_Left,A=EKeys::Gamepad_FaceButton_Bottom,B=EKeys::Gamepad_FaceButton_Right;
+			const FKey LB=EKeys::Gamepad_LeftShoulder,RT=EKeys::Gamepad_RightTriggerAxis,Up=EKeys::Gamepad_DPad_Up;
+			const FKey Down=EKeys::Gamepad_DPad_Down,Right=EKeys::Gamepad_DPad_Right;
+			auto Send=[&](FKey K,EInputEvent Type,float V){ PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Type,V)); };
+			auto Press=[&](FKey K){ Send(K,IE_Pressed,1); };
+			auto Release=[&](FKey K){ Send(K,IE_Released,0); };
+			auto Tap=[&](FKey K){ Press(K); Release(K); };
+			auto Chord=[&](FKey K){ Press(Back); Press(K); Release(Back); Release(K); };
+			auto PanelKey=[](FKey K,bool Down)
+			{
+				const FKeyEvent Event(K,FModifierKeysState(),0,false,0,0);
+				if (Down) FSlateApplication::Get().ProcessKeyDownEvent(Event);
+				else FSlateApplication::Get().ProcessKeyUpEvent(Event);
+			};
+			auto Shot=[](const TCHAR* Name){ FScreenshotRequest::RequestScreenshot(Name,true,true); };
+			auto Freeze=[&]()
+			{
+				Steps=Ride.Clock.Total.Executed; Rpm=S.Rpm; Speed=Ride.GetSignedSpeedKmh();
+				Pose=Bike->GetActorTransform(); Shift=S.ShiftSteps;
+				Tap(Start);
+			};
+			auto Frozen=[&]()
+			{
+				return E.Screen==FPlayerExperience::EScreen::Pause && Steps==Ride.Clock.Total.Executed &&
+					Pose.Equals(Bike->GetActorTransform()) && S.ShiftSteps==Shift && S.Rpm==Rpm && Ride.GetSignedSpeedKmh()==Speed;
+			};
+			const bool Reload=FParse::Param(FCommandLine::Get(),TEXT("ExperienceReload"));
+			Wait=.15;
+			switch (Phase)
+			{
+			case 0:
+				Check(E.IsTitle() && !E.Ready(),TEXT("startup"));
+				Press(A);
+				if (!Reload) Shot(TEXT("Ride21Loading"));
+				Wait=1.15;
+				break;
+			case 1:
+				Check(E.Ready() && E.IsTitle() && !Ride.Clock.Total.Executed,TEXT("initial clock"));
+				Press(A); Send(A,IE_Repeat,1); Release(A);
+				for (FKey Axis:{RT,EKeys::Gamepad_LeftTriggerAxis,EKeys::Gamepad_LeftX,EKeys::Gamepad_LeftY,
+					EKeys::Gamepad_RightX,EKeys::Gamepad_RightY,EKeys::MouseX,EKeys::MouseY})
+					for (float V:{.04f,1.f,0.f}) Send(Axis,IE_Axis,V);
+				for (FKey K:{L3,EKeys::Gamepad_RightThumbstick,EKeys::MouseScrollUp,EKeys::MouseScrollDown,
+					EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger}) Tap(K);
+				Check(E.IsTitle() && !PC->bHighBeam && !PC->bRearLook,TEXT("ignore held, sticks, clicks and triggers"));
+				if (!Reload) Shot(TEXT("Ride21Title"));
+				break;
+			case 2:
+				if (Reload)
+				{
+					Check(FMath::IsNearlyEqual(E.Settings.Steering,1.05f) && FMath::IsNearlyEqual(E.Settings.Master,.95f),TEXT("cross-process controls and audio"));
+					Tap(EKeys::LeftMouseButton);
+					Check(!E.IsOpen(),TEXT("mouse title"));
+					UE_LOG(LogTemp,Display,TEXT("ExperienceTest reload steering=%.2f master=%.2f"),E.Settings.Steering,E.Settings.Master);
+					return Finish();
+				}
+				Tap(X);
+				Wait=.68;
+				break;
+			case 3:
+				Check(!E.IsOpen() && !S.Gear && !S.Rpm && !C.RearBrake && !Bike->IsInspecting() && !PC->bHighBeam &&
+					!Ride.GetSpeedKmh() && !PC->Events.Pending(),TEXT("consumed X / neutral off"));
+				Shot(TEXT("Ride21Ride"));
+				break;
+			case 4:
+				Wait=0.;
+				if (!Menu.Tick(*PC,*Bike,Dt)) return;
+				Check(Menu.bPassed,TEXT("menus"));
+				break;
+			case 5:
+				Wait=0.;
+				if (!Lamps.Tick(*PC,*Bike,Dt)) return;
+				Check(Lamps.bPassed,TEXT("lamps"));
+				break;
+			case 6:
+				Chord(X);
+				Wait=.6;
+				break;
+			case 7:
+				Check(S.bRunning && !E.IsOpen() && !Bike->IsInspecting(),TEXT("Back + X"));
+				Press(LB); Press(Up);
+				Wait=.4;
+				break;
+			case 8:
+				Check(C.Clutch>.99f && C.RiderShift>.9f,TEXT("LB and weight"));
+				Release(Up); Press(Down); Tap(B);
+				Wait=0.;
+				break;
+			case 9:
+				if (!S.ShiftSteps && PC->Events.Pending()) { Wait=0.; return; }
+				Check(S.Gear==1 && S.ShiftSteps>0 && C.Clutch>.99f,TEXT("in shift"));
+				Freeze();
+				Wait=.36;
+				break;
+			case 10:
+				Check(Frozen(),TEXT("shift frozen"));
+				Release(LB); Release(Down);
+				Tap(Start);
+				break;
+			case 11:
+				Check(S.Gear==1 && !S.ShiftSteps && S.bNeedClutch && C.Throttle==0,TEXT("reacquire clutch"));
+				Press(LB); Press(Down);
+				Wait=.32;
+				break;
+			case 12:
+				UE_LOG(LogTemp,Display,TEXT("Ride21 launch valid=%d clutch=%.3f shift=%.3f gate=%d running=%d"),C.bValid,C.Clutch,C.RiderShift,PC->IsAwaitingNeutral(),S.bRunning);
+				Check(C.Clutch>.99f && C.RiderShift<-.9f,TEXT("pull + back"));
+				Release(Down); Release(LB);
+				Send(RT,IE_Axis,.32f);
+				Wait=1.65;
+				break;
+			case 13:
+				UE_LOG(LogTemp,Display,TEXT("ExperienceTest moving kmh=%.3f throttle=%.3f rpm=%.1f gear=%d"),Ride.GetSpeedKmh(),C.Throttle,S.Rpm,S.Gear);
+				Check(Ride.GetSpeedKmh()>1 && C.Throttle>.1f && S.bRunning,TEXT("rolling under power"));
+				Freeze();
+				Wait=.4;
+				break;
+			case 14:
+				Check(Frozen(),TEXT("moving pause"));
+				Tap(Start);
+				break;
+			case 15:
+				Check(!C.Throttle && PC->IsAwaitingNeutral(),TEXT("RT release gate"));
+				Send(RT,IE_Axis,0);
+				Press(Back);
+				Check(!E.IsOpen(),TEXT("Back press"));
+				Release(Back);
+				Check(E.Screen==FPlayerExperience::EScreen::Map,TEXT("Back release"));
+				Tap(Back); Tap(Start);
+				Chord(B);
+				break;
+			case 16:
+				Check(E.IsOpen() && S.bKilled && !S.bRunning && S.Gear==1 && PC->Events.Delivered[1]==1,TEXT("paused kill without shift"));
+				Tap(Start); PC->HandlePadLoss();
+				Check(E.Lost() && E.IsOpen(),TEXT("disconnect"));
+				Send(RT,IE_Axis,.8f);
+				Shot(TEXT("Ride21Disconnected"));
+				break;
+			case 17:
+				Tap(EKeys::Escape);
+				break;
+			case 18:
+				Check(!E.IsOpen() && !C.Throttle && PC->Events.NeedsArm(),TEXT("keyboard fallback, reconnect gate"));
+				Send(RT,IE_Axis,0);
+				break;
+			case 19:
+				Chord(X);
+				break;
+			case 20:
+				Check(!PC->Events.NeedsArm() && !S.bRunning,TEXT("rearm only"));
+				Tap(L3); Tap(Start); Tap(Up); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Check(E.IsTitle(),TEXT("title confirmed"));
+				Wait=1.;
+				break;
+			case 21:
+				Tap(EKeys::Enter);
+				break;
+			case 22:
+				Check(!E.IsOpen() && !PC->bHighBeam && !S.Gear && !S.bRunning && !Ride.GetSpeedKmh(),TEXT("second session"));
+				Tap(EKeys::F2);
+				Check(PC->IsTuningOpen() && !E.IsOpen(),TEXT("F2 separate"));
+				PanelKey(EKeys::K,true); PanelKey(EKeys::K,false);
+				break;
+			case 23:
+				Check(S.bKilled && PC->Events.Delivered[3]==2,TEXT("F2 Slate kill"));
+				PC->CloseTuning();
+				Tap(EKeys::F5);
+				Check(PC->IsGraphicsOpen() && !E.IsOpen(),TEXT("F5 separate"));
+				PanelKey(Back,true); PanelKey(B,true); PanelKey(B,false); PanelKey(Back,false);
+				break;
+			case 24:
+				Check(S.bKilled && PC->Events.Delivered[3]==3,TEXT("F5 Slate kill"));
+				if (PC->IsGraphicsOpen()) PC->ToggleGraphics();
+				break;
+			case 25:
+				Tap(Start); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Check(IsEngineExitRequested(),TEXT("confirmed exit"));
+				return Finish();
+			}
+			++Phase;
+		}
+	};
+}
+
+void StartExperienceVerification(APracticeGameMode* Mode)
+{
+	auto Test=MakeShared<ExperienceVerification::FRun>();
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float Dt)
+	{
+		if (World==Mode->GetWorld()) Test->Tick(*World,Dt);
+	});
+}
+#endif

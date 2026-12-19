@@ -11,6 +11,8 @@ class FRideTuning;
 class SRideTuning;
 class SRiderBench;
 class SCountyGraphics;
+class FPlayerExperience;
+class IInputProcessor;
 struct FRiderRig;
 struct FCountyMap;
 
@@ -20,6 +22,13 @@ class MOTORCYCLESIMULATOR_API ARiderController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	TSharedPtr<FPlayerExperience> Experience;
+	bool bHighBeam = false, bRearLook = false;
+	int32 TurnSignal = 0;
+	void ResetRideButtons();
+	void ResetMenuInput();
+	void HandlePadLoss();
+	virtual void TickActor(float DeltaTime, ELevelTick TickType, FActorTickFunction& ThisTickFunction) override;
 	// Called once per pawn tick, after the controller has processed input.
 	FRiderCommands SampleCommands(float DeltaSeconds);
 	void RequireNeutral();
@@ -33,6 +42,7 @@ public:
 	bool IsMapOpen() const { return bMapOpen; }
 	bool MapNeedsStop() const { return FPlatformTime::Seconds() < MapWarningUntil; }
 	const FCountyMap* GetCountyMap() const { return Atlas.Get(); }
+	FCountyMap* GetCountyMap() { return Atlas.Get(); }
 	void CloseControls(bool bUseDevice);
 	void TickControls();
 	bool UsingUsb() const;
@@ -70,6 +80,21 @@ private:
 	uint64 SampleNumber = 0;
 	uint8 KeyMask = 0;
 	uint8 PadMask = 0;
+	void ReadPadButton(const FKey& Key, bool bDown);
+	void SendButtons();
+	void TickFeedback(float Dt);
+	TSharedPtr<IInputProcessor> PanelSafety;
+	FInputDeviceId PadDevice = INPUTDEVICEID_NONE;
+	TSet<FKey> PadHeld;
+	bool bPadBack = false, bPadChord = false, bPanelBack = false;
+	bool bPadBrake = false, bPadClutch = false, bPadRelease = false, bPadRecover = false;
+	bool bPadForward = false, bPadBackward = false;
+	bool bPadNeedsNeutral = false;
+	float PadGas = 0.f, PadFront = 0.f, PadSteer = 0.f, PadYaw = 0.f, PadPitch = 0.f;
+	FDynamicForceFeedbackHandle MotorFeedback = 0;
+	float FeedbackPulse = 0.f, EnginePhase = 0.f;
+	bool bWasBlocked = false;
+	int32 LastGear = -1;
 	bool bSeenFocus = false;
 	bool bAutoOpen = false;
 	TSharedPtr<FRideTuning> Tuning;
@@ -111,16 +136,10 @@ private:
 	TObjectPtr<UInputAction> ThrottleAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> ThrottleTriggerAction;
-
-	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ClutchAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> FrontBrakeAction;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> FrontTriggerAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RearBrakeAction;

@@ -9,6 +9,7 @@
 #include "County.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
+#include "PlayerExperience.h"
 #include "RideTuning.h"
 
 namespace FlintHUD
@@ -64,6 +65,9 @@ void APracticeHUD::DrawHUD()
 	{
 		return;
 	}
+	const auto Player=Rider->Experience;
+	if (Player && Player->Draw(*this,*Canvas,*Bike)) return;
+	const bool Pad=Player && Player->Enabled() && Player->IsPad();
 	if (Rider->IsBenchOpen() || Rider->IsGraphicsOpen()) return;
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -320,6 +324,14 @@ void APracticeHUD::DrawHUD()
 			Shaft.bNeedClutch ? TEXT("Pull clutch to reconnect") :
 			!Shaft.Gear ? TEXT("Hold C, tap Q for first") :
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
+		if (Pad)
+		{
+			if (Ride.IsFallen() || Ride.IsBlocked()) Hint=TEXT("Use Recover motorcycle");
+			else if (Rider->Events.NeedsArm()) Hint=TEXT("Release, BACK + X to rearm");
+			else if (!Rider->IsAwaitingNeutral() && bStop) Hint=Shaft.Gear ? TEXT("Pull clutch, BACK + X") : TEXT("BACK + X    Start engine");
+			else if (!Shaft.CrankSteps && !Shaft.bNeedClutch && !Rider->IsAwaitingNeutral())
+				Hint=!Shaft.Gear ? TEXT("Pull clutch, downshift to first") : TEXT("RT   Throttle      LT   Front brake");
+		}
 		Label(Hint,X,Y+76,White,.95f);
 		const bool bExplain = !Rider->HasUsbClutch() && Rider->ShowClutchHint() && !bHolding;
 		const bool bRapid = Rider->IsRapidReleaseHeld() && Input.bValid && !Ride.IsBlocked() && !Ride.IsFallen();
@@ -330,6 +342,7 @@ void APracticeHUD::DrawHUD()
 			bExplain ? TEXT("Hold X as you release C") :
 			Ride.UsesCoupled() && Input.Clutch > 0.f ? TEXT("Release C    X Pause    Z Rapid") :
 			TEXT("T   Light throttle    X   Pause release");
+		if (Pad && !Rider->UsingUsb()) Cue=TEXT("BACK + B    Stop engine");
 		Label(Cue,X,Y+99,Ride.IsFallen() || bHolding || bRapid || bExplain ? Amber : Pale,.86f);
 	}
 
@@ -424,10 +437,11 @@ void APracticeHUD::DrawHUD()
 	case ECourseStage::Miss: Prompt = TEXT("Outside box   /   R to retry"); break;
 	default: break;
 	}
-	if (Bike->IsInspecting()) Prompt = TEXT("V   Next view     /     R   Reset");
-	if (Ride.IsBlocked() && !Bike->OffRoute()) Prompt = TEXT("Blocked   /   R to reset");
+	if (Bike->IsInspecting()) Prompt = Pad ? TEXT("Exterior camera") : TEXT("V   Next view     /     R   Reset");
+	if (Ride.IsBlocked() && !Bike->OffRoute()) Prompt = Pad ? TEXT("Blocked    /    Recover bike") : TEXT("Blocked   /   R to reset");
+	if (Pad && Bike->OffRoute()) Prompt = TEXT("Off road    /    Recover bike");
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
-	if (Rider->Events.NeedsArm()) Prompt = TEXT("Release controls, then tap I");
+	if (Rider->Events.NeedsArm()) Prompt = Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I");
 	if (Rider->UsbLost()) Prompt = TEXT("USB lost   /   F4 to reconnect");
 	DrawRect(Dark, 24*S, 119*S, 244*S, 36*S);
 	Label(Prompt, 40, 127, bRouteWarning || Ride.IsBlocked() || (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) ? Amber : White);
@@ -435,7 +449,7 @@ void APracticeHUD::DrawHUD()
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
 		const TCHAR* Keys=County::Enhanced() ? TEXT("F2 Tune   F3 Data   F4 USB   F5 Graphics   V View   H HUD") : TEXT("F2 Tune   F3 Data   F4 USB   V View   H HUD");
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : Keys, 35, 167, Mint, County::Enhanced() ? .70f : .82f);
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : Pad ? TEXT("START   Pause       BACK   Map") : Keys, 35, 167, Mint, County::Enhanced() ? .70f : .82f);
 		if (Rider->ShowTelemetry())
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);
@@ -496,4 +510,5 @@ void APracticeHUD::DrawHUD()
 			Label(TEXT("F2   Check preset error"), 40, 410, Amber);
 		}
 	}
+	if (Player) Player->DrawOverlay(*this,*Canvas,*Bike);
 }

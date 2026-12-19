@@ -1,4 +1,6 @@
 #include "CountyMap.h"
+#include "RiderController.h"
+#include "PlayerExperience.h"
 
 #include "County.h"
 #include "Engine/Canvas.h"
@@ -89,6 +91,8 @@ int32 FCountyMap::HomeNode(const FCountyPosition& P) const
 
 void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, bool bExpanded) const
 {
+	const auto* PC=Cast<ARiderController>(Bike.GetController());
+	const bool Pad=PC && PC->Experience && PC->Experience->IsPad();
 	const auto& P = Bike.CountyPosition();
 	const auto& Map = FCounty::Get();
 	if (!Map.Edges.IsValidIndex(P.Edge)) return;
@@ -159,8 +163,8 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 			Text(Node.Name,884,Row,White);
 			Text(FString::Printf(TEXT("%.0f"),Node.P.Z/.3048),1045,Row,Muted);
 		}
-		Text(TEXT("M   Resume"),24,587,White,1.1f);
-		Text(bHome ? TEXT("G   Clear route") : TEXT("G   Route to store"),180,587,bHome ? Gold : White,1.1f);
+		Text(Pad ? TEXT("B   Back") : TEXT("M   Back"),24,587,White,1.1f);
+		Text(Pad ? (bHome ? TEXT("A   Clear route") : TEXT("A   Route to store")) : bHome ? TEXT("G   Clear route") : TEXT("G   Route to store"),180,587,bHome ? Gold : White,1.1f);
 		Text(Location(P),437,587,Mint,1.1f);
 	}
 	else
@@ -169,7 +173,7 @@ void FCountyMap::Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, b
 		Text(TEXT("FLINT COUNTY"),14,8,Mint,.96f);
 		Text(Progress,170,8,White,.96f);
 		Rect(14,147,216,1,Grid);
-		Text(TEXT("M  Map    N  Jump    Home  Start"),14,194,Muted,.85f);
+		Text(Pad ? TEXT("BACK   Map       START   Pause") : TEXT("M  Map    N  Jump    Home  Start"),14,194,Muted,.85f);
 	}
 
 	// The river carries a constant east coordinate through all four crossings.

@@ -59,6 +59,7 @@ public:
 	int32 GetGear() const { return bManual ? Shaft().Gear : bMT07 ? MT07.GetGear() : -1; }
 	float GetRpm() const { return bManual ? float(Shaft().Rpm) : bMT07 ? MT07.GetRpm() : 0.f; }
 	void Reset(const FTransform& Start);
+	void Park(const FTransform& Pose) { if (bManual) Manual.ResetOff(); Reset(Pose); }
 	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events,
 		FRiderActuators* Actuators=nullptr, FCourseEvaluation* Course=nullptr);
 	void ApplyPendingKill(FRiderBuffer& Events)

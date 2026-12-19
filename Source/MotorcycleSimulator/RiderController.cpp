@@ -9,13 +9,17 @@
 #include "CountyMap.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "Input/Events.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/App.h"
 #include "MotorcyclePawn.h"
+#include "PlayerExperience.h"
 #include "RideTuning.h"
 #include "RiderRig.h"
 #include "SCountyGraphics.h"
@@ -23,13 +27,62 @@
 #include "SRideTuning.h"
 #include "UnrealClient.h"
 
+namespace
+{
+	// F2/F5 use UI-only input, bypassing PlayerController::InputKey. Reserve the
+	// emergency stop before a focused slider or text field can swallow it.
+	class FRiderPanelSafety final : public IInputProcessor
+	{
+	public:
+		explicit FRiderPanelSafety(ARiderController* Owner) : Rider(Owner) {}
+		void Tick(float, FSlateApplication&, TSharedRef<ICursor>) override {}
+		bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Event) override
+		{
+			return Route(Event, Event.IsRepeat() ? IE_Repeat : IE_Pressed);
+		}
+		bool HandleKeyUpEvent(FSlateApplication&, const FKeyEvent& Event) override
+		{
+			return Route(Event, IE_Released);
+		}
+		bool HandleAnalogInputEvent(FSlateApplication&, const FAnalogInputEvent& Event) override
+		{
+			// Keep the neutral gate informed of releases even inside UI-only panels.
+			auto* PC=Rider.Get();
+			if (PC && (PC->IsTuningOpen() || PC->IsGraphicsOpen() || PC->IsBenchOpen()) && Event.GetKey().IsGamepadKey())
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(Event.GetKey(),IE_Axis,Event.GetAnalogValue(),1,Event.GetInputDeviceId()));
+			return false;
+		}
+	private:
+		TWeakObjectPtr<ARiderController> Rider;
+		bool Route(const FKeyEvent& Event, EInputEvent Type)
+		{
+			auto* PC = Rider.Get();
+			if (!PC || !(PC->IsTuningOpen() || PC->IsGraphicsOpen()) || (!FApp::HasFocus() && !FApp::IsUnattended())) return false;
+			const FKey Key = Event.GetKey();
+			if (Key != EKeys::K && Key != EKeys::Gamepad_Special_Left && Key != EKeys::Gamepad_FaceButton_Right) return false;
+			return PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key,Type,Type==IE_Released ? 0.f : 1.f));
+		}
+	};
+
+	float ShapePad(float Value, float Dead, float Scale=1.f, float Curve=1.f)
+	{
+		if (!FMath::IsFinite(Value) || FMath::Abs(Value)<=Dead) return 0.f;
+		const float Travel = (FMath::Abs(Value)-Dead)/(1.f-Dead);
+		const float X=FMath::Pow(FMath::Min(1.f,Travel),Curve);
+		// Change the initial gain without truncating the available lock.
+		return FMath::Sign(Value)*Scale*X/(1.f+(Scale-1.f)*X);
+	}
+}
+
 void ARiderController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 	auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	if (!Bike || !IsLocalPlayerController()) return;
-	RequireNeutral();
 	if (!Rig) Rig = MakeShared<FRiderRig>();
+	ResetRideButtons();
+	Experience = MakeShared<FPlayerExperience>();
+	Experience->Init(*this);
 	bAutoOpen = FParse::Param(FCommandLine::Get(), TEXT("ControllerBench"));
 #if WITH_DEV_AUTOMATION_TESTS
 	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested()) return;
@@ -52,13 +105,124 @@ void ARiderController::OnPossess(APawn* InPawn)
 	Tuning = MakeShared<FRideTuning>(*Bike, *this, Directory);
 }
 
+void ARiderController::SendButtons()
+{
+	const uint8 Hardware = UsingUsb() ? Rig->MapButtons(Rig->Raw.Buttons) : 0;
+	Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds());
+}
+
+void ARiderController::ReadPadButton(const FKey& Key, bool bDown)
+{
+	if (!Experience) return;
+	if (Key==EKeys::Gamepad_Special_Left)
+	{
+		const bool bMap = bPadBack && !bDown && !bPadChord;
+		bPadBack = bDown;
+		bPadChord = false;
+		if (bMap && Experience->Enabled()) Experience->OpenMap();
+		return;
+	}
+
+	// Choose the action on the press. Releasing Back first must not turn an
+	// ignition press into a camera change or an engine stop into a downshift.
+	const uint8 Chord = Key==EKeys::Gamepad_FaceButton_Left ? 4 :
+		Key==EKeys::Gamepad_FaceButton_Right ? 8 : 0;
+	if (Chord && (bDown ? bPadBack : (PadMask & Chord)!=0))
+	{
+		if (bDown)
+		{
+			bPadChord = true;
+			PadMask |= Chord;
+		}
+		else PadMask &= ~Chord;
+		SendButtons();
+		return;
+	}
+	if (Key==EKeys::Gamepad_DPad_Up) bPadForward = bDown;
+	if (Key==EKeys::Gamepad_DPad_Down) bPadBackward = bDown;
+	switch (Experience->Settings.Buttons.IndexOfByKey(Key))
+	{
+	case 0:
+	case 1:
+	{
+		const uint8 Bit = Key==Experience->Settings.Buttons[0] ? 1 : 2;
+		if (bDown) PadMask |= Bit;
+		else PadMask &= ~Bit;
+		SendButtons();
+		break;
+	}
+	case 2: bPadBrake = bDown; break;
+	case 3: bPadClutch = bDown; break;
+	case 4:
+		if (bDown)
+			if (auto* Bike=Cast<AMotorcyclePawn>(GetPawn())) Bike->CycleView();
+		break;
+	case 5: if (bDown) bPadRecover = true; break;
+	case 6: if (bDown) bHighBeam = !bHighBeam; break;
+	case 7: bRearLook = bDown; break;
+	default: break;
+	}
+}
+
 bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 {
-	if (!Controls && Params.Event==IE_Pressed &&
-		(Params.Key==EKeys::K || Params.Key==EKeys::Gamepad_Special_Left) &&
-		(bMapOpen || IsGraphicsOpen() || IsTuningOpen()))
+	const FKey& Button = Params.Key;
+	const bool bPad = Button.IsGamepadKey();
+	const bool bPressed = Params.Event==IE_Pressed;
+	const bool bReleased = Params.Event==IE_Released;
+	const bool bPanel = bMapOpen || IsGraphicsOpen() || IsTuningOpen();
+	if (bPanel && (Button==EKeys::K || Button==EKeys::Gamepad_Special_Left || Button==EKeys::Gamepad_FaceButton_Right))
 	{
-		Events.Buttons(8,FPlatformTime::Seconds());
+		if (Button==EKeys::Gamepad_Special_Left) bPanelBack = !bReleased;
+		if (bPressed && (Button==EKeys::K || (bPanelBack && Button==EKeys::Gamepad_FaceButton_Right)))
+			Events.Buttons(8,FPlatformTime::Seconds());
+		return true;
+	}
+	if (bPad && Experience && Params.Event==IE_Axis)
+	{
+		// Keep levels through pauses to require release of held analog inputs.
+		// Raw axes avoid stacking Enhanced Input dead zones with player preferences.
+		const auto& Pref = Experience->Settings;
+		const float V = Params.AmountDepressed;
+		if (Button==EKeys::Gamepad_RightTriggerAxis) PadGas=FMath::Max(0.f,ShapePad(V,.05f));
+		if (Button==EKeys::Gamepad_LeftTriggerAxis) PadFront=FMath::Max(0.f,ShapePad(V,.05f));
+		if (Button==EKeys::Gamepad_LeftX) PadSteer=ShapePad(V,Pref.StickDead,Pref.Steering,Pref.Curve);
+		if (Button==EKeys::Gamepad_RightX) PadYaw=ShapePad(V,Pref.LookDead,Pref.Look);
+		if (Button==EKeys::Gamepad_RightY) PadPitch=ShapePad(V,Pref.LookDead,Pref.Look)*(Pref.bInvert ? -1.f : 1.f);
+		if (V!=0.f && Params.InputDevice.IsValid() && (PadGas || PadFront || PadSteer || PadYaw || PadPitch))
+			PadDevice = Params.InputDevice;
+	}
+	if (Experience && !Controls && !bPanel)
+	{
+		const bool bMoving = bPad && Params.Event==IE_Axis && FMath::Abs(Params.AmountDepressed)>.22f;
+		if (bPressed || bMoving)
+		{
+			Experience->UsingPad(bPad);
+			if (bPad && Params.InputDevice.IsValid()) PadDevice = Params.InputDevice;
+		}
+		if (Experience->Input(Params) || Experience->IsOpen()) return true;
+		// A held keyboard key may send repeats after the menu consumed its press.
+		if (Params.Event==IE_Repeat && !IsInputKeyDown(Button)) return true;
+		if (Experience->Enabled() && bPressed && Button==EKeys::M)
+		{
+			Experience->OpenMap();
+			return true;
+		}
+	}
+	if (bPad || Button==EKeys::L || Button==EKeys::Comma || Button==EKeys::Period)
+	{
+		if (bPanel || Controls || (!bPressed && !bReleased)) return true;
+		if (bPressed)
+		{
+			if (PadHeld.Contains(Button)) return true;
+			PadHeld.Add(Button);
+		}
+		else if (!PadHeld.Remove(Button)) return true;
+		if (bPressed && Button==EKeys::L) bHighBeam=!bHighBeam;
+		const int32 Direction = (Button==EKeys::Comma || Button==EKeys::Gamepad_DPad_Left) ? -1 :
+			(Button==EKeys::Period || Button==EKeys::Gamepad_DPad_Right) ? 1 : 0;
+		if (bPressed && Direction) TurnSignal = TurnSignal==Direction ? 0 : Direction;
+		if (bPad) ReadPadButton(Button,bPressed);
 		return true;
 	}
 	if (Params.Key == EKeys::F5 && County::Enhanced())
@@ -124,17 +288,12 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	if (!IsTuningOpen() && (Params.Event == IE_Pressed || Params.Event == IE_Released))
 	{
 		const FKey& Key = Params.Key;
-		const int32 Bit = (Key == EKeys::E || Key == EKeys::Gamepad_DPad_Up) ? 1 :
-			(Key == EKeys::Q || Key == EKeys::Gamepad_DPad_Down) ? 2 :
-			(Key == EKeys::I || Key == EKeys::Gamepad_Special_Right) ? 4 :
-			(Key == EKeys::K || Key == EKeys::Gamepad_Special_Left) ? 8 : 0;
+		const int32 Bit = Key==EKeys::E ? 1 : Key==EKeys::Q ? 2 : Key==EKeys::I ? 4 : Key==EKeys::K ? 8 : 0;
 		if (Bit)
 		{
-			uint8& Held = Key.IsGamepadKey() ? PadMask : KeyMask;
-			if (Params.Event == IE_Pressed) Held |= Bit;
-			else Held &= ~Bit;
-			const uint8 Hardware = UsingUsb() ? Rig->MapButtons(Rig->Raw.Buttons) : 0;
-			Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds());
+			if (bPressed) KeyMask |= Bit;
+			else KeyMask &= ~Bit;
+			SendButtons();
 			return true;
 		}
 	}
@@ -243,6 +402,8 @@ void ARiderController::FinishTuning()
 
 void ARiderController::OnUnPossess()
 {
+	if (Experience) Experience->Shutdown();
+	Experience.Reset();
 	if (IsGraphicsOpen()) ToggleGraphics();
 	Atlas.Reset();
 	bMapOpen = false;
@@ -265,7 +426,7 @@ void ARiderController::SetupInputComponent()
 	}
 
 	RiderContext = NewObject<UInputMappingContext>(this);
-	auto MapAxis = [this](const FName Name, FKey Positive, FKey Pad, float DeadZone, FKey Negative = EKeys::Invalid)
+	auto MapAxis = [this](const FName Name, FKey Positive, FKey Negative = EKeys::Invalid)
 	{
 		auto* Action = NewObject<UInputAction>(RiderContext, Name);
 		Action->ValueType = EInputActionValueType::Axis1D;
@@ -276,40 +437,41 @@ void ARiderController::SetupInputComponent()
 			Action->AccumulationBehavior = EInputActionAccumulationBehavior::Cumulative;
 			RiderContext->MapKey(Action, Negative).Modifiers.Add(NewObject<UInputModifierNegate>(RiderContext));
 		}
-		if (!Pad.IsValid()) return Action;
-		FEnhancedActionKeyMapping& Mapping = RiderContext->MapKey(Action, Pad);
-		if (DeadZone > 0.f)
-		{
-			auto* Modifier = NewObject<UInputModifierDeadZone>(RiderContext);
-			Modifier->Type = EDeadZoneType::Axial;
-			Modifier->LowerThreshold = DeadZone;
-			Mapping.Modifiers.Add(Modifier);
-		}
 		return Action;
 	};
 
-	ThrottleAction = MapAxis(TEXT("Throttle"), EKeys::W, EKeys::Invalid, 0.f);
-	ThrottleTriggerAction = MapAxis(TEXT("ThrottleTrigger"), EKeys::Invalid, EKeys::Gamepad_RightTriggerAxis, .05f);
-	ClutchAction = MapAxis(TEXT("Clutch"), EKeys::C, EKeys::Gamepad_LeftShoulder, 0.f);
-	// Sample the trigger independently so it never inherits the keyboard pressure ramp.
-	FrontBrakeAction = MapAxis(TEXT("FrontBrake"), EKeys::SpaceBar, EKeys::Invalid, 0.f);
-	FrontTriggerAction = MapAxis(TEXT("FrontTrigger"), EKeys::Invalid, EKeys::Gamepad_LeftTriggerAxis, .05f);
-	RearBrakeAction = MapAxis(TEXT("RearBrake"), EKeys::S, EKeys::Gamepad_FaceButton_Bottom, 0.f);
-	SteerAction = MapAxis(TEXT("Steer"), EKeys::D, EKeys::Gamepad_LeftX, .2f, EKeys::A);
-	LookYawAction = MapAxis(TEXT("LookYaw"), EKeys::Right, EKeys::Gamepad_RightX, .2f, EKeys::Left);
-	LookPitchAction = MapAxis(TEXT("LookPitch"), EKeys::Up, EKeys::Gamepad_RightY, .2f, EKeys::Down);
-	ResetAction = MapAxis(TEXT("Reset"), EKeys::R, EKeys::Gamepad_FaceButton_Top, 0.f);
+	ThrottleAction = MapAxis(TEXT("Throttle"), EKeys::W);
+	ClutchAction = MapAxis(TEXT("Clutch"), EKeys::C);
+	FrontBrakeAction = MapAxis(TEXT("FrontBrake"), EKeys::SpaceBar);
+	RearBrakeAction = MapAxis(TEXT("RearBrake"), EKeys::S);
+	SteerAction = MapAxis(TEXT("Steer"), EKeys::D, EKeys::A);
+	LookYawAction = MapAxis(TEXT("LookYaw"), EKeys::Right, EKeys::Left);
+	LookPitchAction = MapAxis(TEXT("LookPitch"), EKeys::Up, EKeys::Down);
+	ResetAction = MapAxis(TEXT("Reset"), EKeys::R);
 	FModifyContextOptions Options;
 	Options.bForceImmediately = true;
 	Subsystem->AddMappingContext(RiderContext, 0, Options);
 
-	// Single-rider session. Both disconnection and reconnection invalidate held commands.
+	if (FSlateApplication::IsInitialized())
+	{
+		PanelSafety = MakeShared<FRiderPanelSafety>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(PanelSafety);
+	}
 	IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(this,
-		[this](EInputDeviceConnectionState, FPlatformUserId, FInputDeviceId) { FlushPressedKeys(); });
+		[this](EInputDeviceConnectionState Connection, FPlatformUserId, FInputDeviceId Id)
+		{
+			if (Connection==EInputDeviceConnectionState::Disconnected && Id==PadDevice && Id.IsValid()) HandlePadLoss();
+		});
 }
 
 void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (PanelSafety && FSlateApplication::IsInitialized())
+		FSlateApplication::Get().UnregisterInputPreProcessor(PanelSafety);
+	PanelSafety.Reset();
+	if (Experience) Experience->Shutdown();
+	Experience.Reset();
+	TickFeedback(0.f);
 	if (IsGraphicsOpen()) ToggleGraphics();
 	if (Controls) CloseControls(false);
 	Rig.Reset();
@@ -328,6 +490,7 @@ void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ARiderController::FlushPressedKeys()
 {
 	Super::FlushPressedKeys();
+	if (Experience) Experience->LostFocus();
 	if (bSeenFocus && !IsTuningOpen() && !Controls && !IsGraphicsOpen()) Events.Clear(true);
 	RequireNeutral();
 }
@@ -336,9 +499,89 @@ void ARiderController::RequireNeutral()
 {
 	Events.Clear(false);
 	KeyMask = PadMask = 0;
+	PadHeld.Reset();
+	bPadBack = bPadChord = bPanelBack = bRearLook = false;
+	bPadBrake = bPadClutch = bPadRelease = bPadRecover = false;
+	bPadForward = bPadBackward = false;
+	bPadNeedsNeutral = true;
 	bResetHeld = false;
 	Actuators = {};
 	ClutchHintSeconds = 0.f;
+}
+
+void ARiderController::ResetMenuInput()
+{
+	Super::FlushPressedKeys();
+	RequireNeutral();
+}
+
+void ARiderController::ResetRideButtons()
+{
+	bHighBeam = bRearLook = false;
+	TurnSignal = 0;
+	LastGear = -1;
+	ResetMenuInput();
+}
+
+void ARiderController::HandlePadLoss()
+{
+	PadDevice = INPUTDEVICEID_NONE;
+	PadGas = PadFront = PadSteer = PadYaw = PadPitch = 0.f;
+	ResetMenuInput();
+	Events.Clear(true);
+	if (Experience && Experience->Enabled() && !Experience->IsTitle() &&
+		!IsTuningOpen() && !IsGraphicsOpen() && !IsBenchOpen() && !bMapOpen)
+		Experience->Disconnected();
+}
+
+void ARiderController::TickActor(float DeltaTime,ELevelTick TickType,FActorTickFunction& ThisTickFunction)
+{
+	Super::TickActor(DeltaTime,TickType,ThisTickFunction);
+	if (Experience)
+	{
+		Experience->Tick(DeltaTime);
+		TickFeedback(DeltaTime);
+	}
+}
+
+void ARiderController::TickFeedback(float Dt)
+{
+	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	const bool bActive = Bike && Experience && Experience->IsPad() && !Experience->IsOpen() &&
+		!IsGraphicsOpen() && !IsTuningOpen() && !IsBenchOpen() && !bMapOpen &&
+		Experience->Settings.Vibration>0.f && FApp::HasFocus() &&
+		FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached();
+	if (!bActive)
+	{
+		EnginePhase = FeedbackPulse = 0.f;
+		bWasBlocked = false;
+		LastGear = -1;
+		if (MotorFeedback) MotorFeedback = PlayDynamicForceFeedback(0.f,0.f,false,false,false,false,EDynamicForceFeedbackAction::Stop,MotorFeedback);
+		return;
+	}
+	const auto& Ride = Bike->GetRide();
+	FeedbackPulse = FMath::Max(0.f,FeedbackPulse-Dt);
+	if (LastGear>=0 && Ride.GetGear()!=LastGear) FeedbackPulse = .10f;
+	if (LastGear>=0 && Ride.IsBlocked() && !bWasBlocked) FeedbackPulse = .16f;
+	bWasBlocked = Ride.IsBlocked();
+	LastGear = Ride.GetGear();
+	// Presentation cues only. Use a slow RPM-dependent envelope to keep the
+	// pulse discernible on consumer motors and sample suspension travel for bumps.
+	const float Rpm = Ride.GetRpm();
+	const float Rate = FMath::Clamp(Rpm/10000.f,0.f,1.f);
+	EnginePhase = FMath::Fmod(EnginePhase+Dt*(3.f+6.f*Rate),1.f);
+	const float Motor = Rpm>0.f ? .09f + .12f*Rate + .046f*FMath::Sin(2.f*PI*EnginePhase) : 0.f;
+	float Road = 0.f;
+	if (Ride.UsesWheels() && Ride.GetSpeedKmh()>4.f)
+	{
+		const auto& Wheels = Ride.Wheels();
+		const float Slip = float(FMath::Max(FMath::Abs(Wheels.Rear.Slip),FMath::Abs(Wheels.Front.Slip)));
+		const float Bump = float(FMath::Max(FMath::Abs(Wheels.Rear.TravelRate),FMath::Abs(Wheels.Front.TravelRate)));
+		Road = FMath::Clamp(Slip-.12f,0.f,.55f) + FMath::Min(.28f,.7f*Bump);
+	}
+	const float Intensity = FMath::Min(1.f,FMath::Max(Motor+Road,FeedbackPulse*6.f))*Experience->Settings.Vibration;
+	bForceFeedbackEnabled = true;
+	MotorFeedback = PlayDynamicForceFeedback(Intensity,.12f,true,false,false,true,EDynamicForceFeedbackAction::Start,MotorFeedback);
 }
 
 FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
@@ -349,6 +592,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	const UGameViewportClient* Client = GetWorld()->GetGameViewport();
 	const bool bNeedFocus = FApp::CanEverRender() && !FApp::IsUnattended();
 	const bool bCanSample = !bNeedFocus || (FApp::HasFocus() && Client && Client->Viewport && Client->Viewport->HasFocus());
+	if (Experience && Experience->IsOpen()) return Commands;
 	if (!Input || !RiderContext || !bCanSample)
 	{
 		if (bSeenFocus) Events.Clear(true);
@@ -360,21 +604,32 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	Commands.SampleTimeSeconds = FPlatformTime::Seconds();
 
 	float Drive = FMath::Clamp(Input->GetActionValue(ThrottleAction).Get<float>(), 0.f, 1.f);
-	const float PadThrottle = FMath::Clamp(Input->GetActionValue(ThrottleTriggerAction).Get<float>(),0.f,1.f);
+	// An axis held across a menu must return to neutral before it drives
+	// anything, including a brake that would normally pass the inhibit gate.
+	if (PadGas==0 && PadFront==0 && PadSteer==0 && PadYaw==0 && PadPitch==0) bPadNeedsNeutral=false;
+	const float PadThrottle = bPadNeedsNeutral ? 0.f : PadGas;
 	const float Space = FMath::Clamp(Input->GetActionValue(FrontBrakeAction).Get<float>(), 0.f, 1.f);
-	const float Trigger = FMath::Clamp(Input->GetActionValue(FrontTriggerAction).Get<float>(), 0.f, 1.f);
+	const float Trigger = bPadNeedsNeutral ? 0.f : PadFront;
 	const float Front = FMath::Max(Space, Trigger);
-	const float Rear = FMath::Clamp(Input->GetActionValue(RearBrakeAction).Get<float>(), 0.f, 1.f);
-	const float Turn = FMath::Clamp(Input->GetActionValue(SteerAction).Get<float>(), -1.f, 1.f);
-	const float Yaw = FMath::Clamp(Input->GetActionValue(LookYawAction).Get<float>(), -1.f, 1.f);
-	const float Pitch = FMath::Clamp(Input->GetActionValue(LookPitchAction).Get<float>(), -1.f, 1.f);
-	const bool bResetDown = Input->GetActionValue(ResetAction).Get<bool>();
+	const float Rear = bPadBrake ? 1.f : FMath::Clamp(Input->GetActionValue(RearBrakeAction).Get<float>(), 0.f, 1.f);
+	auto Axis = [&](const UInputAction* Action, float Pad)
+	{
+		const float K = Input->GetActionValue(Action).Get<float>();
+		return FMath::Clamp(K+(bPadNeedsNeutral ? 0.f : Pad),-1.f,1.f);
+	};
+	const float Turn = Axis(SteerAction,PadSteer);
+	const float Yaw = Axis(LookYawAction,PadYaw);
+	const float Pitch = Axis(LookPitchAction,PadPitch);
+	const bool bResetDown = bPadRecover || Input->GetActionValue(ResetAction).Get<bool>();
+	bPadRecover=false;
 
 	Commands.Clutch = FMath::Clamp(Input->GetActionValue(ClutchAction).Get<float>(), 0.f, 1.f);
+	if (bPadClutch || Commands.Clutch>0.f) bPadRelease = bPadClutch;
+	if (bPadClutch) Commands.Clutch = 1.f;
 	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	const bool bCoupled = Bike && Bike->GetRide().UsesCoupled();
-	const bool bForward = bCoupled && IsInputKeyDown(EKeys::U);
-	const bool bBack = bCoupled && IsInputKeyDown(EKeys::J);
+	const bool bForward = bCoupled && (bPadForward || IsInputKeyDown(EKeys::U));
+	const bool bBack = bCoupled && (bPadBackward || IsInputKeyDown(EKeys::J));
 	Commands.RiderShift = float(bForward) - float(bBack);
 	auto& A = Actuators;
 	A.bManual = Bike && Bike->GetRide().IsManual();
@@ -392,14 +647,14 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 	const bool bLight = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 	A.KeyThrottle = Drive;
 	A.KeyFront = Space * (bLight ? TrailPressure : 1.f);
-	A.KeyRear = Rear * (bLight && !IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom) ? TrailPressure : 1.f);
+	A.KeyRear = Rear * (bLight && !bPadBrake ? TrailPressure : 1.f);
 	A.Trigger = Trigger;
 	A.ThrottleRate = ThrottleUnitsPerSecond;
 	A.SteerRate = SteerUnitsPerSecond;
 	A.ApplySeconds = BrakeApplySeconds;
 	A.EaseSeconds = BrakeReleaseSeconds;
 	A.PullSeconds = ClutchPullSeconds;
-	A.ReleaseSeconds = ClutchReleaseSeconds;
+	A.ReleaseSeconds = bPadRelease && Experience ? Experience->Settings.Clutch : ClutchReleaseSeconds;
 	Commands.bSteeringValid = true;
 	Commands.Throttle = PadThrottle;
 	Commands.FrontBrake = Front;
@@ -414,7 +669,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		Rig->Poll();
 		Commands.bValid = Rig->Apply(Commands, Events, KeyMask | PadMask, FPlatformTime::Seconds());
 	}
-	const bool bNeutral = Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
+	const bool bNeutral = !bPadNeedsNeutral && Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
 		!bForward && !bBack && !A.bRapid &&
 		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
 		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
@@ -429,18 +684,19 @@ bool ARiderController::UsbLost() const { return UsingUsb() && !Rig->bLive; }
 
 void ARiderController::TickControls()
 {
+	const bool bPlayerMenu = Experience && Experience->IsOpen();
 	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty())
 	{
 		if (!Atlas) Atlas = MakeShared<FCountyMap>();
-		if (!bMapOpen) Atlas->Track(*Bike);
+		if (!bMapOpen && !bPlayerMenu) Atlas->Track(*Bike);
 	}
-	if (bAutoOpen && Rig && !IsTuningOpen() && !IsGraphicsOpen())
+	if (bAutoOpen && !bPlayerMenu && Rig && !IsTuningOpen() && !IsGraphicsOpen())
 	{
 		bAutoOpen = false;
 		OpenControls();
 	}
 	if (Controls) Rig->Poll(); // F4 is a separate, stationary device preview.
-	else if ((IsTuningOpen() || bMapOpen || IsGraphicsOpen()) && UsingUsb())
+	else if ((IsTuningOpen() || bMapOpen || IsGraphicsOpen() || bPlayerMenu) && UsingUsb())
 	{
 		Rig->Poll();
 		Rig->CheckStop(Events,KeyMask | PadMask,FPlatformTime::Seconds());
