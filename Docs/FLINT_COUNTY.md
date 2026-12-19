@@ -1,5 +1,7 @@
 # Flint County · the roads beyond the Valley
 
+**Sprint 19 · hills and lift.** Use [CountyRide](../CountyRide.cmd) and F3. Winchester Pike starts with a flat straight. Compare regular clutch release against Z + release C there. Watch pitch and the two wheel loads. Stop on Copper Gap Road or Hurricane Creek with the clutch pulled. Compare releasing and reapplying one brake while facing uphill and downhill. R parks the bike in the last safe lane. Compare with [Sprint 18](../CountyRoad18.cmd), which keeps the old hill hold. The slope and lift models are provisional.
+
 **Sprint 18 · road response.** All County profiles use two road samples, one per wheel. Compare the same ride with [classic dynamics](../CountyClassicDynamics.cmd). Check F3 at the edge of a rural lane, then compare with a paved apron. The shoulder grip changes within the existing supported ribbon. The verge is narrow and the outer boundary still stops the bike. Off-road exploration is outside this model.
 
 **Sprint 17 · one ride, two skies.** Start [CountyRide](../CountyRide.cmd) and use F5 to compare Daylight and Golden Hour in place. Press Enter to save, then close with F5. The two existing sky launchers override the initial light only. Enhanced High supports F5 with static mirrors. The legacy Performance launcher bypasses the panel. All use the same 24 roads, bike and discovery history. See [rendering profiles](COUNTY_ART.md).

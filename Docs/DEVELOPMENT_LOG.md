@@ -1,5 +1,39 @@
 # Development log
 
+## 2026-12-18 — Sprint 19 · Gravity, pitch and traction
+
+**Changes.** Starting from 21ac3d8, implemented signed coasting, brake hold, coupled suspension and chassis motion, grip recovery, pitch limits, rider posture, control modifiers, helmet and F3 changes in fdd43be. Added both solver and game replays in 449312a. Preserved the previous ride via CountyRoad18.cmd. No preset schema change. See [physics assumptions](PHYSICS_SPEC.md#county-roads) and [checks](TEST_PLAN.md#sprint-19-gravity-pitch-and-traction).
+
+**Build.** UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4` succeeded with incremental action counts 21, 9, 4 and 4, including module links. The last build only expanded tests. Existing warnings about the MSVC 14.52 toolchain preference and Fab ToolsetRegistry dependency remain.
+
+**Development findings.** Local MSVC probes using the previous math adapters showed that a basic coupled system still spun the rear wheel with no front gap on rapid release. Parameter sweeps also found pitch falls under sustained power with high CG or rearward posture. Added finite rider lag, accounted for discarded launch force in pitch, and widened the empirical traction transition. The simulator now responds to clutch timing without a gear, speed or RPM trigger for lift. The thresholds remain sensitive to these choices. An early uphill test stalled at about 2 mph with 35% throttle and a continuous release. The successful case below deliberately pauses the lever in the friction zone and uses more throttle. No anti-stall boost was added.
+
+**Direct model in Unreal.** Dynamics19 checked 11,424 steps with zero failures. A two-second coast from rest on ±8% grades produced ±2.698 mph downhill in the correct direction with neutral or an open clutch. Both brakes independently stopped the motion. Releasing for one second reached 1.350 mph. A first-gear uphill clutch catch at 50% throttle crossed zero to 7.855 mph, 1,649 rpm. The suite also covered flat equilibrium, brake input during control loss, recovery and forced pitch limit latches. A 45 mph neutral stop with both brakes reached rest in 27.523 m. With raised CG, forward rider, 1.30 grip and 10 m/s² front demand the rear lifted 73.15 mm and returned after 266.7 ms. This stress test released the brake early and did not run to a stop.
+
+**Release comparison.** Flat model fixture, second gear at 30 mph and 9,868 rpm, centered rider, full throttle. Cut drive after 150 mm of lift or two seconds, then check recontact. Percentages describe rear tread slip relative to road speed.
+
+| Lever release | Dry front gap | Dry peak slip | 66% grip front gap | 66% grip peak slip |
+| --- | ---: | ---: | ---: | ---: |
+| 1.2 s | 19.4 mm | 53.1% | 0 mm | 92.6% |
+| 80 ms | 153.6 mm | 77.2% | 0 mm | 103.1% |
+| Immediate | 87.7 mm | 79.7% | 0 mm | 100.4% |
+
+The dry 80 ms case reached 9.86° pitch and 791.7 ms with a positive front gap. A rearward posture raised the peak gap to 198.6 mm. Forward posture kept the gap zero. Peak clutch torque on the centered dry 80 ms case was 100 N·m. Steering19 brake ramps in a turn from 28.57 mph reached 21.32 mph with front brake or 24.34 mph with rear brake, preserving at least 24.17° and 24.31° lean respectively.
+
+**Controller and road.** Ran `Tools/VerifyCounty.ps1 -Quality Performance -Rate <30,60,120>` with NullRHI. Each checked C, U/J, X priority, Z release, uphill rollback on Hurricane Creek, rear brake catch, launch and shifting on Winchester Pike, plus 120 junction turns, 24 roads visited and reloaded and six parking U-turns. The front tire regained contact in all cases. Actual replay timing includes controller frame sampling. The final test-only build adds static equilibrium, invalid control braking, pitch reset checks and additional metrics to the solver bench.
+
+| Input Hz | Second gear release mph | RPM | Lever duration | Peak front gap | Max junction error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 30.032 | 10,002 | 100 ms | 124.1 mm | 1.187 m |
+| 60 | 30.042 | 9,931 | 83.3 ms | 137.6 mm | 1.210 m |
+| 120 | 30.047 | 9,943 | 83.3 ms | 139.7 mm | 1.214 m |
+
+**Rendered.** `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -PitchView` passed offscreen at 1920×1080. Release at 30.047 mph, 9,942 rpm, 83.3 ms lever duration, peak front gap 137.8 mm, restored support. The inspected in-game F3 frame showed 1.80 inches of lift on the way up, zero front load, 43% rear slip, +5.4° pitch, live mirrors and both warning panels. The fixed-rate render is a visual and input check. No throughput claim.
+
+**Route and comparison.** `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -Soak` passed. The NullRHI scripted pawn drove 48 legs over 99,891.0 m in 8,284.37 simulated seconds, with maximum path error 0.592 m, peak altitude 199 m and 105.9 s braking. The script batches motion and Unreal logged large automation tick deltas. The earlier Sprint 18 solver also passed `Tools/VerifyCounty.ps1 -Rate 60 -Quality Performance -Road18` with 120 turns, 24 roads, 1.210 m maximum junction error and six parking U-turns.
+
+**Tuning and limits.** `Tools/VerifyRide.ps1 -Rate 30 -Tuning -ManualRide -WheelRide -BalanceRide -CountyRoad` passed with 49 fields in schema 5, 0.000 cm pause drift at 18.65 km/h and unchanged throttle and steering after repossession. The local ride guide uses a private screenshot and replay values. Its three data selections and capture link were checked with Node using a minimal DOM stand-in. Browser layout was not independently tested. No hardware, rider sign-off or physical reference validation. Reverse steering, tire laws, rider posture, travel limits and deck-based collision are approximations. The earlier Sprint 17 launcher and long rendered performance profile were not rerun in this sprint.
+
 ## 2026-12-18 — Sprint 18 rider feedback
 
 At b1960ee the rider reported little change, stationary hill hold and rear spin on a high-RPM clutch release. Reviewed the factory settings and ran a local standalone probe with Visual Studio Community tools using `cl /std:c++20 /EHsc /I. /I..\..\..\Source\MotorcycleSimulator Check.cpp` and Check.exe. Included the existing EngineModel, ManualDrive, WheelDynamics, RoadSuspension and RiderBalance sources with standard math and type adapters. The first pass showed a transient at initialization on the uphill profile. The repeat allowed one second at prescribed speed before measuring two seconds at 120 Hz. Synthetic straight dry road, valid inputs, second gear, zero brakes and steering.

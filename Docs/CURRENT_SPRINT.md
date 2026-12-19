@@ -1,4 +1,12 @@
-# Sprint 18 · Road contact and motorcycle response
+# Sprint 19 · Gravity, pitch and traction
+
+**Goal.** Deliver D05 and D06 on the existing manual County ride. Keep previous handling selectable and protect controller and preset compatibility.
+
+**Acceptance.** After parking release, coast in the correct direction on both headings of an 8% grade in neutral or with the clutch open. Hold, release and stop with either brake. Test clutch engagement through zero, spawn, recovery and loss of control. Check chassis force response, transient tire grip, airborne force limits, powered lift, rear lift under braking, landing and rider position. Replay the 30 mph second-gear case across release rates and grip levels. Verify normal and rapid keyboard releases, trail braking, junctions, directed routes and a rendered ride. Record provisional assumptions and unresolved validation needs.
+
+**Delivery.** [CountyRide.cmd](../CountyRide.cmd) selects the new manual ride. [CountyRoad18.cmd](../CountyRoad18.cmd) retains the previous hill hold and handling. Win64 Development Editor built. Slope, pitch, grip and steering checks passed along with scripted controller replays, 120 junction turns, the 48-leg tour and a rendered lift and landing. See the [development log](DEVELOPMENT_LOG.md) for test conditions. H01 hardware and independent physical checks remain open.
+
+## Sprint 18 · Road contact and motorcycle response
 
 **Goal.** Let the two contact patches respond to the existing County roads, changing grip, suspension motion and steering forces. Preserve a selectable Sprint 17 ride, input semantics, saves, existing boundaries and stationary assistance.
 

@@ -6,7 +6,11 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
-**Sprint 18** · Double-click [CountyRide.cmd](CountyRide.cmd) for the manual MT-07 with independent road contact. Compare the same route with [CountyClassicDynamics.cmd](CountyClassicDynamics.cmd) for Sprint 17 handling. Both use the same graphics, navigation and balance profiles. **F2 → Road** tunes bumps, loose grip, rebound, sliding friction, tire response, trail, rake and steering inertia. Adjust at rest. **F3** shows each wheel’s surface, load, slip, travel and lift, plus steering torque and brake history. Try Copper Gap and the descent from Fire Tower. These are [provisional physics](Docs/PHYSICS_SPEC.md#county-roads).
+**Sprint 19** · Double-click [CountyRide.cmd](CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](CountyRoad18.cmd) or [Sprint 17](CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
+
+- **Hills** — Recovery parks the bike. Squeeze either brake before pulling the clutch on a slope. After taking control you can roll downhill in either direction. Watch for **BACK** above mph. The speedometer shows magnitude.
+- **Clutch** — Release **C** normally for a gradual return. Hold **Z** while releasing **C** for a rapid return, nominally 80 ms. **X** still pauses release. USB clutch position stays direct.
+- **Rider** — Hold **U** to move forward or **J** to move back. Release to center. Look for **FRONT LIFT**, **REAR LIFT**, **LOCK** and **SPIN**. Use **R** after a fall. **F2 → Road** tunes bumps, loose grip, rebound, sliding friction, tire response, trail, rake and steering inertia. Adjust at rest. **F3** shows each wheel’s surface, load, slip, travel and lift, plus pitch, rider position, steering torque and brake history. Try Copper Gap and the descent from Fire Tower. These are [provisional physics](Docs/PHYSICS_SPEC.md#county-roads).
 
 The first ride starts in daylight. **F5** pauses the bike and opens Environment & graphics. Use the arrows to select Golden Hour, **Enter** to apply and save, then **F5** to resume. Release riding controls before continuing. **B** benchmarks the PC and suggests a preset. Press **Esc** to discard pending edits. Your saved lighting and graphics return on the next CountyRide launch.
 

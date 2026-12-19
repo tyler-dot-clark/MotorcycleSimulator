@@ -4,7 +4,9 @@
 
 ### Road dynamics
 
-County manual balance rides select the Sprint 18 model unless launched with `-ClassicDynamics`. UAssistedRide owns the bike transform, grade, center elevation and two Chaos queries. [CountyContact](../Source/MotorcycleSimulator/CountyContact.cpp) samples the current edge near each axle without changing the navigation state. [RoadSuspension](../Source/MotorcycleSimulator/RoadSuspension.cpp) advances the two vertical states once per 120 Hz step. FManualDrive solves longitudinal momentum with per-wheel grip. FRiderBalance uses the remaining force budget in four lateral substeps. UBikeVisuals reconstructs the sprung body and the wheels from those results. It never supplies contact to the solver.
+County manual balance rides now default to the [coupled model](PHYSICS_SPEC.md#county-roads). `-Road18` selects the independent springs. `-ClassicDynamics` keeps Sprint 17. UAssistedRide owns signed speed, the swept body and both road queries. GetSpeedKmh returns magnitude for existing UI, menu and safety checks. GetSignedSpeedKmh exposes direction. FRiderCommands carries normalized RiderShift. Digital rapid release changes the keyboard clutch ramp before sampling. The USB clutch remains an absolute input.
+
+[CountyContact](../Source/MotorcycleSimulator/CountyContact.cpp) supplies the two patches. FManualDrive owns parking and solves clutch, brake, wheel and chassis momentum at 120 Hz. [RoadSuspension](../Source/MotorcycleSimulator/RoadSuspension.cpp) advances the coupled mass from the previous tire impulses with eight substeps before this step's tire solve. FRiderBalance spends remaining grip in four lateral substeps. UBikeVisuals and the helmet read the completed pose. Pitch never feeds the deck query or doubles as a gravity gradient.
 
 Recovery clears contact history, vertical speed, steering state and tire memory. Initial height follows the first sample. Paused menus freeze the ride. The same validity and clutch interlocks apply across models. A measured bar angle remains distinct from a keyboard intent. Telemetry is read-only and cannot send torque to hardware. See the [scope and assumptions](PHYSICS_SPEC.md#county-roads).
 

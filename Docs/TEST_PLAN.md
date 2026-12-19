@@ -2,6 +2,13 @@
 
 ## Flint County
 
+### Sprint 19 gravity, pitch and traction
+
+- Run `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -Soak`. Repeat the normal Performance run at 30, 60 and 120 Hz. Require Dynamics19 checks and both Steering19 pressure cases. The inherited Road18 suite isolates the earlier solver. Repeat with `-Road18` for an actual comparison ride.
+- On level ground check static moment and force balance. On ±8% grades roll from rest in both directions in neutral and first with clutch open. Stop and re-release each brake alone. Check a clutch catch through zero, input loss while backing, stationary rearm, fall latch in both pitch directions and recovery. Verify signed movement in world space on Hurricane Creek.
+- Initialize the model in second at 30 mph, 9,900 rpm, open clutch and full throttle. Settle at prescribed speed for one second. Compare 1.20 s, 80 ms and instant releases on dry and reduced grip. Require lift during rapid dry releases, no measurable gap at 66% grip, more lift with rearward posture and zero unsupported force. Remove drive at 150 mm lift or two seconds, check return. Compare 45 mph braking with a separate front-only stress case using 10 m/s² demand, 0.70 m CG, 1.30 grip and forward posture. Release above 50 mm rear separation. Check recontact.
+- On the live controller check U, J, X pause, Z acceleration and normal release. Ride from rest on Winchester Pike, shift to second, release rapidly at 29–30.05 mph above 9,750 rpm, remove power on lift above 120 mm or after 1.65 s and require front recontact. Use `Tools/VerifyCounty.ps1 -PitchView -Rate 60 -Quality Showcase -GoldenHour` for an offscreen helmet capture. Inspect F3 and both lift and spin warnings. Use the tuning run below to verify menu pause and resume.
+
 ### Sprint 18 road response
 
 - Run `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -Soak`. Check CountyContact station, direction, junction, material, grade and repeatability assertions. Require dry, gravel and turf 45 mph stop distances in increasing order. Require finite passive forces, separated contacts with no force, first-wheel bump response, crest unloading, compression, settling, slide recovery and reset. Use separate high-grip/high-CG stress cases for each lift. Release drive or brake after 18 mm separation. Require recontact before the artificial lift cap. Stop downhill on each brake alone and restart after an uphill stall. Check the actual pawn’s hill launches, turns, parking and tour.
