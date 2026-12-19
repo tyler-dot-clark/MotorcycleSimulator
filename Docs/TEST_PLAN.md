@@ -4,6 +4,15 @@ Use [VerifyRegression](REGRESSION.md) for tier selection and per-run JSON. The [
 
 ## Flint County
 
+### Player session and lights
+
+Run `Tools/VerifyRegression.ps1 -Only Input,Experience -Build` in PowerShell. Inspect the fresh Ride21 captures under Saved/Screenshots/WindowsEditor and measure a second resolution from the package using [VerifyExperience](../Tools/VerifyExperience.ps1). Keep fixture saves separate. Record package version, duration, adapter, screen size, failures and retries.
+
+- Require actual startup, a fresh input after readiness, no movement or starter leak and correct light defaults. Inject held A, axis motion, clicks and both trigger forms. Verify separate Back presses, presses with X or B, release in either order and no extra camera, shift or map action. Check combined analog input, both weight directions, camera return and cancellation of indicators.
+- Exercise all ten rows, pointer where available, stick hysteresis, repeat, binding cancellation, confirmed swap, restore and fresh-process readback. Confirm neutralization and clutch reacquisition, frozen pose, speed, RPM, shift countdown and executed count. Send K to F2 and Back + B to F5 through Slate. Test the disconnect handler, held reconnect throttle, keyboard fallback and separate rearm. Require two recoveries and one confirmed home action. Return to title, enter another session and confirm orderly exit.
+- Require matching low/high camera transforms at sun 0.20 and sky 0.025. Inspect the near pool, distant reach, blue lamp, both indicators, lens and separate brake responses. Probe attached components at 16° steering, −27° roll and 8° pitch. Compare three rotating cycles with zero, one and two spots in daylight, each with 0.35 s settling and at least 1.25 s of wall time. Report total milliseconds divided by frames for each mode. This measures the game loop and rendering together.
+- Finish the [controller playtest](WINDOWS_DEMO.md#controller-playtest) on the actual system. Check focus loss with menus open and the trigger held. Test the emergency stop over focused F2 and F5 widgets. Check all four views on a hill at both beam settings. Listen for clicks, mix levels and the private recording. Report hardware behavior separately from injected commands.
+
 ### Sprint 19 gravity, pitch and traction
 
 - Run `Tools/VerifyCounty.ps1 -Rate 60 -Quality Showcase -GoldenHour -Soak`. Repeat the normal Performance run at 30, 60 and 120 Hz. Require Dynamics19 checks and both Steering19 pressure cases. The inherited Road18 suite isolates the earlier solver. Repeat with `-Road18` for an actual comparison ride.

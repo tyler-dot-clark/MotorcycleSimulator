@@ -1,14 +1,14 @@
 # MotorcycleSimulator · project status
 
-**Current sprint** — Sprint 20 · Engineering consolidation and reliability. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
+**Current sprint** — Sprint 21 · The riding experience. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
-**Last completed** — Engineering consolidation and reliability, with hardware commissioning still open. Previous milestone was Sprint 19 · Gravity, pitch and traction, including b3e0c15. Local recovery branch `codex/pre-sprint20`.
+**Baseline** — Engineering consolidation at 7bd32a3 and local audio and shortcuts at 9cc83cc. The recovery branch is `codex/pre-sprint21`.
 
-**Playable** — v0.3 development build, manual 2019 US MT-07 on Flint County. From a built UE 5.9 Win64 checkout run `.\CountyRide.cmd`. Release controls and tap **I** in neutral, hold **C**, tap **Q** for first, hold **T** and release **C**. **K** kills the engine and **R** recovers. See the [controls](../README.md) and [standalone demo](WINDOWS_DEMO.md).
+**Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — The shared fixed clock, digital controls, priority engine stop and practice scoring are implemented and compiled. [Full regression](REGRESSION.md) passed 22/22 on 0f29a0a. All 1,100 simulation samples matched across five cadences and uneven delivery. Three warmed 1080p High climbs averaged 92.04–92.23 FPS. The local Win64 Development demo loaded Flint County and completed a keyboard replay outside the Editor. Manual operation on another PC remains open. [Review and limitations](ENGINEERING_REVIEW.md).
+**Verification** — Track the rendered player flow, lights, mechanical regressions, packaged replay and personal sound check independently in the [development log](DEVELOPMENT_LOG.md). The baseline passed 22/22 at 0f29a0a.
 
-**Hardware** — BU0836X, knob and switches ordered. No controller enumerated in the last synthetic test. Physical response, simultaneous operation, reconnect safety and latency remain unverified. Never rely on a fresh poll alone to detect a stuck sensor.
+**Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 
 **Risks and next objective** — Bound hitches without granting skipped time, check cold frame pacing on the demo PC and commission [H01](HARDWARE_COMMISSIONING.md) when the board is available. No further sprint has been authorized. The motorcycle model is provisional and lacks independent physical validation.
 

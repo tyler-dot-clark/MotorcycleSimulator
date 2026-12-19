@@ -28,6 +28,7 @@ public:
 	void ResetRideButtons();
 	void ResetMenuInput();
 	void HandlePadLoss();
+	void HandlePadConnection(FInputDeviceId Device);
 	virtual void TickActor(float DeltaTime, ELevelTick TickType, FActorTickFunction& ThisTickFunction) override;
 	// Called once per pawn tick, after the controller has processed input.
 	FRiderCommands SampleCommands(float DeltaSeconds);
@@ -85,8 +86,12 @@ private:
 	void TickFeedback(float Dt);
 	TSharedPtr<IInputProcessor> PanelSafety;
 	FInputDeviceId PadDevice = INPUTDEVICEID_NONE;
+	uint64 ConnectionFrame = 0;
+	TSet<FInputDeviceId> ConnectedDevices;
+	bool bWaitStickX = false, bWaitStickY = false;
 	TSet<FKey> PadHeld;
 	bool bPadBack = false, bPadChord = false, bPanelBack = false;
+	bool bInactiveBack = false;
 	bool bPadBrake = false, bPadClutch = false, bPadRelease = false, bPadRecover = false;
 	bool bPadForward = false, bPadBackward = false;
 	bool bPadNeedsNeutral = false;

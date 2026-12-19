@@ -28,11 +28,19 @@ Inside that folder, double-click **FlintCounty.cmd** or run the following in Pow
 .\FlintCounty.cmd
 ```
 
-The launcher supplies the Flint Bend map and County, manual, wheel, balance and Showcase flags. Opening the bare executable can load the default Practice Lot. The launcher uses a 1600 × 900 window. **Alt+F4** or the window's close button exits. Esc can cancel menu edits.
+The launcher supplies the Flint Bend map and County, manual, wheel, balance and Showcase flags. Opening the bare executable can load the default Practice Lot. The launcher uses a 1600 × 900 window. **Alt+F4** or the window's close button exits. Esc pauses the ride. Use Exit Game and confirm to close. For development append `-SkipTitle` to the full game arguments to bypass only the intro.
+
+### Controller playtest
+
+1. Double-click **Flint County.lnk**. Leave the sticks resting, squeeze and release the triggers and click the sticks. The title should stay up. Press **A** and verify neutral, no engine and low beam.
+2. Hold Back and tap X. Check the recorded starter and idle. Pull LB, tap B for first, squeeze RT gently and release LB. Check steering, combined brakes and vibration.
+3. Try L3, the D-pad indicators and R3 in helmet and exterior views. On the high beam the blue light should stay lit through camera changes and pauses. Try each brake from the rear camera.
+4. Pause with Start, inspect the map, adjust a setting and resume. Check release gating. At rest unplug the active pad, try keyboard recovery or reconnect, neutralize and rearm. Check stop priority with Back + B.
+5. Check recovery, confirmed return to start, return to title and Exit Game. Relaunch, check saved preferences and restore defaults if desired.
 
 ### Manual acceptance on the demo PC
 
-1. Wait for the trading post and the cockpit to appear. Check the map, trees, sky, road surfaces and moving mirror images. Click the game, release the controls and tap **I**. Expect idle in neutral and audible engine response.
+1. Press Enter at the title and wait for the trading post and the cockpit to appear. Check the map, trees, sky, road surfaces and moving mirror images. Click the game, release the controls and tap **I**. Expect idle in neutral and audible engine response.
 2. Hold **C** until clutch pull reaches 100%, then tap **Q** for first. Hold **T** and release **C**. Confirm motion, steering with **A/D**, and separate **Space** front and **S** rear brake indicators. Pull **C** to stop without stalling.
 3. Check **F3** telemetry, **M** at rest for the atlas, **F5** graphics and **R** recovery. Close each panel before continuing. Release the controls on resume. Kill with **K**, then reset. Confirm the engine stays off. Tap **I** to rearm, release it, then tap **I** again to start.
 4. Exit with **Alt+F4**. Confirm the game process ends and the launcher returns. Relaunch and check the saved graphics selection. Record the build folder, PC, observed behavior and any failures separately from the automated replay.
@@ -48,6 +56,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\PackageDemo.ps1 -Ver
 ```
 
 The script shares a lock with the regression runner. It runs Build.bat for MotorcycleSimulatorEditor, then MotorcycleSimulator, both Win64 Development with at most four parallel compile actions. It passes those results to RunUAT BuildCookRun with `-skipbuild` to avoid a second compilation. The Game target and the Editor used by the cooker have different dependencies. A previous successful Editor build alone gives no evidence for this demo.
+
+To run the separate controller, lighting and settings checks on an existing Development package, supply the Windows directory to [VerifyExperience](../Tools/VerifyExperience.ps1). It runs two processes in sequence with isolated test saves. Use `-HD` for 1920 × 1080. This test does not use the private audio profile. Run local setup verification separately.
 
 The script writes a fresh ignored `Packaged\<timestamp>\` directory. On success use the exact launcher path printed at the end. To build and audit without starting a game, omit `-Verify`. That run leaves runtime verification open.
 

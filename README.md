@@ -10,20 +10,43 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 For a console-free personal ride with recorded startup, idle and shutdown, run [local shortcut setup](Docs/WINDOWS_DEMO.md#personal-ride-with-recorded-sound) once after packaging. Double-click **Flint County.lnk** for standalone or **Flint County - Editor.lnk** for development.
 
+### Xbox free ride
+
+Wait for **PRESS ANY BUTTON TO START**, release the controls and tap **A**. At the trading post hold **Back** first and tap **X** to start. With **LB** fully pulled, tap **B** for first, squeeze a little **RT** and release **LB**. Pull **LB** again as you stop. Use **Start** to pause. On a keyboard use **Enter** on the title and **Esc** to pause.
+
+| Action | Xbox default | Keyboard |
+| --- | --- | --- |
+| Throttle and front brake | RT and LT | W and Space |
+| Rear brake and clutch | A and LB | S and C |
+| Shift up and down | RB and B | E and Q |
+| Steer and look | Left and right sticks | A/D and arrows |
+| Toggle high or low beam | L3 | L |
+| Look behind | Hold R3 | Use the look arrows for a partial shoulder check |
+| Cycle camera and recover | X and Y | V and R |
+| Move forward and back on seat | D-pad up and down | U and J |
+| Signal left or right, repeat to cancel | D-pad left and right | Comma and period |
+| Map and route home | Release Back, A toggles route | M, G toggles route |
+| Pause and resume | Start | Esc |
+| Start or rearm, kill | Hold Back then tap X or B | I or K |
+
+Use the left stick or D-pad to move, left/right to adjust, **A** to select and **B** to go back. The Controls page shows the current layout and supports confirmed swaps. The two Back combinations stay fixed. The motorcycle starts each new session in neutral with low beam and the engine off. Switching views, pausing and recovery retain the beam.
+
+Release ride inputs before resuming. If drive is inhibited in gear, pull the clutch again. After a kill or controller loss, release all controls, use **Back + X** or **I** to rearm and release it. If the engine is stopped use the command again to start, holding the clutch in gear. [Playtest checklist](Docs/WINDOWS_DEMO.md#controller-playtest).
+
 **Current manual ride** · Double-click [CountyRide.cmd](CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](CountyRoad18.cmd) or [Sprint 17](CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
 
 - **Hills** — Recovery parks the bike. Squeeze either brake before pulling the clutch on a slope. After taking control you can roll downhill in either direction. Watch for **BACK** above mph. The speedometer shows magnitude.
 - **Clutch** — Release **C** normally for a gradual return. Hold **Z** while releasing **C** for a rapid return, nominally 80 ms. **X** still pauses release. USB clutch position stays direct.
 - **Rider** — Hold **U** to move forward or **J** to move back. Release to center. Look for **FRONT LIFT**, **REAR LIFT**, **LOCK** and **SPIN**. Use **R** after a fall. **F2 → Road** tunes bumps, loose grip, rebound, sliding friction, tire response, trail, rake and steering inertia. Adjust at rest. **F3** shows each wheel’s surface, load, slip, travel and lift, plus pitch, rider position, steering torque and brake history. Try Copper Gap and the descent from Fire Tower. These are [provisional physics](Docs/PHYSICS_SPEC.md#county-roads). On the current County ride, some positive slip is normal under power. **SPIN** means both current and filtered slip are past the modeled tire peak. The wheel can still transmit drive.
 
-The first ride starts in daylight. **F5** pauses the bike and opens Environment & graphics. Use the arrows to select Golden Hour, **Enter** to apply and save, then **F5** to resume. Release riding controls before continuing. **B** benchmarks the PC and suggests a preset. Press **Esc** to discard pending edits. Your saved lighting and graphics return on the next CountyRide launch.
+The golden-hour title restores the saved ride lighting on entry. Daylight is the default. Change it from **Start → Display & Graphics**. **F5** pauses the bike and opens Environment & graphics. Use the arrows to select Golden Hour, **Enter** to apply and save, then **F5** to resume. Release riding controls before continuing. **B** benchmarks the PC and suggests a preset. Press **Esc** to discard pending edits. Your saved lighting and graphics return on the next CountyRide launch.
 
 [Daylight Showcase](CountyShowcase.cmd) and [Golden Hour](CountyGoldenHour.cmd) still open the same ride with an explicit initial sky. [County.cmd](County.cmd) starts with lighter scenery and static mirrors. [CountyPerformance.cmd](CountyPerformance.cmd) retains the legacy renderer without F5. See [rendering profiles](Docs/COUNTY_ART.md) and [suggested routes](Docs/FLINT_COUNTY.md).
 
 Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 
 - **First climb** — go over the red bridge, turn left at East Fork for Copper Gap. At the saddle choose Hickory Rise for a 6-mile return via East Fork or Fire Tower for the long ridge. From the tower take South Mountain to Lookout Dam. [More routes and landmarks](Docs/FLINT_COUNTY.md).
-- **Explore** — **H** hides the HUD. Stop and use **M** to pause the ride and open the county map. **G** on the map toggles directions to Valley Store. **M** resumes. Release the controls to rearm. Gold destinations on roadside boards point toward the store. If the shortest route goes back the way you came, check the map or continue to another junction.
+- **Explore** — **H** hides the HUD. Use **M** or release **Back** to pause the ride and open the county map. **G** on the map toggles directions to Valley Store. **M** resumes. Release the controls to rearm. Gold destinations on roadside boards point toward the store. If the shortest route goes back the way you came, check the map or continue to another junction.
 - **Recover** — **R** restores the last safe lane and direction. **N** cycles 24 road starts. **Home** returns to the trading post. All three park in neutral. Tap I if the engine was off. Riding 25 m along a road earns discovery credit, saved locally under `Saved/County`. Jumps alone give no credit. On a climb, T alone can stall the engine. Hold X partway through the clutch release and add throttle with W before letting the lever all the way out.
 - **Boundaries** — use the paved roads and signed lots. The fields and private drives are scenery. Leaving the modeled surface ends that attempt. There is no traffic, speed enforcement or lap scoring here. The grades and riding physics are provisional.
 
@@ -128,12 +151,12 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Front brake | Space | Left trigger |
 | Rear brake | S | Bottom face button |
 | Clutch pull request | C | Left shoulder |
-| Shift up / down requests | E / Q | D-pad up / down |
-| Starter request or rearm after lockout | I | Right special button |
-| Kill drive until rearmed | K | Left special button |
+| Shift up / down requests | E / Q | RB / B |
+| Starter request or rearm after lockout | I | Back + X |
+| Kill drive until rearmed | K | Back + B |
 | Steer left / right | A / D | Left stick X |
 | Look, release to center | Arrow keys | Right stick |
-| Cycle helmet, side, front and rear views | V | Keyboard |
+| Cycle helmet, side, front and rear views | V | X |
 | Reset to start in lot or recover nearby on Flint Bend | R | Top face button |
 | Restore normal lighting during a ride | F1 | Keyboard |
 | Tune the bike or resume | F2 | Keyboard and mouse |

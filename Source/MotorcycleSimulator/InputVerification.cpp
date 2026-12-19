@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
+#include "PlayerExperience.h"
 #include "RiderController.h"
 #include "SRiderBench.h"
 #include "UnrealClient.h"
@@ -298,7 +299,7 @@ namespace
 					C.Throttle,C.FrontBrake,C.Steer,C.LookYaw,C.LookPitch);
 				Check(C.bValid && Rider->bRearLook && FMath::IsNearlyEqual(C.Throttle,.5f,.001f) &&
 					FMath::IsNearlyEqual(C.FrontBrake,.25f,.001f) && C.Steer>0.f &&
-					FMath::IsNearlyEqual(C.LookYaw,.5f,.001f) && FMath::IsNearlyEqual(C.LookPitch,-.5f,.001f),
+					FMath::IsNearlyEqual(C.LookYaw,.5f,.001f) && FMath::IsNearlyEqual(C.LookPitch,.5f,.001f),
 					TEXT("concurrent analog controls and rear look"));
 				Key(EKeys::Gamepad_RightThumbstick,false);
 				Check(!Rider->bRearLook,TEXT("release rear look"));
@@ -320,10 +321,37 @@ namespace
 				Tap(EKeys::Gamepad_FaceButton_Right);
 				break;
 			case 118:
+			{
 				Check(C.bValid && C.Clutch>0.f && C.RearBrake>0.f && Count[0]==4 && Count[1]==3,
 					TEXT("gamepad clutch, rear brake and unmodified shifting"));
 				Key(EKeys::Gamepad_FaceButton_Bottom,false);
 				Key(EKeys::Gamepad_LeftShoulder,false);
+				const auto Pad = FInputDeviceId::CreateFromInternalId(421);
+				Rider->HandlePadConnection(Pad);
+				for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
+					EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_LeftThumbstick,EKeys::Gamepad_Special_Left})
+					Rider->InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.f,0,Pad));
+				Rider->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightTriggerAxis,IE_Axis,.9f,1,Pad));
+				break;
+			}
+			case 121:
+				Check(C.bValid && !C.Throttle && !C.RearBrake && !Rider->bHighBeam && Count[1]==3 &&
+					Bike->GetResetCount()==1,TEXT("held inputs ignored on controller connection"));
+				for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
+					EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_LeftThumbstick,EKeys::Gamepad_Special_Left})
+					Key(K,false);
+				Axis(EKeys::Gamepad_RightTriggerAxis,0.f);
+				Tap(EKeys::Gamepad_LeftThumbstick);
+				break;
+			case 124:
+				Check(Rider->bHighBeam,TEXT("fresh beam press after connection"));
+				Rider->Experience->Settings.bInvert=true;
+				Axis(EKeys::Gamepad_RightY,-.575f);
+				break;
+			case 127:
+				Check(FMath::IsNearlyEqual(C.LookPitch,-.5f,.001f),TEXT("inverted vertical look"));
+				UE_LOG(LogTemp,Display,TEXT("InputTest after connection high=%d invertedLook=%.3f resets=%d"),
+					Rider->bHighBeam,C.LookPitch,Bike->GetResetCount());
 				Finish();
 				break;
 			}

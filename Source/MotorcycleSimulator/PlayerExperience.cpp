@@ -6,7 +6,6 @@
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "Engine/World.h"
-#include "Framework/Application/SlateApplication.h"
 
 namespace
 {
@@ -281,6 +280,11 @@ void FPlayerExperience::Tick(float Dt)
 	if (bDirty && (SaveIn-=Dt)<=0.f) Save();
 	if (IsTitle()) Title(*Bike,Dt);
 	if (!IsOpen()) Hint=FMath::Max(0.f,Hint-Dt);
+	if (!FApp::IsUnattended() && !FApp::HasFocus())
+	{
+		if (Repeat.IsValid() || bBack || !Held.IsEmpty()) LostFocus();
+		return;
+	}
 	if (Screen==EScreen::Pause && Repeat.IsValid() && (Delay-=Dt)<=0.f)
 	{
 		if (!Menu.IsBinding()) Navigate(Repeat);

@@ -49,7 +49,11 @@ namespace
 			// Keep the neutral gate informed of releases even inside UI-only panels.
 			auto* PC=Rider.Get();
 			if (PC && (PC->IsTuningOpen() || PC->IsGraphicsOpen() || PC->IsBenchOpen()) && Event.GetKey().IsGamepadKey())
-				PC->InputKey(FInputKeyEventArgs::CreateSimulated(Event.GetKey(),IE_Axis,Event.GetAnalogValue(),1,Event.GetInputDeviceId()));
+			{
+				// Match the viewport's conversion from raw Slate to game axes.
+				const float Value=Event.GetKey()==EKeys::Gamepad_RightY ? -Event.GetAnalogValue() : Event.GetAnalogValue();
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(Event.GetKey(),IE_Axis,Value,1,Event.GetInputDeviceId()));
+			}
 			return false;
 		}
 	private:
@@ -60,7 +64,7 @@ namespace
 			if (!PC || !(PC->IsTuningOpen() || PC->IsGraphicsOpen()) || (!FApp::HasFocus() && !FApp::IsUnattended())) return false;
 			const FKey Key = Event.GetKey();
 			if (Key != EKeys::K && Key != EKeys::Gamepad_Special_Left && Key != EKeys::Gamepad_FaceButton_Right) return false;
-			return PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key,Type,Type==IE_Released ? 0.f : 1.f));
+			return PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key,Type,Type==IE_Released ? 0.f : 1.f,0,Event.GetInputDeviceId()));
 		}
 	};
 
@@ -171,13 +175,8 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	const bool bPressed = Params.Event==IE_Pressed;
 	const bool bReleased = Params.Event==IE_Released;
 	const bool bPanel = bMapOpen || IsGraphicsOpen() || IsTuningOpen();
-	if (bPanel && (Button==EKeys::K || Button==EKeys::Gamepad_Special_Left || Button==EKeys::Gamepad_FaceButton_Right))
-	{
-		if (Button==EKeys::Gamepad_Special_Left) bPanelBack = !bReleased;
-		if (bPressed && (Button==EKeys::K || (bPanelBack && Button==EKeys::Gamepad_FaceButton_Right)))
-			Events.Buttons(8,FPlatformTime::Seconds());
-		return true;
-	}
+	const bool bInactive = FApp::CanEverRender() && !FApp::IsUnattended() && !FApp::HasFocus();
+	const bool bInitialPoll = bPad && ConnectionFrame==GFrameCounter && ConnectedDevices.Contains(Params.InputDevice);
 	if (bPad && Experience && Params.Event==IE_Axis)
 	{
 		// Keep levels through pauses to require release of held analog inputs.
@@ -188,10 +187,34 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 		if (Button==EKeys::Gamepad_LeftTriggerAxis) PadFront=FMath::Max(0.f,ShapePad(V,.05f));
 		if (Button==EKeys::Gamepad_LeftX) PadSteer=ShapePad(V,Pref.StickDead,Pref.Steering,Pref.Curve);
 		if (Button==EKeys::Gamepad_RightX) PadYaw=ShapePad(V,Pref.LookDead,Pref.Look);
-		if (Button==EKeys::Gamepad_RightY) PadPitch=ShapePad(V,Pref.LookDead,Pref.Look)*(Pref.bInvert ? -1.f : 1.f);
+		// FSceneViewport::OnAnalogValueChanged negates physical right-stick Y.
+		if (Button==EKeys::Gamepad_RightY) PadPitch=ShapePad(V,Pref.LookDead,Pref.Look)*(Pref.bInvert ? 1.f : -1.f);
 		if (V!=0.f && Params.InputDevice.IsValid() && (PadGas || PadFront || PadSteer || PadYaw || PadPitch))
 			PadDevice = Params.InputDevice;
+		if (bInitialPoll || bInactive) bPadNeedsNeutral=true;
+		if (Button==EKeys::Gamepad_LeftX || Button==EKeys::Gamepad_LeftY)
+		{
+			bool& Wait = Button==EKeys::Gamepad_LeftX ? bWaitStickX : bWaitStickY;
+			if (bInitialPoll || bInactive) Wait=true;
+			if (FMath::Abs(V)<.32f) Wait=false;
+			if (Wait) return true; // don't navigate a menu with a pre-existing deflection
+		}
 	}
+	// XInput reports all held buttons as fresh presses immediately after
+	// connection. Ignore that poll. Subsequent held reports are IE_Repeat.
+	if (bInitialPoll) return true;
+	if (!bInactive) bInactiveBack=false;
+	if ((bPanel || bInactive) && (Button==EKeys::K || Button==EKeys::Gamepad_Special_Left || Button==EKeys::Gamepad_FaceButton_Right))
+	{
+		bool& Back=bInactive ? bInactiveBack : bPanelBack;
+		if (Button==EKeys::Gamepad_Special_Left && (bPressed || bReleased)) Back=bPressed;
+		if (bPressed && (Button==EKeys::K || (Back && Button==EKeys::Gamepad_FaceButton_Right)) &&
+			!Controls && !(Experience && Experience->IsTitle()))
+			Events.Buttons(8,FPlatformTime::Seconds());
+		return true;
+	}
+	// Slate can keep polling Xbox controllers while another application is active.
+	if (bInactive) return true;
 	if (Experience && !Controls && !bPanel)
 	{
 		const bool bMoving = bPad && Params.Event==IE_Axis && FMath::Abs(Params.AmountDepressed)>.22f;
@@ -460,6 +483,7 @@ void ARiderController::SetupInputComponent()
 	IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(this,
 		[this](EInputDeviceConnectionState Connection, FPlatformUserId, FInputDeviceId Id)
 		{
+			if (Connection==EInputDeviceConnectionState::Connected && Id.IsValid()) HandlePadConnection(Id);
 			if (Connection==EInputDeviceConnectionState::Disconnected && Id==PadDevice && Id.IsValid()) HandlePadLoss();
 		});
 }
@@ -523,9 +547,18 @@ void ARiderController::ResetRideButtons()
 	ResetMenuInput();
 }
 
+void ARiderController::HandlePadConnection(FInputDeviceId Device)
+{
+	if (ConnectionFrame!=GFrameCounter) ConnectedDevices.Reset();
+	ConnectionFrame=GFrameCounter;
+	ConnectedDevices.Add(Device);
+}
+
 void ARiderController::HandlePadLoss()
 {
 	PadDevice = INPUTDEVICEID_NONE;
+	bInactiveBack = false;
+	bWaitStickX = bWaitStickY = false;
 	PadGas = PadFront = PadSteer = PadYaw = PadPitch = 0.f;
 	ResetMenuInput();
 	Events.Clear(true);

@@ -20,10 +20,12 @@ Combine tiers with commas and no spaces. The runner executes shared checks once.
 | Core | Input, Engine, Assisted, Legacy, Manual, Wheel, Balance, County60 | Neutral sweep reconstruction, both assisted rides, manual traces, wheel and balance checks, default County replay |
 | Timing | County30, County60, County120 | Performance preset with NullRHI at three fixed game rates. Each run requires numerical Timing20 and Playback20 records, Reliability20 success and the County checks. Use the in-process replay to compare identical inputs. The live controller samples at each game rate. |
 | Road | Road18, Classic, Flint, Lap, Valley, Tour | Earlier County solvers, Flint Bend, balance and Valley laps, 48 directed County legs with Showcase and golden hour under NullRHI |
-| Rendered | Pitch, Short | Offscreen Showcase golden-hour landing and F3 captures, 60 s daylight motion diagnostic with FPS and p95 frame time |
+| Rendered | Experience, Pitch, Short | Title, menu, lighting and moving ride tests plus preference reload. Offscreen Showcase golden-hour landing and F3 captures, 60 s daylight motion diagnostic with FPS and p95 frame time |
 | Full | Build, all tiers, Views, Tuning, Profile | Build first. Add Showcase atlas, helmet stations and mirror checks, County tuning UI, and High 1080p warmup plus three timed climbs. Allow at least seven minutes for Profile alone. |
 
 For a release candidate run the complete automated Editor suite. Once it succeeds, run the independent [standalone build and verification](WINDOWS_DEMO.md).
+
+**Experience** uses two offscreen Win64 game processes. The first logs gameplay checks, menu checks and matched lighting times. The second requires steering 1.05 and master volume 0.95 from the first. See `Saved/Logs/ExperienceReload.log` and the combined console output. `-ExperienceTest -CountyTest` explicitly enables player startup under automation and redirects saves. Normal unattended runs skip the intro. Use [the checklist](WINDOWS_DEMO.md#controller-playtest) for physical button travel, hot-plug events, focus and audio.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1 -Tier Full

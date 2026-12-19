@@ -8,6 +8,16 @@ FSimulationClock groups steps for either integrator. FManualDrive receives the c
 
 The practice course owns only the result and continuity of a single attempt. PracticeLot and FCourseEvaluation share constants from CourseEvaluation.h. UAssistedRide calls the evaluator after each motion step on the practice lot. Route/atlas navigation is separate presentation and progress tracking. See [time and scoring](PHYSICS_SPEC.md#time-and-practice-scoring).
 
+## Player session
+
+[PlayerExperience](../Source/MotorcycleSimulator/PlayerExperience.cpp) belongs to the local rider. Title, ride, pause and map are mutually exclusive. The advanced panels retain independent focus. Interactive enhanced manual County runs use the same pawn and world for the intro, with a temporary golden sky and a moving external camera. The startup layer is shared by MoviePlayer and the first viewport frames. Starting a session restores ride lighting without writing a new preset, clears indicators and trip and parks in neutral at the trading post. Discovery persists. A recovery uses the last safe pose. Explicit kill or loss still requires rearm.
+
+The pawn stops advancing the clock, dynamics, evaluation, blink timers and engine voice in paused screens. A queued stop still reaches the manual state. A Slate input preprocessor reserves K and Back + B over F2 and F5. F4 retains its bench and USB ownership rules. Leaving player screens flushes buttons and requires centered axes. The first invalid step in gear opens the simulated clutch until a fresh pull. The map and introduction cannot credit travel. The original simulation rates and mechanical constants are unchanged.
+
+[Player preferences](../Source/MotorcycleSimulator/PlayerPreferences.cpp) use version 1 in `Saved/County/Player.json` and accept only bounded levels and a permutation of eight buttons. Invalid files are protected for recovery. Confirmed swaps leave fixed chords alone. Graphics and tuning use CountyGraphics and FRideTuning. The engine mixer multiplies the engineering voice level by master and engine gain. A separate procedural air loop and short navigation cues follow their own levels. No private samples enter Content.
+
+[Motorcycle optics](../Source/MotorcycleSimulator/BikeVisuals.cpp) follow the steering head and displayed sprung pose. Dipped light aims its upper cone edge below horizontal in bike space. Main light adds a longer, narrower spot. Low and high ranges, unitless gains and aim are component defaults. Shadow maps, specular and volumetric scattering are disabled on these moving lights. Running and braking share one red emitter. Turn signals and dashboard lamps use separate emitters. These are visual cues with no calibrated beam pattern, light output, glare or night visibility claims.
+
 ## Flint County
 
 ### Road dynamics
@@ -56,7 +66,7 @@ Use FCounty::Ground for the triangle height under a point and County::Slope for 
 
 UAssistedRide owns CountyPose. Its 120 Hz step queries a 48 m grid around the proposed position with a vertical tolerance, keeps the incoming identity inside the junction and commits a connected exit on a successful sweep. Heading determines direction. AMotorcyclePawn retains a lane recovery pose only outside conflict areas and lots. No lap state is advanced. See [physics](PHYSICS_SPEC.md#county-roads).
 
-FCounty relaxes two-way distances from Valley Store once. The signs and FCountyMap share that table. The atlas projects sampled polylines and records stable road IDs after 25 m of net travel without a reset, discontinuity, junction or lot. Only IDs go to `Saved/County/Visited-v1.txt`. Unattended checks use a per-process automation directory. M parks the simulation and voice at a stop. The controller inhibits rider events while the map is open and requires neutral input on resume. Navigation has no access to steering commands. Automated path following is confined to development verification.
+FCounty relaxes two-way distances from Valley Store once. The signs and FCountyMap share that table. The atlas projects sampled polylines and records stable road IDs after 25 m of net travel without a reset, discontinuity, junction or lot. Only IDs go to `Saved/County/Visited-v1.txt`. Unattended checks use a per-process automation directory. M and unmodified Back release pause the interactive ride and voice. Older comparison modes keep the stopped M gate. The controller inhibits rider events while the map is open and requires neutral input on resume. Navigation has no access to steering commands. Automated path following is confined to development verification.
 
 ## Flint River Valley
 
@@ -82,7 +92,7 @@ The game and Editor targets use build settings V8 and Unreal5_9 include order. O
 | --- | --- |
 | PracticeLot.umap | Default map with one PlayerStart at (-5000, -1200, 96) cm facing +X, one APracticeLot and a level override for APracticeGameMode. The mode selects the controller, HUD and default pawn. Engine restart and possession spawn the single bike. |
 | APracticeLot | Builds the pavement, barriers, cones, paint and surroundings from instanced engine meshes during game initialization. Sun and sky are components on the actor. The editor viewport alone does not show the complete course. |
-| ARiderController | Samples Enhanced Input once per game tick. Digital intent feeds FRiderActuators once per completed step. Defaults are throttle 9/s and legacy steering 10/s. Gamepad triggers use 0.05 dead zones and stick axes 0.20. Calibrated USB channels take precedence. |
+| ARiderController | Combines Enhanced Input keyboard levels with raw Xbox button edges and axes. Digital intent feeds FRiderActuators once per completed step. Defaults are throttle 9/s and legacy steering 10/s. Gamepad triggers use 0.05 dead zones and steering and look default to 0.14 and 0.15. A power curve and adjustable gain preserve full deflection. Calibrated USB channels take precedence. |
 | AMotorcyclePawn | Owns reset, pause routing and practice attempt state. Passes the snapshot and optional scorer into the motion loop. Updates camera and UBikeVisuals after motion. |
 | UAssistedRide | Sole writer of speed and motion. Integrates bounded fixed steps synchronously. Uses Chaos scene queries for support, sweeps and blocking overlaps. The box is kinematic. See [current assumptions](PHYSICS_SPEC.md). |
 | UBikeVisuals and APracticeHUD | Nonblocking, banked standard bike with articulated steering, wheel spin and numeric speed. Overlay shows mph, assist, command bars, route prompts, reset and neutral cues. |

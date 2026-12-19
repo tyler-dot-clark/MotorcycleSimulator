@@ -11,7 +11,7 @@ namespace ExperienceVerification
 		FExperienceLampTest Lamps;
 		FExperienceMenuTest Menu;
 		bool bPassed=true,bDone=false;
-		int32 Phase=0,Checks=0,Shift=0;
+		int32 Phase=0,Checks=0,Shift=0,StartIndex=0;
 		uint64 Steps=0;
 		double Wait=0.,Rpm=0.,Speed=0.;
 		FTransform Pose;
@@ -88,8 +88,19 @@ namespace ExperienceVerification
 				if (Reload)
 				{
 					Check(FMath::IsNearlyEqual(E.Settings.Steering,1.05f) && FMath::IsNearlyEqual(E.Settings.Master,.95f),TEXT("cross-process controls and audio"));
-					Tap(EKeys::LeftMouseButton);
-					Check(!E.IsOpen(),TEXT("mouse title"));
+					const FKey Starts[]={EKeys::LeftMouseButton,A,B,X,EKeys::Gamepad_FaceButton_Top,Start,Back,
+						LB,EKeys::Gamepad_RightShoulder,Up,Down,EKeys::Gamepad_DPad_Left,Right,EKeys::Enter,EKeys::SpaceBar};
+					if (!E.Ready()) { Wait=0.; return; }
+					const int32 Resets=Bike->GetResetCount();
+					Tap(Starts[StartIndex++]);
+					Check(!E.IsOpen() && !PC->TurnSignal && !PC->Events.Pending() && !PC->bHighBeam &&
+						Bike->GetResetCount()==Resets && !Bike->IsInspecting() && !S.Gear && !S.bRunning,TEXT("intentional title press consumed"));
+					if (!bPassed) return Finish();
+					if (StartIndex<UE_ARRAY_COUNT(Starts))
+					{
+						Phase=26;
+						return;
+					}
 					UE_LOG(LogTemp,Display,TEXT("ExperienceTest reload steering=%.2f master=%.2f"),E.Settings.Steering,E.Settings.Master);
 					return Finish();
 				}
@@ -215,6 +226,13 @@ namespace ExperienceVerification
 				Tap(Start); Tap(Up); Tap(A); Tap(Right); Tap(A);
 				Check(IsEngineExitRequested(),TEXT("confirmed exit"));
 				return Finish();
+			case 26:
+				Check(!E.IsOpen() && !C.Throttle && !C.RearBrake && !C.FrontBrake && !C.Clutch &&
+					!C.RiderShift && !Bike->GetResetCount(),TEXT("no first-frame commands"));
+				Tap(Start); Tap(Up); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Check(E.IsTitle(),TEXT("new title cycle"));
+				Phase=2;
+				return;
 			}
 			++Phase;
 		}

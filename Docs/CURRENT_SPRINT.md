@@ -1,15 +1,13 @@
-# Engineering consolidation and reliability
+# The riding experience
 
-The [project status](PROJECT_STATUS.md) owns the current sprint number and delivery state. The [sprint archive](SPRINT_HISTORY.md) preserves the previous plans. See the [engineering review](ENGINEERING_REVIEW.md) for the hypotheses and frozen acceptance criteria.
+[Project status](PROJECT_STATUS.md) owns the sprint number. [Earlier plans](SPRINT_HISTORY.md) remain available. Recovery branch `codex/pre-sprint21` protects the local audio and launcher changes at 9cc83cc. The director’s headlight addendum replaces the horn.
 
-## Delivery gates
+## Acceptance
 
-1. Preserve the last playable revision, active model, comparison modes and profile compatibility. Record baseline and follow-up measurements in the [development log](DEVELOPMENT_LOG.md).
-2. Unify the 120 Hz clock, account for lost steps and compare full trace samples with the same timestamped commands across five constant rates and variable delivery.
-3. Keep kill dominant across invalid samples and pauses, recover safely, preserve fresh brakes and test simulated controls. Evaluate existing gates and stops only on completed steps.
-4. Build and run the regression tiers and inspect an independent Win64 Development package. Keep binary artifacts and local reports out of Git.
-5. Document hardware commissioning and unverified claims. No new gameplay, environment, hardware purchases or automatic transition to the next sprint.
+1. Start the manual County ride from one native shortcut. Render an indeterminate loading scene and a moving golden-hour title. Reject held inputs, stick clicks, drift and triggers. Consume an intentional press. Enter stationary in neutral, engine off and low beam lit. Restore selected ride lighting.
+2. Complete a ride using the [Xbox layout](../README.md#xbox-free-ride). Preserve keyboard, USB priority, mechanical interlocks, comparison launchers and fixed-step actuators. Verify Back chords, analog levels, view return, rider shift, independent signals and lamp state.
+3. Exercise all ten pause actions and keyboard, mouse and pad navigation. No accumulated time, pending shifts or movement while paused. Require safe reacquisition, retain stop priority and show disconnect recovery. Confirm destructive navigation. Persist control swaps and mix changes independently of engineering profiles.
+4. Check both projected beams, cluster and rear lights with actual rendered captures, pose probes and repeated timing windows. Compare lighting under reduced ambient light. No time-of-day cycle, new roads, traffic, hardware changes or drivetrain tuning.
+5. Exercise the [regression suite](REGRESSION.md) and inspect the Win64 Development build separately. Verify private sound locally, keep distributable output clean and relaunch. Record measurements and limitations in the [log](DEVELOPMENT_LOG.md). The [personal playtest](WINDOWS_DEMO.md#controller-playtest) and physical validation are independent gates.
 
-## Evidence
-
-Software delivery complete at 0f29a0a. All 22 Full entries passed, including the repaired side-view sequence. Both Development targets compiled and the standalone replay passed. See the [regression instructions](REGRESSION.md), [Windows demo](WINDOWS_DEMO.md) and [commissioning checklist](HARDWARE_COMMISSIONING.md). Cold launch, manual keyboard and audio checks on the presentation PC and H01 remain open. Keep this milestone here until the director selects new work.
+Stay on this milestone for feedback. No subsequent sprint has been selected.

@@ -110,18 +110,21 @@ struct FExperienceMenuTest
 			auto* Client=PC.GetWorld()->GetGameViewport();
 			auto* View=Client ? Client->GetGameViewport() : nullptr;
 			bool bPointer=false;
-			if(View && !View->HasMouseCapture() && View->GetSizeXY()==FIntPoint(1600,900))
+			if(View && !View->HasMouseCapture() && View->GetSizeXY().GetMin()>0)
 			{
 				const auto Geometry=View->GetCachedGeometry();
-				const auto Pos=Geometry.LocalToAbsolute(FVector2D(300,278)*FVector2D(Geometry.GetLocalSize())/FVector2D(1600,900));
+				const FVector2D Size(View->GetSizeXY());
+				// Aim at (300, 278) on the 1600 x 900 menu, including any letterboxing.
+				const FVector2D Target=Size*.5+FVector2D(-500,-172)*FMath::Min(Size.X/1600.,Size.Y/900.);
+				const auto Pos=Geometry.LocalToAbsolute(Target*FVector2D(Geometry.GetLocalSize())/Size);
 				TSet<FKey> Keys;
 				View->OnMouseMove(Geometry,FPointerEvent(0,Pos,Pos,Keys,EKeys::Invalid,0.f,FModifierKeysState()));
 				float X=0.f,Y=0.f;
-				bPointer=PC.GetMousePosition(X,Y) && FMath::Abs(X-300)<4 && FMath::Abs(Y-278)<4;
+				bPointer=PC.GetMousePosition(X,Y) && FMath::Abs(X-Target.X)<4 && FMath::Abs(Y-Target.Y)<4;
 			}
 			if(bPointer) Tap(EKeys::LeftMouseButton);
 			else { Tap(EKeys::Down); Tap(EKeys::Enter); }
-			UE_LOG(LogTemp,Display,TEXT("Ride21 menu mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured 1600x900 pointer)"));
+			UE_LOG(LogTemp,Display,TEXT("Ride21 menu mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured viewport pointer)"));
 			Check(E.Screen==EScreen::Map,TEXT("open map from pause"));
 			const bool bInitial=Atlas->bHome;
 			Tap(A);
