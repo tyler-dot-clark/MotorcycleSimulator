@@ -1,0 +1,50 @@
+# Flint County on Windows x64
+
+This local Development demo uses the current manual ride and Showcase graphics. Its physics are provisional. It cannot substitute for real-world training. See the [development log](DEVELOPMENT_LOG.md) for actual build and test results.
+
+## Launch a prepared copy
+
+Use the complete `Windows` folder in a short, writable path on a Windows x64 PC with DirectX 12 support. The player needs neither Unreal Editor nor a project checkout. The Visual C++ runtime installer is bundled at `Engine\Extras\Redist\en-us\vc_redist.x64.exe`. If installation is needed, obtain permission from the PC owner first. Packaging only stages the installer.
+
+Inside that folder, double-click **FlintCounty.cmd** or run the following in PowerShell.
+
+```powershell
+.\FlintCounty.cmd
+```
+
+The launcher supplies the Flint Bend map and County, manual, wheel, balance and Showcase flags. Opening the bare executable can load the default Practice Lot. The launcher uses a 1600 × 900 window. **Alt+F4** or the window's close button exits. Esc can cancel menu edits.
+
+### Manual acceptance on the demo PC
+
+1. Wait for the trading post and the cockpit to appear. Check the map, trees, sky, road surfaces and moving mirror images. Click the game, release the controls and tap **I**. Expect idle in neutral and audible engine response.
+2. Hold **C** until clutch pull reaches 100%, then tap **Q** for first. Hold **T** and release **C**. Confirm motion, steering with **A/D**, and separate **Space** front and **S** rear brake indicators. Pull **C** to stop without stalling.
+3. Check **F3** telemetry, **M** at rest for the atlas, **F5** graphics and **R** recovery. Close each panel before continuing. Release the controls on resume. Kill with **K**, then reset. Confirm the engine stays off. Tap **I** to rearm, release it, then tap **I** again to start.
+4. Exit with **Alt+F4**. Confirm the game process ends and the launcher returns. Relaunch and check the saved graphics selection. Record the build folder, PC, observed behavior and any failures separately from the automated replay.
+
+See the [full controls](../README.md#manual-mt-07) for shifts, lever timing and hill starts.
+
+## Build and verify from the project root
+
+Use the [development toolchain](../README.md) with UE 5.9, the Win64 SDK and C++ build tools. Set `UE59_ROOT` to the directory containing `Engine` if your installation differs from the existing scripts' default. Finish other Unreal builds, rides and regression runs first.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\PackageDemo.ps1 -Verify
+```
+
+The script shares a lock with the regression runner. It runs Build.bat for MotorcycleSimulatorEditor, then MotorcycleSimulator, both Win64 Development with at most four parallel compile actions. It passes those results to RunUAT BuildCookRun with `-skipbuild` to avoid a second compilation. The Game target and the Editor used by the cooker have different dependencies. A previous successful Editor build alone gives no evidence for this demo.
+
+The script writes a fresh ignored `Packaged\<timestamp>\` directory. On success use the exact launcher path printed at the end. To build and audit without starting a game, omit `-Verify`. That run leaves runtime verification open.
+
+- **Windows** contains the bootstrap, Game executable, prerequisite installers, runtime files and a copy of [FlintCounty.cmd](../Tools/FlintCounty.cmd).
+- **Audit** contains the UAT log, inventory and extracted project defaults. With `-Verify`, it also receives the isolated replay's log and screenshot. Keep these files private. UAT also uses the usual generated project directories.
+- **Failure** returns a nonzero status. Inspect the first failing stage in `Audit\Package.log`, `Inventory.txt` or `Replay.log`. A partially created directory is insufficient evidence. Rerun after fixing the cause.
+
+### What the checks cover
+
+The cook explicitly includes `/Game/Maps/FlintBend` and both `Content/County` and `Content/Flint`. The scene, graphics and cockpit load materials by runtime string, including the alternate sky. A single inspectable pak uses loose cook output with Zen Store and IoStore disabled for this invocation. The script checks the inventory for project assets, defaults, executables and the x64 prerequisite. It rejects source, debug symbols, user settings, saved data and selected credential formats. It checks project configuration before cooking and again after extraction. Keep local recordings, tuning, discovery and controller profiles outside the demo. The optional private engine recording is omitted. The synthesized sound path remains available.
+
+The [module](../Source/MotorcycleSimulator/MotorcycleSimulator.Build.cs) uses runtime mesh, rendering, Slate and input facilities. Modeling Tools is Editor-only in the project descriptor. Runtime foliage selects fast mesh construction. `WITH_DEV_AUTOMATION_TESTS` gates the bench and test hooks, including the [County replay](../Source/MotorcycleSimulator/CountyVerification.cpp). Normal County riding does not require a test flag. These checks target Development only.
+
+With `-Verify`, the same packaged launcher starts a rendered offscreen DX12 replay at a fixed 60 Hz with sound disabled. It injects keyboard events through the controller, launches in first, shifts into second, performs a rapid release and checks landing and automatic exit. Success requires exit code zero, the expected world, cockpit, graphics, release and landing markers, the County pass marker and a new nonempty screenshot. Inspect the image for visible rendering defects. This run does not establish live frame pacing, human input, audio quality, a clean-PC launch or manual exit.
+
+Keep the entire build local. Review the inventory and defaults before a demonstration. Development binaries and logs can retain machine paths. Do not include generated builds or private evidence in Git or GitHub releases.

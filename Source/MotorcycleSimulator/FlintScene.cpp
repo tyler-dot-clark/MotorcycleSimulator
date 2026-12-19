@@ -296,7 +296,13 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
 		const bool bDetail=Impl.FineLeaves && ((Key.StartsWith(TEXT("ValleyTree")) && !Key.StartsWith(TEXT("ValleyTreeFar")))
 			|| Key.StartsWith(TEXT("ValleyShrub")));
-		Asset->GetStaticMaterials().Add(FStaticMaterial(bDetail ? Impl.FineLeaves : Impl.Foliage));
+		FStaticMaterial Material(bDetail ? Impl.FineLeaves : Impl.Foliage);
+		// Fast runtime builds in cooked games lack the editor's UV density
+		// calculation. Supply the metre-based projection's cm per UV as a
+		// streaming estimate, also for atlas cards with per-spray variation.
+		if (!FPlatformProperties::HasEditorOnlyData())
+			Material.UVChannelData=FMeshUVChannelInfo(100.f);
+		Asset->GetStaticMaterials().Add(Material);
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bFastBuild=true;
 		Params.bCommitMeshDescription=false;
