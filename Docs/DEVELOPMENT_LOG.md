@@ -1,5 +1,9 @@
 # Development log
 
+## Sprint 23 publication
+
+The director authorized a public GitHub push after local playtesting. The `v0.4-live-crashes` milestone includes the cockpit and wind follow-up below. The earlier local-only notes describe the original delivery. Reviewed the five outgoing commits through ff17db7 for credentials, personal files, generated output and third-party assets. Only project source, documentation and the live verification script changed. This release note and status update change no runtime code. The personal recording and packaged build stay local.
+
 ## 2026-12-19 — Sprint 23 follow-up · Cockpit trails and wind
 
 **Defects and scope.** The reported 13:51 Hurricane Creek frame came from a Golden Hour session at 100% TAA. Its log showed EngineVoice local recording=1. Sprint 21 had introduced an eight-second filtered random wind loop independent of speed, engine or weather. Removed the generator and its audio component entirely at the director's request. Hid the unused Environment volume row but retained the saved player field. Menu sounds, recording and engine synthesis are unchanged. No listening test of the user's device. The wind loop was active during testing. We cannot identify every sound heard on the player’s device.
