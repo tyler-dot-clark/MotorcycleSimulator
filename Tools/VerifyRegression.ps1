@@ -56,7 +56,7 @@ function Get-Checks {
     New-Check Tour Road County CountyTest-60-Showcase-Golden @{Soak=$true; Quality='Showcase'; GoldenHour=$true} (
         $junctions + 'CountyTest tour legs=48 seconds=')
     New-Check Pitch Rendered County CountyPitch19-Showcase-Golden @{PitchView=$true; Quality='Showcase'; GoldenHour=$true} 'CountyTest landing19 .*loaded=1'
-    New-Check Short Rendered County CountyShort-Showcase-Golden @{Short=$true; Quality='Showcase'; GoldenHour=$true} 'CountyTest profile pass=0 frames=[1-9]'
+    New-Check Short Rendered County CountyShort-Showcase @{Short=$true; Quality='Showcase'} 'CountyTest profile pass=0 frames=[1-9]'
     New-Check Views Full County CountyViews-Showcase @{Views=$true; Quality='Showcase'} 'CountyTest PASSED'
     New-Check Tuning Full Ride TuningTest-Balance-Road-30 @{
         Rate=30; Tuning=$true; ManualRide=$true; WheelRide=$true; BalanceRide=$true; CountyRoad=$true
@@ -86,6 +86,9 @@ function Read-Evidence($check, $path) {
             }
             if ($values.Count) { [ordered]@{line=$line; values=$values} }
         })
+        if ($lines -match ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material') {
+            throw 'Unreal reported a runtime error or ensure. Inspect the archived game log.'
+        }
         if (!$check.measurements.Count -or !($evidence -match 'Test PASSED\b') -or
             ($evidence -match '\bFAILED\b(?![=:]\s*0\b)|failures=[1-9]|=-?(?:inf|nan)\b')) {
             throw 'Missing measurements, missing completion or failing game evidence'

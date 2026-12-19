@@ -21,6 +21,10 @@ The director authorizes major iterations on the public [tyler-dot-clark/Motorcyc
 
 ## Engineering
 
+- Start with [project status](Docs/PROJECT_STATUS.md). Its Current sprint field alone assigns the active number and milestone name. Never infer the next number from tags, branches, backlog entries or dates. Advance only when the director authorizes it.
+- Keep PROJECT_STATUS within a two-minute read. Include the last completion, current ride and launch, hardware, recent checks, major risks and immediate and long-term objectives. CURRENT_SPRINT holds only the active work and links back. Preserve the prior page in Docs/SPRINT_HISTORY.md on handoff. Keep dates and measured test details in the development log.
+- Mark planned, implemented, compiled, runtime verified, regression verified and physically validated claims separately. A regression claim names the actual suite and passing revision. Retain evidence for failures and skipped tiers. See [the regression runner](Docs/REGRESSION.md) and [demo packaging](Docs/WINDOWS_DEMO.md).
+
 - Follow Unreal C++ naming, reflection, ownership and module conventions. Keep the existing module until a concrete dependency or build need justifies splitting it. Prefer engine facilities and placeholder assets.
 - Keep core simulation and state transitions in C++. Use Blueprints for presentation, asset assignment and exercise layout. Keep device bindings and calibration outside simulation. Use [the input contract](Docs/ARCHITECTURE.md).
 - Give important tunables units, bounds and editable defaults. Keep conversion at the Unreal boundary. Record provisional assumptions in [the physics spec](Docs/PHYSICS_SPEC.md). Do not turn a design target into a claim about real motorcycles.

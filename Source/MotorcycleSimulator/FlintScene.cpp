@@ -14,6 +14,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -297,6 +298,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		const bool bDetail=Impl.FineLeaves && ((Key.StartsWith(TEXT("ValleyTree")) && !Key.StartsWith(TEXT("ValleyTreeFar")))
 			|| Key.StartsWith(TEXT("ValleyShrub")));
 		FStaticMaterial Material(bDetail ? Impl.FineLeaves : Impl.Foliage);
+		// Cooked fast builds resolve section indices by name. An unnamed
+		// polygon group otherwise falls back to the opaque default material.
+		Attr.GetPolygonGroupMaterialSlotNames()[Slot]=Material.MaterialSlotName;
 		// Fast runtime builds in cooked games lack the editor's UV density
 		// calculation. Supply the metre-based projection's cm per UV as a
 		// streaming estimate, also for atlas cards with per-spray variation.
@@ -306,7 +310,11 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bFastBuild=true;
 		Params.bCommitMeshDescription=false;
-		Asset->BuildFromMeshDescriptions({&Mesh},Params);
+		const bool bBuilt=Asset->BuildFromMeshDescriptions({&Mesh},Params);
+		const auto* Data=Asset->GetRenderData();
+		if (!bBuilt || !Data || Data->LODResources.IsEmpty() || Data->LODResources[0].Sections.Num()!=1 ||
+			Data->LODResources[0].Sections[0].MaterialIndex!=0)
+			UE_LOG(LogTemp,Error,TEXT("Invalid foliage mesh or material section for %s"),*Key);
 		Group=Impl.Part<UInstancedStaticMeshComponent>();
 		Group->SetStaticMesh(Asset);
 		Group->SetVisibleInRayTracing(false);

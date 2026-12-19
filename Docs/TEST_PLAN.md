@@ -1,5 +1,7 @@
 # Test plan
 
+Use [VerifyRegression](REGRESSION.md) for tier selection and per-run JSON. The [engineering review](ENGINEERING_REVIEW.md) fixes the time and equivalence criteria. Run the [Development demo](WINDOWS_DEMO.md) independently, then record physical controller checks using the [H01 checklist](HARDWARE_COMMISSIONING.md). Keep historical results tied to their revisions.
+
 ## Flint County
 
 ### Sprint 19 gravity, pitch and traction

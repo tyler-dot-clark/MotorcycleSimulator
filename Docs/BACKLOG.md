@@ -21,13 +21,15 @@ The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Me
 
 | ID / status | Priority and scope | Acceptance |
 | --- | --- | --- |
-| P01 · Open | Critical timing and input loss, KI-01/02 | Quantify startup and in-ride time loss. Prove no repeated command, stale throttle or motion from an invalid sample. |
+| P01 · Software checks, hardware open | Timing and input loss, KI-01/02 | Keep the capped time ledger, deterministic trace and fault checks green. Require real USB loss, latency, reconnect and release evidence during H01. |
 | P02 · Open | High visibility and device checks, KI-05 | Finish PL-01/02 and interactive tuning checks. Record actual hardware, extrema, release and recovery. |
 | P03 · Open | Regression and performance, KI-06 | Complete missing PL-03/04/06/07 repetitions and measurements, PL-08 endurance and PL-09 timing. Preserve PL-05 as a regression. |
-| P04 · Open | Scoring integrity, KI-04 | Separate layout and timed scoring before adding more courses. Cover edge crossings, contacts, resets and hitches. |
+| P04 · Implemented | Practice scoring, KI-04 | Keep both live practice routes and the synthetic scorer suite passing. Validate a physical-control run in the future training milestone. |
 | P05 · [D02 comparison 9746154](DEVELOPMENT_LOG.md) | Sprint 06 separates keyboard turn-in rate from sustained intent. Keep the old fade and presets in comparison modes. Rider review pending. | Compare 100 ms and 3 s at 5, 30 and 60 mph. Check reversal and release, then compare the helmet view and measured bars under H01. |
 
 ## Later work
+
+Engineering follow-up belongs to v0.3 reliability after the comparison suite is stable. The module still mixes live ride code, road content and large automation files. Split model selection into typed configurations and separate scenario runners only when the next model or platform requires it. First preserve all launcher, preset and simultaneous input fixtures. Require identical fixed traces, both comparison roads, all named checks and a cooked demo replay before accepting the refactor. Defer shipping hardening, shader pipeline cache coverage, signing and clean-PC distribution to the release milestone after hardware requirements stabilize. Require a cold install test on a separate PC, startup and warmed profiles, asset inventory and an audio, input and exit check.
 
 | ID / version | Why this follows | Observable outcome |
 | --- | --- | --- |

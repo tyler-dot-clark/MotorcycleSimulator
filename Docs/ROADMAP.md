@@ -1,5 +1,7 @@
 # Product roadmap
 
+[Project status](PROJECT_STATUS.md) owns the active milestone. Engineering consolidation protects v0.3 handling, input safety and repeatable exercise results. The [release checks](REGRESSION.md) and [Windows demo](WINDOWS_DEMO.md) support evidence gathering before expanding the model. H01 controller commissioning is the recommended next milestone, conditional on access to the hardware. No new sprint is scheduled here.
+
 **Sprint 19 · [Gravity, pitch and traction](PHYSICS_SPEC.md#county-roads).** D05 and D06 bring signed hill movement, coupled pitch and heave, lift, touchdown and rider posture to the existing manual County ride. The dry traction follow-up distinguishes normal drive slip from wheelspin. The next hardware step is H01 input calibration. Compare measured lever traces against the keyboard runs and check steering direction, dead zones, latency, loss and rearm. Keep physical validation separate from controller integration.
 
 **Sprint 18 · [Road dynamics](PHYSICS_SPEC.md#county-roads).** The v0.3 D03 and D04 software work now covers two sprung points, variable grip, lift and recontact, steering geometry, tire response and grade stops on Flint County. The earlier ride remains selectable. Next compare assisted and measured steering when H01 hardware arrives. Independent motorcycle measurements remain a separate dependency. E02 sound work can proceed while waiting for devices and recordings.

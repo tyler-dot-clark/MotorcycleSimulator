@@ -1,12 +1,14 @@
 # Motorcycle Rider Training Simulator
 
+[Current project status](Docs/PROJECT_STATUS.md) · [Regression checks](Docs/REGRESSION.md) · [Windows demo](Docs/WINDOWS_DEMO.md) · [Hardware commissioning](Docs/HARDWARE_COMMISSIONING.md)
+
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
 **Win64 Development Editor.** [Ride.cmd](Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](Neutral.cmd) opens the [2019 US Yamaha MT-07](Docs/MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](Docs/PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
 ## Flint County free ride
 
-**Sprint 19** · Double-click [CountyRide.cmd](CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](CountyRoad18.cmd) or [Sprint 17](CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
+**Current manual ride** · Double-click [CountyRide.cmd](CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](CountyRoad18.cmd) or [Sprint 17](CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
 
 - **Hills** — Recovery parks the bike. Squeeze either brake before pulling the clutch on a slope. After taking control you can roll downhill in either direction. Watch for **BACK** above mph. The speedometer shows magnitude.
 - **Clutch** — Release **C** normally for a gradual return. Hold **Z** while releasing **C** for a rapid return, nominally 80 ms. **X** still pauses release. USB clutch position stays direct.

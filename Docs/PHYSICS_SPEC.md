@@ -2,6 +2,14 @@
 
 **Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
 
+## Time and practice scoring
+
+The ride and development neutral bench share FSimulationClock. Convert each positive finite Unreal game delta (up to one day, reject larger corrupt inputs) into 120 Hz intervals plus the prior fractional step. Snap within 1e-11 of an integer. Carry only the fraction. Execute at most eight, discard whole excess, and charge any unused tail on early exit to discarded time. No later repayment or extrapolated score. Requested = executed + discarded. Delivered game delta equals completed plus discarded seconds plus fractional residue and fractional seconds retired on recovery, within rounding. A capped frame requests more than eight steps. Keep total, maximum frame, current and longest capped run, and phase counters. Frames entering before 240 completed steps count as startup, later frames as warm. Phase totals share the same remainder.
+
+Menus freeze mechanics and break cap streaks. Reset and recovery clear the remainder and actuator state without erasing session diagnostics. Off-route motion waits for recovery. Monotonic pawn tick intervals exclude pauses and are measured separately from delivered game time. Fixed-rate regression intentionally accelerates or slows the game relative to host wall time. EndPlay logs Timing20. Engine audio, camera, frame FPS and USB signal filters do not advance mechanics. F3 brake history still samples every four completed ride steps.
+
+Practice uses ground-plane centimetres. Cross the right then left gate in the marked forward directions with positive speed, interpolating transverse position at the plane, including both edges. After the second crossing require 60 consecutive steps below 0.2 m/s both along the body and by swept displacement. The center determines hit or miss. Interrupt incomplete attempts on invalid input, loss of support, collision, fall, discontinuity or reset. Menu time earns no credit. The neutral gate on resumption can interrupt an unfinished attempt.
+
 ## County roads
 
 ### Sprint 19 · Signed motion and coupled chassis
@@ -95,7 +103,7 @@ UAssistedRide integrates forward-only scalar speed in m/s and heading on the gam
 
 | Operation | Default and assumptions |
 | --- | --- |
-| Time | One clamped input snapshot per game frame. Accumulate 1/120 s steps, at most eight per frame. Retain fractional time and drop excess whole steps on a hitch. Count affected frames and warn once. Input ramps are frame-based. |
+| Time | One validated snapshot per game frame. The [shared clock](#time-and-practice-scoring) advances digital inputs and mechanics together. |
 | Support | A center visibility trace each frame reaches 5 cm below the box. Missing support sets speed to zero. Height is fixed on this flat course. No slope, suspension or airborne motion. |
 | Drive | Full request gives 3.6 m/s². Acceleration tapers linearly over the final 20% toward 14 m/s (50.4 km/h). Releasing drive coasts at 0.45 m/s² after the throttle ramp ends. |
 | Braking | Front and rear request up to 4.5 and 2.8 m/s² independently. Any braking overrides drive and coast. Sum the two decelerations and stop at zero without reversing. No axle load transfer, slip, tire forces, engine, clutch or transmission. |
@@ -200,7 +208,7 @@ Sprint 06 D02 is an estimated small-angle single-track model on a level plane. A
 
 ### Digital brake defaults
 
-In D02 a full stroke takes 0.45 s to apply (0.10–1.50) and 0.40 s to release (0.08–1.50). Per frame move toward the held level by at most elapsed seconds divided by the corresponding full-stroke time. The light level is 25% (5–60%). This input aid models no hydraulic delay, brake temperature or ABS. Analog axes bypass it. The virtual rider may continue to request lean beyond sustainable grip. A sudden or sustained high demand can lead to sideslip, corrective steering or a fall. No measured trail-braking reference underlies these tuning choices.
+In D02 a full stroke takes 0.45 s to apply (0.10–1.50) and 0.40 s to release (0.08–1.50). Per fixed step move toward the held level by at most 1/120 s divided by the corresponding full-stroke time. The light level is 25% (5–60%). This input aid models no hydraulic delay, brake temperature or ABS. Analog axes bypass it. The virtual rider may continue to request lean beyond sustainable grip. A sudden or sustained high demand can lead to sideslip, corrective steering or a fall. No measured trail-braking reference underlies these tuning choices.
 
 ## Further v0.2 validation
 
