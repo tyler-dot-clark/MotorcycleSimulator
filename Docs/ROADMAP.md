@@ -1,6 +1,6 @@
 # Product roadmap
 
-[Project status](PROJECT_STATUS.md) tracks Sprint 21 · The riding experience. The v0.4 preview adds gamepad operation, startup, pause, live settings, rider feedback and motorcycle lamps on Flint County. It retains the Sprint 20 mechanical baseline, [regression suite](REGRESSION.md) and [Windows demo](WINDOWS_DEMO.md). Next evaluate the connected pad and complete H01 when the components arrive. Night lighting and the broader v0.4 acceptance tests remain open. No new sprint is scheduled.
+[Project status](PROJECT_STATUS.md) tracks Sprint 22 · Flint County from Above. The v0.4 preview adds the [aerial map](COUNTY_ATLAS.md) and destination travel to the existing controller and motorcycle lighting work. It retains the mechanical baseline, [regression suite](REGRESSION.md) and [Windows demo](WINDOWS_DEMO.md). Evaluate the connected pad and complete H01 when the components arrive. Night lighting and the broader v0.4 acceptance tests remain open.
 
 **Sprint 19 · [Gravity, pitch and traction](PHYSICS_SPEC.md#county-roads).** D05 and D06 bring signed hill movement, coupled pitch and heave, lift, touchdown and rider posture to the existing manual County ride. The dry traction follow-up distinguishes normal drive slip from wheelspin. The next hardware step is H01 input calibration. Compare measured lever traces against the keyboard runs and check steering direction, dead zones, latency, loss and rearm. Keep physical validation separate from controller integration.
 

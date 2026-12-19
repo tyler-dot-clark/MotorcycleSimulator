@@ -1,12 +1,12 @@
 # MotorcycleSimulator · project status
 
-**Current sprint** — Sprint 21 · The riding experience. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
+**Current sprint** — Sprint 22 · Flint County from Above. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
-**Baseline** — Engineering consolidation at 7bd32a3 and local audio and shortcuts at 9cc83cc. The recovery branch is `codex/pre-sprint21`.
+**Baseline** — The local headlight refinement at 632e131 is protected by `codex/pre-sprint22`. The [aerial map](COUNTY_ATLAS.md) and travel implementation are at a1414b9.
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Full passed 23/23 at c08fd74. The Sprint 21 headlight refinement passed targeted Input and Experience at c20cff4. At bcb01cb both Win64 Development targets built, F5 settings and fallback passed, and the standalone passed the ride, 18 matched headlight captures, moving mount check, 1080p session, restart and private sound replay. Tune low and high separately with F5. [Measurements and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Full passed 25/25 at a1414b9. The standalone atlas passed 156 checks at each of 900p and 1080p. The six parking exits and isolated discovery restart passed on packaged DX12. [Measurements and remaining checks](DEVELOPMENT_LOG.md). The fork-mounted lights and F5 tuning remain available.
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 

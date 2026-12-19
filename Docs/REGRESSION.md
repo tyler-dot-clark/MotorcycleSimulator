@@ -21,7 +21,7 @@ Combine tiers with commas and no spaces. The runner executes shared checks once.
 | Timing | County30, County60, County120 | Performance preset with NullRHI at three fixed game rates. Each run requires numerical Timing20 and Playback20 records, Reliability20 success and the County checks. Use the in-process replay to compare identical inputs. The live controller samples at each game rate. |
 | Road | Road18, Classic, Flint, Lap, Valley, Tour | Earlier County solvers, Flint Bend, balance and Valley laps, 48 directed County legs with Showcase and golden hour under NullRHI |
 | Rendered | Experience, Pitch, Short | Title, menu, lighting and moving ride tests plus preference reload. Offscreen Showcase golden-hour landing and F3 captures, 60 s daylight motion diagnostic with FPS and p95 frame time |
-| Full | Build, all tiers, Views, Tuning, Profile | Build first. Add Showcase atlas, helmet stations and mirror checks, County tuning UI, and High 1080p warmup plus three timed climbs. Allow at least seven minutes for Profile alone. |
+| Full | Build, all tiers, Atlas, Travel, Views, Tuning, Profile | Build first. Exercise the [map and travel gates](COUNTY_ATLAS.md), Showcase helmet stations and mirror checks, County tuning UI, and High 1080p warmup plus three timed climbs. Allow at least seven minutes for Profile alone. |
 
 For a release candidate run the complete automated Editor suite. Once it succeeds, run the independent [standalone build and verification](WINDOWS_DEMO.md).
 

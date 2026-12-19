@@ -36,6 +36,7 @@ The launcher supplies the Flint Bend map and County, manual, wheel, balance and 
 2. Hold Back and tap X. Check the recorded starter and idle. Pull LB, tap B for first, squeeze RT gently and release LB. Check steering, combined brakes and vibration.
 3. Try L3, the D-pad indicators and R3 in helmet and exterior views. On the high beam the blue light should stay lit through camera changes and pauses. Try each brake from the rear camera.
 4. Pause with Start, inspect the map, adjust a setting and resume. Check release gating. At rest unplug the active pad, try keyboard recovery or reconnect, neutralize and rearm. Check stop priority with Back + B.
+   - Open with Back from Ride as well. Try X, Y, both triggers and bumpers. Check the [atlas](COUNTY_ATLAS.md) with the network disconnected. Decline once, then travel with a fresh confirmation. Release controls before riding out. Check recovery in the lot, L3, K and the recorded engine. Restart and verify only ridden roads were credited.
 5. Check recovery, confirmed return to start, return to title and Exit Game. Relaunch, check saved preferences and restore defaults if desired.
 
 ### Manual acceptance on the demo PC
@@ -68,6 +69,8 @@ The script writes a fresh ignored `Packaged\<timestamp>\` directory. On success 
 ### What the checks cover
 
 The cook explicitly includes `/Game/Maps/FlintBend` and both `Content/County` and `Content/Flint`. The scene, graphics and cockpit load materials by runtime string, including the alternate sky. A single inspectable pak uses loose cook output with Zen Store and IoStore disabled for this invocation. The script checks the inventory for project assets, defaults, executables and the x64 prerequisite. It rejects source, debug symbols, user settings, saved data and selected credential formats. It checks project configuration before cooking and again after extraction. Keep local recordings, tuning, discovery and controller profiles outside the demo. The optional private engine recording is omitted. The synthesized sound path remains available.
+
+The [offline atlas](COUNTY_ATLAS.md) ships as UFS data under `Content/Atlas/v1`. Package verification checks the catalog and every runtime JPEG against the pak inventory. Keep the survey binary, raw captures and personal audio outside that tree.
 
 The [module](../Source/MotorcycleSimulator/MotorcycleSimulator.Build.cs) uses runtime mesh, rendering, Slate and input facilities. Modeling Tools is Editor-only in the project descriptor. Runtime foliage selects fast mesh construction. `WITH_DEV_AUTOMATION_TESTS` gates the bench and test hooks, including the [County replay](../Source/MotorcycleSimulator/CountyVerification.cpp). Normal County riding does not require a test flag. These checks target Development only.
 

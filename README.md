@@ -25,7 +25,7 @@ Wait for **PRESS ANY BUTTON TO START**, release the controls and tap **A**. At t
 | Cycle camera and recover | X and Y | V and R |
 | Move forward and back on seat | D-pad up and down | U and J |
 | Signal left or right, repeat to cancel | D-pad left and right | Comma and period |
-| Map and route home | Release Back, A toggles route | M, G toggles route |
+| Open the aerial map | Release Back alone, or Start → Map | M, or Esc → Map |
 | Pause and resume | Start | Esc |
 | Start or rearm, kill | Hold Back then tap X or B | I or K |
 
@@ -48,7 +48,8 @@ The golden-hour title restores the saved ride lighting on entry. Daylight is the
 Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 
 - **First climb** — go over the red bridge, turn left at East Fork for Copper Gap. At the saddle choose Hickory Rise for a 6-mile return via East Fork or Fire Tower for the long ridge. From the tower take South Mountain to Lookout Dam. [More routes and landmarks](Docs/FLINT_COUNTY.md).
-- **Explore** — **H** hides the HUD. Use **M** or release **Back** to pause the ride and open the county map. **G** on the map toggles directions to Valley Store. **M** resumes. Release the controls to rearm. Gold destinations on roadside boards point toward the store. If the shortest route goes back the way you came, check the map or continue to another junction.
+- **Explore** — **H** hides the HUD. **M** or releasing **Back** opens the [aerial map](Docs/COUNTY_ATLAS.md) and freezes riding. Pan with the left stick, mouse drag or arrows. Zoom with RT/LT, wheel or +/−. X fits the county and Y centers the motorcycle. D-pad chooses a place by direction. LB/RB or Page Up/Down cycle the six destinations. Click a pin or press A/Enter to focus the nearest place.
+- **Fast travel** — On the postcard choose **Ride from here**. Confirmation starts on Cancel. Press right and then A or Enter, or click the travel button. B or Esc backs out one step. Release riding inputs to rearm at your parking bay. R3 or F6 on the map toggles reduced motion. O hides or restores overlays for comparison. Signs show local exits and miles. There is no GPS guidance.
 - **Recover** — **R** restores the last safe lane and direction. **N** cycles 24 road starts. **Home** returns to the trading post. All three park in neutral. Tap I if the engine was off. Riding 25 m along a road earns discovery credit, saved locally under `Saved/County`. Jumps alone give no credit. On a climb, T alone can stall the engine. Hold X partway through the clutch release and add throttle with W before letting the lever all the way out.
 - **Boundaries** — use the paved roads and signed lots. The fields and private drives are scenery. Leaving the modeled surface ends that attempt. There is no traffic, speed enforcement or lap scoring here. The grades and riding physics are provisional.
 

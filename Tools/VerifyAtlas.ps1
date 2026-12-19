@@ -21,7 +21,11 @@ if($user){
 }
 if($HD){$flags+='-ResX=1920 -ResY=1080 '}else{$flags+='-ResX=1600 -ResY=900 '}
 if($Travel){
-    $flags+='-TravelTest -TravelSave -nullrhi -UseFixedTimeStep -FPS=60 '
+    # Cooked static meshes in the county require a live RHI. Use the same
+    # simulation clock for both passes and keep the packaged viewport offscreen.
+    $flags+='-TravelTest -TravelSave -UseFixedTimeStep -FPS=60 '
+    if ($Windows) { $flags+='-RenderOffscreen -windowed -dx12 ' }
+    else { $flags+='-nullrhi ' }
     $passes='TravelTest','TravelReload'
 } else {
     $flags+='-AtlasTest -RenderOffscreen -windowed -dx12 -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0" '
