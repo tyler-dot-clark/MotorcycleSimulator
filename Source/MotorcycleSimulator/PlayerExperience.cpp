@@ -357,5 +357,4 @@ void FPlayerExperience::Tick(float Dt)
 		if (!Menu.IsBinding()) Navigate(Repeat);
 		Delay=.12f;
 	}
-	if (bEnabled) UpdateAmbience();
 }

@@ -158,7 +158,8 @@ void UAssistedRide::RunBody(double Dt)
 			UE_LOG(LogTemp,Display,TEXT("Live23 clean landing speed=%.3f impact=%.3f"),Speed,Crash.Impact);
 		}
 	}
-	GetOwner()->SetActorTransform(Pose,false,nullptr,ETeleportType::TeleportPhysics);
+	// Body sweeps already resolved contact. Preserve frame-to-frame render velocity.
+	GetOwner()->SetActorTransform(Pose,false,nullptr,ETeleportType::None);
 }
 
 float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
@@ -266,7 +267,9 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 		FMath::Max(FMath::Abs(S.FrontSlipRad),FMath::Abs(S.RearSlipRad))>.14;
 	SetEligibility(!bBlocked && !Sliding && !bLeftPavement && W.Front.bContact && W.Rear.bContact);
 	if (bBlocked) Reason=TEXT("scrape");
-	Bike->SetActorLocationAndRotation(Target*100.,Next,false,nullptr,ETeleportType::TeleportPhysics);
+	// Continuous movement needs previous transforms for cockpit reprojection.
+	// Reserve TeleportPhysics for discontinuities such as Reset and fast travel.
+	Bike->SetActorLocationAndRotation(Target*100.,Next,false,nullptr,ETeleportType::None);
 	return Speed*float(Dt*100.);
 }
 

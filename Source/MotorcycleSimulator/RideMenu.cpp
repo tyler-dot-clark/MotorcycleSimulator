@@ -83,12 +83,11 @@ namespace RideMenuUI
 	static constexpr FLevel Mix[]={
 		{TEXT("Master volume"),&FPlayerPreferences::Master,0,1,.05f,TEXT("%")},
 		{TEXT("Engine"),&FPlayerPreferences::Motor,0,1,.05f,TEXT("%")},
-		{TEXT("Menu sounds"),&FPlayerPreferences::Interface,0,1,.05f,TEXT("%")},
-		{TEXT("Environment"),&FPlayerPreferences::Environment,0,1,.05f,TEXT("%")}
+		{TEXT("Menu sounds"),&FPlayerPreferences::Interface,0,1,.05f,TEXT("%")}
 	};
 	static constexpr const TCHAR* MixHelp[]={
 		TEXT("Adjust all sound levels together."), TEXT("Set the motorcycle engine volume."),
-		TEXT("Control navigation and selection sounds."), TEXT("Adjust ambient sound in the scenery.")
+		TEXT("Control navigation and selection sounds.")
 	};
 	using FGraphics=CountyGraphics::FSettings;
 	struct FDisplay

@@ -47,8 +47,6 @@ private:
 	bool IsRideButton(const FKey& Key) const;
 	FKey Repeat,Stick;
 	FVector2D Direction=FVector2D::ZeroVector;
-	void UpdateAmbience();
-	TWeakObjectPtr<class UAudioComponent> Ambient;
 	void Open(EScreen Next);
 	void Navigate(FKey Key);
 	void Play(bool bAccept);

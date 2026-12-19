@@ -15,58 +15,21 @@
 
 namespace
 {
-	constexpr int32 AmbienceSampleRate=24000;
+	constexpr int32 MenuSampleRate=24000;
 	USoundWaveProcedural* Wave()
 	{
 		auto* Sound=NewObject<USoundWaveProcedural>();
-		Sound->SetSampleRate(AmbienceSampleRate);
+		Sound->SetSampleRate(MenuSampleRate);
 		Sound->NumChannels=1;
 		Sound->Duration=INDEFINITELY_LOOPING_DURATION;
 		Sound->bProcedural=true;
 		return Sound;
-	}
-	void FillAir(USoundWaveProcedural& Sound)
-	{
-		// Two bands of filtered noise, modulated independently for a quiet breeze.
-		static const TArray<int16> Air=[]()
-		{
-			TArray<int16> Samples;
-			FRandomStream Wind(271);
-			float Low=0,High=0;
-			for (int32 I=0;I<8*AmbienceSampleRate;++I)
-			{
-				const float T=I/float(AmbienceSampleRate),Noise=Wind.FRandRange(-1.f,1.f);
-				Low+=.045f*(Noise-Low);
-				High+=.28f*(Noise-High);
-				Samples.Add(int16(4400.f*Low*(.8f+.19f*FMath::Sin(T*UE_PI*.5f))+
-					810.f*(High-Low)*(.8f+.18f*FMath::Sin(T*UE_PI*.75f))));
-			}
-			return Samples;
-		}();
-		if (Sound.GetAvailableAudioByteCount()<AmbienceSampleRate) Sound.QueueAudio((const uint8*)Air.GetData(),Air.Num()*2);
 	}
 }
 
 void FPlayerExperience::Shutdown()
 {
 	Save();
-	if (auto* Audio=Ambient.Get()) Audio->Stop();
-}
-
-void FPlayerExperience::UpdateAmbience()
-{
-	if (!FApp::CanEverRender() || !GEngine || !GEngine->UseSound()) return;
-	if (!Ambient.IsValid())
-	{
-		auto* Air=Wave();
-		FillAir(*Air);
-		Ambient=UGameplayStatics::SpawnSound2D(PC,Air,.001f);
-	}
-	if (auto* Audio=Ambient.Get())
-	{
-		if (auto* Air=Cast<USoundWaveProcedural>(Audio->GetSound())) FillAir(*Air);
-		Audio->SetVolumeMultiplier(Settings.Master*Settings.Environment*(IsTitle() ? .84f : IsOpen() ? .08f : .32f));
-	}
 }
 
 void FPlayerExperience::Play(bool bAccept)
@@ -74,9 +37,9 @@ void FPlayerExperience::Play(bool bAccept)
 	if (!GEngine || !GEngine->UseSound() || Settings.Master*Settings.Interface<=0.f) return;
 	auto* Sound=Wave();
 	TArray<int16> Samples;
-	for (int32 I=0;I<AmbienceSampleRate/10;++I)
+	for (int32 I=0;I<MenuSampleRate/10;++I)
 	{
-		const float T=I/float(AmbienceSampleRate),P=T*UE_TWO_PI*(bAccept ? 660 : 445);
+		const float T=I/float(MenuSampleRate),P=T*UE_TWO_PI*(bAccept ? 660 : 445);
 		Samples.Add(int16(5400.f*(FMath::Sin(P)+.24f*FMath::Sin(P*2.02f))*FMath::Min(1.f,T*1300)*FMath::Exp(-T*(bAccept ? 48 : 95))));
 	}
 	Sound->QueueAudio((const uint8*)Samples.GetData(),Samples.Num()*2);
