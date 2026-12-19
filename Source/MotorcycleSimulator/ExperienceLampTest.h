@@ -96,11 +96,16 @@ class FExperienceLampTest
 		Probe.PitchRad = 0.;
 		Pose(0,0,Probe);
 		const FVector Forward = Spot->GetForwardVector();
+		const FVector Upright = Spot->GetUpVector();
 		Pose(0,16,Probe);
 		Check(Art.CheckLighting(true,0,false) && Forward.Dot(Spot->GetForwardVector()) < .99,TEXT("steer 16 deg"));
 		Pose(-27,0,Probe);
+		// Roll rotates the asymmetric cutoff around the common optical axis.
+		// The straight-ahead ray itself must remain invariant in pure roll.
 		Check(Art.CheckLighting(true,0,false) && FMath::Abs(Art.GetRelativeRotation().Roll+27.)<.01 &&
-			!Spot->GetForwardVector().Equals(Forward,.001),TEXT("lean -27 deg"));
+			Spot->GetForwardVector().Equals(Forward,.001) &&
+			FMath::IsNearlyEqual(Upright.Dot(Spot->GetUpVector()),FMath::Cos(FMath::DegreesToRadians(27.)),.001),
+			TEXT("lean -27 deg"));
 		Probe.PitchRad = FMath::DegreesToRadians(8.);
 		Pose(0,0,Probe);
 		Check(Art.CheckLighting(true,0,false) && FMath::Abs(Art.GetRelativeRotation().Pitch-8.)<.01 &&
