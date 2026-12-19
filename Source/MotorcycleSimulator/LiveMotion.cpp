@@ -38,11 +38,11 @@ namespace LiveCounty
 
 void UAssistedRide::SetEligibility(bool Eligible)
 {
-	if (Eligible==bLeftPavement)
+	if (Eligible!=bEligible)
 	{
 		++MotionEpoch;
-		bLeftPavement=!Eligible;
-		if (!bDynamic) Reason=Eligible ? TEXT("rejoined") : TEXT("verge");
+		bEligible=Eligible;
+		if (!bDynamic) Reason=Eligible ? TEXT("paved") : bLeftPavement ? TEXT("verge") : TEXT("load/slip");
 	}
 }
 
@@ -59,6 +59,7 @@ void UAssistedRide::Strand(const TCHAR* Why)
 	bDynamic=true;
 	SetEligibility(false);
 	Crash.bStranded=true;
+	if (Crash.Stop==FCrashBody::EStop::None) Crash.Stop=FCrashBody::EStop::Invalid;
 	Crash.Velocity=Crash.Omega=FVector::ZeroVector;
 	Speed=0.f;
 	Manual.Kill();
@@ -85,6 +86,7 @@ void UAssistedRide::Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why
 		return;
 	}
 	Crash.Begin(Body,V,Omega,Fallen);
+	if (Crash.bStranded) { Strand(TEXT("invalid")); return; }
 	bDynamic=true;
 	Reason=Why;
 	SetEligibility(false);
@@ -174,7 +176,7 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 	const FVector From=Bike->GetActorLocation()*.01;
 	const FVector P=From-Up*Origin;
 	const FRotator Heading=Bike->GetActorRotation();
-	if (P.ContainsNaN() || Heading.ContainsNaN()) { Strand(TEXT("invalid")); return 0.f; }
+	if (P.ContainsNaN() || Heading.ContainsNaN() || !FMath::IsFinite(Speed)) { Strand(TEXT("invalid")); return 0.f; }
 	auto& W=Manual.Wheels;
 	auto& S=Manual.Balance.State;
 	auto& C=Manual.Contact;
@@ -259,7 +261,11 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 		Floor=CountySurface::Query(Target-Up*Origin,Next.Vector(),CountyPose);
 	}
 	CountyPose=Floor.Road;
-	SetEligibility(!bBlocked && Paved && Floor.Road.bValid && W.Front.bContact && W.Rear.bContact);
+	bLeftPavement=!Paved || Floor.Kind!=Kind::Asphalt || !Floor.Road.bValid;
+	const bool Sliding=W.Front.bLocked || W.Rear.bLocked || W.Rear.bSpinning ||
+		FMath::Max(FMath::Abs(S.FrontSlipRad),FMath::Abs(S.RearSlipRad))>.14;
+	SetEligibility(!bBlocked && !Sliding && !bLeftPavement && W.Front.bContact && W.Rear.bContact);
+	if (bBlocked) Reason=TEXT("scrape");
 	Bike->SetActorLocationAndRotation(Target*100.,Next,false,nullptr,ETeleportType::TeleportPhysics);
 	return Speed*float(Dt*100.);
 }
@@ -273,6 +279,6 @@ FString UAssistedRide::MotionDebug() const
 	const FVector V=bDynamic ? Crash.Velocity :
 		GetOwner()->GetActorRotation().RotateVector(FVector(Speed,Balance().SideMps,0.));
 	return FString::Printf(TEXT("%s / %s   XYZ %.1f %.1f %.1f m/s\nF %s %.0f N x%.2f   R %s %.0f N x%.2f\nHit %.1f m/s   slide %.1f m"),
-		Mode,Reason,V.X,V.Y,bDynamic ? V.Z : W.HeaveRate,Surface(FrontPatch.Kind),W.Front.LoadN,W.Front.SurfaceGrip,
-		Surface(RearPatch.Kind),W.Rear.LoadN,W.Rear.SurfaceGrip,FMath::Max(Crash.Impact,ImpactEvent.NormalMps),Crash.Distance);
+		Mode,Reason,V.X,V.Y,bDynamic ? V.Z : W.HeaveRate,bDynamic ? TEXT("free") : Surface(FrontPatch.Kind),W.Front.LoadN,W.Front.SurfaceGrip,
+		bDynamic ? TEXT("free") : Surface(RearPatch.Kind),W.Rear.LoadN,W.Rear.SurfaceGrip,FMath::Max(Crash.Impact,ImpactEvent.NormalMps),Crash.Distance);
 }

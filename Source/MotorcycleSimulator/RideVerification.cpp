@@ -623,6 +623,12 @@ void APracticeGameMode::StartPlay()
 			StartTravelVerification(this);
 			return;
 		}
+		if (FParse::Param(FCommandLine::Get(),TEXT("LiveTest")))
+		{
+			extern void StartLiveVerification(APracticeGameMode*);
+			StartLiveVerification(this);
+			return;
+		}
 		if (FParse::Param(FCommandLine::Get(),TEXT("AtlasTest")))
 		{
 			extern void StartAtlasVerification(APracticeGameMode*);

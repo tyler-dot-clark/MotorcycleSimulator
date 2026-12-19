@@ -52,7 +52,8 @@ void UAssistedRide::Reset(const FTransform& Start)
 	Crash={};
 	FrontPatch={};
 	RearPatch={};
-	SlipTime=ImpactCooldown=0.;
+	bEligible=false;
+	ImpactCooldown=0.;
 	ImpactEvent={};
 	Reason=TEXT("reset");
 	++MotionEpoch;

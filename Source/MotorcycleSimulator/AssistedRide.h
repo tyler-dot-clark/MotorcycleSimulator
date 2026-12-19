@@ -52,7 +52,7 @@ public:
 	bool IsAirborne() const { return bDynamic && !Crash.bCrashed && !Crash.bStranded; }
 	bool IsStranded() const { return bDynamic && Crash.bStranded; }
 	bool IsOffRoad() const { return bLeftPavement; }
-	bool CanCredit() const { return !bDynamic && CountyPose.bValid && !bLeftPavement && !bBlocked; }
+	bool CanCredit() const { return (!UsesCoupled() || bEligible) && !bDynamic && CountyPose.bValid && !bLeftPavement && !bBlocked; }
 	uint32 MotionEpoch=0;
 	FString MotionDebug() const;
 	struct FImpactEvent { uint32 Serial=0; double NormalMps=0.; bool bScrape=false; };
@@ -117,10 +117,10 @@ private:
 	void Strand(const TCHAR* Why);
 	void SetEligibility(bool Eligible);
 	void RecordImpact(double NormalSpeed,bool Scrape);
-	bool bDynamic=false;
+	bool bDynamic=false,bEligible=false;
 	FCrashBody Crash;
 	FImpactEvent ImpactEvent;
-	double SlipTime=0.,ImpactCooldown=0.;
+	double ImpactCooldown=0.;
 	const TCHAR* Reason=TEXT("spawn");
 	CountySurface::FHit FrontPatch,RearPatch;
 	bool bMT07 = true;
