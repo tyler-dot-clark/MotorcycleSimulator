@@ -15,8 +15,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/ScopeExit.h"
 #include "MotorcyclePawn.h"
-#include "PlayerExperience.h"
-#include "RiderController.h"
 #include "Styling/CoreStyle.h"
 #include "TextureResource.h"
 #if PLATFORM_WINDOWS
@@ -716,7 +714,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		Lens.Size=V(280,155)*S;
 		Lens.Scale=Lens.Size.X/770.;
 		Origin=V(Frame.X-304*S,24*S);
-		Art.Panel(Origin-V(2,2)*S,V(284,224)*S,9*S,Alpha(Ink,.94));
+		Art.Box(Origin-V(2,2)*S,Lens.Size+V(4,4)*S,Alpha(Ink,.94));
 		Art.Flush();
 		Imagery->DrawMini(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale,Origin,Lens.Size);
 		Art.Box(Origin,Lens.Size,Alpha(Ink,.40));
@@ -765,10 +763,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	}
 
 	const auto& Network=FCounty::Get();
-	const auto* Controller=Cast<ARiderController>(Bike.GetController());
-	const bool Pad=Controller && Controller->Experience && Controller->Experience->IsPad();
 	const V Extent=Lens.Size;
-	const V Bottom=Origin+V(0,Extent.Y);
 	for (const auto& Place:CountyDestinations())
 	{
 		const V P=Lens.Project(V(Place.Point));
@@ -786,20 +781,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	}
 	Rider(Art,Arrow,Heading,14*S);
 	Art.Gradient(Origin,V(Extent.X,46*S),Alpha(Ink,.93),Alpha(Ink,0.));
-	Art.Gradient(Bottom-V(0,20)*S,V(Extent.X,20*S),Alpha(Ink,0.),Alpha(Ink,.85));
 	Art.Label(TEXT("FLINT COUNTY"),Origin+V(14,18)*S,12,White,0.,TEXT("BlackItalic"));
 	Art.Label(FString::Printf(TEXT("%d / %d"),Discovered,Network.Edges.Num()),Origin+V(241,18)*S,11,Mint,1.);
 	Art.Label(TEXT("N"),Origin+V(262,18)*S,10,White,.5,TEXT("BlackItalic"));
-	if (Position.bValid && Network.Edges.IsValidIndex(Position.Edge))
-	{
-		const auto& Edge=Network.Edges[Position.Edge];
-		const bool Junction=Network.Nodes.IsValidIndex(Position.Node);
-		const int32 TargetNode=Junction ? Position.Node : Position.Direction>0 ? Edge.B : Edge.A;
-		const double Remaining=Position.Direction>0 ? Edge.Length-Position.D : Position.D;
-		const FString Miles=FString::Printf(TEXT("%.2f mi"),Remaining/1609.344);
-		Art.Label(Network.Nodes[TargetNode].Name,Bottom+V(13,17)*S,13,White);
-		Art.Label(Junction ? FString(TEXT("Junction")) : Miles,Bottom+V(266,17)*S,12,Mint,1.);
-	}
-	else Art.Label(TEXT("Flint County"),Bottom+V(13,17)*S,13,White);
-	Art.Label(Pad ? TEXT("BACK   Map      START   Pause") : TEXT("M   Map      N   Jump      Home   Start"),Bottom+V(13,44)*S,10,Pale);
 }

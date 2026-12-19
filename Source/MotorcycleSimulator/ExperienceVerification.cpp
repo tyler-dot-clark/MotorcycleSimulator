@@ -87,15 +87,14 @@ namespace ExperienceVerification
 			case 2:
 				if (Reload)
 				{
-#if WITH_EDITOR
-					if (FAudioV2Settings::IsPreview() && StartIndex==0)
+					if (FAudioV2Settings::IsRequested() && StartIndex==0)
 					{
 						FAudioV2Settings Expected;
-						Expected.Exhaust=1.05f;
+						Expected.Exhaust=FAudioV2Settings::Get().Exhaust;
+						Check(FMath::IsNearlyEqual(Expected.Exhaust,1.05f,1.e-6f),TEXT("cross-process exhaust step"));
 						Check(FAudioV2Settings::Get()==Expected,TEXT("cross-process preview mix"));
 						UE_LOG(LogTemp,Display,TEXT("ExperienceTest reload V2 exhaust=%.2f"),FAudioV2Settings::Get().Exhaust);
 					}
-#endif
 					Check(FMath::IsNearlyEqual(E.Settings.Steering,1.05f) && FMath::IsNearlyEqual(E.Settings.Master,.95f),TEXT("cross-process controls and audio"));
 					const FKey Starts[]={EKeys::LeftMouseButton,A,B,X,EKeys::Gamepad_FaceButton_Top,Start,Back,
 						LB,EKeys::Gamepad_RightShoulder,Up,Down,EKeys::Gamepad_DPad_Left,Right,EKeys::Enter,EKeys::SpaceBar};

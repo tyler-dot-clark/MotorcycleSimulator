@@ -4,9 +4,9 @@
 
 **Baseline** — Local recovery branch `codex/pre-sprint23` holds the completed Sprint 22.1 at b835631. The director authorized the Sprint 23 source milestone `v0.4-live-crashes` for public release.
 
-**Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
+**Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). Personal setup remembers the selected Audio V2 bank outside the package. Press F3 for left-side instruments and telemetry. At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Local Windows Development 20261219-135910-460 includes the cockpit motion fix and removes generated wind. The 66 mph Hurricane Creek camera check and 60 Hz live-motion replay passed on 06866af. Full passed 25/25 on 74def7d before the follow-up. [Evidence and limitations](DEVELOPMENT_LOG.md).
+**Verification** — Windows Development 20261219-154934-704 passed the County replay, local Audio V2 mixer and atlas checks. Inspected the standard and F3 HUD captures. The 66 mph Hurricane Creek camera check and 60 Hz live-motion replay passed on 06866af. Full passed 25/25 on 74def7d before the follow-ups. [Evidence and limitations](DEVELOPMENT_LOG.md).
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of recovery, orbit, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 

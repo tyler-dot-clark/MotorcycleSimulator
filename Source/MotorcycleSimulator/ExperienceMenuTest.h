@@ -212,12 +212,9 @@ struct FExperienceMenuTest
 		}
 		case 16:
 			Shot(TEXT("Ride21Audio"));
-#if WITH_EDITOR
-			if(FAudioV2Settings::IsPreview()) break;
-#endif
+			if(FAudioV2Settings::IsRequested()) break;
 			Step+=2;
 			break;
-#if WITH_EDITOR
 		case 17:
 			{
 				const auto Original=P;
@@ -239,18 +236,16 @@ struct FExperienceMenuTest
 				Tap(A); Tap(Right); Tap(A);
 				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("confirm preview reset"));
 				Tap(Down,2); Tap(Right);
-				Check(Paused(1) && P==Original && FMath::IsNearlyEqual(FAudioV2Settings::Get().Exhaust,1.05f),
-					TEXT("preview edits separate from user profile"));
+				Check(Paused(1) && P==Original,TEXT("mix edits separate from user profile"));
+				Check(FMath::IsNearlyEqual(FAudioV2Settings::Get().Exhaust,1.05f,1.e-6f),
+					TEXT("exhaust step to 105 percent"));
 				break;
 			}
 		case 18:
 			Shot(TEXT("Ride21AudioV2"));
 			break;
-#endif
 		case 19:
-#if WITH_EDITOR
-			if(FAudioV2Settings::IsPreview()) { Tap(B); Check(Paused(3),TEXT("return from engine mix")); }
-#endif
+			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(Paused(3),TEXT("return from engine mix")); }
 			Tap(B); Check(Paused(7),TEXT("return from audio"));
 			Tap(Up,4); Tap(A); Tap(A);
 			Check(Paused(3),TEXT("return home defaults to cancel"));

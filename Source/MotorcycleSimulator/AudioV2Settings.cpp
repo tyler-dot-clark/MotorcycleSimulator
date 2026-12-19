@@ -1,6 +1,5 @@
 #include "AudioV2Settings.h"
 
-#if WITH_EDITOR
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
@@ -21,7 +20,7 @@ namespace AudioV2Menu
 	static FAudioV2Settings Read()
 	{
 		FAudioV2Settings Candidate;
-		if (!FAudioV2Settings::IsPreview() || !FPaths::FileExists(File())) return Candidate;
+		if (!FAudioV2Settings::IsRequested() || !FPaths::FileExists(File())) return Candidate;
 		FString Json;
 		TSharedPtr<FJsonObject> Object;
 		double Value;
@@ -45,7 +44,7 @@ namespace AudioV2Menu
 	}
 }
 
-bool FAudioV2Settings::IsPreview()
+bool FAudioV2Settings::IsRequested()
 {
 	static const bool bPreview=FParse::Param(FCommandLine::Get(),TEXT("MT07AudioV2"));
 	return bPreview;
@@ -59,7 +58,7 @@ const FAudioV2Settings& FAudioV2Settings::Get()
 bool FAudioV2Settings::Save() const
 {
 	check(IsInGameThread());
-	if (!IsPreview()) return false;
+	if (!IsRequested()) return false;
 	auto Object=MakeShared<FJsonObject>();
 	Object->SetNumberField(TEXT("version"),1);
 	Object->SetBoolField(TEXT("enabled"),bEnabled);
@@ -77,4 +76,3 @@ bool FAudioV2Settings::Save() const
 	AudioV2Menu::Current()=*this;
 	return true;
 }
-#endif

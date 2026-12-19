@@ -36,6 +36,9 @@ function Test-DemoArchive([string]$Windows,[string]$Audit) {
         if ($_ -match '"([^"]+)" offset:') { $Matches[1] -replace '^(\.\./)+','' }
     })
     $names | Set-Content -LiteralPath "$Audit\Inventory.txt"
+    if ($names -match '\.(wav|mov|mp3|m4a)$|/(AudioV2\.json|AudioV2Session\.txt|v2\.csv)$') {
+        throw 'Unexpected audio media or private bank data in the distribution. Review Inventory.txt.'
+    }
     $forbidden='(^|/)(Saved|Source|Intermediate|DerivedDataCache|Controllers|EngineAudio|Tuning|\.git)/|\.(pdb|obj|lib|ilk|exp|sln|cpp|h|cs|pfx|p12|jks|keystore|pem|log|dmp|utoc|ucas)$|/(User[^/]*|DefaultCrypto|DefaultEncryption)\.ini$'
     # UAT stages this engine-supplied bundle of public root certificates when peer verification is enabled.
     $bad=@($names -match $forbidden | Where-Object { $_ -ne 'Engine/Content/Certificates/ThirdParty/cacert.pem' })

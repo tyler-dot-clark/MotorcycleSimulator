@@ -107,42 +107,7 @@ void APracticeHUD::DrawHUD()
 		Label(FString::Printf(TEXT("%s   Recover"), Key), Left+119, 33, White, .94f);
 		if (Rider->HidePanels() && !Rider->UsbLost()) return;
 	}
-	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
-	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
 	const bool bFlint = Bike->IsFlint();
-	float SpeedScale = 1.5f;
-	if (bFlint)
-	{
-		float W = 0, H = 0;
-		GetTextSize(TEXT("888"), W, H, GEngine->GetLargeFont());
-		if (W > 0 && H > 0) SpeedScale = FMath::Min(55.f/W, 39.f/H);
-	}
-	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), SpeedScale*S);
-	Label(TEXT("mph"), 100, 49, White);
-	if (Ride.GetSignedSpeedKmh() < -.01f) Label(TEXT("BACK"), 100, 32, Amber, .82f);
-	if (Ride.IsMT07())
-	{
-		Label(Ride.IsManual() ? TEXT("MT-07   /   MANUAL") : TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
-		const FString Gear = Ride.GetGear() ? FString::Printf(TEXT("G%d"), Ride.GetGear()) : TEXT("N");
-		Label(FString::Printf(TEXT("%s    %d RPM"), *Gear, FMath::RoundToInt(Ride.GetRpm())),
-			145, 51, Ride.GetRpm() >= 8500.f ? Amber : White, .9f);
-	}
-	else Label(TEXT("ASSIST ON"), 166, 48, Mint);
-	auto Meter = [&](const TCHAR* Name, float X, float Value, FLinearColor Ink)
-	{
-		if (Ride.UsesBalance())
-		{
-			Label(Name, X, 69, White, .78f);
-			Label(FString::Printf(TEXT("%.0f%%"),100.f*Value), X, 82, Ink, .82f);
-		}
-		else Label(Name, X, 77, White, .85f);
-		DrawRect(FLinearColor(.13f,.18f,.22f), X*S, 99*S, 60*S, 4*S);
-		DrawRect(Ink, X*S, 99*S, 60*S*Value, 4*S);
-	};
-	Meter(TEXT("DRIVE"), 40, Input.Throttle, Mint);
-	Meter(TEXT("FRONT"), 115, Input.FrontBrake, Amber);
-	Meter(TEXT("REAR"), 190, Input.RearBrake, Amber);
-
 	if (Ride.UsesWheels() && !Rider->IsTuningOpen())
 	{
 		const auto& Wheels = Ride.Wheels();
@@ -193,7 +158,10 @@ void APracticeHUD::DrawHUD()
 				P.X,P.Y,P.Z,Pose.Rotator().Yaw),Left+14,Row+60,Mint,TextScale);
 		}
 		const float X = Width-268.f;
-		const float Y = bFlint ? 247.f : 24.f;
+		// The inset uses its own aspect-fit scale, even when HUD scaling
+		// reaches its cap at high resolutions.
+		const float InsetScale = FMath::Min(Canvas->SizeX/1600.f,Canvas->SizeY/900.f);
+		const float Y = Bike->IsCounty() ? 181.f*InsetScale/S+9.f : bFlint ? 247.f : 24.f;
 		const bool bRoad = Ride.UsesRoadModel();
 		const float TireHeight = bRoad ? 269.f : Ride.UsesBalance() ? 212.f : 193.f;
 		if (Rider->ShowTelemetry() && Width > 560 && Height >= Y+TireHeight)
@@ -307,6 +275,73 @@ void APracticeHUD::DrawHUD()
 		}
 	}
 
+	// County keeps the riding view clear. F3 brings back the complete
+	// instrument stack. Crash prompts and transient tire warnings stay live.
+	if (Bike->IsCounty())
+	{
+		if (const auto* Atlas = Rider->GetCountyMap(); Atlas && !Rider->IsTuningOpen() &&
+			!Rider->HidePanels() && Canvas->SizeX > 560*S)
+			Atlas->Draw(*this,*Canvas,*Bike,false);
+
+		if (!Rider->ShowTelemetry() || Rider->IsTuningOpen())
+		{
+			// Keep actionable input faults visible independently of the instruments.
+			const TCHAR* Notice = nullptr;
+			if (Rider->UsbLost()) Notice = TEXT("USB lost   /   F4 to reconnect");
+			else if (!bAftermath && !Rider->IsTuningOpen())
+			{
+				if (Rider->Events.NeedsArm()) Notice = Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I");
+				else if (bStopped) Notice = Pad ? TEXT("Blocked    /    Recover bike") : TEXT("Blocked   /   R to reset");
+				else if (Rider->IsAwaitingNeutral()) Notice = TEXT("Release all controls");
+				else if (const auto Tune = Rider->GetTuning(); Tune && Tune->HasError()) Notice = TEXT("F2   Check preset error");
+			}
+			if (Notice)
+			{
+				const float Left = .5f*Canvas->SizeX/S - 122.f;
+				const float Top = Canvas->SizeY/S - 60.f;
+				DrawRect(Dark,Left*S,Top*S,244*S,36*S);
+				Label(Notice,Left+14,Top+8,Amber);
+			}
+			if (Player) Player->DrawOverlay(*this,*Canvas,*Bike);
+			return;
+		}
+	}
+
+	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
+	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
+	float SpeedScale = 1.5f;
+	if (bFlint)
+	{
+		float W = 0, H = 0;
+		GetTextSize(TEXT("888"), W, H, GEngine->GetLargeFont());
+		if (W > 0 && H > 0) SpeedScale = FMath::Min(55.f/W, 39.f/H);
+	}
+	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), SpeedScale*S);
+	Label(TEXT("mph"), 100, 49, White);
+	if (Ride.GetSignedSpeedKmh() < -.01f) Label(TEXT("BACK"), 100, 32, Amber, .82f);
+	if (Ride.IsMT07())
+	{
+		Label(Ride.IsManual() ? TEXT("MT-07   /   MANUAL") : TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
+		const FString Gear = Ride.GetGear() ? FString::Printf(TEXT("G%d"), Ride.GetGear()) : TEXT("N");
+		Label(FString::Printf(TEXT("%s    %d RPM"), *Gear, FMath::RoundToInt(Ride.GetRpm())),
+			145, 51, Ride.GetRpm() >= 8500.f ? Amber : White, .9f);
+	}
+	else Label(TEXT("ASSIST ON"), 166, 48, Mint);
+	auto Meter = [&](const TCHAR* Name, float X, float Value, FLinearColor Ink)
+	{
+		if (Ride.UsesBalance())
+		{
+			Label(Name, X, 69, White, .78f);
+			Label(FString::Printf(TEXT("%.0f%%"),100.f*Value), X, 82, Ink, .82f);
+		}
+		else Label(Name, X, 77, White, .85f);
+		DrawRect(FLinearColor(.13f,.18f,.22f), X*S, 99*S, 60*S, 4*S);
+		DrawRect(Ink, X*S, 99*S, 60*S*Value, 4*S);
+	};
+	Meter(TEXT("DRIVE"), 40, Input.Throttle, Mint);
+	Meter(TEXT("FRONT"), 115, Input.FrontBrake, Amber);
+	Meter(TEXT("REAR"), 190, Input.RearBrake, Amber);
+
 	if (Ride.IsManual() && !Rider->IsTuningOpen() && !bAftermath)
 	{
 		const auto& Shaft = Ride.Shaft();
@@ -375,11 +410,7 @@ void APracticeHUD::DrawHUD()
 	if (Bike->IsCounty())
 	{
 		Prompt = TEXT("Flint County");
-		if (const auto* Atlas = Rider->GetCountyMap())
-		{
-			Prompt = Atlas->Location(Bike->CountyPosition());
-			if (!Rider->IsTuningOpen() && Canvas->SizeX > 560*S) Atlas->Draw(*this,*Canvas,*Bike,false);
-		}
+		if (const auto* Atlas = Rider->GetCountyMap()) Prompt = Atlas->Location(Bike->CountyPosition());
 		bRouteWarning = Bike->OffRoute() && (!bLive || !Bike->CountyPosition().bValid);
 		if (bRouteWarning) Prompt = bLive ? TEXT("Off pavement") : TEXT("Off road   /   R  Recover");
 		if (Ride.IsAirborne()) Prompt = TEXT("Airborne");

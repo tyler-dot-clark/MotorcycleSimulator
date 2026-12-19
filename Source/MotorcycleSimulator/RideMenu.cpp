@@ -148,16 +148,10 @@ int32 FRideMenu::Count() const
 	case EPage::Controls: return UE_ARRAY_COUNT(Controls)+2;
 	case EPage::Graphics: return UE_ARRAY_COUNT(Display);
 	case EPage::Audio:
-#if WITH_EDITOR
-		if(FAudioV2Settings::IsPreview()) return UE_ARRAY_COUNT(Mix)+1;
-#endif
+		if(FAudioV2Settings::IsRequested()) return UE_ARRAY_COUNT(Mix)+1;
 		return UE_ARRAY_COUNT(Mix);
 	case EPage::EngineMix:
-#if WITH_EDITOR
 		return AudioV2Menu::ResetRow+1;
-#else
-		return 0;
-#endif
 	case EPage::Layout: return UE_ARRAY_COUNT(Action);
 	}
 	return 0;
@@ -201,7 +195,6 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 		}
 		if(G!=CountyGraphics::Current() && !CountyGraphics::Apply(G)) Error=TEXT("Could not save these graphics settings.");
 	}
-#if WITH_EDITOR
 	else if(Page==EPage::EngineMix)
 	{
 		auto Next=FAudioV2Settings::Get();
@@ -209,11 +202,12 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 		else
 		{
 			float& V=Next.*AudioV2Menu::Channels[Selected-1].Member;
-			V=FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.f;
+			// Round once to float after scaling the integer step. Optimized
+			// Win64 builds can replace /20.f with a rounded float reciprocal.
+			V=float(FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.0);
 		}
-		if(!Next.Save()) Error=TEXT("Could not save the preview mix. Previous values retained.");
+		if(!Next.Save()) Error=TEXT("Could not save the engine mix. Previous values retained.");
 	}
-#endif
 	else if(Page==EPage::Audio || Page==EPage::Controls)
 	{
 		const auto& L=Page==EPage::Audio ? Mix[Selected] : Controls[Selected];
@@ -237,11 +231,9 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		case EPrompt::Title: return ERideChoice::Title;
 		case EPrompt::Exit: return ERideChoice::Exit;
 		case EPrompt::Restore: P.ResetControls(); break;
-#if WITH_EDITOR
 		case EPrompt::RestoreMix:
-			if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the preview mix.");
+			if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the engine mix.");
 			break;
-#endif
 		case EPrompt::Swap:
 			if(P.Buttons.IsValidIndex(SwapIndex)) P.Buttons.Swap(Selected,SwapIndex);
 			break;
@@ -271,14 +263,12 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		Selected=0;
 	}
 	else if(Page==EPage::Controls && Selected==9) Prompt=EPrompt::Restore;
-#if WITH_EDITOR
 	else if(Page==EPage::Audio && Selected==UE_ARRAY_COUNT(RideMenuUI::Mix))
 	{
 		Page=EPage::EngineMix;
 		Selected=0;
 	}
 	else if(Page==EPage::EngineMix && Selected==AudioV2Menu::ResetRow) Prompt=EPrompt::RestoreMix;
-#endif
 	else if(Page==EPage::Layout) bBinding=true;
 	else Adjust(PC,1);
 	return ERideChoice::None;
@@ -454,7 +444,6 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 		else if(Page==EPage::Controls && I>=8)
 			Label=I==8 ? TEXT("Button layout") : TEXT("Restore default controls");
-#if WITH_EDITOR
 		else if(Page==EPage::Audio && I==UE_ARRAY_COUNT(Mix))
 		{
 			Label=TEXT("Engine mix (V2)");
@@ -485,7 +474,6 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				Fraction=V*.5f;
 			}
 		}
-#endif
 		else if(Page==EPage::Controls || Page==EPage::Audio)
 		{
 			bAdjust=true;
@@ -608,11 +596,9 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		Text(Detail,890,508,15,Ice);
 		Text(Page==EPage::Bike ? TEXT("Fine-tune your motorcycle with F2 while riding.") :
 			Page==EPage::Graphics ? TEXT("More graphics options are available with F5 while riding.") :
-#if WITH_EDITOR
 			Page==EPage::EngineMix ? (FAudioV2Settings::Get().bEnabled ?
 				TEXT("Auto-saved locally. Resume to hear your mix.") :
 				TEXT("Original voice selected. Enable Audio V2 to hear edits.")) :
-#endif
 			TEXT("Volume changes apply across rides."),890,552,13,Dim);
 	}
 	if(bLost || !Error.IsEmpty())

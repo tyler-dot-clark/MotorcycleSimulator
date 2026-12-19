@@ -7,9 +7,7 @@
 #include "Sound/SoundGenerator.h"
 #include <atomic>
 
-#if WITH_EDITOR
 #include "AudioV2Player.h"
-#endif
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio.h"
@@ -24,15 +22,17 @@
 struct FEngineVoiceFeed
 {
 	EngineVoice::FRecording Recording;
-#if WITH_EDITOR
 	EngineVoice::FPreviewBank Bank;
 	bool bAudioV2 = false;
+#if WITH_DEV_AUTOMATION_TESTS
+	std::atomic<bool> MixedRecording{false};
+	bool bReportedMix = false;
+#endif
 	std::atomic<uint64> VoiceMix{0};
 	void SetAudioV2(const FAudioV2Settings& Settings)
 	{
 		VoiceMix.store(EngineVoice::FAudioV2Player::Encode(Settings), std::memory_order_relaxed);
 	}
-#endif
 	std::atomic<uint64> Command{0};
 	std::atomic<int32> Buffers{0};
 
@@ -91,8 +91,8 @@ namespace EngineVoice
 		FPlayback Playback;
 #if WITH_EDITOR
 		FPreviewPlayer Player;
-		FAudioV2Player V2;
 #endif
+		FAudioV2Player V2;
 		FMode Chest, Pipe, Header, Intake, SnarlMode, Bark, Tick;
 		const float TurbulenceScale;
 		FRandomStream Noise{4763};
@@ -114,9 +114,7 @@ namespace EngineVoice
 
 		FGenerator(TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> InFeed, float InRate)
 			: Feed(InFeed), Rate(FMath::Max(InRate, 8000.f)),
-#if WITH_EDITOR
 			V2(Rate),
-#endif
 			Chest(Rate, 73.f, .016f), Pipe(Rate, 163.f, .008f), Header(Rate, 262.f, .0045f),
 			Intake(Rate, 420.f, .0028f), SnarlMode(Rate, 710.f, .0017f),
 			Bark(Rate, 1390.f, .00125f), Tick(Rate, 2610.f, .0011f),
@@ -136,11 +134,9 @@ namespace EngineVoice
 			const float Volume = .001f * float((Cmd >> 48) & 1023);
 			const bool bCut = ((Cmd >> 58) & 1) != 0;
 			const uint32 Serial = uint32(Cmd >> 59);
-#if WITH_EDITOR
 			if (Feed->bAudioV2)
 				V2.BeginBlock(Feed->VoiceMix.load(std::memory_order_relaxed), int32((Cmd >> 29)&7),
 					float((Cmd >> 43)&31)/31.f, Phase == EVoicePhase::Running && Volume > 0.f, (Cmd & (1ull << 15)) != 0);
-#endif
 			if (!bSilent && Volume > 0.f && Serial != LastCut && NewRpm > 8500.f)
 			{
 				++CutCount;
@@ -267,15 +263,19 @@ namespace EngineVoice
 				Floor += (Exhaust - DC - Floor) * (215.f / Rate);
 				const float Mix = (Exhaust - DC - Floor) * 1.12f;
 				float Dry = Mix / FMath::Sqrt(1.f + Mix * Mix);
-#if WITH_EDITOR
 				if (Feed->bAudioV2)
 					Dry = V2.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running,
 						bSkip, Body, Growl * Bite, Mechanical + .014f * Edge * Rev, Stroke);
+#if WITH_EDITOR
 				else if (!Feed->Bank.Loops.IsEmpty())
 					Dry = Player.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running && !bSkip);
 #endif
 				Out[I] = Gain * Playback.Mix(Feed->Recording, Dry, Rpm, Throttle, Rate);
 			}
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Feed->bAudioV2 && V2.Blend > .01f)
+				Feed->MixedRecording.store(true, std::memory_order_relaxed);
+#endif
 			Feed->Buffers.fetch_add(1, std::memory_order_relaxed);
 			return Count;
 		}
@@ -303,16 +303,23 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Wave->Feed = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
 		const bool bLoaded = Wave->Feed->Recording.Load();
 		UE_LOG(LogTemp, Display, TEXT("EngineVoice local recording=%d"), bLoaded);
+		bool bUseBank = FAudioV2Settings::IsRequested();
 #if WITH_EDITOR
-		if (FAudioV2Settings::IsPreview() || FParse::Param(FCommandLine::Get(), TEXT("MT07Preview")))
+		bUseBank |= FParse::Param(FCommandLine::Get(), TEXT("MT07Preview"));
+#endif
+		if (bUseBank)
 		{
 			FString Folder;
 			const bool bReady = Wave->Feed->Bank.Load(Folder);
-			Wave->Feed->bAudioV2 = bReady && FAudioV2Settings::IsPreview();
-			if (Wave->Feed->bAudioV2) Wave->Feed->SetAudioV2(FAudioV2Settings::Get());
+			Wave->Feed->bAudioV2 = bReady && FAudioV2Settings::IsRequested();
+			if (Wave->Feed->bAudioV2)
+			{
+				const auto& Mix = FAudioV2Settings::Get();
+				Wave->Feed->SetAudioV2(Mix);
+				UE_LOG(LogTemp, Display, TEXT("EngineVoice V2 enabled=%d"), Mix.bEnabled);
+			}
 			UE_LOG(LogTemp, Display, TEXT("EngineVoice optional preview=%d loops=%d"), bReady, Wave->Feed->Bank.Loops.Num());
 		}
-#endif
 		Wave->NumChannels = 1;
 		Wave->SetSampleRate(48000);
 		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
@@ -323,9 +330,17 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Player = UGameplayStatics::SpawnSound2D(this, Wave);
 		return;
 	}
-#if WITH_EDITOR
-	if (Wave->Feed->bAudioV2) Wave->Feed->SetAudioV2(FAudioV2Settings::Get());
+	if (Wave->Feed->bAudioV2)
+	{
+		Wave->Feed->SetAudioV2(FAudioV2Settings::Get());
+#if WITH_DEV_AUTOMATION_TESTS
+		if (!Wave->Feed->bReportedMix && Wave->Feed->MixedRecording.load(std::memory_order_relaxed))
+		{
+			Wave->Feed->bReportedMix = true;
+			UE_LOG(LogTemp, Display, TEXT("EngineVoice V2 recorded layer active"));
+		}
 #endif
+	}
 	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps);
 }
 
@@ -670,7 +685,7 @@ bool VerifyEngineVoice()
 	bOk &= EngineVoice::VerifyIgnition(Folder, true);
 #if WITH_EDITOR
 	if (FParse::Param(FCommandLine::Get(), TEXT("MT07Compare")))
-		bOk &= FAudioV2Settings::IsPreview() ? EngineVoice::CompareAudioV2() : EngineVoice::ComparePreview();
+		bOk &= FAudioV2Settings::IsRequested() ? EngineVoice::CompareAudioV2() : EngineVoice::ComparePreview();
 #endif
 
 	const int32 FixtureSamples = PCM.Num();

@@ -1,5 +1,17 @@
 # Development log
 
+## Standalone MT-07 Audio V2 and Flint County HUD
+
+The director approved the revised sound and requested public source publication. Personal setup now remembers the selected V2 bank outside the package. Only the startup WAV, numbered loops, two stationary mechanical clips and manifest are copied into the existing private profile. The original audio remains in place. The standalone has its own six mix controls. The standard distribution runs without private files. Both left HUD sections move to F3 on County rides. The map keeps its overlaid labels and loses the entire footer. Brief input, crash and wheel alerts remain separate.
+
+Tools/PackageDemo.ps1 -Verify built Win64 Development Editor and Game, cooked, audited and ran the rendered County replay. Initial builds took 12 and 11 actions. Existing Fab dependency, newer MSVC and unavailable non-Windows SDK warnings. A first packaged menu check failed at 105% with a stored float of 1.05000007. Round the menu step once from double precision, compare with 0.000001 tolerance and check profile isolation separately. After rebuilding in five and four actions, Tools/VerifyExperience.ps1 -HD -Windows with -AudioV2Session passed 59 menu, 28 first run and 491 reload checks. Reload reported 1.05. This test uses a separate profile without recordings and exercised fallback. Inspected Ride21Ride at 1080p and CountyPitch19 at 900p with F3.
+
+Tools/SetupLocalRide.ps1 -Verify passed with -AudioV2Session, then again on the next package without specifying the bank. Verified matching hashes for 23 bank files and the startup WAV. The offscreen real-time replay logged local recording=1, V2 enabled=1, 20 loops and a recorded layer contribution from the audio callback. Muted output, no physical controller or loudspeaker acceptance, no Full suite or independent physics validation.
+
+Tools/VerifyAtlas.ps1 -Windows <package> -HD first failed the simultaneous gesture at phase 14, then sustained pan at phase 22. A live pad sent conflicting axis samples during scripted holds. Used the existing controller replay guard only during those test holds, keeping the movement thresholds and live riding inputs unchanged. The only source edits after the successful settings reload were in AtlasVerification.cpp.
+
+Final Windows Development package 20261219-154934-704 rebuilt in four Editor and three Game actions. The archive passed the 4,566-file audit and County replay. Atlas passed 263 checks, with 85 input release checks and 17 retry checks reported separately. Zoom moved from 0.402 to 0.778 with 24 conflicts isolated. Sustained pan covered 3,352.81 m with zero simulation steps. Inspected Atlas22Minimap at 1080p and CountyPitch19 at 900p. The left panels appear only in F3, with the map frame ending at the imagery in both views. Setup verified the remembered bank and recorded layer again, then updated the personal shortcut. Public scope covers source, scripts and documentation only.
+
 ## Local Audio V2 · exhaust and shifting follow-up
 
 Reduced pitched content in the depth control, separated the event slider from combustion transients and reduced stationary shift and lever gains by about 16 dB. Moving shifts and releases no longer start either recording. Corrected a shared voice decoder bug that allowed five lever bits to inflate the load during clutch pulls. No simulation or saved mix changes.

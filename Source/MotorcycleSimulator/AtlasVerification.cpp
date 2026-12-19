@@ -220,12 +220,14 @@ struct FAtlasVerification
 			Check(Frozen() && Pin(0),TEXT("mid zoom rider and store"));
 			Before=View.Center;
 			BeforeScale=View.Scale;
+			PC->bReplayPadAxes=true;
 			Axis(LX,.04f); Axis(LY,-.05f); Axis(LT,.03f);
 			Wait=1.4f;
 			break;
 		case 5:
 			Check(Before.Equals(View.Center,.01) && FMath::IsNearlyEqual(View.Scale,BeforeScale,1.e-6),TEXT("axis drift"));
 			Axis(LX,0); Axis(LY,0); Axis(LT,0);
+			PC->bReplayPadAxes=false;
 			Shot(TEXT("Atlas22Medium"));
 			break;
 		case 6:
@@ -297,11 +299,16 @@ struct FAtlasVerification
 			Check(View.Center.Equals(View.ToMetres(Original.GetLocation()),.01),TEXT("keyboard recenter"));
 			Tap(EKeys::Gamepad_RightThumbstick);
 			Check(!Atlas.bReduced,TEXT("normal motion"));
+			// Hold the simulated axes through both trigger tests without a
+			// live controller publishing a conflicting sample mid-gesture.
+			PC->bReplayPadAxes=true;
 			Axis(RT,1.f); Axis(LX,.98f); Axis(LY,.62f);
 			Before=View.Center; BeforeScale=View.Scale;
 			Wait=.42f;
 			break;
 		case 14:
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest gesture delta=(%.2f,%.2f) zoom=%.3f to %.3f stick=(%.2f,%.2f) gas=%.2f conflicts=%d"),
+				View.Center.X-Before.X,View.Center.Y-Before.Y,BeforeScale,View.Scale,Atlas.Stick.X,Atlas.Stick.Y,Atlas.Gas,PC->ReplaySteerConflicts);
 			Check(View.Center.X>Before.X && View.Center.Y<Before.Y && View.Scale>BeforeScale,TEXT("trigger zoom and stick pan"));
 			Axis(RT,0); Axis(LX,0); Axis(LY,0);
 			BeforeScale=View.Scale;
@@ -310,6 +317,7 @@ struct FAtlasVerification
 			break;
 		case 15:
 			Axis(LT,0);
+			PC->bReplayPadAxes=false;
 			Check(View.Scale<BeforeScale,TEXT("trigger zoom out"));
 			Tap(Y); Tap(A);
 			Check(Atlas.Selected==0,TEXT("nearest focus"));
@@ -360,6 +368,7 @@ struct FAtlasVerification
 			}
 			Atlas.SetTarget(V(-1650.,0.),Atlas.FitScale()*3.7);
 			Tap(EKeys::F6);
+			PC->bReplayPadAxes=true;
 			Axis(LX,1.f);
 			Before=View.Center;
 			TimingAt=Now;
@@ -369,6 +378,7 @@ struct FAtlasVerification
 		case 22:
 			Timing(TEXT("rapid pan"));
 			Axis(LX,0);
+			PC->bReplayPadAxes=false;
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest pan start=%.2f end=%.2f scale=%.3f frozen=%d steps=%lld"),Before.X,View.Center.X,View.Scale,Frozen(),int64(Ride.Clock.Total.Executed-Steps));
 			Check(View.Center.X>Before.X+View.Size.X/View.Scale && Frozen(),TEXT("pan without simulation progress"));
 			Tap(EKeys::M);
@@ -379,12 +389,14 @@ struct FAtlasVerification
 			Check(E.Screen==Screen::Pause && E.Menu.GetSelection()==1,TEXT("return to map row"));
 			Tap(B);
 			Tap(EKeys::M);
+			PC->bReplayPadAxes=true;
 			Press(EKeys::W); Axis(RT,.95f); Axis(LT,.85f);
 			Tap(EKeys::M);
 			break;
 		case 23:
 			Check(!E.IsOpen() && !C.Throttle && !C.FrontBrake && PC->IsAwaitingNeutral(),TEXT("zoom and throttle held on exit"));
 			Axis(RT,0); Axis(LT,0);
+			PC->bReplayPadAxes=false;
 			break;
 		case 24:
 			Check(!C.Throttle && PC->IsAwaitingNeutral(),TEXT("keyboard still held"));

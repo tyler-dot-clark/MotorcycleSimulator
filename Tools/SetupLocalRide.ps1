@@ -2,7 +2,8 @@
 param(
     [string]$Windows,
     [string]$Engine=$env:UE59_ROOT,
-    [switch]$Verify
+    [switch]$Verify,
+    [string]$AudioV2Session
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -59,17 +60,45 @@ if (!(Test-Path -LiteralPath $save)) {
         }
     }
 }
-$copy=Join-Path $save 'EngineAudio\MT07-v1.wav'
-New-Item -ItemType Directory -Path (Split-Path -Parent $copy) -Force | Out-Null
-if (!(Test-Path -LiteralPath $copy)) { [IO.File]::Copy($wav,$copy,$false) }
-if ((Get-FileHash -LiteralPath $wav).Hash -ne (Get-FileHash -LiteralPath $copy).Hash) {
-    throw 'Different standalone WAV already present. Back it up and move it aside before repeating setup.'
+function Copy-PrivateAudio([string]$Source,[string]$Destination) {
+    if (!(Test-Path -LiteralPath $Destination)) { [IO.File]::Copy($Source,$Destination,$false) }
+    if ((Get-FileHash -LiteralPath $Source).Hash -ne (Get-FileHash -LiteralPath $Destination).Hash) {
+        throw "Different private file already present. Use a fresh bank ID or check the existing file: $Destination"
+    }
 }
-Set-RideShortcut 'Flint County' $exe $privateRide $Windows
-if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
-$editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor.exe'
-if ((Test-Path -LiteralPath $editor) -and (Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll")) {
-    Set-RideShortcut 'Flint County - Editor' $editor ('"'+$root+'\MotorcycleSimulator.uproject" '+$ride+' -game -NoLiveCoding') $root
+$audio=Join-Path $save 'EngineAudio'
+New-Item -ItemType Directory -Path $audio -Force | Out-Null
+Copy-PrivateAudio $wav (Join-Path $audio 'MT07-v1.wav')
+
+# Only the personal standalone profile remembers a selected bank. Never copy
+# the review directory, source recordings, other sessions or Editor preferences.
+$selection=Join-Path $audio 'AudioV2Session.txt'
+if (!$AudioV2Session -and (Test-Path -LiteralPath $selection)) {
+    $AudioV2Session=[IO.File]::ReadAllText($selection).Trim()
+}
+if ($AudioV2Session) {
+    if ($AudioV2Session -cnotmatch '^[A-Za-z0-9_-]{1,64}\z') { throw 'Invalid private bank ID.' }
+    $bank=Join-Path $root "Saved\EngineAudio\Review\$AudioV2Session\Bank"
+    $manifest=Join-Path $bank 'v2.csv'
+    if ((Get-Item -LiteralPath $manifest).Length -gt 4096) { throw 'Oversized V2 manifest.' }
+    $slots=@()
+    foreach ($row in Get-Content -LiteralPath $manifest) {
+        if (!$row) { continue }
+        $fields=$row.Split(',')
+        if ($fields.Count -ne 4 -or $fields[0] -notmatch '^([1-9]|1[0-9]|2[0-4])$' -or $slots -contains $fields[0]) {
+            throw 'Expected unique V2 slots 1 through 24, with RPM, load and gain.'
+        }
+        $slots+=$fields[0]
+    }
+    if (!$slots.Count) { throw 'Empty V2 manifest.' }
+    $privateBank=Join-Path $audio "Review\$AudioV2Session\Bank"
+    New-Item -ItemType Directory -Path $privateBank -Force | Out-Null
+    $files=@('Shift.wav','Lever.wav') + @($slots | ForEach-Object { "$_.wav" })
+    foreach ($file in $files) {
+        Copy-PrivateAudio (Join-Path $bank $file) (Join-Path $privateBank $file)
+    }
+    Copy-PrivateAudio $manifest (Join-Path $privateBank 'v2.csv')
+    $privateRide+=" -MT07AudioV2 -MT07Session=$AudioV2Session"
 }
 if ($Verify) {
     $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
@@ -83,10 +112,25 @@ if ($Verify) {
         $run=Start-Process -FilePath $exe -WorkingDirectory $Windows -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
         $lines=Get-Content -LiteralPath $log
         if ($run.ExitCode -ne 0 -or $lines -match ': Error:|Fatal error:|Ensure condition failed|EngineVoice local recording=0') { throw "Review $log" }
-        foreach ($marker in 'EngineVoice local recording=1','CountyTest release19 gear=2','CountyTest landing19 .*loaded=1','CountyTest PASSED') {
+        $markers=@('EngineVoice local recording=1','CountyTest release19 gear=2','CountyTest landing19 .*loaded=1','CountyTest PASSED')
+        if ($AudioV2Session) {
+            $markers+="EngineVoice optional preview=1 loops=$($slots.Count)\b"
+            $markers+='EngineVoice V2 enabled=1'
+            $markers+='EngineVoice V2 recorded layer active'
+        }
+        foreach ($marker in $markers) {
             if (!($lines -match $marker)) { throw "Missing $marker in $log" }
         }
-        $lines -match 'EngineVoice local|CountyTest (release19|landing19|PASSED)'
+        $lines -match 'EngineVoice (local|optional|V2)|CountyTest (release19|landing19|PASSED)'
         Write-Host "Verified the standalone recording and replay. See $log"
     } finally { $lock.Dispose() }
+}
+
+# A failed verification must leave the previous launcher and selection intact.
+Set-RideShortcut 'Flint County' $exe $privateRide $Windows
+if ($AudioV2Session) { [IO.File]::WriteAllText($selection,$AudioV2Session) }
+if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
+$editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor.exe'
+if ((Test-Path -LiteralPath $editor) -and (Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll")) {
+    Set-RideShortcut 'Flint County - Editor' $editor ('"'+$root+'\MotorcycleSimulator.uproject" '+$ride+' -game -NoLiveCoding') $root
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-// Editor-only listening experiment. Private samples are never assets or cook inputs.
+// Optional local bank for the Editor and personal standalone ride. Private samples are never assets or cook inputs.
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"

@@ -26,6 +26,8 @@ The offline survey captures terrain height and cover every 3 m, projected triang
 
 The square spans 12,288 m centered at the origin. The 1,536 px overview is a fallback. Higher levels use 768 px cores and two guard pixels per side. At 4, 2 and 1 m/px all tiles are available. At 0.5 and 0.25 m/px the pyramid covers road corridors, including parking. Remote areas retain the last detailed parent. No extra scene camera runs while riding.
 
+The riding inset keeps the county title, discovery count, north marker, pins and rider over the imagery. The frame fits the map without a destination or shortcuts footer. In Flint County, F3 adds the left instruments and clutch panel and places road telemetry below the map. The full atlas controls are unchanged.
+
 The 770 m riding inset uses the complete 2 m/px grid up to 385 display pixels wide, then the 1 m/px grid. At 1080p it samples 385 source pixels across 336 display pixels. Request visible tiles before a 128 m margin in every direction. Roads and icons retain the same projection. After a jump, the overview can show briefly while the local tiles load. Verify at least one source pixel per display pixel in the settled starting and arrival views at 900p and 1080p.
 
 FCountyImagery reads the catalog on setup. It selects one finest available source per visible cell, deduplicates shared ancestors and admits those sources first. Already resident parents can cover missing detail without scheduling fresh work. Only after visible cells resolve can a one-tile margin consume spare slots. If a very large viewport alone would need more than 47 unique tiles, it backs down a whole level until the view fits. This rule is separate from the sharp riding inset.

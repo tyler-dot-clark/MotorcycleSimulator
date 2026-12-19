@@ -12,9 +12,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\SetupLocalRide.ps1 -
 
 Double-click **Flint County.lnk** in the project root for the standalone game. **Flint County - Editor.lnk** uses the local Development Editor when built. Both shortcuts target GUI executables directly. They retain the manual County launcher options. The standalone shortcut selects the latest package with a passing replay log at setup time. To select a specific package, append `-Windows .\Packaged\<timestamp>\Windows`. Supply `-Engine` for a different UE installation.
 
-The Editor uses the original WAV. The standalone shortcut adds `-UserDir` pointing to `LocalBuilds\FlintCounty`. Setup copies only the recording into its Saved\EngineAudio folder and verifies the hash. It refuses to overwrite a different WAV. On first setup it also seeds the separate local profile with any County, Tuning and Controllers folders from that package. Future rides using the shortcut keep their own progress across package updates.
+If you have a prepared V2 bank, add `-AudioV2Session <identifier>` to the first setup command. The identifier is the directory name under `Saved/EngineAudio/Review` containing `Bank/v2.csv`, the numbered mono WAVs, `Lever.wav` and `Shift.wav`. Only letters, digits, hyphens and underscores are accepted. The [bank format](ARCHITECTURE.md) uses one row per loop. Use a new identifier when changing clips.
 
-Verification runs a real-time offscreen keyboard replay with a muted mixer. Require `EngineVoice local recording=1` and a successful landing. Check the actual interactive log under `LocalBuilds\FlintCounty\Saved\Logs` as well. The benchmark replay in PackageDemo disables audio and cannot verify that marker.
+Setup remembers the selected bank in the private standalone profile. Subsequent setup runs reuse it. The standalone shortcut enables V2 with all six controls initially at 100%. **Pause → Audio → Engine mix (V2)** saves changes separately from Editor tuning. Verification expects V2 enabled with audible recording blend. Choose Restore default mix before verifying if you disabled it. Only the selected bank manifest, its referenced loops and two event clips join the startup WAV. Setup verifies copies by hash. A failed replay leaves the existing launcher in place.
+
+The Editor shortcut uses the original WAV. The standalone shortcut adds `-UserDir` pointing to `LocalBuilds\FlintCounty`. Setup copies the startup recording into its Saved\EngineAudio folder and verifies the hash. It refuses to overwrite a different WAV. On first setup it also seeds the separate local profile with any County, Tuning and Controllers folders from that package. Future rides using the shortcut keep their own progress across package updates.
+
+Verification runs a real-time offscreen keyboard replay with a muted mixer. Require `EngineVoice local recording=1` and a successful landing. With V2 selected, also require the expected loop count, `EngineVoice V2 enabled=1` and `EngineVoice V2 recorded layer active` from a live mixer callback. Check the actual interactive log under `LocalBuilds\FlintCounty\Saved\Logs` as well. The benchmark replay in PackageDemo disables audio and cannot verify that marker.
 
 Keep Saved, LocalBuilds and machine-specific shortcuts private. Never include them with a distribution. The unmodified package and its command launcher still use synthesized audio without the private profile.
 
@@ -42,8 +46,8 @@ The launcher supplies the Flint Bend map and County, manual, wheel, balance and 
 ### Manual acceptance on the demo PC
 
 1. Press Enter at the title and wait for the trading post and the cockpit to appear. Check the map, trees, sky, road surfaces and moving mirror images. Click the game, release the controls and tap **I**. Expect idle in neutral and audible engine response.
-2. Hold **C** until clutch pull reaches 100%, then tap **Q** for first. Hold **T** and release **C**. Confirm motion, steering with **A/D**, and separate **Space** front and **S** rear brake indicators. Pull **C** to stop without stalling.
-3. Check **F3** telemetry, **M** at rest for the atlas, **F5** graphics and **R** recovery. Close each panel before continuing. Release the controls on resume. Kill with **K**, then reset. Confirm the engine stays off. Tap **I** to rearm, release it, then tap **I** again to start.
+2. Press **F3** for instruments and clutch status. Hold **C** until clutch pull reaches 100%, then tap **Q** for first. Hold **T** and release **C**. Confirm motion, steering with **A/D**, and separate **Space** front and **S** rear brake indicators. Pull **C** to stop without stalling.
+3. Press **F3** again to hide telemetry. Check the compact riding map, **M** at rest for the atlas, **F5** graphics and **R** recovery. Close each panel before continuing. Release the controls on resume. Kill with **K**, then reset. Confirm the engine stays off. Tap **I** to rearm, release it, then tap **I** again to start.
 4. Exit with **Alt+F4**. Confirm the game process ends and the launcher returns. Relaunch and check the saved graphics selection. Record the build folder, PC, observed behavior and any failures separately from the automated replay.
 
 See the [full controls](../README.md#manual-mt-07) for shifts, lever timing and hill starts.
@@ -58,7 +62,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\PackageDemo.ps1 -Ver
 
 The script shares a lock with the regression runner. It runs Build.bat for MotorcycleSimulatorEditor, then MotorcycleSimulator, both Win64 Development with at most four parallel compile actions. It passes those results to RunUAT BuildCookRun with `-skipbuild` to avoid a second compilation. The Game target and the Editor used by the cooker have different dependencies. A previous successful Editor build alone gives no evidence for this demo.
 
-To run the separate controller, lighting and settings checks on an existing Development package, supply the Windows directory to [VerifyExperience](../Tools/VerifyExperience.ps1). It runs two processes in sequence with isolated test saves. Use `-HD` for 1920 × 1080. This test does not use the private audio profile. Run local setup verification separately.
+To run the separate controller, lighting and settings checks on an existing Development package, supply the Windows directory to [VerifyExperience](../Tools/VerifyExperience.ps1). It runs two processes in sequence with isolated test saves. Use `-HD` for 1920 × 1080. Add `-AudioV2Session <identifier>` to exercise V2 controls and settings reload in the isolated test profile without the private recordings. Run local setup verification separately.
 
 The script writes a fresh ignored `Packaged\<timestamp>\` directory. On success use the exact launcher path printed at the end. To build and audit without starting a game, omit `-Verify`. That run leaves runtime verification open.
 

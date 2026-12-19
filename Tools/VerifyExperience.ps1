@@ -15,7 +15,8 @@ if ($Windows) {
 $size=if ($HD) { '-ResX=1920 -ResY=1080' } else { '-ResX=1600 -ResY=900' }
 $flags=' /Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -CountyTest -ExperienceTest -unattended -NoLiveCoding -nop4 -nosplash -RenderOffscreen -windowed -dx12 -muteaudio -AudioMixer -seconds=145 -noraytracing -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0" '
 if ($AudioV2Session) {
-    if ($Windows) { throw 'Audio V2 is an Editor-only test.' }
+    # Standalone runs exercise menu persistence and fallback in an isolated
+    # profile. SetupLocalRide -Verify separately requires a live bank mix.
     $flags += "-MT07AudioV2 -MT07Session=$AudioV2Session "
 }
 foreach ($pass in 'ExperienceTest','ExperienceReload') {

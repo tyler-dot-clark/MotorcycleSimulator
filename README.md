@@ -10,7 +10,11 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
-For a console-free personal ride with recorded startup, idle and shutdown, run [local shortcut setup](Docs/WINDOWS_DEMO.md#personal-ride-with-recorded-sound) once after packaging. Double-click **Flint County.lnk** for standalone or **Flint County - Editor.lnk** for development.
+For a console-free personal ride with optional local MT-07 recordings, run [local shortcut setup](Docs/WINDOWS_DEMO.md#personal-ride-with-recorded-sound) once after packaging. Double-click **Flint County.lnk** for standalone or **Flint County - Editor.lnk** for development.
+
+A configured personal standalone shortcut loads **Audio V2** by default. Use **Pause → Audio → Engine mix (V2)** to adjust it or return to Original. Recordings stay outside the repository and package. Without a private profile the game uses synthesized sound.
+
+In Flint County, **F3** shows or hides the left instrument and clutch panels along with detailed telemetry. The riding map has no footer. **M** or **Back** opens the full atlas.
 
 ### Xbox free ride
 
