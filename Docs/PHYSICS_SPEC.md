@@ -4,9 +4,36 @@
 
 ## County roads
 
-County retains the [Valley grade model](#valley-grades), provisional wheel and balance settings, automatic stationary hold and fixed step. The 199 m high point and peak 10.9% absolute grade are fictional. Distance labels measure plan length. The origin follows the deck and pitch uses the heading component along the local rise. Road ends flatten before the last 18 m. Junctions and parking aprons are level. There is no crossfall, free suspension travel, reverse drive or distinct shoulder material.
+Sprint 18 applies to County balance rides. [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) retains the earlier [Valley grade model](#valley-grades) on the same roads. Both keep the 120 Hz step, stationary hold and route constraints. The 199 m high point and peak 10.9% absolute grade are fictional. Distance labels measure plan length. The movement origin follows the deck and pitch uses the heading component along the local rise. Road ends flatten before the last 18 m. Junctions and parking aprons are level.
 
 A proposed move must remain on the active pavement or connect through a junction. Road travel is limited to 5.38 m from the centerline inside a 5.5 m support ribbon. Each signed apron extends to 32.75 m of permitted offset. Rail sweeps can stop the body sooner. Height continuity rejects candidates over 1.5 m away vertically. Recovery recenters to a 1.95 m offset in the last valid direction, at least 23 m from a node. Leaving the modeled area triggers an artificial stop. These boundaries are gameplay decisions without real-world validation.
+
+### Independent patches and suspension
+
+1. Two Chaos queries check for the supporting ribbon ±0.70 m from the center. Each end samples a perpendicular road cross section near the active station. Interpolate height cubically to avoid discrete velocity steps at knots. World-space waves are sampled again when the rear wheel reaches the same place. Nominal maximum amplitudes are 0.75 mm on pavement, 3 mm on gravel and 5 mm on turf at factory roughness. This signal represents unresolved road texture. The drawn deck stays unchanged.
+2. The shoulder drops up to 40 mm. Starting just past the paint, dry grip scales from 1 to 0.66 over 0.30 m, then toward 0.40 across the outer 5.0–5.5 m band. Surface labels describe the dominant blend. Only part of the turf band is reachable with the midpoint. Bridge decks, town roads, mouths and apron areas retain pavement grip. Graphics quality never changes friction. These synthetic materials do not model water, surface temperature or tire pressure.
+3. Represent chassis heave and pitch using two independently sprung points with masses m times the static weight fractions. Positive travel compresses the spring about sag. At each point subtract mᵢg cos θ and a signed transfer demand from the vertical force balance. The front demand is −(Fₓ front + Fₓ rear)h/L from the previous completed step, the rear demand is opposite. At standstill use mg sin θ for the assisted holding force. Integrate gravity and transfer first. With free compression x and relative compression speed u predicted at that step, the implicit support is (mᵢg cos θ + kx + cu)/(1 + Δt(c + kΔt)/mᵢ). Use c = 2ζ√(kmᵢ), scaled by Rebound when extending. Evaluate the damping direction after the spring-only response. Apply support only over a valid deck and within reach. Clamp from zero to four times static normal load per end.
+4. Limit bump travel to 65 mm and extension to the smaller of static sag and 65 mm. Separation past full extension leaves the wheel spinning with no tire force until return. Bound separation to 250 mm and match road velocity at these artificial outer stops. The pitch and heave display is limited to 14° and 30 cm relative to road attitude. Neither the collision box nor the travel path flies freely. The model omits unsprung inertia, coupled rigid-body pitch, swingarm drive geometry, side slope and body-ground contact. Both patches losing support for 24 fixed steps still ends the attempt. Lift is an outcome of the forces and setup. No scripted lift command is provided.
+
+### Contact forces and steering
+
+- Start with the Sprint 05 implicit axle and clutch solve. Rolling resistance follows each load times the existing coefficient multiplied by 1 + 2(1 − surface grip scale). Grip is the setup coefficient times the blended surface factor. For longitudinal slip use max(speed, 0.10 m/s) as the denominator. Keep the original linear slope up to 70% of available impulse. Beyond this knee use one quarter of the slope until the grip limit. Without lateral demand this reaches peak at 19% slip. The previous step's absolute slip blends from peak at 19% toward the sliding fraction by 50%. This is an empirical shape. It has no ABS logic.
+- Keep Sprint 06 combined force sharing. At 480 Hz, relax the two side slip angles toward instantaneous slip with gain 1 − exp(−Δt max(v, 8 m/s)/length). Clear the memory on separation and below 0.05 m/s. A quadratic rounds lateral saturation from 85% through 115% of remaining capacity. The force always stays inside the instantaneous budget.
+- Trail feedback uses trail × cos(rake) × (front load × sin(lean) − previous lateral force × cos(lean)). Limit the previous force to available side grip, fade in from 0.05 to 2 m/s, remove on loss of front support and cap at ±15 N·m. With full assistance the existing virtual rider compensates 92.5% of this feedback within its 36 N·m limit. A measured bar input bypasses torque steering. These values are simulated moments only.
+- From rest uphill, grade opposes clutch push before the front brake reaction. There is still an artificial no-rollback and downhill stationary assist. On a descent below 0.03 m/s candidate speed, with an open clutch, supported patches and at least one stopped wheel, test the available brake and contact impulses against forward momentum including the other wheel's spin. Only settle to zero if the signed allocation can stop both wheels and chassis in that step. Keep stall and restart rules from the manual model.
+
+| F2 Road setting | Factory | Allowed range |
+| --- | ---: | ---: |
+| Road texture | 100% | 0–200% |
+| Loose surface grip | 100% | 50–130% |
+| Rebound damping | 1.10× | 0.6–1.8× |
+| Sliding grip | 78% | 55–100% |
+| Tire relaxation length | 0.22 m | 0.03–0.45 m |
+| Steering trail | 0.09 m | 0.04–0.14 m |
+| Rake from vertical | 24.8° | 18–34° |
+| Steering inertia | 0.14 kg·m² | 0.08–0.26 kg·m² |
+
+All are provisional estimates. F2 converts lengths and inertia to US display units. Adjust physical parameters while stationary. Live parameter changes need not conserve stored energy.
 
 ## Valley grades
 

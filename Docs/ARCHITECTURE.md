@@ -2,6 +2,12 @@
 
 ## Flint County
 
+### Road dynamics
+
+County manual balance rides select the Sprint 18 model unless launched with `-ClassicDynamics`. UAssistedRide owns the bike transform, grade, center elevation and two Chaos queries. [CountyContact](../Source/MotorcycleSimulator/CountyContact.cpp) samples the current edge near each axle without changing the navigation state. [RoadSuspension](../Source/MotorcycleSimulator/RoadSuspension.cpp) advances the two vertical states once per 120 Hz step. FManualDrive solves longitudinal momentum with per-wheel grip. FRiderBalance uses the remaining force budget in four lateral substeps. UBikeVisuals reconstructs the sprung body and the wheels from those results. It never supplies contact to the solver.
+
+Recovery clears contact history, vertical speed, steering state and tire memory. Initial height follows the first sample. Paused menus freeze the ride. The same validity and clutch interlocks apply across models. A measured bar angle remains distinct from a keyboard intent. Telemetry is read-only and cannot send torque to hardware. See the [scope and assumptions](PHYSICS_SPEC.md#county-roads).
+
 ### Presentation contract
 
 [County profiles](COUNTY_ART.md) choose the set of scene assets at startup. F5 changes runtime settings within an enhanced scene. County::Enhanced and County::Showcase affect presentation only. FFlintScene carries an explicit surface layer through generation. Its mesh builder batches tiles by XY, finish and shadow flag and instances by finish, tint, shape and collision flag. Negative tile Z is reserved for the shared indexed ground. Disabled finishes fold back into the existing material batches. Road supports, block responses, dynamics and save data have no dependency on scan availability.
@@ -148,7 +154,7 @@ EngineVerification.cpp records the test script once, replays commands in differe
 
 Keyboard and pad supply signed turn intent. Invalid or gated commands clear intent even on a zero-step frame. Existing motion continues with the selected assistance. Calibrated angle bypasses keyboard response, centering and bar torque control. Physical angle delivery is untested. A fall clears shaft and wheel drive, freezes the last roll and prevents restart. Reset or reposition clears the latch, leaves the engine off and retains settings. Collision and course boundary recovery remain separate.
 
-F2 balance profiles use version 5, model `mt07-us-2019-balance` and `Saved/Tuning/Balance`. Explicit import validates all 39 Sprint 05 fields, discards nine legacy handling and display settings and adds the eight factory handling values. The resulting 38-field shape and original complete v5 profiles gain the three digital brake defaults in memory. Partial and mixed shapes are rejected before changing a live setting. New saves contain 41 settings. Original v4 files remain separate.
+F2 balance profiles use version 5, model `mt07-us-2019-balance` and `Saved/Tuning/Balance`. Explicit import validates all 39 Sprint 05 fields, discards nine legacy handling and display settings and adds the eight factory handling values. The resulting 38-field shape and original complete v5 profiles gain the three digital brake defaults in memory. Partial and mixed shapes are rejected before changing a live setting. Complete 41-field profiles gain eight Road defaults. New saves contain 49 settings, including when the Road tab is hidden on a comparison ride. Original v4 files remain separate.
 
 ### Brake commands and review
 

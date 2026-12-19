@@ -1,5 +1,7 @@
 # Product roadmap
 
+**Sprint 18 · [Road dynamics](PHYSICS_SPEC.md#county-roads).** The v0.3 D03 and D04 software work now covers two sprung points, variable grip, lift and recontact, steering geometry, tire response and grade stops on Flint County. The earlier ride remains selectable. Next compare assisted and measured steering when H01 hardware arrives. Independent motorcycle measurements remain a separate dependency. E02 sound work can proceed while waiting for devices and recordings.
+
 **Sprint 17 · [Flint County environment and graphics](COUNTY_ART.md).** E03 delivers a runtime lighting switch, field planting, revised forest silhouettes and scalable rendering on the shared map. Keep rider geometry out of the helmet. Next check transitions in motion, measure longer runs on the demo display, and trial additional tree assets only with confirmed distribution rights. H01 remains ready on hardware arrival.
 
 **Sprint 12 · Flint County landscape.** E03 and R01 now share a continuous county heightfield, surveyed against the playable roads and lots. Preserve this surface and the repeatable viewpoint set for the next material, foliage, lighting and water passes. Require an in-motion ride and a performance comparison on the presentation machine before demo sign-off.

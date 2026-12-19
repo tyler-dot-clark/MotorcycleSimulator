@@ -1,4 +1,12 @@
-# Sprint 17 · Living landscapes and graphics controls
+# Sprint 18 · Road contact and motorcycle response
+
+**Goal.** Let the two contact patches respond to the existing County roads, changing grip, suspension motion and steering forces. Preserve a selectable Sprint 17 ride, input semantics, saves, existing boundaries and stationary assistance.
+
+**Acceptance.** Test front and rear independently on rough and smooth profiles, grades, a crest and a depression. Require finite bounded travel, zero unsupported tire force, lift at high transfer, unloaded spin and stable recontact. Compare stop distances, cornering force limits, response and release under braking. Check reset, stall, rest and launch on hills. Build Win64 Development Editor, run actual pawn checks through all 24 roads and a rendered climb, inspect telemetry and retain the prior handling checks. Report artificial limits and reference gaps separately.
+
+**Delivery.** [CountyRide.cmd](../CountyRide.cmd) is ready for rider review. The Win64 Development Editor build, 48 directed legs, 120 junction turns, road sweep, steering and brake checks, preset tests and rendered climb passed. See the [development log](DEVELOPMENT_LOG.md) for measurements. Compare with [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) using the same settings. Rider feedback, physical controls and reference validation remain open.
+
+## Sprint 17 · Living landscapes and graphics controls
 
 **Goal.** Improve open ground and mountain forest on the same Flint County ride. Keep the road graph, handling, discovery, saves and rider-free helmet unchanged.
 

@@ -1,5 +1,7 @@
 # Flint County · the roads beyond the Valley
 
+**Sprint 18 · road response.** All County profiles use two road samples, one per wheel. Compare the same ride with [classic dynamics](../CountyClassicDynamics.cmd). Check F3 at the edge of a rural lane, then compare with a paved apron. The shoulder grip changes within the existing supported ribbon. The verge is narrow and the outer boundary still stops the bike. Off-road exploration is outside this model.
+
 **Sprint 17 · one ride, two skies.** Start [CountyRide](../CountyRide.cmd) and use F5 to compare Daylight and Golden Hour in place. Press Enter to save, then close with F5. The two existing sky launchers override the initial light only. Enhanced High supports F5 with static mirrors. The legacy Performance launcher bypasses the panel. All use the same 24 roads, bike and discovery history. See [rendering profiles](COUNTY_ART.md).
 
 For the sight distance check, ride Rattlesnake Cut toward Fire Tower and read the large board at about 0.08 mi to the junction. Take Skyline Drive toward Copper Gap and look across the ridge on the right. Compare the open fields on Spillway Drive about 0.48 mi before Lower Bridge. Both Showcase launchers use the same roads and signs. Turn toward Cotton Bottom from Pasture Road to compare seed heads, field cover and tree silhouettes under both skies. Check the sunset highlights on Skyline Drive and the tree line on Spillway Drive while moving.
