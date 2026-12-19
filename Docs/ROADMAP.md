@@ -1,6 +1,6 @@
 # Product roadmap
 
-**Sprint 16 · [Flint County sight distance](COUNTY_ART.md).** E03 extends forest coverage, reduces golden haze and improves guide signs on the shared County map. Next check the transitions in motion on the demo display, especially Spillway Drive and Skyline Drive. Keep the helmet clear of rider geometry. Rural structures, reflections and tree variety remain open. H01 is ready when hardware arrives.
+**Sprint 17 · [Flint County environment and graphics](COUNTY_ART.md).** E03 delivers a runtime lighting switch, field planting, revised forest silhouettes and scalable rendering on the shared map. Keep rider geometry out of the helmet. Next check transitions in motion, measure longer runs on the demo display, and trial additional tree assets only with confirmed distribution rights. H01 remains ready on hardware arrival.
 
 **Sprint 12 · Flint County landscape.** E03 and R01 now share a continuous county heightfield, surveyed against the playable roads and lots. Preserve this surface and the repeatable viewpoint set for the next material, foliage, lighting and water passes. Require an in-motion ride and a performance comparison on the presentation machine before demo sign-off.
 

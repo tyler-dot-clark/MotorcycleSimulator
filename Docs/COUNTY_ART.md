@@ -2,22 +2,44 @@
 
 ## Ride profiles
 
-Start one profile per session. All three use the manual bike, the Sprint 12 heightfield, the same collision ribbon, route IDs, discovery file and controls. The launchers use the project's UE 5.9 Editor game path, TAA and virtual shadow maps with four directional samples and directional resolution bias zero. Lumen lighting and reflections and hardware ray tracing are off in these presets.
+All launchers use the same manual bike, Sprint 12 heightfield, collision ribbon, routes, discovery file and controls. The startup choice determines the available scene assets. F5 switches skies and adjusts rendering during an enhanced ride. The launchers use UE 5.9 Editor game mode with virtual shadow maps. Lumen lighting, Lumen reflections and hardware ray tracing remain off.
 
 | Launcher | Scene | Mirrors |
 | --- | --- | --- |
+| [CountyRide.cmd](../CountyRide.cmd) | Showcase with saved settings. First start uses daylight and Ultra. | Live shared rear camera |
 | [County.cmd](../County.cmd) | High. Scanned surfaces, denser woodland and foliage movement, new lighting, river shading, set dressing and bike finishes. | Tinted static glass |
 | [CountyShowcase.cmd](../CountyShowcase.cmd) | Daylight with folded foliage, pavement repairs, debris, scanned shoulders, wind ripples, storefronts and drifting cloud shadows. | Live shared rear camera |
 | [CountyGoldenHour.cmd](../CountyGoldenHour.cmd) | Showcase in low evening sunlight with longer shadows and warm valley haze. | Live shared rear camera |
 | [CountyPerformance.cmd](../CountyPerformance.cmd) | Sprint 12 rendering for comparison or slower hardware. | Original static glass |
 
-Advanced use with `-County` supports `-CountyShowcase` or `-CountyPerformance`. Add `-GoldenHour` to Showcase for low sun. Performance wins if both are present. `-CountyMirrors` enables the shared capture on High. `-NoCountyMirrors` suppresses it on either enhanced profile. Leave ray tracing and Lumen off for comparable timing.
+Start with `-County -CountyShowcase` to use the saved light, or add `-GoldenHour` or `-CountyDaylight` for an explicit starting value. These flags do not lock the in-game choice. Legacy `-CountyPerformance` wins if both scene flags are present. `-CountyMirrors` enables the shared capture on High and `-NoCountyMirrors` disables it on either enhanced profile.
+
+## Environment and graphics
+
+Press **F5** to pause. Use the mouse or arrows to change the highlighted value. **Enter** applies and saves. **D** stages defaults. **B** runs the engine's short synthetic benchmark, which can briefly stall the viewport. The recommendation only changes the draft. **Esc** or **F5** closes and discards pending edits. Release controls to rearm. The controller also maps the open panel to D-pad, bottom face button for Apply, right for Close, left for Defaults and top for Benchmark.
+
+Settings live in `Saved/County/Graphics.json`. Missing, malformed or unsupported files load defaults. On Windows a complete replacement must succeed to commit. An unsupported file is preserved. The simulator shares the settings between enhanced launchers, independently of bike tuning. Live mirror availability follows the launcher.
+
+| F5 preset | Reconstruction | Scale | Grass and tree ranges | Shadow rays | Rear limit |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Performance | TSR where supported | 75% | 51% | 1 | 10 Hz |
+| High | TSR where supported | 90% | 78% | 2 | 15 Hz |
+| Ultra | TAA | 100% | 100% | 4 | 20 Hz |
+| Cinematic | TAA | 112% | 119% | 6 | 30 Hz |
+
+F5 Performance changes rendering within the existing scene. The separate legacy launcher also omits enhanced assets. Scale is 67–120% of output dimensions. Grass and tree controls change culling distances. Shadows also lower directional resolution on the two faster presets. The benchmark suggests Ultra at GPU index ≥260 and CPU ≥135, High at ≥180 and ≥90, otherwise Performance. These are provisional hardware heuristics. Use actual ride frame times to choose.
+
+Daylight and Golden Hour switch between two fixed panoramas with matching light and fog. Sun intensity runs from 50–150% of each sky's base, valley haze 0–180%, cloud shade strength 0–100%, nearby plant motion 0–200%, and exposure −1.0 to +1.0 EV. Cloud shade controls the shadow on the ground. The clouds in the photographed sky remain fixed.
+
+## Hardware compatibility
+
+The current adapter and shader platform determine availability of [Unreal TSR](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). Unsupported saved TSR selections return to TAA at 100% or higher. The renderer never synthesizes intermediate frames. This project ships without optional vendor plugins. At Sprint 17 review [NVIDIA](https://developer.nvidia.com/rtx/dlss) restricted its UE 5.9 beta to Preview 2, and [AMD](https://gpuopen.com/learn/ue-fsr/) documented support through 5.8. Recheck before introducing DLAA, DLSS or FSR. Validate the exact engine build, licensing and runtime capability detection first.
 
 ## Sight distance
 
-High and both Showcase launchers request 16× anisotropic filtering and 0.42 tonemapper sharpening. Both Showcase launchers request 112% linear resolution with dynamic resolution off. This adds about 25% more internal pixels than native resolution. Golden Hour limits sky highlights separately from the sun and uses lighter fog starting at 115 m, lower bloom and more skylight in shade.
+Enhanced launchers use 16× anisotropic filtering, 0.35 sharpening and fixed scale. The table below shows Ultra fade distances. Golden Hour limits sky highlights separately from the sun and uses lighter fog starting at 115 m, lower bloom and more skylight in shade.
 
-| Plant group | Previous cutoff | High and Showcase fade interval |
+| Plant group | Pre-Sprint 16 cutoff | Ultra fade interval |
 | --- | ---: | ---: |
 | Grass | 85 m | 95–145 m |
 | Shrubs | 160 m | 195–305 m |
@@ -26,7 +48,9 @@ High and both Showcase launchers request 16× anisotropic filtering and 0.42 ton
 | Canopy | 1,800 m | 2,500–3,500 m |
 | Outer forest groups | None | 4,000–5,400 m |
 
-These are configured culling ranges. Terrain, screen size and renderer settings affect visibility. The outer forest uses three kinds of simplified crown clusters without dynamic shadows. Nearer the roads, field margins and upland growth supplement the original planting. The Performance preset keeps shorter plant ranges. All profiles share the larger junction boards.
+These are configured culling ranges. Terrain, screen size and renderer settings affect visibility. The outer forest uses three kinds of simplified crown clusters without dynamic shadows. Nearer the roads, field margins and upland growth supplement the original planting. The legacy Performance launcher keeps shorter plant ranges. All profiles share the larger junction boards.
+
+[CountyMeadows](../Source/MotorcycleSimulator/CountyMeadows.cpp) fits pasture, timothy and rush clumps to local slopes. Groups of crossed grass strips and seed stalks extend from roughly 9–88 m beside roads. M_Ground uses matching swales, grass, cut hay, soil and filtered crop rows to carry detail farther. It leaves physical terrain untouched. [ValleyGroves](../Source/MotorcycleSimulator/ValleyGroves.cpp) reserves a broad corridor around roads for branched trees, with open and woodland habits. Solid, shaded cores and atlas sprays cover longer views. The foliage shader uses softened normals and decreasing backlight at distance. Sprint 17 reuses the CC0 branch, bark and ground sources below. All tree geometry remains procedural.
 
 ## Source register
 
@@ -60,7 +84,7 @@ M_Verge blends existing scans and fine debris beside the road. Folded cards reus
 
 ## Rebuild the art
 
-For a targeted rebuild with existing source textures, use the same commandlet setup below with CreateCountyArt.py -CountyDistanceOnly for M_Ground, M_Leaves and M_Twigs, then CreateCountySky.py -GoldenHour for M_GoldenSky. Sprint 16 reuses the existing licensed scans and sky.
+For a targeted rebuild with existing source textures, use the same commandlet setup below with CreateCountyArt.py -CountyDistanceOnly for M_Ground, M_Leaves, M_Twigs and M_CloudShade. CreateCountySky.py -GoldenHour separately rebuilds M_GoldenSky.
 
 No generation step is needed to ride. For development only, start in a clean project checkout with the Editor closed. From PowerShell at the project root set UE59_ROOT to the engine installation if needed. Rebuilding replaces the generated graph contents. Commit any intentional edits first. The texture importer keeps existing packages.
 
@@ -97,4 +121,4 @@ Check the log for material compiler errors, including after loading the game. Ru
 
 The county is fictional. Vegetation uses deterministic geometry, masked leaves, scanned bark and distance culling. Water uses a flat surface with depth tint from the sampled bed, moving normals, profile-dependent reflections and localized foam. There is no flow simulation. Weather, daylight and ground condition remain fixed. Props on private drives are decorative. These surfaces have no effects on tire grip, terrain support or simulation timing.
 
-The two mirrors share a 576 × 176 rear image refreshed at up to 20 Hz and cropped into reversed views. The capture follows chassis attitude, excludes the bike, omits expensive cloud and shadow effects and stops at 360 m. M_RearFill uses the rear camera's own diffuse base color to recover road detail in deep shade before applying the glass tint. This can brighten shadows compared with the helmet view. It cannot reproduce eye parallax, separate mirror adjustment or a calibrated field of view. Do not use it to assess blind spots.
+The two mirrors share a 576 × 176 rear image refreshed at up to the selected 10–30 Hz limit and cropped into reversed views. The capture follows chassis attitude, excludes the bike, omits expensive cloud and shadow effects and stops at 360 m. M_RearFill uses the rear camera's own diffuse base color to recover road detail in deep shade before applying the glass tint. This can brighten shadows compared with the helmet view. It cannot reproduce eye parallax, separate mirror adjustment or a calibrated field of view. Do not use it to assess blind spots.

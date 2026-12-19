@@ -6,7 +6,9 @@ A personal Unreal Engine C++ project for practicing motorcycle controls and reco
 
 ## Flint County free ride
 
-**Sprint 16** improves distant woodland and junction signs on the existing Flint County map. Start [Golden Hour](CountyGoldenHour.cmd) for the manual MT-07 on Flint County. Look for the Fire Tower signs on Rattlesnake Cut and the sunlit ridges along Skyline Drive. Try the climb through Copper Gap, then descend South Mountain into Lookout Dam. [Daylight Showcase](CountyShowcase.cmd) has the same detailed road shoulders, planting, towns, water and live mirrors in the afternoon light. [County.cmd](County.cmd) selects High. [CountyPerformance.cmd](CountyPerformance.cmd) retains the lightweight graphics. Close one ride before starting another. See [rendering profiles](Docs/COUNTY_ART.md) and [suggested routes](Docs/FLINT_COUNTY.md).
+**Sprint 17** · Double-click [CountyRide.cmd](CountyRide.cmd) to start the manual MT-07 on Flint County. The first ride starts in daylight. **F5** pauses the bike and opens Environment & graphics. Use the arrows to select Golden Hour, **Enter** to apply and save, then **F5** to resume. Release riding controls before continuing. **B** benchmarks the PC and suggests a preset. Press **Esc** to discard pending edits. Your saved lighting and graphics return on the next CountyRide launch.
+
+[Daylight Showcase](CountyShowcase.cmd) and [Golden Hour](CountyGoldenHour.cmd) still open the same ride with an explicit initial sky. [County.cmd](County.cmd) starts with lighter scenery and static mirrors. [CountyPerformance.cmd](CountyPerformance.cmd) retains the legacy renderer without F5. See [rendering profiles](Docs/COUNTY_ART.md) and [suggested routes](Docs/FLINT_COUNTY.md).
 
 Double-click [County.cmd](County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 
@@ -127,6 +129,7 @@ Double-click [Ride.cmd](Ride.cmd) from the project folder after building once. O
 | Tune the bike or resume | F2 | Keyboard and mouse |
 | Toggle ride telemetry | F3 | Keyboard |
 | Controller bench | F4 | Keyboard and mouse |
+| County environment and graphics | F5 | Arrows to edit, Enter to apply, Esc to close |
 
 The assisted MT-07 starts in first with assisted launch, shifting and balance. The HUD shows gear, engine RPM and mph. The clutch and gear changes are handled for you in this preview. Press **V** while parked to inspect the bike. Mirrors are decorative. The [custom controller plan](Docs/ARCHITECTURE.md#physical-controller) covers actual bars, throttle, levers, switches and pedals.
 

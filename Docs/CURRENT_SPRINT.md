@@ -1,4 +1,12 @@
-# Sprint 16 · Flint County sight distance
+# Sprint 17 · Living landscapes and graphics controls
+
+**Goal.** Improve open ground and mountain forest on the same Flint County ride. Keep the road graph, handling, discovery, saves and rider-free helmet unchanged.
+
+**Acceptance.** A. Offer F5 controls, persistent local settings, adapter detection and benchmark suggestions. B. Switch both skies without map or pawn replacement. C. Compare pasture and verge growth in daylight and low sun. D. Inspect forest silhouettes and shading at the ridge. E. Evaluate supported render paths and fallback, repeat the 1080p climb targeting 60 FPS, check the 24 roads and verify manual riding. Keep formal PL-09 and subjective rider review separate.
+
+**Delivery.** [Built and tested](DEVELOPMENT_LOG.md) on the existing map. Use [CountyRide.cmd](../CountyRide.cmd) and F5. The 1080p Golden Hour climb averaged 70.70 FPS on native Ultra and 68.71 with TSR at 85%. The settings and fallback checks passed. Verified 19 views per lighting or rendering comparison, all 24 roads and 120 scripted turns. Rider review, a second physical GPU and formal PL-09 remain open.
+
+## Sprint 16 · Flint County sight distance
 
 **Goal.** Keep the same map, road network, bike, controls and saves. Improve road sign legibility, tree draw distance and ridge detail. Hold back the golden glare and fog.
 
