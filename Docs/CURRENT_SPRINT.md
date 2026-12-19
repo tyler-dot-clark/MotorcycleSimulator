@@ -12,4 +12,4 @@ The [project status](PROJECT_STATUS.md) owns the current sprint number and deliv
 
 ## Evidence
 
-Use [regression instructions](REGRESSION.md), the [Windows demo](WINDOWS_DEMO.md) and the [commissioning checklist](HARDWARE_COMMISSIONING.md). The active milestone stays here until the director schedules new work.
+Software delivery complete at 0f29a0a. All 22 Full entries passed, including the repaired side-view sequence. Both Development targets compiled and the standalone replay passed. See the [regression instructions](REGRESSION.md), [Windows demo](WINDOWS_DEMO.md) and [commissioning checklist](HARDWARE_COMMISSIONING.md). Cold launch, manual keyboard and audio checks on the presentation PC and H01 remain open. Keep this milestone here until the director selects new work.

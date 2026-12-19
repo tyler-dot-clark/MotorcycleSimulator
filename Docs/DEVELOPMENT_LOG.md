@@ -1,5 +1,58 @@
 # Development log
 
+## 2026-12-18 — Sprint 20 · Engineering consolidation and reliability
+
+**Baseline and scope.** Reviewed 7ffb29781b6198f2985348e550f9567c1be99c59 and the subsequent dry-traction update b3e0c155eb94b483819f7e6b36726fad932c9087. Clean main, protected locally as `codex/pre-sprint20`. Windows x64, UE 5.9 Development. Ran `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4` (up to date, zero actions), `.\Tools\VerifyCounty.ps1 -Rate 60 -Quality Performance` and `.\Tools\VerifyCounty.ps1 -Short -Quality Showcase`. Selected baseline checks passed. No full baseline suite. Profile results below. Local MSVC probes reproduced the lost kill and variable clutch timing. See [engineering review](ENGINEERING_REVIEW.md) for the original numbers, findings that held up and predeclared tolerances at a293816.
+
+**Implementation.** Shared bounded simulation time, fixed-step virtual controls, priority engine stop, independent scoring and a launch flag consistency check. Retained direct axes, selection of earlier models and local profile formats. See [architecture](ARCHITECTURE.md) and [physics](PHYSICS_SPEC.md). Archived the prior active page unchanged and established [project status](PROJECT_STATUS.md). No handling retune, new exercise or controller purchase.
+
+**Regression commands.** Run from the checkout root with `powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1` followed by each selection. The invalid tier Nope and invalid case BadCase both failed as intended. `-Tier Core,Timing -Build` passed 11 selected entries in 232.51 s at 54fa705 with documentation in progress. Six Editor actions included a DLL link. The first release run used `-Tier Full` at clean **10f15e3ef36ce3b967e337b558925e285c151023**. The Editor build was up to date following the cooked foliage rebuild. Reports and game logs are local in `Saved/Automation/Regression`.
+
+**Failure caught.** Initial Full manifest `20261219-022910-083-23668` correctly returned exit 1 with 21 of 22 entries passed. CountyTest logged success but the script rejected missing fresh Preview20. The old phase >= 43 dispatch switched camera stations to the pitch scenario after Preview19. The defect also threatened long terrain sequences. The game binaries remained unchanged for that run. An explicit pitch replay flag now enters only on request or completion of the control exercise. Separate camera and terrain sequences can continue past 43. No thresholds were relaxed. Rebuilt and linked the Development Editor target (four actions) on clean **0f29a0acb195e246bfe7a4ff427dd1688b73b054** and repeated `-Tier Full`.
+
+**Input and exercise.** 24 synthetic calibration cases and 71 buffer and control checks passed. The old buffer lost stop in three of three reproductions. Verified priority over start and shift, delayed delivery through invalidation, flush, reset and 500 ms timeout, engine-off recovery, braking and deliberate rearm. The synthetic USB disconnect left invalid input with speed coasting from 3.661 to 3.635 km/h. The simulated gamepad flush increased delivered kill count from one to two without an extra start. No physical device enumerated. All 26 isolated course checks passed including edge interpolation, reversed and unordered crossings, interrupted stops and collision. A 500 ms hitch advances at most eight of the 60 required stop steps. The practice ride logged two hits and an intentional miss. Both assisted versions passed with 20 resets each.
+
+**Time and dynamics.** Five steady cadences and one irregular pattern completed exactly 1,200 ticks each in ten synthetic seconds. Consecutive 100, 234 and 500 ms deltas requested 100 whole steps, completed 24, discarded 76 (633.33 ms), retained 0.08 of a step and had a longest capped run of three. The first ordinary step after pause ran once. Reset retired the remaining fraction. Six identically timed 1,100-sample traces matched at every tick. Sampled rapid release formerly spanned 83.333–100 ms with 163.109–164.542 mm peak gap. Fixed release completed at 83.333 ms and peak gap was 163.775 mm in every trace. Neutral replay matched all 2,880 steps at 30/60/120 Hz. Manual, wheel, balance and coupled checks passed 16,081, 16,931, 10,407 and 12,864 model steps respectively.
+
+**Live keyboard replays.** Fixed-rate Performance under NullRHI. Each passed 120 junction turns, discovery and reload of 24 roads and six parking turns. All landed with load and zero warm discarded steps. Game time is accelerated here. The 30 Hz control loop samples different RPM, power cutoff and frame of completed release. These runs are not identical command sequences. The original 60 Hz replay reached 149.6 mm.
+
+| Hz | Release mph | RPM | First released frame ms | Peak front gap mm | Max path error m |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 30.038 | 9809.8 | 100.0 | 157.1 | 1.188 |
+| 60 | 30.050 | 9855.4 | 83.3 | 147.8 | 1.208 |
+| 120 | 30.050 | 9855.4 | 83.3 | 147.8 | 1.214 |
+
+**Road and rendering.** Earlier chassis modes, bridge stop and Flint Bend lap, balance and Valley laps and the tuning cases ran under their respective verification scripts. The 48-leg tour covered 99,890.9 m in 8,283.98 simulated seconds. Maximum path error reached 0.598 m. The offscreen golden-hour second-gear test showed 149.8 mm peak gap and recontact. Inspected a sample of helmet views. This is automated coverage, with no manual lap, input-latency measurement or display evaluation.
+
+**Frame timing.** Windows 11, Ryzen 7 5700G, RTX 3070, DX12 offscreen at 1920 × 1080. Single daylight Showcase diagnostics are descriptive only. Baseline 3,960 frames in 60.013 s, 65.99 FPS, p95 20.734 ms and worst 37.939 ms, four capped frames reported by the end of the climb. On 10f15e3 the same sample delivered 4,860 frames in 60.003 s, 81.00 FPS, p95 17.775 ms and worst 32.547 ms. Three startup caps cost 97 steps. No further cap during the timed interval. A fourth cap followed during post-test screen capture (40 steps lost). Monotonic pawn maximum 882.578 ms vs maximum supplied game delta 400 ms. The hardware and cache state can affect these numbers. No speedup attributed to the change. High preset performance passed on 10f15e3 at 91.71, 89.85 and 91.75 FPS with 12.086, 12.381 and 12.086 ms p95 and no warm step loss.
+
+**Final run.** Manifest `20261219-024933-104-12696` passed all 22 entries with no skips in 1,211.61 s. This includes the 25 fresh atlas, road and preview captures, with Preview20–23 restored. Inspected the trading post and shoreline captures. The separate 120-heading terrain and 19-site distance sweeps were outside this suite. Final daylight Showcase diagnostic 5,001 frames in 60.013 s, 83.33 FPS, p95 17.294 ms, worst 30.980 ms, 96 startup steps lost and 40 after measurement. Keep screen capture and other interruptions out of performance samples.
+
+**High profile, final run.** Offscreen Editor game, TSR 100%, no ray tracing, dynamic resolution, VSync, frame generation or FPS cap. Warmup 5,662 frames over 60.001 s. PL-09 thresholds passed independently on each timed climb. Separately checked total frame times in the three local Unreal CSV files at sorted rank ceil(0.95 × N). The profiler can append columns as new statistics appear. All frame rows are accounted for. CPU and GPU columns are thread or GPU means in ms and overlap.
+
+| Pass | Frames / seconds | FPS | Wall p95 / max ms | CSV frame p95 ms | Game / render / GPU ms |
+| --- | --- | ---: | --- | ---: | --- |
+| 1 | 11,046 / 120.010 | 92.04 | 11.963 / 29.736 | 11.927 | 3.609 / 10.860 / 10.299 |
+| 2 | 11,068 / 120.007 | 92.23 | 11.847 / 28.143 | 11.792 | 3.512 / 10.838 / 10.281 |
+| 3 | 11,068 / 120.007 | 92.23 | 11.840 / 29.439 | 11.784 | 3.503 / 10.838 / 10.280 |
+
+Startup requested 335, completed 240 and lost 95 steps (791.67 ms) in three caps, longest run two, maximum supplied delta 400 ms. Cumulative caps stayed at three through the third climb. At shutdown the warm phase had requested 51,670 and executed 51,669, one more cap after timing (8.33 ms lost, maximum warm delta 71.306 ms). Independent active pawn wall clock 432.994 s with maximum interval 380.732 ms. These results characterize this PC and do not certify the standalone demo display.
+
+**Standalone.** Ran `powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\PackageDemo.ps1 -Verify` using the [Win64 workflow](WINDOWS_DEMO.md). The first cook succeeded but the verifier rejected a handled UVChannelData assertion during game startup. Supplying an approximate cooked UV density removed it. The next replay passed but visual inspection caught opaque gray foliage cards. Matching polygon group and runtime material slot names in FlintScene.cpp restored leaf masks. Added a section check and rejected engine errors and ensures in the regression runner. No engine source changes.
+
+Final local output `Packaged\20261218-210958-111\Windows\FlintCounty.cmd` at 0f29a0a. Editor up to date, Development Game three actions with link, cook 21.65 s. Archive review 3,350 entries including project defaults, maps, runtime art and x64 prerequisite. Launcher copied after inventory. No installer run or package uploaded. The independent 1600 × 900 DX12 launch showed the manual County cockpit, masked vegetation, mirrors, road and HUD. At fixed 60 Hz, first-gear launch, upshift, 30.043 mph rapid release, 149.8 mm lift, load restored, automatic exit 0. Local evidence in the sibling Audit folder. Earlier package attempts are superseded.
+
+An extra mixer probe using benchmark mode failed its audio check because audio was disabled. Repeated with the packaged bootstrap from Windows, separate user directory, muted real-time mixer and no benchmark. Mixer output buffers initialized, EngineVoice local recording=0, simulated release at 30.047 mph and 146.3 mm peak gap with loaded landing, exit 0. Startup lost 40 ticks and this capture run lost 15 warm ticks on one 196.581 ms delta. The replay includes screenshot readback. Audible quality, a human ride, manual exit, cold launch and prerequisites on another PC remain untested.
+
+```powershell
+$demo = (Resolve-Path .\Packaged\20261218-210958-111).Path
+$proof = Join-Path $demo ('Audit\Audio-' + (Get-Date -Format yyyyMMdd-HHmmss))
+New-Item -ItemType Directory -Path $proof | Out-Null
+& "$demo\Windows\MotorcycleSimulator.exe" /Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -windowed -ResX=1600 -ResY=900 -dx12 -noraytracing -nosplash -unattended -CountyTest -PitchView -seconds=90 -RenderOffscreen -muteaudio -AudioMixer "-UserDir=$proof" "-abslog=$proof\Replay.log" | Out-Null
+```
+
+**Limits.** Existing MSVC 14.52 preference, Fab ToolsetRegistry dependency, unsupported non-Windows SDK, editor widget, TextureGraph, toolset, shader preload, deferred console and catch-up notices remain. H01 requires the actual board and operator, see [commissioning](HARDWARE_COMMISSIONING.md). No hardware or real motorcycle behavior physically validated. Keep handling, grip, loading and rider assistance provisional.
+
 ## 2026-12-18 — Sprint 19 follow-up · Dry drive and wheelspin feedback
 
 **Rider report.** Preserve the hill behavior while making a centered lift easier and investigating frequent rear spin. The old 10% warning preceded the progressive tire's 19% peak. A hard clutch release also caused substantial slip in the model. No measurement of a real tire was available.

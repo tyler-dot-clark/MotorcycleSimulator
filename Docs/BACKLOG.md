@@ -21,10 +21,10 @@ The [test plan](TEST_PLAN.md#mechanical-simulation) defines M01–M08 checks. Me
 
 | ID / status | Priority and scope | Acceptance |
 | --- | --- | --- |
-| P01 · Software checks, hardware open | Timing and input loss, KI-01/02 | Keep the capped time ledger, deterministic trace and fault checks green. Require real USB loss, latency, reconnect and release evidence during H01. |
+| P01 · [Software passed 0f29a0a](DEVELOPMENT_LOG.md), hardware open | Timing and input loss, KI-01/02 | Keep the capped time ledger, deterministic trace and fault checks green. Require real USB loss, latency, reconnect and release evidence during H01. |
 | P02 · Open | High visibility and device checks, KI-05 | Finish PL-01/02 and interactive tuning checks. Record actual hardware, extrema, release and recovery. |
 | P03 · Open | Regression and performance, KI-06 | Complete missing PL-03/04/06/07 repetitions and measurements, PL-08 endurance and PL-09 timing. Preserve PL-05 as a regression. |
-| P04 · Implemented | Practice scoring, KI-04 | Keep both live practice routes and the synthetic scorer suite passing. Validate a physical-control run in the future training milestone. |
+| P04 · [Software passed 0f29a0a](DEVELOPMENT_LOG.md) | Practice scoring, KI-04 | Keep both live practice routes and the synthetic scorer suite passing. Validate a physical-control run in the future training milestone. |
 | P05 · [D02 comparison 9746154](DEVELOPMENT_LOG.md) | Sprint 06 separates keyboard turn-in rate from sustained intent. Keep the old fade and presets in comparison modes. Rider review pending. | Compare 100 ms and 3 s at 5, 30 and 60 mph. Check reversal and release, then compare the helmet view and measured bars under H01. |
 
 ## Later work

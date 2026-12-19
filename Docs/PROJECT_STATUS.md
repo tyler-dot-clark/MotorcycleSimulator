@@ -2,11 +2,11 @@
 
 **Current sprint** — Sprint 20 · Engineering consolidation and reliability. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
-**Last completed** — Sprint 19 · Gravity, pitch and traction, including the subsequent dry traction update at b3e0c15. Recovery branch `codex/pre-sprint20` is local.
+**Last completed** — Engineering consolidation and reliability, with hardware commissioning still open. Previous milestone was Sprint 19 · Gravity, pitch and traction, including b3e0c15. Local recovery branch `codex/pre-sprint20`.
 
 **Playable** — v0.3 development build, manual 2019 US MT-07 on Flint County. From a built UE 5.9 Win64 checkout run `.\CountyRide.cmd`. Release controls and tap **I** in neutral, hold **C**, tap **Q** for first, hold **T** and release **C**. **K** kills the engine and **R** recovers. See the [controls](../README.md) and [standalone demo](WINDOWS_DEMO.md).
 
-**Verification** — The shared fixed clock, digital controls, engine stop latch and practice scoring changes are implemented and compiled. [Core and Timing](REGRESSION.md) passed on 54fa705 with documentation changes. All 1,100 samples matched across five render rates and uneven delivery. Full regression and standalone visual acceptance are pending. [Engineering review](ENGINEERING_REVIEW.md) separates controlled replay from live input sampling.
+**Verification** — The shared fixed clock, digital controls, priority engine stop and practice scoring are implemented and compiled. [Full regression](REGRESSION.md) passed 22/22 on 0f29a0a. All 1,100 simulation samples matched across five cadences and uneven delivery. Three warmed 1080p High climbs averaged 92.04–92.23 FPS. The local Win64 Development demo loaded Flint County and completed a keyboard replay outside the Editor. Manual operation on another PC remains open. [Review and limitations](ENGINEERING_REVIEW.md).
 
 **Hardware** — BU0836X, knob and switches ordered. No controller enumerated in the last synthetic test. Physical response, simultaneous operation, reconnect safety and latency remain unverified. Never rely on a fresh poll alone to detect a stuck sensor.
 
