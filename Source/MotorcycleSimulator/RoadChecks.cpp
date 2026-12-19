@@ -3,6 +3,9 @@
 #include "RoadSuspension.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "County.h"
+#include "CountyContact.h"
+
 namespace RoadChecks
 {
 	constexpr double Mass=265., G=9.81, Dt=1./120., Mph=.44704;
@@ -144,6 +147,45 @@ namespace RoadChecks
 				!Bike.Balance.State.TrailNm && Bike.bRoadModel,TEXT("clear vertical state"));
 		}
 
+		// Prescribe station travel, independent of steering and motor power.
+		// This checks surface regularity at speed, not cornering ability.
+		void Sweep()
+		{
+			const auto& Graph=FCounty::Get();
+			constexpr double V=60.*Mph;
+			double MinLoad=10., MaxLoad=0., MaxTravel=0.;
+			int32 Count=0, Unloaded=0;
+			const FWheelSettings Settings;
+			for (int32 Index=0;Index<Graph.Edges.Num();++Index)
+			for (int32 Direction : {-1,1})
+			{
+				const auto& Road=Graph.Edges[Index];
+				FWheelState Wheels;
+				FWheelContact C;
+				FCountyPosition Center;
+				Center.bValid=true;
+				Center.Edge=Index;
+				for (double S=County::Cut; S<Road.Length-County::Cut; S+=V*Dt)
+				{
+					Center.D=Direction>0 ? S : Road.Length-S;
+					const auto A=Road.At(Center.D);
+					const FVector Forward=(A.T+FVector(0.,0.,Road.Grade(Center.D))).GetSafeNormal()*Direction;
+					C.SlopeSin=Forward.Z;
+					CountyContact::Sample(Center,A.P+A.R*(1.95*Direction),Forward,C);
+					RoadSuspension::Step(Wheels,Settings,C,Mass,V);
+					const double Load=(Wheels.Front.LoadN+Wheels.Rear.LoadN)/(Mass*G);
+					MinLoad=FMath::Min(MinLoad,Load);
+					MaxLoad=FMath::Max(MaxLoad,Load);
+					if (!Wheels.Front.bContact || !Wheels.Rear.bContact) ++Unloaded;
+					MaxTravel=FMath::Max3(MaxTravel,FMath::Abs(Wheels.Front.CompressionM),FMath::Abs(Wheels.Rear.CompressionM));
+					++Count;
+				}
+			}
+			UE_LOG(LogTemp,Display,TEXT("Road18 verticalSweep60mph samples=%d normalWeight=%.3f..%.3f travelMm=%.3f unloaded=%d"),
+				Count,MinLoad,MaxLoad,1000.*MaxTravel,Unloaded);
+			Expect(Count>400000 && MinLoad>0. && MaxLoad<2. && MaxTravel<.065 && !Unloaded,TEXT("lane support at speed"));
+		}
+
 		void Hill()
 		{
 			FRiderCommands Input;
@@ -225,6 +267,7 @@ bool VerifyRoad18()
 {
 	RoadChecks::FSurvey T;
 	T.Contour();
+	T.Sweep();
 	const double Dry=T.Stop(EWheelSurface::Asphalt,1.);
 	const double Loose=T.Stop(EWheelSurface::Gravel,.66);
 	const double Grass=T.Stop(EWheelSurface::Grass,.4);

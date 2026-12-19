@@ -252,7 +252,6 @@ namespace CountyTest
 				else if (Phase==1 && Time>.6)
 				{
 					if (!Ride.Shaft().bRunning) Tap(EKeys::I);
-					if (Ride.UsesRoadModel() && FParse::Param(FCommandLine::Get(),TEXT("CountyShort"))) Tap(EKeys::F3);
 					Key(EKeys::C,true); Phase=2; Time=0.;
 				}
 				else if (Phase==2 && Time>1.)
@@ -263,11 +262,6 @@ namespace CountyTest
 				else if (Phase==3 && Time>.22)
 				{
 					if (Ride.GetGear()!=1) return Finish(TEXT("first"));
-					if (Ride.UsesRoadModel() && FParse::Param(FCommandLine::Get(),TEXT("CountyShort")))
-					{
-						if (!PC->ShowTelemetry()) return Finish(TEXT("road telemetry"));
-						FScreenshotRequest::RequestScreenshot(TEXT("CountyRoadTelemetry"),true,true);
-					}
 					Key(EKeys::C,false);
 					Phase=4; Time=0.; Worst=0.; Frames.Reset();
 					if (Pass) GEngine->Exec(World,TEXT("csvprofile start"));
@@ -297,7 +291,16 @@ namespace CountyTest
 						UE_LOG(LogTemp,Display,TEXT("CountyTest profile pass=%d frames=%d seconds=%.3f fps=%.2f p95ms=%.3f maxMs=%.3f memoryMB=%llu station=%.1f Z=%.1f errorM=%.2f cappedTotal=%d"),
 							Pass,Frames.Num(),Now-Clock,Frames.Num()/(Now-Clock),Frames[FMath::CeilToInt(.95*Frames.Num())-1],Frames.Last(),
 							uint64(Memory.UsedPhysical/1048576),Pos.D,Pos.Z,Worst,Ride.GetDroppedFrames());
-						if (++Pass==4 || FParse::Param(FCommandLine::Get(),TEXT("CountyShort"))) { Phase=5; Time=0.; }
+						const bool Short=FParse::Param(FCommandLine::Get(),TEXT("CountyShort"));
+						// Capture only after timing. A synchronous viewport readback
+						// on clutch release would count as the first climb frame.
+						if (Short && Ride.UsesRoadModel())
+						{
+							Tap(EKeys::F3);
+							if (!PC->ShowTelemetry()) return Finish(TEXT("road telemetry"));
+							FScreenshotRequest::RequestScreenshot(TEXT("CountyRoadTelemetry"),true,true);
+						}
+						if (++Pass==4 || Short) { Phase=5; Time=0.; }
 						else Phase=0;
 					}
 				}

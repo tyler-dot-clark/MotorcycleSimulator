@@ -77,11 +77,16 @@ if ($status -ne 0 -or (Get-Item $log).LastWriteTime -lt $started -or
     throw "County verification failed. See $log"
 }
 if (!$rendered -and !$ClassicDynamics) {
-    foreach ($marker in 'CountyContact stations=\d+ .*failures=0','Road18 steps=\d+ failures=0','Steering18 samples=\d+ failures=0') {
+    foreach ($marker in 'CountyContact stations=\d+ .*failures=0','Road18 steps=\d+ failures=0','Road18 verticalSweep60mph .*unloaded=0','Steering18 samples=\d+ failures=0') {
         $hit = Select-String -LiteralPath $log -Pattern "LogTemp: .*$marker"
         if (!$hit) { throw "Missing road dynamics evidence for $marker" }
         $hit.Line
     }
+}
+if ($Short -and !$ClassicDynamics) {
+    $frames=Get-ChildItem (Join-Path $root 'Saved\Screenshots\WindowsEditor\CountyRoadTelemetry*.png') |
+        Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 }
+    if (!$frames) { throw 'Missing post-profile road telemetry capture' }
 }
 if ($Quality -eq 'Performance') {
     if ($results -match 'County (root shade|clear sky panorama|Showcase detail)') { throw "Unexpected enhanced assets on Performance" }
