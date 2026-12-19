@@ -37,7 +37,7 @@ struct FEngineVoiceFeed
 	std::atomic<int32> Buffers{0};
 
 	void Send(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume, bool bCut = false,
-		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f)
+		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f)
 	{
 		auto Pack = [](float Value, float Maximum)
 		{
@@ -47,8 +47,10 @@ struct FEngineVoiceFeed
 		const uint64 Level = Pack(Volume * 1000.f, 1000.f);
 		// The low five bits of the cut count preserve a short cut that begins and ends
 		// between mixer buffers. Multiple missed cuts coalesce, never queue a burst.
-		// Unused bits 29–31 and 43–47 carry gear and lever state in the same snapshot.
-		Command.store(Speed | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
+		// RPM needs 15 bits. Carry motion with the same gear and lever snapshot
+		// so a shift cannot observe a stale speed. Ignore sub-centimetre/s jitter.
+		const bool bMoving = !(FMath::Abs(RoadMps) < .01f);
+		Command.store(Speed | (uint64(bMoving) << 15) | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
 			| (uint64(FMath::Clamp(Gear,0,6)) << 29) | (Pack(Clutch * 31.f,31.f) << 43)
 			| (Pack(1000.f + Load * 1000.f, 2000.f) << 32) | (Level << 48)
 			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), std::memory_order_relaxed);
@@ -112,6 +114,9 @@ namespace EngineVoice
 
 		FGenerator(TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> InFeed, float InRate)
 			: Feed(InFeed), Rate(FMath::Max(InRate, 8000.f)),
+#if WITH_EDITOR
+			V2(Rate),
+#endif
 			Chest(Rate, 73.f, .016f), Pipe(Rate, 163.f, .008f), Header(Rate, 262.f, .0045f),
 			Intake(Rate, 420.f, .0028f), SnarlMode(Rate, 710.f, .0017f),
 			Bark(Rate, 1390.f, .00125f), Tick(Rate, 2610.f, .0011f),
@@ -122,18 +127,19 @@ namespace EngineVoice
 		virtual int32 OnGenerateAudio(float* Out, int32 Count) override
 		{
 			const uint64 Cmd = Feed->Command.load(std::memory_order_relaxed);
-			const float NewRpm = float(Cmd & 65535);
+			const float NewRpm = float(Cmd & 0x7fff);
 			const float NewThrottle = .001f * float((Cmd >> 16) & 1023);
 			const auto Phase = EVoicePhase((Cmd >> 26) & 7);
 			Playback.Select(Phase);
-			const float NewLoad = .001f * float((Cmd >> 32) & 65535) - 1.f;
+			// Bits 43–47 are lever position, outside the 11-bit signed-load encoding.
+			const float NewLoad = .001f * float((Cmd >> 32) & 0x7ff) - 1.f;
 			const float Volume = .001f * float((Cmd >> 48) & 1023);
 			const bool bCut = ((Cmd >> 58) & 1) != 0;
 			const uint32 Serial = uint32(Cmd >> 59);
 #if WITH_EDITOR
 			if (Feed->bAudioV2)
 				V2.BeginBlock(Feed->VoiceMix.load(std::memory_order_relaxed), int32((Cmd >> 29)&7),
-					float((Cmd >> 43)&31)/31.f, Phase == EVoicePhase::Running && Volume > 0.f);
+					float((Cmd >> 43)&31)/31.f, Phase == EVoicePhase::Running && Volume > 0.f, (Cmd & (1ull << 15)) != 0);
 #endif
 			if (!bSilent && Volume > 0.f && Serial != LastCut && NewRpm > 8500.f)
 			{
@@ -264,8 +270,7 @@ namespace EngineVoice
 #if WITH_EDITOR
 				if (Feed->bAudioV2)
 					Dry = V2.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running,
-						bSkip, Body, Growl * Bite, Mechanical + .014f * Edge * Rev,
-						(.31f * Snarl + .61f * Crack + .56f * Edge + .76f * Rasp) * Snap, Stroke);
+						bSkip, Body, Growl * Bite, Mechanical + .014f * Edge * Rev, Stroke);
 				else if (!Feed->Bank.Loops.IsEmpty())
 					Dry = Player.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running && !bSkip);
 #endif
@@ -289,7 +294,7 @@ Audio::EAudioMixerStreamDataFormat::Type UEnginePulseWave::GetGeneratedPCMDataFo
 }
 
 void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
-	bool bCut, uint32 CutSerial, int32 Gear, float Clutch)
+	bool bCut, uint32 CutSerial, int32 Gear, float Clutch, float RoadMps)
 {
 	if (!Wave)
 	{
@@ -314,14 +319,14 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Wave->bLooping = true;
 		Wave->bCanProcessAsync = true;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch);
+		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps);
 		Player = UGameplayStatics::SpawnSound2D(this, Wave);
 		return;
 	}
 #if WITH_EDITOR
 	if (Wave->Feed->bAudioV2) Wave->Feed->SetAudioV2(FAudioV2Settings::Get());
 #endif
-	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch);
+	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps);
 }
 
 int32 UEngineVoice::RenderCount() const

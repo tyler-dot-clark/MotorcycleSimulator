@@ -42,7 +42,7 @@ static bool CompareAudioV2()
 
 	// Short, deliberately synthetic commands isolate each setting. Compare the
 	// same deterministic voice twice with exactly one gain changed. No export.
-	auto Probe = [&](const FAudioV2Settings& Tuning, bool bOriginal)
+	auto Probe = [&](const FAudioV2Settings& Tuning, bool bOriginal, float RoadMps = 0.f, bool bControls = true)
 	{
 		TArray<float> Out;
 		Out.SetNumUninitialized(60 * Block);
@@ -54,7 +54,8 @@ static bool CompareAudioV2()
 			const bool bDrive = Frame < 24;
 			const bool bShift = Frame >= 43 && Frame < 51;
 			Feed->Send(3600.f, bDrive ? .72f : 0.f, bDrive ? .5f : bShift ? 0.f : -.17f,
-				EVoicePhase::Running, .65f, false, 0, Frame < 46 ? 2 : 3, bShift ? 1.f : 0.f);
+				EVoicePhase::Running, .65f, false, 0, bControls && Frame >= 46 ? 3 : 2,
+				bControls && bShift ? 1.f : 0.f, Frame < 54 ? RoadMps : 0.f);
 			Voice.OnGenerateAudio(Out.GetData() + Frame * Block, Block);
 		}
 		return Out;
@@ -67,6 +68,34 @@ static bool CompareAudioV2()
 		return false;
 	}
 	const TArray<float> Standard = Probe(Defaults, false);
+	FAudioV2Settings Quiet = Defaults, Loud = Defaults;
+	Quiet.Events = 0.f;
+	Loud.Events = 2.f;
+	const TArray<float> NoEvents = Probe(Quiet, false);
+	// A lever movement must never alter the decoded engine load. Include
+	// a stop after rolling to catch any queued clicks or replayed tails.
+	if (NoEvents != Probe(Defaults, false, 0.f, false)) return false;
+	for (float RoadMps : {-.3f, .05f, 13.4f, 30.f})
+		if (Probe(Loud, false, RoadMps) != NoEvents) return false;
+	float ClickPeak = 0.f;
+	for (int32 I = 0; I < Standard.Num(); ++I)
+		ClickPeak = FMath::Max(ClickPeak, FMath::Abs(Standard[I] - NoEvents[I]));
+	if (!(ClickPeak > .001f && ClickPeak < .051f)) return false;
+	FAudioV2Player::FVoiceFilter Filter(Rate);
+	auto ResponseDb = [&](float Hz)
+	{
+		double Power = 0.;
+		for (int32 I = 0; I < Rate/5; ++I)
+		{
+			const float Sample = Filter.Step(FMath::Sin(2.f * UE_PI * Hz * I / Rate));
+			if (I >= Rate/10) Power += double(Sample) * Sample;
+		}
+		return 10. * FMath::LogX(10., Power * 20. / Rate);
+	};
+	const double Bass = ResponseDb(100.f), Mid = ResponseDb(420.f), High = ResponseDb(600.f);
+	UE_LOG(LogTemp,Display,TEXT("EngineVoice V2 movingSilent=4 loadIsolated=1 stoppedEventPeak=%.5f depthDb100=%.2f depthDb420=%.2f depthDb600=%.2f"),
+		ClickPeak, Bass, Mid, High);
+	if (!(Bass > -.5 && Bass < .1 && Mid < -10. && High < -16.)) return false;
 	FAudioV2Settings Maximal = Defaults;
 	for (const auto& Channel : AudioV2Menu::Channels)
 	{
@@ -121,8 +150,8 @@ static bool CompareAudioV2()
 		Speed = Bike.Step(Speed, Rider, Buttons);
 		Speed = Bike.Step(Speed, Rider);
 		const float Load = FMath::Clamp(float(S.ClutchNm / 68.), -1.f, 1.f);
-		A->Send(float(S.Rpm), Gas, Load, PhaseOf(S), .65f, S.bCut, S.CutSerial, S.Gear, Lever);
-		B->Send(float(S.Rpm), Gas, Load, PhaseOf(S), .65f, S.bCut, S.CutSerial, S.Gear, Lever);
+		A->Send(float(S.Rpm), Gas, Load, PhaseOf(S), .65f, S.bCut, S.CutSerial, S.Gear, Lever, float(Speed));
+		B->Send(float(S.Rpm), Gas, Load, PhaseOf(S), .65f, S.bCut, S.CutSerial, S.Gear, Lever, float(Speed));
 		Current.OnGenerateAudio(Left, Block);
 		Candidate.OnGenerateAudio(Right, Block);
 		PeakRpm = FMath::Max(PeakRpm, S.Rpm);

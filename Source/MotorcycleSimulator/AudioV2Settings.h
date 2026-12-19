@@ -30,7 +30,7 @@ namespace AudioV2Menu
 		{TEXT("intake"),TEXT("Intake growl"),TEXT("Set the growl as the throttle opens."),&FAudioV2Settings::Intake},
 		{TEXT("mechanical"),TEXT("Mechanical detail"),TEXT("Adjust the higher engine harmonics."),&FAudioV2Settings::Mechanical},
 		{TEXT("overrun"),TEXT("Engine braking"),TEXT("Adjust the engine tone when you roll off in gear."),&FAudioV2Settings::Overrun},
-		{TEXT("events"),TEXT("Mechanical events"),TEXT("Set the level of brief mechanical sounds."),&FAudioV2Settings::Events},
+		{TEXT("events"),TEXT("Mechanical events"),TEXT("Set shift and lever clicks while stopped."),&FAudioV2Settings::Events},
 		{TEXT("recordings"),TEXT("Recording blend"),TEXT("Adjust the recorded layer where available."),&FAudioV2Settings::Recordings}
 	};
 	inline constexpr int32 ResetRow=UE_ARRAY_COUNT(Channels)+1;

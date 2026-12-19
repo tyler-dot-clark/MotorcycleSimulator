@@ -9,6 +9,33 @@ namespace EngineVoice
 	// history belong to one generator. No disk or game-thread reads in Mix.
 	struct FAudioV2Player
 	{
+		// State-variable filter. Constant Butterworth low pass for exhaust
+		// depth and a narrow tracking cut for the synthetic eighth harmonic.
+		struct FVoiceFilter
+		{
+			float A1, A2, A3, S1 = 0.f, S2 = 0.f;
+			explicit FVoiceFilter(float Rate) { Tune(Rate, 220.f, 1.41421356f); }
+			void Tune(float Rate, float Hz, float InverseQ)
+			{
+				const float G = FMath::Tan(UE_PI * Hz / Rate);
+				A1 = 1.f / (1.f + G * (G + InverseQ));
+				A2 = G * A1;
+				A3 = G * A2;
+			}
+			float Step(float Input, bool bBand = false)
+			{
+				const float Delta = Input - S2;
+				const float Band = A1 * S1 + A2 * Delta;
+				const float Low = S2 + A2 * S1 + A3 * Delta;
+				S1 = 2.f * Band - S1;
+				S2 = 2.f * Low - S2;
+				return bBand ? Band : Low;
+			}
+		};
+		FVoiceFilter RecordedDepth, BodyDepth, Whine;
+		static constexpr float InverseWhineQ = 1.f / 5.f;
+		explicit FAudioV2Player(float Rate) : RecordedDepth(Rate), BodyDepth(Rate), Whine(Rate) {}
+
 		struct FCursor
 		{
 			double Frame = 0.;
@@ -19,7 +46,8 @@ namespace EngineVoice
 		float Wet = 0.f, Blend = 0.f, Pump = 1.f;
 		float BodyDC = 0.f, Bass = 0.f;
 		int32 NextUpdate = 0, PreviousGear = -1;
-		bool bPulled = false;
+		bool bPulled = false, bMoving = false;
+		float EventGain = 1.f;
 		double Shift = -1., Lever = -1.;
 
 		static uint64 Encode(const FAudioV2Settings& Settings)
@@ -34,7 +62,7 @@ namespace EngineVoice
 			return Bits;
 		}
 
-		void BeginBlock(uint64 Bits, int32 Gear, float Clutch, bool bRunning)
+		void BeginBlock(uint64 Bits, int32 Gear, float Clutch, bool bRunning, bool bInMotion)
 		{
 			for (int32 I = UE_ARRAY_COUNT(AudioV2Menu::Channels)-1; I >= 0; --I)
 			{
@@ -42,6 +70,7 @@ namespace EngineVoice
 				Bits >>= 8;
 			}
 			Goal.bEnabled = Bits != 0;
+			bMoving = bInMotion;
 			if (!bRunning || !Goal.bEnabled)
 			{
 				PreviousGear = -1;
@@ -51,11 +80,11 @@ namespace EngineVoice
 			if (PreviousGear < 0) bPulled = Clutch > .5f;
 			else
 			{
-				if (Gear != PreviousGear && Shift < 0.) Shift = 0.;
+				if (!bMoving && Gear != PreviousGear && Shift < 0.) Shift = 0.;
 				if (Clutch > .7f) bPulled = true;
 				if (bPulled && Clutch < .28f)
 				{
-					if (Lever < 0.) Lever = 0.;
+					if (!bMoving && Lever < 0.) Lever = 0.;
 					bPulled = false;
 				}
 			}
@@ -101,7 +130,7 @@ namespace EngineVoice
 		}
 
 		float Mix(const FPreviewBank& Bank, float Dry, float Rpm, float Gas, float Load, float Rate,
-			bool bRunning, bool bCut, float Body, float Intake, float Mechanical, float Snap, float Stroke)
+			bool bRunning, bool bCut, float Body, float Intake, float Mechanical, float Stroke)
 		{
 			const float Slew = 85.f/Rate;
 			Wet += ((Goal.bEnabled ? 1.f : 0.f) - Wet) * Slew;
@@ -114,6 +143,9 @@ namespace EngineVoice
 			if (--NextUpdate <= 0)
 			{
 				TargetWeights(Bank, Rpm, Gas, Load);
+				// Eight cycles per two revolutions. Track shaft speed, even
+				// during a clutch pull, with coefficients updated at 1 kHz.
+				Whine.Tune(Rate, FMath::Max(100.f, Rpm / 15.f), InverseWhineQ);
 				NextUpdate = FMath::Max(1,int32(Rate*.001f));
 			}
 			const double Step = 48000. / Rate;
@@ -141,20 +173,31 @@ namespace EngineVoice
 			Blend = Sum * Level * Window * Wet;
 			BodyDC += (Body - BodyDC) * (146.f/Rate);
 			Bass += (Body - BodyDC - Bass) * (1160.f/Rate);
-			const float Events = .44f * OneShot(Bank.Shift.Samples,Shift,Step) + .17f * OneShot(Bank.Lever.Samples,Lever,Step);
-			if (Wet == 0.f || (Window == 0.f && Events == 0.f)) return Dry;
+			const float LowTape = RecordedDepth.Step(Tape);
+			const float LowBody = BodyDepth.Step(Bass);
+			// Consume edges even while rolling. Fade any stationary tail over
+			// 4 ms as we pull away, then discard it so it cannot return at a stop.
+			EventGain = FMath::Clamp(EventGain + (bMoving ? -250.f : 250.f) / Rate, 0.f, 1.f);
+			if (EventGain == 0.f) Shift = Lever = -1.;
+			const float Events = EventGain * (.070f * OneShot(Bank.Shift.Samples,Shift,Step)
+				+ .026f * OneShot(Bank.Lever.Samples,Lever,Step));
+			if (Wet == 0.f || (Window == 0.f && Events == 0.f))
+			{
+				Whine.S1 = Whine.S2 = 0.f;
+				return Dry;
+			}
 
 			// Preserve the base synth's continuously evolving phase and dynamics.
 			// Shape its bands independently, then mix measured pulses before the final rider volume.
-			const float Depth = (.36f + .64f*Current.Exhaust);
+			const float Recorded = .10f * Tape + (.26f + .64f * Current.Exhaust) * LowTape;
 			const float Upper = FMath::SmoothStep(4700.f,8650.f,Rpm);
 			const float Tuned = Dry * (1.f - .54f * FMath::Min(1.f,Sum * Level))
-				+ (.31f * Current.Exhaust - .215f) * Bass + (.079f + .04f*Upper) * Stroke
+				+ (.31f * Current.Exhaust - .215f) * LowBody + (.079f + .04f*Upper) * Stroke
 				+ (.44f * Current.Intake - .38f - .15f*Upper) * Intake
 				+ (1.65f * Current.Mechanical - 1.f) * Mechanical
-				+ (.65f * Current.Events - .66f) * Snap
-				+ Tape * Level * Depth * (1.f + .23f * Upper);
-			const float Mix = Tuned * (1.f + Brake * (.68f*Current.Overrun - .58f));
+				+ Recorded * Level * (1.f + .23f * Upper);
+			const float Cut = .80f * FMath::SmoothStep(3300.f,4800.f,Rpm) * InverseWhineQ;
+			const float Mix = (Tuned - Cut * Whine.Step(Tuned,true)) * (1.f + Brake * (.68f*Current.Overrun - .58f));
 			const float Joint = FMath::Lerp(Dry,Mix,Window) + Events * Current.Events;
 			// Unity through the usual range. Round off exceptional layered peaks.
 			const float Excess = FMath::Max(0.f,FMath::Abs(Joint)-.73f);

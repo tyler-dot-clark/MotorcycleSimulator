@@ -1,5 +1,13 @@
 # Development log
 
+## Local Audio V2 · exhaust and shifting follow-up
+
+Reduced pitched content in the depth control, separated the event slider from combustion transients and reduced stationary shift and lever gains by about 16 dB. Moving shifts and releases no longer start either recording. Corrected a shared voice decoder bug that allowed five lever bits to inflate the load during clutch pulls. No simulation or saved mix changes.
+
+Build.bat MotorcycleSimulatorEditor Win64 Development -WaitMutex succeeded in 10 actions and four more after a second listening pass. Existing MSVC version and Fab dependency warnings. Tools/VerifyManual.ps1 -Rate 60 -AudioV2 -CompareSession with fresh local banks passed both times. The default path also passed. Each reported 1858 samples over two cycles with zero losses. Linux SDK unavailable. Prior automation WAVs and private startup WAV retained their hashes.
+
+The final 48 kHz generator check compared events at 200% with events muted. Audio was sample-identical at −0.3, 0.05, 13.4 and 30 m/s including return to rest. Stationary default event peak difference 0.02972. Lever isolation, bypass, ignition, 20-loop coverage, six controls and limiter checks passed. The depth filter measured −0.18 dB at 100 Hz, −11.55 at 420 and −17.51 at 600. Listened to the prior mix and both revisions. The first still had an audible rising tone. After adding a tracking cut, 100 ms measurements of the eighth harmonic at 8.9, 9.9 and 12.5 s were about 11, 12 and 14 dB below the prior V2 render. These are offline measurements at default settings. Live speaker and rider evaluation, full regression and packaging not run. Local only.
+
 ## Local MT-07 Audio V2 · full-range listening preview
 
 Separate Development Editor preview on the local listening branch. Original launchers, package, wind removal, simulation inputs and dynamics retained. The private bank uses seven pull loops, six overrun loops, six unloaded loops, one light-drive approximation and two isolated mechanical events. Retained the original startup, idle and shutdown. Replaced two noisy upper overrun candidates during audition. After listening to the first 18-loop render, added low unloaded and higher overrun material and refined light-drive sensitivity and high-RPM balance. RPM, load and timbre are provisional. Steady notes can repeat, and high-RPM overrun near the limiter relies on synthesis.

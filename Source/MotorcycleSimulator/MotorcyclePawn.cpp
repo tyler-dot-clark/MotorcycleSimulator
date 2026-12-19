@@ -346,7 +346,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 			Gain*=Mix.Master*Mix.Motor;
 		}
 		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial,
-			Gear, Controls.bValid ? Controls.Clutch : 0.f);
+			Gear, Controls.bValid ? Controls.Clutch : 0.f, Ride->GetSignedSpeedKmh() / 3.6f);
 	}
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
