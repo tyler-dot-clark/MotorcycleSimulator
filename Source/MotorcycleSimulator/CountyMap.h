@@ -54,6 +54,7 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FAtlasVerification;
 	friend struct FAtlasAudit;
+	friend struct FAtlasEndurance;
 	friend struct FAtlasRejectTest;
 #endif
 	void SetTarget(FVector2D M,double Scale);

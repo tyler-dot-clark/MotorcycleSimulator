@@ -1,8 +1,8 @@
 # MotorcycleSimulator · project status
 
-**Current sprint** — Sprint 22 · Flint County from Above. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
+**Current sprint** — Sprint 22.1 · Overnight reliability and atlas quality. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
-**Baseline** — The local headlight refinement at 632e131 is protected by `codex/pre-sprint22`. The [aerial map](COUNTY_ATLAS.md) and travel implementation are at a1414b9.
+**Baseline** — Recovery branch `codex/pre-sprint22-1` holds the last Sprint 22 build at 755a526. Sprint 22.1 stays local, including its revised atlas artwork.
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 

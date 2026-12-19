@@ -1,12 +1,11 @@
-# Flint County from Above
+# Sprint 22.1 · Overnight reliability and atlas quality
 
-[Project status](PROJECT_STATUS.md) assigns Sprint 22. [Earlier plans](SPRINT_HISTORY.md) preserve the lighting and player session work. Recovery branch `codex/pre-sprint22` points at 632e131, including the local lamp refinements.
+[Project status](PROJECT_STATUS.md) assigns this pass. [Sprint 22](SPRINT_HISTORY.md) remains the geographic and riding baseline. Recovery branch `codex/pre-sprint22-1` holds 755a526. All changes stay local by director instruction.
 
 ## Acceptance
 
-1. Render a north-up, full-screen aerial view of the actual county. Inspect the forest, bridge, apron, ridge shadows, water and fields. Keep crisp roads, legible scale, heading and a simplified riding minimap. Verify registration with overlays off and on.
-2. Support Xbox, keyboard and mouse pan, zoom, focus, postcard, deliberate confirmation and cancellation. Freeze motion and progress, preserve emergency stop and require neutral inputs on return. Remove store routing everywhere. Keep manual Home and recovery.
-3. Validate all six bays and ride out of each. Reject unsupported and obstructed requests. Preserve engine safety and the 25 m discovery rule across travel, recovery and restart.
-4. Exercise the [atlas tests](COUNTY_ATLAS.md) and Full regression. Review 900p and 1080p captures, pan timing, first open, memory, the 60 FPS ride target, offline pak inventory, private startup audio and native launch.
-
-See [measured results and remaining rider checks](DEVELOPMENT_LOG.md). No changes to motorcycle dynamics, traffic, geography or lighting are in scope.
+1. Reproduce or clear each review finding. Require the [24-view sweep](COUNTY_ATLAS.md) at 900p and 1080p to reach full available imagery with zero stationary requests, uploads and evictions, within the existing memory budget.
+2. Exercise held controls through direct and paused map entry, focus flush, reconnect, remapping, confirmation and arrival. Obstruct a confirmed trip, check state and navigation, then complete a retry. Verify temporary discovery write failure and subsequent recovery.
+3. Compare rendered views of six destinations, four crossings, overview, slopes, fields, confirmations, minimap and arrival. Preserve the survey, motorcycle model, bindings, lighting, audio and graphics settings.
+4. Measure at least 30 real minutes of mixed navigation and riding at 1080p High with at least 100 arrivals and recoveries. Compare the 60 FPS riding objective with the profile baseline.
+5. Run Full on final source, package and repeat Atlas and Travel at both resolutions. Check player controls, lights, local audio, shortcuts and title entry. Leave the game closed with local evidence and [remaining checks](KNOWN_ISSUES.md).

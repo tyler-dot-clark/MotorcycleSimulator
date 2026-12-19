@@ -4,6 +4,8 @@ Use [VerifyRegression](REGRESSION.md) for tier selection and per-run JSON. The [
 
 ## Flint County
 
+Run the [Sprint 22.1 quality probes](COUNTY_ATLAS.md#quality-probes) on changes to atlas demand or session lifetime. VerifyAtlas now includes release checks through Back, Pause, remaps, focus flush, reconnect, and held controls through travel. Require a blocked UI departure to preserve pose, engine and progress, clear pan and zoom, visibly reject, and allow a later valid trip. Require the prior discovery snapshot to remain readable during a denied write, then contain both credits after retry. The fixture's one retry warning is intentional. Inspect other warnings separately.
+
 Use the [atlas and travel protocol](COUNTY_ATLAS.md) for overlay registration, six protected arrivals and discovery persistence. Check the diagram and store directions are absent from the map, signs and HUD.
 
 ### Player session and lights

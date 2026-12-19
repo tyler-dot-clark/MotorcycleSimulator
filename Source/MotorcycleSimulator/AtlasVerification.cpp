@@ -14,6 +14,7 @@
 #include "Slate/SceneViewport.h"
 #include "UnrealClient.h"
 #include "AtlasAudit.h"
+#include "AtlasEndurance.h"
 #include "AtlasReleaseTest.h"
 #include "AtlasRejectTest.h"
 
@@ -31,6 +32,8 @@ struct FAtlasVerification
 	FTransform Original;
 	bool bDone=false,bPassed=true;
 	FAtlasAudit Audit;
+	FAtlasEndurance Endurance;
+	const bool bEndurance=FParse::Param(FCommandLine::Get(),TEXT("AtlasEndurance"));
 	FAtlasReleaseTest ReleaseTest;
 	FAtlasRejectTest RejectTest;
 	const bool bAudit=FParse::Param(FCommandLine::Get(),TEXT("AtlasAudit"));
@@ -179,6 +182,13 @@ struct FAtlasVerification
 			Wait=.5f;
 			break;
 		case 2:
+			if (bEndurance)
+			{
+				Wait=0.f;
+				if (!Endurance.Tick(*PC,*Bike)) return;
+				Check(Endurance.bPassed,TEXT("endurance"));
+				return Finish();
+			}
 			if (bAudit)
 			{
 				Wait=0.f;

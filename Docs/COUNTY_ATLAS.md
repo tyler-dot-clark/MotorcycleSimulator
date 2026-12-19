@@ -28,7 +28,9 @@ The square spans 12,288 m centered at the origin. The 1,536 px overview is a fal
 
 The 770 m riding inset uses the complete 2 m/px grid up to 385 display pixels wide, then the 1 m/px grid. At 1080p it samples 385 source pixels across 336 display pixels. Request visible tiles before a 128 m margin in every direction. Roads and icons retain the same projection. After a jump, the overview can show briefly while the local tiles load. Verify at least one source pixel per display pixel in the settled starting and arrival views at 900p and 1080p.
 
-FCountyImagery reads the catalog on setup. Four worker jobs at most read and decompress JPEG data. Poll accepts at most two uploads per call. The 54 texture entries hold the overview, six previews and up to 47 reusable tile textures. The nominal decoded pixel surfaces total about 124 MiB before transient staging, driver overhead or copies. This bound is separate from the entire game's measured working set. Parents draw first and visible tiles have priority over a one-tile margin. A rapid change of scale can briefly show a coarser image.
+FCountyImagery reads the catalog on setup. It selects one finest available source per visible cell, deduplicates shared ancestors and admits those sources first. Already resident parents can cover missing detail without scheduling fresh work. Only after visible cells resolve can a one-tile margin consume spare slots. If a very large viewport alone would need more than 47 unique tiles, it backs down a whole level until the view fits. This rule is separate from the sharp riding inset.
+
+Four worker jobs at most read and decompress JPEGs. Poll accepts at most two uploads per call. The 54 texture entries hold the overview, six previews and up to 47 reusable tile textures. Their nominal resident BGRA surfaces total at most 123.45 MiB, excluding staging, driver overhead and copies. A fast pan can temporarily show lower detail. Water, parcel variation and porous canopy shadows are baked offline from world coordinates. The selected pin's name has a dark contrast backing.
 
 ## Rebuild
 
@@ -48,6 +50,25 @@ For a fresh full bake run `.\Tools\BakeCountyAtlas.ps1` without switches. The fi
 [CountyDestinations.cpp](../Source/MotorcycleSimulator/CountyDestinations.cpp) assigns a stable ID to each bay. The order is Valley Store (AB), Fire Tower (JD), Canoe Landing (KL), Old Mill (LA), Milltown (WH) and Lookout Dam (SJ). Resolve from the frontage frame and stripe spacing. Validate the apron, grade, wheel supports, motorcycle corners and a blocking sweep all the way out. If the bay fails, stay on the map with the old pose intact. No lane fallback.
 
 The map supplies an ID. The pawn owns recovery, engine state, kill priority, pending jumps, camera and reset count. Travel starts stationary in neutral and never awards visit credit. Leave the lot and ride at least 25 m on a road to earn discovery. Continue to use Saved/County/Visited-v1.txt.
+
+A rejected departure discards pan, zoom and drag state before returning control to the map. The ride release gate includes held mapped buttons on entry to Map or Pause. Reconnection observes the initial poll without dispatching its presses. Loss of focus clears navigation while preserving unreleased ride controls. Kill and explicit ignition rearm still take priority.
+
+Discovery merges prior disk credit with the live set. Windows writes a temporary sibling and replaces the existing file only after a successful write. Failure leaves the snapshot pending. A ride tick retries after one second, including when parked. Further credits coalesce. There is one last attempt on map destruction. A persistent storage failure or forced shutdown can still lose unsaved progress.
+
+## Quality probes
+
+Run these separately from Full on a built Development Editor. Every invocation creates a disposable directory under `Saved/Automation/QA221`. Use a fresh optional `-Name` to label a run.
+
+```powershell
+.\Tools\VerifyAtlasQuality.ps1 -Audit
+.\Tools\VerifyAtlasQuality.ps1 -Audit -HD
+.\Tools\VerifyAtlasQuality.ps1 -Endurance -Quick
+.\Tools\VerifyAtlasQuality.ps1 -Endurance
+```
+
+The audit fixes the camera at six card, six parking, six intermediate, four crossing, overview and confirmation views. Inspect 24 new screenshots. Each view must reach its target, drain the queue and stay complete with no new reads, evictions or uploads during a one-second sample. Hits and misses count lookups including repeated polls. Requests count new jobs, decodes count accepted JPEG results. Completion measures the first observed ready resources, excluding display latency. The one-time view changes and capture stalls make this unsuitable for FPS comparisons.
+
+The quick pilot covers seven trips and one short climb. The full soak alternates direct map openings, button cycling, mixed stick, keyboard and trigger navigation, confirmed travel, recovery, kill, rearm, cranking and 105-second Copper Gap rides. It uses real wall time, muted mixer and the profile driver's analog throttle and steering law. It repositions at the climb start. The total must reach 1,800 seconds, at least 100 verified arrivals and matching recoveries. FPS uses all frame intervals. Slow 1% FPS is the reciprocal of the mean of the longest 1% of intervals. Thread and GPU counters can lag. RHI texture categories and nominal atlas storage overlap and should not be summed. No timed screenshot readbacks.
 
 ## Regression
 

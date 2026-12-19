@@ -47,7 +47,11 @@ foreach($test in $passes){
     }else{
         $platform=if($Windows){'Windows'}else{'WindowsEditor'}
         $files=Get-ChildItem "$save\Screenshots\$platform\Atlas22*.png"|Where-Object LastWriteTime -gt $start
-        foreach($name in 'Overview','Card','Confirm','Raw','Medium','MediumRaw','Bridge','Lot','Arrival','Minimap','Ride'){
+        foreach($marker in 'AtlasRelease checks=\d+ passed=1','AtlasTest rejected frozen=1 keys=0','AtlasTest retry checks=\d+ passed=1'){
+            if(!($lines -match $marker)){throw "Missing $marker in $log"}
+        }
+        if(!($files.Name -match '^Atlas221Rejected\d+\.png$')){throw "Missing rejected trip capture under $save"}
+        foreach($name in 'Overview','Card','Confirm','Raw','Medium','MediumRaw','Bridge','Lot','Departure','Arrival','Minimap','Ride'){
             if(!($files.Name -match "^Atlas22$name\d+\.png$")){throw "Missing $name capture under $save"}
         }
     }
