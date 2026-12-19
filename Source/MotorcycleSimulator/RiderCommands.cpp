@@ -51,7 +51,7 @@ FRiderCommands FRiderBuffer::Accept(FRiderCommands Sample, double Now, bool bNeu
 		(!Count || (Now >= FirstTime && Now - FirstTime <= Timeout));
 	for (float V : { Sample.Throttle, Sample.FrontBrake, Sample.RearBrake, Sample.Clutch })
 		bOk &= V >= 0.f && V <= 1.f;
-	for (float V : { Sample.Steer, Sample.LookPitch, Sample.LookYaw }) bOk &= V >= -1.f && V <= 1.f;
+	for (float V : { Sample.Steer, Sample.LookPitch, Sample.LookYaw, Sample.RiderShift }) bOk &= V >= -1.f && V <= 1.f;
 	if (!bOk)
 	{
 		++Rejected;

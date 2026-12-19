@@ -105,6 +105,7 @@ void APracticeHUD::DrawHUD()
 	}
 	DrawText(FString::FromInt(Ride.GetDisplaySpeedMph()), White, 40*S, 28*S, GEngine->GetLargeFont(), SpeedScale*S);
 	Label(TEXT("mph"), 100, 49, White);
+	if (Ride.GetSignedSpeedKmh() < -.01f) Label(TEXT("BACK"), 100, 32, Amber, .82f);
 	if (Ride.IsMT07())
 	{
 		Label(Ride.IsManual() ? TEXT("MT-07   /   MANUAL") : TEXT("MT-07   /   ASSIST"), 145, 34, Mint, .88f);
@@ -141,18 +142,20 @@ void APracticeHUD::DrawHUD()
 		// Keep short tire warnings clear of the road, clutch prompts and map.
 		const auto Warning = [&](const FWheelEnd& End, const TCHAR* Name, float X)
 		{
-			if (!End.bContact || (!End.bLocked && !End.bSpinning)) return;
+			const bool bLift = Ride.UsesCoupled() && !End.bContact && End.GapM > .005;
+			if (!bLift && (!End.bContact || (!End.bLocked && !End.bSpinning))) return;
 			const FLinearColor Ink = End.bLocked ? Coral : Amber;
 			DrawRect(Dark,X*S,24*S,122*S,33*S);
 			DrawRect(Ink,X*S,24*S,122*S,3*S);
-			Label(FString::Printf(TEXT("%s  %s"),Name, End.bLocked ? TEXT("LOCK") : TEXT("SPIN")),X+13,33,Ink,.96f);
+			const TCHAR* State = bLift ? TEXT("LIFT") : End.bLocked ? TEXT("LOCK") : TEXT("SPIN");
+			Label(FString::Printf(TEXT("%s  %s"),Name,State),X+13,33,Ink,.96f);
 		};
 		if (Width >= 850 && Ride.IsFallen())
 		{
 			const float Left = Width*.5f-125;
 			DrawRect(Dark,Left*S,24*S,250*S,45*S);
 			DrawRect(Coral,Left*S,24*S,250*S,3*S);
-			Label(TEXT("BIKE DOWN"),Left+16,38,Coral);
+			Label(Wheels.bPitchFall ? TEXT("PITCH LIMIT") : TEXT("BIKE DOWN"),Left+16,38,Coral);
 			Label(TEXT("R   Recover"),Left+147,38,White);
 		}
 		else if (Width >= 800 && !Ride.IsBlocked() && !Ride.IsFallen())
@@ -254,17 +257,25 @@ void APracticeHUD::DrawHUD()
 			RailAngle(TEXT("Lean"),51,Ride.GetLeanDegrees(),55.,Amber);
 			Label(FString::Printf(TEXT("Roll   %+.1f°/s"),FMath::RadiansToDegrees(State.RollRate)),X+14,Top+70,White,.9f);
 			Label(FString::Printf(TEXT("Yaw   %+.1f°/s"),FMath::RadiansToDegrees(State.YawRate)),X+128,Top+70,White,.9f);
-			Label(FString::Printf(TEXT("Side speed    %+.1f mph"),State.SideMps*3.6*RideUnits::MphPerKmh),X+14,Top+89,White,.9f);
-			DrawRect(Rail,(X+14)*S,(Top+109)*S,216*S,S);
+			if (Ride.UsesCoupled())
+			{
+				Label(FString::Printf(TEXT("Pitch   %+.1f°"),FMath::RadiansToDegrees(Wheels.PitchRad)),X+14,Top+89,White,.9f);
+				const TCHAR* Direction = Wheels.RiderShift > 0. ? TEXT("Fwd") : TEXT("Back");
+				Label(FMath::Abs(Wheels.RiderShift) < .005 ? FString(TEXT("Rider centered")) :
+					FString::Printf(TEXT("Rider  %s %.0f%%"),Direction,100.*FMath::Abs(Wheels.RiderShift)),X+128,Top+89,Mint,.85f);
+			}
+			const float SideRow = Ride.UsesCoupled() ? 108.f : 89.f;
+			Label(FString::Printf(TEXT("Side speed    %+.1f mph"),State.SideMps*3.6*RideUnits::MphPerKmh),X+14,Top+SideRow,White,.9f);
+			DrawRect(Rail,(X+14)*S,(Top+SideRow+19)*S,216*S,S);
 			const auto Moment = [&](const TCHAR* Name, float Row, double Nm)
 			{
 				Label(Name,X+14,Top+Row,Pale,.86f);
 				Label(FString::Printf(TEXT("%+.1f lb-ft"),Nm*.737562),X+140,Top+Row,White,.9f);
 			};
-			Moment(TEXT("Rider steering"),116,State.RiderNm);
-			Moment(TEXT("Steering assist"),136,State.AssistNm);
-			Moment(TEXT("Roll support"),156,State.SupportNm);
-			if (bRoad) Moment(TEXT("Trail torque"),176,State.TrailNm);
+			Moment(TEXT("Rider steering"),SideRow+24,State.RiderNm);
+			Moment(TEXT("Steering assist"),SideRow+41,State.AssistNm);
+			Moment(TEXT("Roll support"),SideRow+58,State.SupportNm);
+			if (bRoad) Moment(TEXT("Trail torque"),SideRow+75,State.TrailNm);
 		}
 	}
 
@@ -311,11 +322,15 @@ void APracticeHUD::DrawHUD()
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
 		Label(Hint,X,Y+76,White,.95f);
 		const bool bExplain = !Rider->HasUsbClutch() && Rider->ShowClutchHint() && !bHolding;
+		const bool bRapid = Rider->IsRapidReleaseHeld() && Input.bValid && !Ride.IsBlocked() && !Ride.IsFallen();
 		const TCHAR* Cue = Ride.IsFallen() ? TEXT("Release controls before reset") :
 			Rider->HasUsbClutch() ? TEXT("USB clutch    /    Lever control") :
 			bHolding ? TEXT("X HELD    /    Let go to resume") :
-			bExplain ? TEXT("Hold X as you release C") : TEXT("T   Light throttle    X   Pause release");
-		Label(Cue,X,Y+99,Ride.IsFallen() || bHolding || bExplain ? Amber : Pale,.86f);
+			bRapid ? TEXT("Z HELD    /    Rapid release") :
+			bExplain ? TEXT("Hold X as you release C") :
+			Ride.UsesCoupled() && Input.Clutch > 0.f ? TEXT("Release C    X Pause    Z Rapid") :
+			TEXT("T   Light throttle    X   Pause release");
+		Label(Cue,X,Y+99,Ride.IsFallen() || bHolding || bRapid || bExplain ? Amber : Pale,.86f);
 	}
 
 	FString Prompt = TEXT("01   Right turn");
@@ -425,6 +440,7 @@ void APracticeHUD::DrawHUD()
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);
 			Label(TEXT("RIDE DATA"), 40, 207, Mint);
+			if (Ride.UsesCoupled()) Label(TEXT("U Forward   J Back"), 137, 208, White, .8f);
 			Label(Ride.UsesBalance() ?
 				FString::Printf(TEXT("Bars   %+.2f°     Lean   %+.1f°"),FMath::RadiansToDegrees(Ride.Balance().BarRad),Ride.GetLeanDegrees()) :
 				FString::Printf(TEXT("Bars     %+.2f     Lean   %+.1f°"), Ride.GetAppliedSteer(), Ride.GetLeanDegrees()), 40, 231, White);

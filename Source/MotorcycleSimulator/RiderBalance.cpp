@@ -91,12 +91,13 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 	const double Lean = FMath::DegreesToRadians(double(Setup.LeanDeg));
 	// Keep the rider's request independent of short-lived changes in load or slip.
 	const double Front = Spare(W.Front), Rear = Spare(W.Rear);
-	const double FrontStatic = Mass*G*P.FrontFraction, RearStatic = Mass*G-FrontStatic;
+	const double Fraction = W.bCoupled ? W.FrontShare : P.FrontFraction;
+	const double FrontStatic = Mass*G*Fraction, RearStatic = Mass*G-FrontStatic;
 	const double Limit = FMath::Min(Lean,FMath::Atan(.80*P.Grip));
 	S.TargetRollRad = FMath::Clamp(FMath::Lerp(WalkingLean,Lean*S.Intent,Blend),-Limit,Limit);
 	S.RiderNm = Setup.TorqueNm*S.Intent*(1.-2.*Blend);
-	const double A = (1.-P.FrontFraction)*WheelDynamics::WheelbaseM;
-	const double B = P.FrontFraction*WheelDynamics::WheelbaseM;
+	const double A = (1.-Fraction)*WheelDynamics::WheelbaseM;
+	const double B = Fraction*WheelDynamics::WheelbaseM;
 	const double H = P.HeightM;
 	const double RollInertia = Mass*(H*H+.19);
 	const double RearThreshold = Rear/(Setup.Cornering*RearStatic);
@@ -151,7 +152,14 @@ void FRiderBalance::Step(double V, double Mass, const FWheelSettings& P, FWheelS
 		const double SideAccel = Ay - V*S.YawRate;
 		S.SideMps += Dt*SideAccel;
 		S.YawRate += Dt*(A*W.Front.LateralN - B*W.Rear.LateralN)/(.50*Mass);
-		if (V < .05 && bGround) S.SideMps = S.YawRate = 0.;
+		if (V < .05 && bGround)
+		{
+			// Low-speed backing uses the steered wheel constraint. Keep the
+			// forward slip-angle controller out of its unstable reverse region.
+			S.SideMps = 0.;
+			S.YawRate = V<0. && W.Front.bContact && W.Rear.bContact ?
+				V*FMath::Tan(S.BarRad)/WheelDynamics::WheelbaseM : 0.;
+		}
 
 		// Artificial balance at walking speed and partial sideslip compensation on road.
 		// A measured angle has no road-speed target lean or steering torque assistance.

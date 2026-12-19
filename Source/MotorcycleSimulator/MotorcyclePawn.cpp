@@ -270,9 +270,11 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	{
 		// Cosmetic inspection angles, relative to the upright collision body.
 		static const FVector Eyes[] = {{125, 275, 18}, {265, -165, 17}, {-260, 195, 35}};
-		const FVector Eye = Eyes[ViewIndex - 1];
+		// Track the center of the bike during a lift, keeping the road in view.
+		const double Raise = Ride->Wheels().bCoupled ? .65*(Bike->GetRelativeLocation().Z + OriginHeight) : 0.;
+		const FVector Eye = Eyes[ViewIndex - 1] + FVector(0.,0.,Raise);
 		Helmet->SetFieldOfView(58.f);
-		Helmet->SetRelativeLocationAndRotation(Eye, (FVector(0, 0, -32) - Eye).Rotation());
+		Helmet->SetRelativeLocationAndRotation(Eye, (FVector(0, 0, Raise-32.) - Eye).Rotation());
 		return;
 	}
 	Helmet->SetFieldOfView(HorizontalFOV);
@@ -284,7 +286,17 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	const double Pitch = Ride->UsesWheels() ? Bike->GetRelativeRotation().Pitch : 0.;
 	const double Heave = Ride->UsesWheels() ? Bike->GetRelativeLocation().Z + OriginHeight : 0.;
 	const double SeatZ = Heave + EyeForward * FMath::Sin(FMath::DegreesToRadians(Pitch));
-	Helmet->SetRelativeLocationAndRotation(
-		FVector(EyeForward, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - OriginHeight + .65*SeatZ),
-		FRotator(ViewPitch + HeadPitch + .42*Pitch, HeadYaw, Roll * RollFraction));
+	FVector Eye(EyeForward, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - OriginHeight + .65*SeatZ);
+	if (Ride->Wheels().bCoupled)
+	{
+		// Follow the complete positional arc on lift and landing. Stabilize the gaze
+		// separately so the bars cannot swing through a partially attached camera.
+		// The head has less fore/aft reach than the simulated weight shift.
+		const double Shift = Ride->Wheels().RiderShift;
+		const double Reach = FMath::Clamp(EyeForward + 10.*Shift, -65., 0.);
+		const double Crouch = FMath::Min(3.*FMath::Max(Shift,0.), double(EyeHeight)-115.);
+		const FVector LocalEye(Reach, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - Crouch);
+		Eye = Bike->GetRelativeLocation() + FRotator(Pitch,0.,0.).RotateVector(LocalEye);
+	}
+	Helmet->SetRelativeLocationAndRotation(Eye, FRotator(ViewPitch + HeadPitch + .42*Pitch, HeadYaw, Roll * RollFraction));
 }

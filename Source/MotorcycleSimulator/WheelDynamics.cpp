@@ -10,12 +10,15 @@ namespace WheelDynamics
 	constexpr double PeakSlip = .10;
 	constexpr double MinSpeed = 1.5;
 
-	static double GripFactor(double LastSlip, double Slide)
+	static double GripFactor(double LastSlip, double Slide, bool Signed)
 	{
 		// Evaluate breakaway on the previous step to preserve a monotone
 		// implicit solve. Ease towards sliding friction after the peak.
 		const double Peak = Slide < 0. ? PeakSlip : .19;
-		const double T = FMath::Clamp((FMath::Abs(LastSlip)-Peak)/(.50-Peak),0.,1.);
+		// In the coupled model a locked tire reaches sliding grip at -100%.
+		// For positive wheelspin allow a broader transition to +120%.
+		const double Sliding = Signed ? (LastSlip>0. ? 1.20 : 1.) : .50;
+		const double T = FMath::Clamp((FMath::Abs(LastSlip)-Peak)/(Sliding-Peak),0.,1.);
 		return 1. - (Slide < 0. ? .15 : 1.-Slide)*T*T*(3.-2.*T);
 	}
 
@@ -56,11 +59,14 @@ namespace WheelDynamics
 	{
 		double Radius, Inertia, Momentum, MaxImpulse, Slope, TotalImpulse;
 		bool bProgressive;
+		double BrakeLimit = 0.;
+		bool bSigned = false;
 
-		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference, double Slide)
-			: Radius(R), Inertia(I), Momentum(End.Omega * I - Dt * BrakeNm),
-			MaxImpulse(Dt * Mu * End.SurfaceGrip * End.LoadN * GripFactor(End.Slip,Slide)),
-			Slope(MaxImpulse / (PeakSlip * Reference)), TotalImpulse(MaxImpulse), bProgressive(Slide>=0.) {}
+		FTire(const FWheelEnd& End, double R, double I, double BrakeNm, double Mu, double Reference, double Slide, bool Signed)
+			: Radius(R), Inertia(I), Momentum(End.Omega * I - (Signed ? 0. : Dt * BrakeNm)),
+			MaxImpulse(Dt * Mu * End.SurfaceGrip * End.LoadN * GripFactor(Signed ? End.PatchSlip : End.Slip,Slide,Signed)),
+			Slope(MaxImpulse / (PeakSlip * Reference)), TotalImpulse(MaxImpulse), bProgressive(Slide>=0.),
+			BrakeLimit(Dt*BrakeNm), bSigned(Signed) {}
 
 		// Solve both linear pieces at end-of-step slip. Past 70% of
 		// available force the slope drops to one quarter before saturation.
@@ -89,12 +95,21 @@ namespace WheelDynamics
 		FSpin Solve(double Speed, double Drive = 0., double Reflected = 0.) const
 		{
 			const double I = Inertia + Reflected;
-			const double H = Momentum + Drive;
+			double H = Momentum + Drive;
+			if (bSigned && BrakeLimit>0.)
+			{
+				// Find the brake impulse needed for zero angular velocity,
+				// then saturate in either direction. A brake cannot drive.
+				const double Locked = Traction(-Speed,0.);
+				const double Stop = H-Radius*Locked;
+				if (FMath::Abs(Stop)<=BrakeLimit) return {0.,Locked};
+				H -= FMath::Sign(Stop)*BrakeLimit;
+			}
 			const double Free = Slope * (Radius * H - Speed * I) / (I + Slope * Radius * Radius);
 			const double Impulse = bProgressive ? Traction(Radius*H/I-Speed,Radius*Radius/I) :
 				FMath::Clamp(Free, -MaxImpulse, MaxImpulse);
 			const double Omega = (H - Radius * Impulse) / I;
-			if (Omega > 0.) return {Omega, Impulse};
+			if (bSigned || Omega > 0.) return {Omega, Impulse};
 			// Static brake consumes only the torque needed to stop rotation.
 			return {0., bProgressive ? Traction(-Speed,0.) : -FMath::Min(MaxImpulse, Slope * Speed)};
 		}
@@ -107,20 +122,44 @@ namespace WheelDynamics
 		double Reaction = 0.;
 	};
 
+	// At rest each brake can supply any impulse inside its torque range.
+	// Intersect the two ranges with the friction limits and chassis balance.
+	// This also catches the last few mm/s without a permanent hill hold.
+	static bool Rest(const FTire& Front, const FTire& Rear, double Need, double Drive, FResult& Result)
+	{
+		const double F0=Front.Momentum/Front.Radius, R0=(Rear.Momentum+Drive)/Rear.Radius;
+		const double F=Front.BrakeLimit/Front.Radius, R=Rear.BrakeLimit/Rear.Radius;
+		const double Low=FMath::Max(FMath::Max(-Front.MaxImpulse,F0-F),Need-FMath::Min(Rear.MaxImpulse,R0+R));
+		const double High=FMath::Min(FMath::Min(Front.MaxImpulse,F0+F),Need-FMath::Max(-Rear.MaxImpulse,R0-R));
+		if (Low>High) return false;
+		const double FrontShare=FMath::Clamp(.5*Need,Low,High);
+		Result.Front={0.,FrontShare};
+		Result.Rear={0.,Need-FrontShare};
+		return true;
+	}
+
 	static double FinishEnd(FWheelEnd& End, const FTire& Tire, const FSpin& Spin, double Speed,
 		double Reference, double BrakeNm, double Drive, double& BrakeWork, double& TireLoss)
 	{
 		const double UsedBrake = FMath::Clamp((End.Omega - Spin.Omega)*Tire.Inertia
-			+ Drive - Tire.Radius*Spin.Impulse, 0., BrakeNm*Dt);
+			+ Drive - Tire.Radius*Spin.Impulse, Tire.bSigned ? -BrakeNm*Dt : 0., BrakeNm*Dt);
 		const double Rotation = .5 * (End.Omega + Spin.Omega);
-		BrakeWork += UsedBrake * Rotation;
+		BrakeWork += FMath::Max(0.,UsedBrake * Rotation);
 		End.Angle = FMath::Fmod(End.Angle + Dt * Rotation, 2. * UE_DOUBLE_PI);
 		End.Omega = Spin.Omega;
 		End.LongN = Spin.Impulse / Dt;
 		const double Delta = Tire.Radius * End.Omega - Speed;
 		End.Slip = End.bContact ? Delta / Reference : 0.;
 		TireLoss += Spin.Impulse * Delta;
-		End.bLocked = End.bContact && Speed > .7 && End.Omega < .05;
+		End.bLocked = End.bContact && FMath::Abs(Speed) > .7 && FMath::Abs(End.Omega) < .05;
+		if (Tire.bSigned)
+		{
+			// Finite tread relaxation delays breakaway and recovery. Only the
+			// friction envelope has memory. Force always opposes current slip.
+			const double Gain=1.-FMath::Exp(-Dt*FMath::Max(4.,FMath::Abs(Speed))/.38);
+			End.PatchSlip=End.bContact && (Speed!=0. || End.Omega!=0.) ?
+				FMath::Lerp(End.PatchSlip,FMath::Clamp(End.Slip,-1.,1.20),Gain) : 0.;
+		}
 		End.bSpinning = End.Slip > PeakSlip && Delta > .5;
 		const double Budget = Tire.TotalImpulse / Dt;
 		End.BudgetN = Budget;
@@ -145,7 +184,13 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	W.bRoadModel = bRoadModel;
 	if (bRoadModel)
 	{
-		RoadSuspension::Step(W,P,Contact,Mass,V);
+		if (bCoupled)
+		{
+			W.bCoupled=true;
+			RoadSuspension::StepCoupled(W,P,Contact,Mass,V,Settings.RiderKg,Input.bValid ? Input.RiderShift : 0.);
+			if (W.bPitchFall) { Balance.State.bFallen=true; return 0.; }
+		}
+		else RoadSuspension::Step(W,P,Contact,Mass,V);
 		// Replace baseline rolling resistance with a load-dependent term.
 		const double Rolling = W.Front.LoadN*(1.+2.*(1.-W.Front.SurfaceGrip))
 			+ W.Rear.LoadN*(1.+2.*(1.-W.Rear.SurfaceGrip));
@@ -155,10 +200,10 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	// A 1.5 m/s slip denominator left a compliant equilibrium on a hill
 	// even at a locked rear wheel. Resolve rolling slip closer to rest.
 	// Lateral slip and camber keep the walking-speed reference.
-	const double Ref = FMath::Max(bRoadModel ? .10 : MinSpeed, V);
+	const double Ref = FMath::Max(bRoadModel ? .10 : MinSpeed, FMath::Abs(V));
 	const double Slide = bRoadModel ? P.Breakaway : -1.;
-	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref,Slide);
-	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref,Slide);
+	FTire Front(W.Front, FrontRadiusM, P.FrontInertia, S.FrontNm, P.Grip, Ref,Slide,bCoupled);
+	FTire Rear(W.Rear, MT07::RadiusM, P.RearInertia, S.RearNm, P.Grip, Ref,Slide,bCoupled);
 	if (bUseBalance && V > 0.)
 	{
 		const auto& B = Balance.State;
@@ -180,18 +225,26 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 		const double Q = S.Ratio * (bDrive ? MT07::Efficiency : 1./MT07::Efficiency);
 		const FSpin Locked = Rear.Solve(Speed, Q * J * FreeOmega, Q * J * S.Ratio);
 		const double Required = J * (FreeOmega - S.Ratio * Locked.Omega);
-		Result.ClutchImpulse = FMath::Clamp(Required, -Capacity, Capacity);
+		Result.ClutchImpulse = FMath::Clamp(Required, -Capacity, bCoupled ? FMath::Min(Capacity,J*FreeOmega) : Capacity);
 		Result.Reaction = Result.ClutchImpulse * Q;
-		Result.Rear = FMath::Abs(Required) <= Capacity ? Locked : Rear.Solve(Speed, Result.Reaction);
+		Result.Rear = Result.ClutchImpulse == Required ? Locked : Rear.Solve(Speed, Result.Reaction);
 		return Result;
 	};
 
 	// Both tire impulses decrease monotonically with road speed. Bracket the
 	// chassis momentum balance using the combined grip and practice limits.
-	const double FreeV = V - Dt * S.RoadForceN / Mass;
+	const double Grade = bCoupled ? Mass*Gravity*Contact.SlopeSin : 0.;
+	const double DragStep = bCoupled ? Dt*S.RoadForceN/Mass : 0.;
+	const double FreeV = V - Dt * (bCoupled ? Grade : S.RoadForceN) / Mass;
 	const double Range = (Front.MaxImpulse + Rear.MaxImpulse) / Mass;
-	double Low = FMath::Clamp(FreeV - Range, 0., Limit);
-	double High = FMath::Clamp(FreeV + Range, 0., Limit);
+	// Rolling resistance and drag oppose either direction without reversing it.
+	const auto Resist = [DragStep](double Raw)
+	{
+		return FMath::Sign(Raw)*FMath::Max(0.,FMath::Abs(Raw)-DragStep);
+	};
+	const double Minimum = bCoupled ? -Settings.SpeedLimit : 0.;
+	double Low = FMath::Clamp(Resist(FreeV - Range), Minimum, Limit);
+	double High = FMath::Clamp(Resist(FreeV + Range), Minimum, Limit);
 	// A stopped bike can balance clutch drag against the front brake at zero
 	// slip. Limit the reaction by brake capacity and by both contact patches.
 	const double StaticClutch = FMath::Min(Capacity, FreeOmega * J);
@@ -202,22 +255,29 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 	// reaction while the machine is stopped. Do not assist a forward launch.
 	const double GradeResistance = bRoadModel ? Dt*Mass*Gravity*FMath::Max(0.,Contact.SlopeSin) : 0.;
 	const double FrontHold = FMath::Max(0.,Push-GradeResistance);
-	const bool bHold = V == 0. && W.Front.Omega == 0. && W.Rear.Omega == 0. &&
+	bool bHold = V == 0. && W.Front.Omega == 0. && W.Rear.Omega == 0. &&
 		Push <= Rear.MaxImpulse && FrontHold <= Front.MaxImpulse && FrontHold * Front.Radius <= Dt*S.FrontNm;
+	FResult Held{{0.,-FrontHold},{0.,Push},StaticClutch,StaticDrive};
+	if (bCoupled)
+	{
+		bHold = FMath::Abs(V)<.03 && W.Front.bContact && W.Rear.bContact &&
+			Rest(Front,Rear,-Mass*FreeV,StaticDrive,Held);
+		if (bParked && V==0.) { Held={}; bHold=true; }
+	}
 	if (bHold) High = Low = 0.;
 	for (int32 I=0; I<26 && High-Low>1.e-10; ++I)
 	{
 		const double Mid = .5 * (Low+High);
 		const auto Trial = Solve(Mid);
-		if ((Mid-FreeV)*Mass < Trial.Front.Impulse + Trial.Rear.Impulse) Low = Mid;
+		if (Mid < Resist(FreeV+(Trial.Front.Impulse+Trial.Rear.Impulse)/Mass)) Low = Mid;
 		else High = Mid;
 	}
-	double Next = High < 1.e-7 ? 0. : .5 * (Low+High);
-	FResult Result = bHold ? FResult{{0.,-FrontHold},{0.,Push},StaticClutch,StaticDrive} : Solve(Next);
+	double Next = FMath::Abs(High)<1.e-7 ? 0. : .5 * (Low+High);
+	FResult Result = bHold ? Held : Solve(Next);
 	// On a descent one stopped wheel can arrest the bike while its partner
 	// still rolls. Include the free wheel's angular momentum in the impulse
 	// needed at the braked contact. Never apply torque to an open brake.
-	if (bRoadModel && Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
+	if (!bCoupled && bRoadModel && Contact.SlopeSin<0. && V>0. && Next<.03 && !Capacity && FreeV>0. &&
 		W.Front.bContact && W.Rear.bContact && (!Result.Front.Omega || !Result.Rear.Omega))
 	{
 		const double F=FMath::Min(-Front.Momentum/Front.Radius,Front.MaxImpulse);
@@ -248,7 +308,14 @@ double FManualDrive::SolveWheels(double V, double FreeOmega, double Limit, const
 			Result.Rear.Impulse=-Need*R/(F+R);
 		}
 	}
-	const double Raw = FreeV + (Result.Front.Impulse + Result.Rear.Impulse) / Mass;
+	const double Raw = Resist(FreeV + (Result.Front.Impulse + Result.Rear.Impulse) / Mass);
+	if (bCoupled)
+	{
+		S.RoadForceN = Grade + FMath::Sign(Next)*S.RoadForceN;
+		W.LimitForceN = bHold ? 0. : Mass*FMath::Max(0.,Raw-Limit)/Dt;
+		W.SpinTorqueNm=(Front.Inertia*(Result.Front.Omega-W.Front.Omega) +
+			Rear.Inertia*(Result.Rear.Omega-W.Rear.Omega))/Dt;
+	}
 	S.LimitJ = Raw > Limit ? .5 * Mass * (Raw*Raw - Limit*Limit) : 0.;
 	S.ClutchNm = Result.ClutchImpulse / Dt;
 	S.Omega = FMath::Max(0., FreeOmega - Result.ClutchImpulse/J);

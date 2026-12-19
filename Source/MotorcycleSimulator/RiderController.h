@@ -38,6 +38,7 @@ public:
 	bool UsbLost() const;
 	bool HasUsbClutch() const;
 	bool IsHoldingClutchRelease() const { return bHoldRelease; }
+	bool IsRapidReleaseHeld() const { return bRapidHeld; }
 	bool ShowClutchHint() const { return ClutchHintSeconds > 0.f; }
 	virtual void FlushPressedKeys() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
@@ -87,8 +88,10 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="Rider|Input", meta=(ClampMin="0.08", ClampMax="4"))
 	float ClutchReleaseSeconds = 1.2f;
+	static constexpr float RapidReleaseSeconds = .08f;
 	float KeyPull = 0.f;
 	bool bHoldRelease = false;
+	bool bRapidHeld = false;
 	float ClutchHintSeconds = 0.f;
 
 	// Full-stroke digital brake times. Each end keeps its own pressure.

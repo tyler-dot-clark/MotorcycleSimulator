@@ -13,6 +13,7 @@ UAssistedRide::UAssistedRide()
 	Manual.bUseWheels = bManual && FParse::Param(FCommandLine::Get(), TEXT("WheelRide"));
 	Manual.bUseBalance = UsesWheels() && FParse::Param(FCommandLine::Get(), TEXT("BalanceRide"));
 	Manual.bRoadModel = UsesBalance() && County::Enabled() && !FParse::Param(FCommandLine::Get(), TEXT("ClassicDynamics"));
+	Manual.bCoupled = UsesRoadModel() && !FParse::Param(FCommandLine::Get(), TEXT("Road18"));
 	if (bManual) Manual.ResetOff();
 	if (bMT07)
 	{
@@ -152,7 +153,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			? Steering.Step(Commands.bSteeringValid ? Commands.Steer : 0.f, Speed, TurnRadius, YawLimit)
 			: Commands.Steer * FMath::Min(double(Speed) / TurnRadius, YawLimit);
 		const double Yaw = FMath::RadiansToDegrees(Step * YawRate);
-		if (Speed > 0.f)
+		if (Speed != 0.f)
 		{
 			const FVector From = Bike->GetActorLocation();
 			const FRotator Heading = Bike->GetActorRotation();

@@ -23,6 +23,7 @@ if /I "%~1"=="county" (
     if /I "%~2"=="Performance" set "QUALITY=-CountyPerformance"
     if /I "%~2"=="Showcase" set "QUALITY=-CountyShowcase -CountyDaylight"
     if /I "%~2"=="Ride" set "QUALITY=-CountyShowcase"
+    if /I "%~2"=="Road18" set "QUALITY=-CountyShowcase -Road18"
     if /I "%~2"=="ClassicDynamics" set "QUALITY=-CountyShowcase -ClassicDynamics"
     if /I "%~2"=="Golden" set "QUALITY=-CountyShowcase -GoldenHour"
     set MODE=-ManualRide -WheelRide -BalanceRide -County -noraytracing -ExecCmds="%DETAIL%,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0"

@@ -34,6 +34,7 @@ struct FWheelEnd
 	EWheelSurface Surface = EWheelSurface::Asphalt;
 	double SurfaceGrip = 1., GapM = 0., RoadOffsetM = 0.;
 	double RoadZ = 0., VerticalMps = 0., BodyZ = 0.;
+	double PatchSlip = 0.; // relaxed longitudinal slip for friction recovery
 };
 
 struct FWheelState
@@ -41,6 +42,10 @@ struct FWheelState
 	FWheelEnd Front, Rear;
 	double AccelMps2 = 0., YawRate = 0., TireLossJ = 0.;
 	bool bRoadModel = false, bInitialized = false;
+	bool bCoupled = false, bPitchFall = false;
+	double PitchRad = 0., PitchRate = 0., HeaveM = 0., HeaveRate = 0.;
+	double RiderShift = 0., FrontShare = 0., SpinTorqueNm = 0.;
+	double BracedAccel = 0., TorsoM = 0., LimitForceN = 0.;
 };
 
 namespace WheelDynamics

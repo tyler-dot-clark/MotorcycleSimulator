@@ -16,6 +16,7 @@ struct FRiderCommands
 	bool bSteeringValid = false; // Distinguish a normal release from a lost or gated input.
 	float LookYaw = 0.f;
 	float LookPitch = 0.f;
+	float RiderShift = 0.f; // Fore/aft intent, -1 rearward, +1 forward. Independent of helmet look.
 	bool bReset = false;
 	double SampleTimeSeconds = 0.0;
 };

@@ -1249,20 +1249,36 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		const double Rear = Wheels->Rear.CompressionM-RearPatch;
 		const double PitchLimit = Wheels->bRoadModel ? 14. : 4.5;
 		const double HeightLimit = Wheels->bRoadModel ? 30. : 4.;
-		const double Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rear-Front, WheelDynamics::WheelbaseM)), -PitchLimit, PitchLimit);
-		const double Heave = FMath::Clamp(-50.*(Front+Rear), -HeightLimit, HeightLimit);
+		const double Pitch = Wheels->bCoupled ? FMath::RadiansToDegrees(Wheels->PitchRad) :
+			FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rear-Front, WheelDynamics::WheelbaseM)), -PitchLimit, PitchLimit);
 		const FQuat Body = FRotator(Pitch, 0., LeanDegrees).Quaternion();
-		SetRelativeLocationAndRotation(RestOrigin + FVector(0.,0.,Heave), Body);
 
 		// Place hubs on their sampled patches plus lift by sliding along the fork and rotating
 		// the swingarm around its pin. Up is the ground normal in chassis coordinates.
 		const FVector Up = Body.UnrotateVector(FVector::UpVector);
 		const FVector ForkUp = Bars.UnrotateVector(Up);
 		const double FrontZ = TreadHeight(ForkUp.Y, FrontRadius, 6.) + 100.*FrontPatch;
-		ForkSlider->SetRelativeLocation(Axis*((FrontZ-Heave-Up.Dot(FrontHub))/Up.Dot(Axis)));
+		const double RearZ = TreadHeight(Up.Y, RearRadius, 9.) + 100.*RearPatch;
+		double Heave = FMath::Clamp(-50.*(Front+Rear), -HeightLimit, HeightLimit);
+		double Forward = 0.;
+		if (Wheels->bCoupled)
+		{
+			// The model describes motion at ground level. Recover the midpoint from both
+			// ends, allowing for the rounded tires' changing vertical radius in a bank.
+			// Rotate about the loaded hub on lift so the planted tire stays under the bike.
+			Heave = .5*(FrontZ + RearZ - Up.Dot(FrontHub+RearHub))
+				- 50.*(Wheels->Front.CompressionM+Wheels->Rear.CompressionM);
+			const FVector& Hub = Pitch >= 0. ? RearHub : FrontHub;
+			Forward = Hub.X-Body.RotateVector(Hub).X;
+		}
+		SetRelativeLocationAndRotation(RestOrigin + FVector(Forward,0.,Heave), Body);
+
+		// Near a pitch/roll fall the fork can lie almost parallel to the pavement.
+		// Bound the cosmetic slider stroke instead of extending through the triple clamp.
+		const double Slide = (FrontZ-Heave-Up.Dot(FrontHub))/FMath::Max(.1,Up.Dot(Axis));
+		ForkSlider->SetRelativeLocation(Axis*(Wheels->bCoupled ? FMath::Clamp(Slide,-12.,12.) : Slide));
 
 		const FVector Arm = RearHub-ArmPivot;
-		const double RearZ = TreadHeight(Up.Y, RearRadius, 9.) + 100.*RearPatch;
 		const double Radius = Arm.Size()*FMath::Sqrt(Up.X*Up.X+Up.Z*Up.Z);
 		const double ArmAngle = FMath::Atan2(Up.Dot(Arm), Up.X*Arm.Z-Up.Z*Arm.X)
 			- FMath::Asin(FMath::Clamp((RearZ-Heave-Up.Dot(ArmPivot))/Radius, -1., 1.));

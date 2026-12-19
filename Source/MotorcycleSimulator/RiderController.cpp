@@ -332,6 +332,7 @@ void ARiderController::RequireNeutral()
 	KeyPull = 0.f;
 	KeyFrontPressure = KeyRearPressure = 0.f;
 	bHoldRelease = false;
+	bRapidHeld = false;
 	ClutchHintSeconds = 0.f;
 	Throttle = 0.f;
 	Steer = 0.f;
@@ -367,6 +368,11 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 
 	Commands.Clutch = FMath::Clamp(Input->GetActionValue(ClutchAction).Get<float>(), 0.f, 1.f);
 	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
+	const bool bCoupled = Bike && Bike->GetRide().UsesCoupled();
+	const bool bForward = bCoupled && IsInputKeyDown(EKeys::U);
+	const bool bBack = bCoupled && IsInputKeyDown(EKeys::J);
+	Commands.RiderShift = float(bForward) - float(bBack);
+	bRapidHeld = bCoupled && !HasUsbClutch() && IsInputKeyDown(EKeys::Z);
 	if (Bike && Bike->GetRide().IsManual())
 	{
 		// Digital lever only. Calibrated hardware replaces this level below.
@@ -377,7 +383,10 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		if (Commands.Clutch > 0.f)
 			KeyPull = FMath::Min(1.f, KeyPull + LeverDt / ClutchPullSeconds);
 		else if (!bHoldingX)
-			KeyPull = FMath::Max(0.f, KeyPull - LeverDt / ClutchReleaseSeconds);
+		{
+			const float ReleaseTime = bRapidHeld ? RapidReleaseSeconds : ClutchReleaseSeconds;
+			KeyPull = FMath::Max(0.f, KeyPull - LeverDt / ReleaseTime);
+		}
 		Commands.Clutch = KeyPull;
 		if (IsInputKeyDown(EKeys::T)) Drive = FMath::Max(Drive, .25f);
 	}
@@ -399,6 +408,7 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 		Commands.bValid = Rig->Apply(Commands, Events, KeyMask | PadMask, FPlatformTime::Seconds());
 	}
 	const bool bNeutral = Drive == 0 && Front == 0 && Rear == 0 && Turn == 0 && Yaw == 0 && Pitch == 0 &&
+		!bForward && !bBack && !bRapidHeld &&
 		!bResetDown && Commands.Clutch == 0 && Commands.Throttle == 0 && Commands.Steer == 0 &&
 		Commands.FrontBrake == 0 && Commands.RearBrake == 0;
 	FRiderCommands Accepted = Events.Accept(Commands, FPlatformTime::Seconds(), bNeutral);

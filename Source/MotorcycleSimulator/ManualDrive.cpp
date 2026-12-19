@@ -70,7 +70,8 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	FManualState& S = State;
 	const FManualSettings& P = Settings;
 	if (bUseBalance && Balance.State.bFallen) return 0.;
-	if (!FMath::IsFinite(V) || V < 0.) { Recover(); return 0.; }
+	if (!FMath::IsFinite(V) || (!bCoupled && V < 0.)) { Recover(); return 0.; }
+	if (!FMath::IsFinite(Input.RiderShift)) return Step(V,FRiderCommands{},Events);
 	for (float Value : {Input.Throttle, Input.Clutch, Input.FrontBrake, Input.RearBrake})
 	{
 		if (!(Value >= 0.f && Value <= 1.f)) return Step(V, FRiderCommands{}, Events);
@@ -84,7 +85,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	else if (Input.Clutch >= Open) S.bNeedClutch = false;
 	for (ERiderEvent Event : Events)
 	{
-		Process(S, Input, Event, V, bUseWheels ? Wheels.Rear.Omega : 0., Open);
+		Process(S, Input, Event, FMath::Abs(V), bUseWheels ? FMath::Abs(Wheels.Rear.Omega) : 0., Open);
 		if (Event == ERiderEvent::Kill) break;
 	}
 	if (S.CrankSteps && S.Gear && Input.Clutch < Open) S.CrankSteps = 0;
@@ -122,8 +123,15 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	const bool bSupported = !bUseWheels || Contact.Front || Contact.Rear;
 	S.RoadForceN = (bSupported ? Mass * 9.81 * MT07::Rolling + M * (1. - U) * P.CoastDecel : 0.)
 		+ .5 * 1.225 * MT07::CdAreaM2 * V * V;
-	// Forward-only rider assist holds the bike at rest on descents until launch.
-	if (bUseWheels && bSupported && (V>0. || Contact.SlopeSin>0.))
+	// Coupled mode resolves gravity and signed drag inside the contact solve.
+	// A recovery must never send the unattended bike down a slope.
+	if (bCoupled)
+	{
+		if (!Input.bValid && V==0.) bParked=true;
+		else if (V!=0. || (Input.bValid && (Input.Clutch>0.f || S.Gear ||
+			Input.FrontBrake>0.f || Input.RearBrake>0.f))) bParked=false;
+	}
+	else if (bUseWheels && bSupported && (V>0. || Contact.SlopeSin>0.))
 		S.RoadForceN += Mass * 9.81 * Contact.SlopeSin;
 	const double FreeOmega = FMath::Max(0., S.Omega + Dt * (S.DriveNm + S.IdleNm + S.StarterNm - S.DragNm) / J);
 	const bool bConnect = S.Gear && !S.ShiftSteps && Input.bValid && S.bRunning && !bStarting && !S.bNeedClutch;
@@ -131,7 +139,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	const double Release = FMath::Clamp((P.BitePull - Input.Clutch) / (P.BitePull - P.FullPull), 0.f, 1.f);
 	S.CapacityNm = bConnect ? P.CapacityNm * Release * Release : 0.;
 
-	const double Limit = FMath::Min(V + Dt*P.AccelerationLimit, FMath::Max(double(P.SpeedLimit), V - Dt*P.AccelerationLimit));
+	const double Limit = FMath::Min(FMath::Max(0.,V) + Dt*P.AccelerationLimit, FMath::Max(double(P.SpeedLimit), V - Dt*P.AccelerationLimit));
 	const double Next = bUseWheels ? SolveWheels(V,FreeOmega,Limit,Input) : SolveIdeal(V,FreeOmega,Limit);
 	if (bUseBalance && Balance.State.bFallen)
 	{
@@ -139,7 +147,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 		State = {};
 		State.bRunning = false;
 		State.Omega = State.Rpm = 0.;
-		Wheels = {};
+		if (!Wheels.bPitchFall) Wheels = {};
 		return 0.;
 	}
 	S.Rpm = S.Omega * RpmPerRadSec;

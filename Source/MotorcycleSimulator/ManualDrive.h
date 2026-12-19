@@ -39,12 +39,14 @@ struct FManualDrive
 	bool bUseWheels = false;
 	bool bUseBalance = false;
 	bool bRoadModel = false;
+	bool bCoupled = false;
+	bool bParked = true;
 	FRiderBalance Balance;
 	FWheelSettings WheelSetup;
 	FWheelState Wheels;
 	FWheelContact Contact;
 
-	void Reset() { State = {}; Wheels = {}; Contact = {}; Balance.Reset(); }
+	void Reset() { State = {}; Wheels = {}; Contact = {}; Balance.Reset(); bParked = true; }
 	void ResetOff(bool bKilled = false);
 	void Recover();
 	// Road speed remains with the common movement owner. One fixed step, never a device poll.

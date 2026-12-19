@@ -42,6 +42,7 @@ public:
 	bool UsesWheels() const { return Manual.bUseWheels; }
 	bool UsesBalance() const { return Manual.bUseBalance; }
 	bool UsesRoadModel() const { return Manual.bRoadModel; }
+	bool UsesCoupled() const { return Manual.bCoupled; }
 	bool IsFallen() const { return UsesBalance() && Balance().bFallen; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
@@ -58,7 +59,8 @@ public:
 	void Reset(const FTransform& Start);
 	float Advance(float DeltaSeconds, const FRiderCommands& Input, FRiderBuffer* Events);
 
-	float GetSpeedKmh() const { return Speed * 3.6f; }
+	float GetSignedSpeedKmh() const { return Speed * 3.6f; }
+	float GetSpeedKmh() const { return FMath::Abs(GetSignedSpeedKmh()); }
 	int32 GetDisplaySpeedMph() const { return FMath::RoundToInt(GetSpeedKmh() * RideUnits::MphPerKmh); }
 	float GetLeanDegrees() const { return LeanDegrees; }
 	float GetAppliedSteer() const { return UsesBalance() ? float(FMath::RadiansToDegrees(Balance().BarRad)/35.) : bMT07 ? Steering.GetTravel() : Commands.Steer; }

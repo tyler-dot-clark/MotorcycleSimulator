@@ -82,4 +82,130 @@ namespace RoadSuspension
 		W.Rear.RoadOffsetM = Road.RearZ+Half*Road.SlopeSin;
 		W.bInitialized = true;
 	}
+
+	// Pitch is positive nose-up about the combined CG. Rotate the nominal
+	// ground point (X,-HeightM) about that CG. Its height derivative with
+	// respect to pitch is also the lever arm of the normal force.
+	struct FLeg
+	{
+		double X, StaticN, Spring, Damper, Droop;
+		double Offset, GroundRate;
+		bool bDeck;
+
+		double Arm(double Cos, double HSin) const { return X*Cos+HSin; }
+
+		double Support(double Travel, double Rate, double Rebound) const
+		{
+			if (!bDeck || Travel <= -Droop) return 0.;
+			// Massless contact cannot pull. Ramp into a progressive bump
+			// stop over the last 15 mm of nominal compression travel.
+			const double Bump = FMath::Max(0.,Travel-.050);
+			const double Force = StaticN+Spring*Travel+Damper*Rate*(Rate<0. ? Rebound : 1.);
+			return FMath::Clamp(Force+1.2e7*Bump*Bump,0.,12.*StaticN);
+		}
+
+		void Finish(FWheelEnd& End, double Body, double Velocity, double Center, double Rebound) const
+		{
+			const double Travel = Offset-Body;
+			const double Previous = End.CompressionM;
+			End.CompressionM = bDeck ? FMath::Clamp(Travel,-Droop,.065) : -Droop;
+			End.TravelRate = (End.CompressionM-Previous)/Dt;
+			End.GapM = FMath::Max(0.,-Droop-Travel);
+			End.LoadN = Support(Travel,GroundRate-Velocity,Rebound);
+			End.bContact = End.LoadN>0.;
+			End.VerticalMps = Velocity;
+			End.BodyZ = Center+Body;
+			End.RoadOffsetM = Offset;
+		}
+	};
+
+	void StepCoupled(FWheelState& W, const FWheelSettings& P, const FWheelContact& Road,
+		double Mass, double Speed, double RiderKg, double Shift)
+	{
+		constexpr double L = WheelDynamics::WheelbaseM;
+		const double Gravity = G*FMath::Sqrt(1.-FMath::Square(Road.SlopeSin));
+		const double H = P.HeightM;
+		// Provisional 0.50 m pitch radius of gyration. Shift the rider's
+		// share of mass ±24 cm over a finite time without changing preload.
+		const double Inertia = Mass*.50*.50;
+		W.bCoupled = true;
+		W.RiderShift += (FMath::Clamp(Shift,-1.,1.)-W.RiderShift)*(1.-FMath::Exp(-Dt/.18));
+		// A brief change in acceleration displaces the rider before bracing.
+		// The equilibrium is the requested posture even under steady drive.
+		W.BracedAccel += (W.AccelMps2-W.BracedAccel)*(1.-FMath::Exp(-Dt/.36));
+		const double OffsetM=FMath::Clamp(.019*(W.BracedAccel-W.AccelMps2),-.17,.17);
+		W.TorsoM += (OffsetM-W.TorsoM)*(1.-FMath::Exp(-Dt/.065));
+		const double RiderM=FMath::Clamp(.24*W.RiderShift+W.TorsoM,-.30,.30);
+		W.FrontShare = P.FrontFraction+RiderM*RiderKg/(L*Mass);
+
+		const double OffsetF = Road.FrontZ-Half*Road.SlopeSin;
+		const double OffsetR = Road.RearZ+Half*Road.SlopeSin;
+		if (!W.bInitialized)
+		{
+			W.HeaveRate = Speed*Road.SlopeSin;
+			W.HeaveM = .5*(OffsetF+OffsetR);
+			W.PitchRad = FMath::Atan((OffsetF-OffsetR)/L);
+			W.Front.RoadOffsetM = OffsetF;
+			W.Rear.RoadOffsetM = OffsetR;
+		}
+		else
+		{
+			// Follow acceleration along a constant grade. Only changes of
+			// slope and surface offsets should excite normal motion.
+			W.HeaveRate += Dt*W.AccelMps2*Road.SlopeSin;
+		}
+		// Interpolate both patch heights across the step. The CG stores
+		// deck-relative displacement and world vertical velocity so a
+		// change in grade excites heave even at constant road speed.
+		const double CenterRate = W.bInitialized
+			? (Road.CenterZ-.5*(W.Front.RoadZ-W.Front.RoadOffsetM+W.Rear.RoadZ-W.Rear.RoadOffsetM))/Dt
+			: W.HeaveRate;
+		const auto Leg = [&](const FWheelEnd& End, double X, double Fraction, double K, double Offset, bool Deck)
+		{
+			const double M = Mass*Fraction;
+			return FLeg{X,M*Gravity,K,2.*P.DampingRatio*FMath::Sqrt(K*M),FMath::Min(.065,M*Gravity/K),
+				Offset,CenterRate+(Offset-End.RoadOffsetM)/Dt,Deck};
+		};
+		const FLeg Front = Leg(W.Front,L*(1.-W.FrontShare),P.FrontFraction,P.FrontSpring,OffsetF,Road.Front);
+		const FLeg Rear = Leg(W.Rear,-L*W.FrontShare,1.-P.FrontFraction,P.RearSpring,OffsetR,Road.Rear);
+		const double Force = W.Front.LongN+W.Rear.LongN-W.LimitForceN;
+
+		// Symplectic Euler at 960 Hz for stiff end stops. Each end acts
+		// on the same two states. Longitudinal impulses and the reaction
+		// to spinning the wheels come from the last completed tire solve.
+		constexpr int32 Count = 8;
+		constexpr double Sub = Dt/Count;
+		for (int32 I=0; I<Count; ++I)
+		{
+			const double Sin = FMath::Sin(W.PitchRad), Cos = FMath::Cos(W.PitchRad);
+			const double Base = W.HeaveM+H*(1.-Cos);
+			const double ArmF = Front.Arm(Cos,H*Sin), ArmR = Rear.Arm(Cos,H*Sin);
+			const auto Normal = [&](const FLeg& A, double Arm)
+			{
+				const double Offset = A.Offset-(Count-I)*Sub*(A.GroundRate-CenterRate);
+				return A.Support(Offset-Base-A.X*Sin,A.GroundRate-W.HeaveRate-Arm*W.PitchRate,P.Rebound);
+			};
+			const double F = Normal(Front,ArmF), R = Normal(Rear,ArmR);
+			const double Moment = ArmF*F+ArmR*R+(H+W.HeaveM)*Force+W.SpinTorqueNm;
+			W.HeaveRate += Sub*((F+R)/Mass-Gravity);
+			W.PitchRate += Sub*Moment/Inertia;
+			W.HeaveM += Sub*(W.HeaveRate-CenterRate);
+			W.PitchRad += Sub*W.PitchRate;
+			if (W.PitchRad>50.*UE_DOUBLE_PI/180. || W.PitchRad< -40.*UE_DOUBLE_PI/180.)
+			{
+				W.bPitchFall = true;
+				break;
+			}
+		}
+
+		const double Sin = FMath::Sin(W.PitchRad), Cos = FMath::Cos(W.PitchRad);
+		const double Base = W.HeaveM+H*(1.-Cos);
+		Front.Finish(W.Front,Base+Front.X*Sin,W.HeaveRate+Front.Arm(Cos,H*Sin)*W.PitchRate,Road.CenterZ,P.Rebound);
+		Rear.Finish(W.Rear,Base+Rear.X*Sin,W.HeaveRate+Rear.Arm(Cos,H*Sin)*W.PitchRate,Road.CenterZ,P.Rebound);
+		W.Front.RoadZ = Road.CenterZ+Road.FrontZ;
+		W.Rear.RoadZ = Road.CenterZ+Road.RearZ;
+		Material(W.Front,P,Road.FrontSurface,Road.FrontGrip);
+		Material(W.Rear,P,Road.RearSurface,Road.RearGrip);
+		W.bInitialized = true;
+	}
 }
