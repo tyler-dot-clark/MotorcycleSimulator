@@ -14,11 +14,11 @@
 
 namespace
 {
-	constexpr int32 Rate=24000;
+	constexpr int32 AmbienceSampleRate=24000;
 	USoundWaveProcedural* Wave()
 	{
 		auto* Sound=NewObject<USoundWaveProcedural>();
-		Sound->SetSampleRate(Rate);
+		Sound->SetSampleRate(AmbienceSampleRate);
 		Sound->NumChannels=1;
 		Sound->Duration=INDEFINITELY_LOOPING_DURATION;
 		Sound->bProcedural=true;
@@ -32,9 +32,9 @@ namespace
 			TArray<int16> Samples;
 			FRandomStream Wind(271);
 			float Low=0,High=0;
-			for (int32 I=0;I<8*Rate;++I)
+			for (int32 I=0;I<8*AmbienceSampleRate;++I)
 			{
-				const float T=I/float(Rate),Noise=Wind.FRandRange(-1.f,1.f);
+				const float T=I/float(AmbienceSampleRate),Noise=Wind.FRandRange(-1.f,1.f);
 				Low+=.045f*(Noise-Low);
 				High+=.28f*(Noise-High);
 				Samples.Add(int16(4400.f*Low*(.8f+.19f*FMath::Sin(T*UE_PI*.5f))+
@@ -42,7 +42,7 @@ namespace
 			}
 			return Samples;
 		}();
-		if (Sound.GetAvailableAudioByteCount()<Rate) Sound.QueueAudio((const uint8*)Air.GetData(),Air.Num()*2);
+		if (Sound.GetAvailableAudioByteCount()<AmbienceSampleRate) Sound.QueueAudio((const uint8*)Air.GetData(),Air.Num()*2);
 	}
 }
 
@@ -73,9 +73,9 @@ void FPlayerExperience::Play(bool bAccept)
 	if (!GEngine || !GEngine->UseSound() || Settings.Master*Settings.Interface<=0.f) return;
 	auto* Sound=Wave();
 	TArray<int16> Samples;
-	for (int32 I=0;I<Rate/10;++I)
+	for (int32 I=0;I<AmbienceSampleRate/10;++I)
 	{
-		const float T=I/float(Rate),P=T*UE_TWO_PI*(bAccept ? 660 : 445);
+		const float T=I/float(AmbienceSampleRate),P=T*UE_TWO_PI*(bAccept ? 660 : 445);
 		Samples.Add(int16(5400.f*(FMath::Sin(P)+.24f*FMath::Sin(P*2.02f))*FMath::Min(1.f,T*1300)*FMath::Exp(-T*(bAccept ? 48 : 95))));
 	}
 	Sound->QueueAudio((const uint8*)Samples.GetData(),Samples.Num()*2);

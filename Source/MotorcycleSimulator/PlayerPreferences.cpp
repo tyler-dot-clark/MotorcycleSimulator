@@ -11,7 +11,7 @@ namespace
 			? TEXT("Automation/Player.json") : TEXT("County/Player.json"));
 	}
 	struct FOption { const TCHAR* Key; float FPlayerPreferences::*Member; float Min, Max; };
-	constexpr FOption Options[]={
+	constexpr FOption PlayerOptions[]={
 		{TEXT("steering"),&FPlayerPreferences::Steering,.3f,1.5f},
 		{TEXT("curve"),&FPlayerPreferences::Curve,.5f,3.f},
 		{TEXT("stickDead"),&FPlayerPreferences::StickDead,.05f,.4f},
@@ -40,7 +40,7 @@ bool FPlayerPreferences::Save() const
 {
 	auto Object=MakeShared<FJsonObject>();
 	Object->SetNumberField(TEXT("version"),1);
-	for (const auto& O:Options) Object->SetNumberField(O.Key,this->*O.Member);
+	for (const auto& O:PlayerOptions) Object->SetNumberField(O.Key,this->*O.Member);
 	Object->SetBoolField(TEXT("invert"),bInvert);
 	TArray<TSharedPtr<FJsonValue>> Keys;
 	for (const auto& Button:Buttons) Keys.Add(MakeShared<FJsonValueString>(Button.ToString()));
@@ -64,7 +64,7 @@ bool FPlayerPreferences::Load()
 		!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Object) || !Object ||
 		!Object->TryGetNumberField(TEXT("version"),Value) || Value!=1 ||
 		!Object->TryGetBoolField(TEXT("invert"),Candidate.bInvert)) return false;
-	for (const auto& O:Options)
+	for (const auto& O:PlayerOptions)
 	{
 		if (!Object->TryGetNumberField(O.Key,Value) || !FMath::IsFinite(Value) || float(Value)<O.Min || float(Value)>O.Max) return false;
 		Candidate.*O.Member=float(Value);
