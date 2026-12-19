@@ -8,3 +8,10 @@
 2. Carry motion through low-sides, tips, impacts, banks and jumps with oriented fixed-step contact. Distinguish scrapes, hard strikes, airborne landings, sleeping and stranded states. No stop on a route boundary or elapsed fall timer.
 3. Keep view controls, lighting, kill, neutral gating, map, pause and approved recovery working. Reject off-road, airborne or crash credit. Show recovery only when needed.
 4. Compare deterministic runs at 30/60/120, capture actual gameplay, exercise menus and six recovery cases, cross all bridges, run Full on final source and check 1080p High pacing. Verify packaged Windows gameplay, launchers and private audio. No public push or automatic publication.
+
+**Verification** — Ready for local playtesting. Full passed 25/25 on 74def7d. The 30/60/120 game cadences agreed across 62 samples. Windows Development 20261219-132620-250 passed the 60 Hz crash, controller, lighting and travel replays. [Evidence and limitations](DEVELOPMENT_LOG.md).
+
+## Two rides to try
+
+1. **Grass and return.** Travel to Valley Store. Join Winchester Pike east toward East Fork and the red truss bridge. About 0.13 mi past the trading post, while the road is still straight, take the left grass verge by the utility poles. In the simulator try about 18–20 mph, a shallow angle and small corrections. Stay roughly one lane beyond the white line for three seconds and ease right. Repeat with sustained hard left steer on the grass to compare the low-side. The automated run starts 270 m from the junction, heading 9° left of east.
+2. **Bridge and recovery.** Continue east on that same road to the red truss over Flint River, about 0.7 mi from the store. The test uses the right rail roughly 22 m onto the deck at 31 mph. Compare a shallow brush with a sharper impact in the sim. Look around with the right stick or arrow keys and cycle views. Press **Y** or **R** during a slide or after rest. Release the controls and start the engine again. A crash leaves it off.

@@ -1,5 +1,7 @@
 # Motorcycle Rider Training Simulator
 
+**Sprint 23, local County ride.** Try the [Winchester Pike grass and bridge runs](Docs/CURRENT_SPRINT.md#two-rides-to-try). The ride continues off pavement. After a crash, look around or change view and press **Y** or **R** whenever ready. Release controls before restarting the engine.
+
 [Current project status](Docs/PROJECT_STATUS.md) · [Regression checks](Docs/REGRESSION.md) · [Windows demo](Docs/WINDOWS_DEMO.md) · [Hardware commissioning](Docs/HARDWARE_COMMISSIONING.md)
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.

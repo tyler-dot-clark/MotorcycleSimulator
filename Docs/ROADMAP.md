@@ -1,5 +1,7 @@
 # Product roadmap
 
+**Sprint 23 · Keep the ride alive.** The manual County ride now connects tire support, loose surfaces, flight, crash motion and deliberate recovery. This brings the physical part of R03 forward. Retain field calibration, rider feedback, impact audio and later debrief as separate milestones. No traffic, injury simulation or new roads.
+
 [Project status](PROJECT_STATUS.md) tracks Sprint 22.1 · Overnight reliability and atlas quality. The v0.4 preview adds the [aerial map](COUNTY_ATLAS.md) and destination travel to the existing controller and motorcycle lighting work. It retains the mechanical baseline, [regression suite](REGRESSION.md) and [Windows demo](WINDOWS_DEMO.md). Evaluate the connected pad and complete H01 when the components arrive. Night lighting and the broader v0.4 acceptance tests remain open.
 
 **Sprint 19 · [Gravity, pitch and traction](PHYSICS_SPEC.md#county-roads).** D05 and D06 bring signed hill movement, coupled pitch and heave, lift, touchdown and rider posture to the existing manual County ride. The dry traction follow-up distinguishes normal drive slip from wheelspin. The next hardware step is H01 input calibration. Compare measured lever traces against the keyboard runs and check steering direction, dead zones, latency, loss and rearm. Keep physical validation separate from controller integration.

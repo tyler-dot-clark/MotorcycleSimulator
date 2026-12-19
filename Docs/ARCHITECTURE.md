@@ -1,5 +1,13 @@
 # Architecture
 
+## County motion ownership · Sprint 23
+
+The existing clock dispatches the coupled County path through [LiveMotion.cpp](../Source/MotorcycleSimulator/LiveMotion.cpp). Exactly one supported or rigid path commits the pawn transform per step. [CountySurface.cpp](../Source/MotorcycleSimulator/CountySurface.cpp) separates physical patches from graph identity. The road graph still drives navigation. [CrashBody.cpp](../Source/MotorcycleSimulator/CrashBody.cpp) has no independent tick. Menus suspend it with the ride clock. Four contact events and a debounced impact summary reserve a bounded path for later audio. No recordings or new effects are bundled.
+
+[CrashView.cpp](../Source/MotorcycleSimulator/CrashView.cpp) blends the cached eye toward a world-space orbit. Terrain clearance and a sphere sweep against pawn blockers shorten or raise the arm. The rigid visual does not apply chassis lean twice. The normal look and view controls remain active. F3 reports world velocity, mode, reason, patches, load, impact, supported slide distance and recovery pose.
+
+The recovery candidate is an upright lane transform checked for blocking overlap. Exclude lots except approved arrivals, junctions, loss of contact, excessive slip, locks, wheelspin and rigid motion. Eligibility changes advance a motion epoch even within one render frame. The map starts its 25 m discovery interval over after a break. County free ride has no exercise or lap writer. Normal reset, map arrival and session restart clear body and pending impact state and require neutral controls.
+
 ## Runtime boundaries
 
 The Game and Editor targets share MotorcycleSimulator. The controller owns physical polling and virtual actuator state. The pawn selects a stationary neutral bench in development builds or calls UAssistedRide. The ride constructor checks launch flags and derives capabilities in order. Legacy scalar motion and assisted MT-07 are comparisons. Manual can use the ideal shaft model, wheel slip or balance. County balance defaults to coupled pitch. ClassicDynamics retains the older grade path. Road18 selects the two independent sprung points. Unsupported combinations log the effective capabilities instead of changing a historical launcher.

@@ -6,10 +6,10 @@
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Full passed 25/25 on 5993512. The 31-minute soak verified 121 trips. Windows Development 20261219-032218-663 passed both atlas and travel resolutions, controller replay, beam checks, recorded audio load and title startup. [Measurements and remaining checks](DEVELOPMENT_LOG.md). The project-root launchers are ready.
+**Verification** — Ready for local playtesting. Full passed 25/25 on 74def7d. The 30/60/120 game cadences agreed across 62 samples. Windows Development 20261219-132620-250 passed the 60 Hz crash, controller, lighting and travel replays. [Evidence and limitations](DEVELOPMENT_LOG.md).
 
-**Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
+**Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of recovery, orbit, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 
-**Risks and next objective** — Bound hitches without granting skipped time, check cold frame pacing on the demo PC and commission [H01](HARDWARE_COMMISSIONING.md) when the board is available. Prove physical support, crash continuity and recovery in Flint County. The motorcycle model is provisional and lacks independent physical validation.
+**Risks and next objective** — Bound hitches without granting skipped time, check cold frame pacing on the demo PC and commission [H01](HARDWARE_COMMISSIONING.md) when the board is available. Compare controller feel and recovery on grass, along barriers and on steep banks. The motorcycle model is provisional and lacks independent physical validation.
 
 **Long term** — Build an immersive first-person simulator with measured rider controls, credible mechanics, structured exercises, performance feedback and road scenarios. It cannot replace real-world motorcycle training.

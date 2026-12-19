@@ -1,5 +1,13 @@
 # Test plan
 
+## Live crashes · Sprint 23
+
+After building Development Editor, run `Tools\VerifyLive.ps1 -Shots`. For the standalone use `Tools\VerifyLive.ps1 -Windows .\Packaged\<stamp>\Windows -Rate 60 -Shots`. Use one Unreal process at a time. Each invocation creates isolated user directories under `Saved/Automation/QA23`. Preserve local screenshots and QA logs outside Git.
+
+The game replays matched approaches on Winchester Pike at 30, 60 and 120 fixed game frames/s, using a 30 Hz steering controller and the real 120 Hz pawn. The initial speed, tip, airborne heave and bank setup are fixture inputs. It checks three seconds of two-wheel grass travel, deliberate return, grip loss, a moving slide and ten seconds of supported rest. Then it exercises standing and moving tips, pause, held RT and Y recovery, barrier angles, separation and landing, four bridge crossings, a mountain bank, water, held R, emergency kill, map travel, disconnect, reconnect, orbit, world bounds and acquisition of a different road. Compare equal step numbers and allow 0.02 m per coordinate or supported distance and 0.02 m/s peak impact for floating-point and contact iteration differences. These cadences do not measure wall performance. Run the Full regression profile separately.
+
+Inspect the helmet-to-follow transition, horizon, bike clearance, mapped hint and recovery on the local display. Try the two routes in the [current sprint](CURRENT_SPRINT.md) and repeat with a physical controller. Synthetic disconnect and axis injection cannot certify USB device behavior.
+
 Use [VerifyRegression](REGRESSION.md) for tier selection and per-run JSON. The [engineering review](ENGINEERING_REVIEW.md) fixes the time and equivalence criteria. Run the [Development demo](WINDOWS_DEMO.md) independently, then record physical controller checks using the [H01 checklist](HARDWARE_COMMISSIONING.md). Keep historical results tied to their revisions.
 
 ## Flint County
