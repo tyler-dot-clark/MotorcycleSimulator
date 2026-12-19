@@ -6,7 +6,7 @@
 
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — Track the rendered player flow, lights, mechanical regressions, packaged replay and personal sound check independently in the [development log](DEVELOPMENT_LOG.md). The baseline passed 22/22 at 0f29a0a.
+**Verification** — Full passed 23/23 at c08fd74. Rebuilt and reran Input and Experience at d38496c. Final Editor and Game builds at 812a211 passed compilation. Standalone ride, 1080p player flow, restart and private sound checks passed. [Measurements and limitations](DEVELOPMENT_LOG.md).
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of the revised mappings, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 
