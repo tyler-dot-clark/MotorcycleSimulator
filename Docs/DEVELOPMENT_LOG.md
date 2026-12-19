@@ -1,5 +1,15 @@
 # Development log
 
+## MT-07 listening experiment · private Editor preview
+
+Local listening work after Sprint 23. The default ride, wind removal, player settings, normal launchers and package remain unchanged. Personal media, sample banks, analyses, comparison renders, traces and the separate shortcut stay in ignored storage. Original archive and four-second voice hashes rechecked unchanged.
+
+Analyzed both channels in overlapping windows and listened through all takes. The preview uses three pitch-aligned loops with overlapped ends. A short plateau approximates light drive. RPM estimates follow multiple harmonics of a two-revolution cycle. No synchronized throttle or tachometer evidence. The first comparison crossed out of the recorded range before lift. Narrowed the test ride to keep overlap at lift and adjusted pull and overrun levels. Repetition at steady speed remains a listening risk.
+
+Built MotorcycleSimulatorEditor Win64 Development with Build.bat -WaitMutex (five incremental actions, then four after refinement). Existing Fab dependency, newer MSVC and non-Windows SDK warnings. On the final build, Tools/VerifyManual.ps1 -Rate 60 with and without -CompareSession passed two loops, 1,858 samples, zero failures or losses per run. Preserved previous automation audio. Voice, coast, preview and ignition WAV hashes were unchanged. The fourth-gear test rendered the two voices from one trace with 60 updates/s and 538,400 mono frames each at 48 kHz. A separate start, idle and kill check matched exactly. Delivered files measured -20.0 LUFS each with peaks below -4 dBTP after fixed gain and short endpoint fades. Checked loop joins, listened to both renders and verified all 24 player durations and the A/B switch position in muted Edge.
+
+Offscreen Development Editor CountyTest with -PitchView -MT07Preview -MT07Session=<identifier> -muteaudio -AudioMixer passed and logged the original voice plus three loops. Listening was to exports. Live hardware listening, full suite and packaging were not run for this private experiment.
+
 ## Sprint 23 publication
 
 The director authorized a public GitHub push after local playtesting. The `v0.4-live-crashes` milestone includes the cockpit and wind follow-up below. The earlier local-only notes describe the original delivery. Reviewed the five outgoing commits through ff17db7 for credentials, personal files, generated output and third-party assets. Only project source, documentation and the live verification script changed. This release note and status update change no runtime code. The personal recording and packaged build stay local.

@@ -7,6 +7,10 @@
 #include "Sound/SoundGenerator.h"
 #include <atomic>
 
+#if WITH_EDITOR
+#include "EngineVoicePreview.h"
+#endif
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio.h"
 #include "ManualDrive.h"
@@ -20,6 +24,9 @@
 struct FEngineVoiceFeed
 {
 	EngineVoice::FRecording Recording;
+#if WITH_EDITOR
+	EngineVoice::FPreviewBank Bank;
+#endif
 	std::atomic<uint64> Command{0};
 	std::atomic<int32> Buffers{0};
 
@@ -71,6 +78,9 @@ namespace EngineVoice
 		TSharedRef<FEngineVoiceFeed, ESPMode::ThreadSafe> Feed;
 		const float Rate;
 		FPlayback Playback;
+#if WITH_EDITOR
+		FPreviewPlayer Player;
+#endif
 		FMode Chest, Pipe, Header, Intake, SnarlMode, Bark, Tick;
 		const float TurbulenceScale;
 		FRandomStream Noise{4763};
@@ -84,6 +94,9 @@ namespace EngineVoice
 		bool bSilent = true;
 
 	public:
+#if WITH_EDITOR
+		float PreviewBlend() const { return Player.Blend; }
+#endif
 		uint32 Pulses = 0;
 		uint32 CutCount = 0, Skipped = 0;
 
@@ -232,7 +245,11 @@ namespace EngineVoice
 				DC += (Exhaust - DC) * (220.f / Rate);
 				Floor += (Exhaust - DC - Floor) * (215.f / Rate);
 				const float Mix = (Exhaust - DC - Floor) * 1.12f;
-				const float Dry = Mix / FMath::Sqrt(1.f + Mix * Mix);
+				float Dry = Mix / FMath::Sqrt(1.f + Mix * Mix);
+#if WITH_EDITOR
+				if (!Feed->Bank.Loops.IsEmpty())
+					Dry = Player.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running && !bSkip);
+#endif
 				Out[I] = Gain * Playback.Mix(Feed->Recording, Dry, Rpm, Throttle, Rate);
 			}
 			Feed->Buffers.fetch_add(1, std::memory_order_relaxed);
@@ -262,6 +279,14 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Wave->Feed = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
 		const bool bLoaded = Wave->Feed->Recording.Load();
 		UE_LOG(LogTemp, Display, TEXT("EngineVoice local recording=%d"), bLoaded);
+#if WITH_EDITOR
+		if (FParse::Param(FCommandLine::Get(), TEXT("MT07Preview")))
+		{
+			FString Folder;
+			const bool bReady = Wave->Feed->Bank.Load(Folder);
+			UE_LOG(LogTemp, Display, TEXT("EngineVoice optional preview=%d loops=%d"), bReady, Wave->Feed->Bank.Loops.Num());
+		}
+#endif
 		Wave->NumChannels = 1;
 		Wave->SetSampleRate(48000);
 		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
@@ -291,6 +316,106 @@ void UEngineVoice::EndPlay(const EEndPlayReason::Type Reason)
 #if WITH_DEV_AUTOMATION_TESTS
 namespace EngineVoice
 {
+#if WITH_EDITOR
+	// Separate listening fixture. Both renders use exactly one completed drivetrain trace,
+	// the normal command quantization, and the same deterministic generator as the live ride.
+	static bool ComparePreview()
+	{
+		constexpr int32 Rate = 48000, Block = Rate / 60;
+		auto A = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+		auto B = MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+		FString Folder;
+		if (!B->Bank.Load(Folder)) return false;
+		const bool bRecorded = A->Recording.Load();
+		B->Recording = A->Recording;
+		float Left[Block], Right[Block];
+		FRiderCommands Rider;
+		Rider.bValid = true;
+		{
+			// A fresh pair, so no ignition lead-in is spliced into the road comparison.
+			FGenerator Reference(A, Rate), Test(B, Rate);
+			FManualDrive Ignition;
+			Ignition.ResetOff();
+			const ERiderEvent Start[] = { ERiderEvent::Start }, Kill[] = { ERiderEvent::Kill };
+			for (int32 Step = 0; Step < 480; ++Step)
+			{
+				if (Step == 12) Ignition.Step(0., Rider, Start);
+				else if (Step == 390) Ignition.Step(0., Rider, Kill);
+				else Ignition.Step(0., Rider);
+				A->Send(float(Ignition.State.Rpm), 0.f, 0.f, PhaseOf(Ignition.State), .65f);
+				B->Command.store(A->Command.load());
+				Reference.OnGenerateAudio(Left, Block/2);
+				Test.OnGenerateAudio(Right, Block/2);
+				if (FMemory::Memcmp(Left, Right, sizeof(float)*Block/2)) return false;
+			}
+		}
+
+		double Low = 8500., High = 2400.;
+		for (const auto& Loop : B->Bank.Loops)
+		{
+			Low = FMath::Min(Low, double(Loop.Rpm));
+			High = FMath::Max(High, double(Loop.Rpm));
+		}
+		FManualDrive Bike;
+		auto& S = Bike.State;
+		S.Gear = High < 4800. ? 4 : 3;
+		// Exercise the overlap at lift as well as steady throttle. A wider sweep
+		// would put the transition outside the recorded pull and overrun band.
+		S.Rpm = FMath::Min(Low * 1.02, .5 * (Low + High));
+		const double LiftAt = FMath::Min(Low * 1.12, 8900.);
+		S.Omega = S.Rpm * UE_DOUBLE_PI / 30.;
+		const double K = MT07::RadPerMetre(S.Gear);
+		double Speed = S.Omega / K;
+		const double Resistance = (MT07::CurbKg + Bike.Settings.RiderKg) * 9.81 * MT07::Rolling
+			+ .5 * 1.225 * MT07::CdAreaM2 * Speed * Speed;
+		const double Drag = FEngineParameters::DragNm(S.Rpm);
+		const float Steady = float((Drag + Resistance / (K * MT07::Efficiency)) /
+			(Drag + FEngineParameters{}.FullThrottleNm(S.Rpm)));
+		FGenerator Current(A, Rate), Candidate(B, Rate);
+		TArray<int16> Original, Changed;
+		FString Trace(TEXT("seconds,event,rpm,throttle,gear,load,clutch,blend\n"));
+		int32 Lift = -1, Pull = -1;
+		float MaxBlend = 0.f;
+		for (int32 Frame = 0; Frame < 16*60; ++Frame)
+		{
+			if (Lift < 0 && Frame > 120 && (S.Rpm >= LiftAt || Frame >= 330)) Lift = Frame;
+			if (Lift >= 0 && Pull < 0 && (S.Rpm <= Low * .85 || Frame >= Lift + 360)) Pull = Frame;
+			if (Pull >= 0 && Frame >= Pull + 240) break;
+			Rider.Throttle = Frame < 120 ? Steady : Lift < 0 ? .48f : 0.f;
+			Rider.Clutch = Pull < 0 ? 0.f : FMath::Min(1.f, (Frame - Pull + 1) / 4.5f);
+			for (int32 Step = 0; Step < 2; ++Step) Speed = Bike.Step(Speed, Rider);
+			if (!S.bRunning || (Lift >= 0 && Pull < 0 && (!S.bLocked || S.ClutchNm >= 0.))) return false;
+			const float Load = float(S.ClutchNm/68.);
+			A->Send(float(S.Rpm), Rider.Throttle, Load, PhaseOf(S), .65f, S.bCut, S.CutSerial);
+			B->Command.store(A->Command.load());
+			Current.OnGenerateAudio(Left, Block);
+			Candidate.OnGenerateAudio(Right, Block);
+			MaxBlend = FMath::Max(MaxBlend, Candidate.PreviewBlend());
+			const TCHAR* Event = Frame < 120 ? TEXT("steady") : Lift < 0 ? TEXT("pull") : Pull < 0 ? TEXT("lift") : TEXT("clutch");
+			Trace += FString::Printf(TEXT("%.6f,%s,%.3f,%.5f,%d,%.5f,%.5f,%.5f\n"), Frame/60., Event,
+				S.Rpm, Rider.Throttle, S.Gear, Load, Rider.Clutch, Candidate.PreviewBlend());
+			for (int32 I = 0; I < Block; ++I)
+			{
+				if (!(FMath::Abs(Left[I]) < 1.f && FMath::Abs(Right[I]) < 1.f)) return false;
+				Original.Add(int16(FMath::RoundToInt(Left[I] * 32767.f)));
+				Changed.Add(int16(FMath::RoundToInt(Right[I] * 32767.f)));
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("EngineVoice A/B recorded=%d ignitionIdentical=1 loops=%d peakBlend=%.3f lift=%.3fs clutch=%.3fs samples=%d"),
+			bRecorded, B->Bank.Loops.Num(), MaxBlend, Lift/60., Pull/60., Original.Num());
+		if (MaxBlend < .05f || Pull <= Lift || S.ClutchNm != 0. || Original == Changed) return false;
+		auto Write = [&](const TCHAR* Name, const TArray<int16>& PCM)
+		{
+			TArray<uint8> Wav;
+			SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num()*sizeof(int16), 1, Rate);
+			return FFileHelper::SaveArrayToFile(Wav, *(Folder / Name), &IFileManager::Get(), FILEWRITE_NoReplaceExisting);
+		};
+		return Write(TEXT("Current.wav"), Original) && Write(TEXT("Candidate.wav"), Changed) &&
+			FFileHelper::SaveStringToFile(Trace, *(Folder / TEXT("Trace.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+				&IFileManager::Get(), FILEWRITE_NoReplaceExisting);
+	}
+#endif
+
 	// Drive the same phase mapping as the pawn. Check both the optional rider
 	// recording and the portable synthesized path without requiring a sound card.
 	static bool VerifyIgnition(const FString& Folder, bool bTryLocal)
@@ -513,6 +638,10 @@ bool VerifyEngineVoice()
 	bOk &= EngineVoice::VerifyCoast(Folder);
 	bOk &= EngineVoice::VerifyIgnition(Folder, false);
 	bOk &= EngineVoice::VerifyIgnition(Folder, true);
+#if WITH_EDITOR
+	if (FParse::Param(FCommandLine::Get(), TEXT("MT07Compare")))
+		bOk &= EngineVoice::ComparePreview();
+#endif
 
 	const int32 FixtureSamples = PCM.Num();
 	// Drive a second, listenable fixture from the actual neutral manual shaft.

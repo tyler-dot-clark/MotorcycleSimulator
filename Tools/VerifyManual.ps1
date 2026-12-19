@@ -5,6 +5,7 @@ param(
     [switch]$WheelRide,
     [switch]$BalanceRide,
     [switch]$Lap,
+    [ValidatePattern('^[A-Za-z0-9_-]{1,64}$')][string]$CompareSession,
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
@@ -27,6 +28,10 @@ $extra = if ($Views -or $Mixer) {
     '-benchmark',"-fps=$Rate",'-nullrhi','-nosound'
 }
 if ($Mixer -and !$Views) { $extra += '-NoCaptures' }
+if ($CompareSession) {
+    if ($Views -or $Mixer -or $Lap -or $Rate -ne 60) { throw 'Comparison requires the fixed 60 Hz manual replay' }
+    $extra += '-MT07Compare', "-MT07Session=$CompareSession"
+}
 if ($WheelRide) { $extra += '-WheelRide' }
 if ($BalanceRide) { $extra += '-BalanceRide' }
 $timeout=65
@@ -120,4 +125,5 @@ if ($Views) {
 } elseif (!$Mixer -and (Get-Item "$root\Saved\Automation\MT07Ignition.wav").LastWriteTime -lt $started) {
     throw 'Missing ignition, idle and shutdown preview'
 }
+if ($CompareSession -and !($results -match 'EngineVoice A/B .*ignitionIdentical=1')) { throw 'Missing preview comparison' }
 "Trace checked $($rows.Count) samples"

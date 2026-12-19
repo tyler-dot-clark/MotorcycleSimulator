@@ -224,6 +224,8 @@ foreach ($hz in 30,60,120) { .\Tools\VerifyManual.ps1 -WheelRide -Rate $hz }
 
 ## Manual ride and audio
 
+For a private Editor comparison, preserve automation audio and run Tools/VerifyManual.ps1 -Rate 60 before repeating with -CompareSession and a prepared local session name. Use fresh output paths. Require unchanged standard exports, identical ignition, nonzero sample contribution in range, signed torque reversal at lift and return to the original voice when disconnected. Check the common trace, loudness, peaks, seams and level-matched renders. Muted replay tests loading only. Never package review files.
+
 Run serially after building the Development Editor. All profile fixtures and recordings stay under Saved.
 
 ```powershell
