@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+**Motor Works** · Automated normalized bar requests and simulated gamepad events exercise the facility. Physical controls, comfort and subjective sound balance still need rider review. The straight has finite runout. The grass blends back into ordinary uneven countryside, and a high-speed departure can still cause a crash. The shelter, equipment and project motorcycle are scenery with simplified collision.
+
 **County sound** · [E12](FLINT_AUDIO.md) awaits headphone, speaker and physical pad review. The water loop is an edited local recording. Forest, air, tire, slip and impact layers use designed sounds with approximate stereo placement. Their levels have no calibrated real-world reference. Solo previews use repeatable examples. The full ride varies with contact, surface, surroundings and competing sounds. Review obvious repetition, surface masking and focus or device transitions in a sustained ride. Missing private music intentionally leaves the title quiet apart from UI.
 
 Updated for [Keep the ride alive](PROJECT_STATUS.md). Observed means a recorded run exhibited the behavior. A source risk is a failure mode inferred from code. A gap lacks evidence. Keep intended model simplifications in the [physics specification](PHYSICS_SPEC.md) and missing features in the [backlog](BACKLOG.md).

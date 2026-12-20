@@ -1,5 +1,9 @@
 # Test plan
 
+## Flint River Motor Works
+
+Run [the yard checks](MOTOR_WORKS.md#verification) and Full sequentially. Require supported clear decks, correct independent tire materials, 5% slope, stationary brake holds, both entries, exit, unassisted path clearance in the open bay, both circle directions, asphalt return, grass excursion, local crash recovery, repeated held-trigger starts and an unchanged public start. Inspect the helmet and overhead views, both pins at overview zoom, the postcard, minimap and blocked travel. Repeat in the package. Check the actual analog rig separately when available.
+
 ## Flint County sound · Sprint 23 follow-up
 
 1. Use [the audio checklist](FLINT_AUDIO.md). Run the portable score and cue tests with assertions. Check wrap at 192 seconds, rapid reversals, the 620 Hz transition, exact silence, restart and unfiltered recovery. Cover 44.1 and 48 kHz with 30, 60 and 120 Hz updates. Check cue pool saturation and the separate unmodified hard pause path.

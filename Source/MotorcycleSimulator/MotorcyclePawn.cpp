@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "CountyDestinations.h"
+#include "MotorWorks.h"
 #include "EngineBench.h"
 #include "EngineVoice.h"
 #include "FlintEnvironment.h"
@@ -163,6 +164,18 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 				const auto& Graph=FCounty::Get();
 				SafePose=Graph.Spawn(CountyStop,25.);
 			}
+			else if (AtMotorWorks() || bWorksRecovery)
+			{
+				// Do not return a rider who entered by road to the far side of the gate.
+				// A blocked start can be bypassed for recovery, never for an explicit selection.
+				bool bClear=false;
+				for (int32 N=0;N<Works::StartCount && !bClear;++N)
+					bClear=ResolveWorksStart(*this,(TestStart+N)%Works::StartCount,SafePose);
+				if (!bClear) return;
+			}
+			bWorksRecovery=Works::Paved(SafePose.GetLocation()*.01);
+			if (bWorksRecovery)
+				UE_LOG(LogTemp,Display,TEXT("Motor Works reset pose cm=%s yaw=%.2f"),*SafePose.GetLocation().ToString(),SafePose.Rotator().Yaw);
 			bOffRoute=false;
 			Restart=SafePose;
 		}
@@ -220,16 +233,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	if (bCounty)
 	{
 		bOffRoute=Ride->bLeftPavement;
-		const auto& Here=Ride->CountyPose;
-		if (Here.bValid && Here.Node==INDEX_NONE && !Here.bLot && !Ride->IsBlocked() && !Ride->IsFallen() &&
-			(!Ride->UsesCoupled() || (Ride->CanCredit() && Ride->Wheels().Front.bContact && Ride->Wheels().Rear.bContact)))
-		{
-			const FTransform Candidate=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
-			const auto* RootBox=CastChecked<UBoxComponent>(GetRootComponent());
-			if (!GetWorld()->OverlapBlockingTestByChannel(Candidate.GetLocation(),Candidate.GetRotation(),ECC_Pawn,
-				RootBox->GetCollisionShape(),FCollisionQueryParams(SCENE_QUERY_STAT(RecoveryPose),false,this)))
-				SafePose=Candidate;
-		}
+		TrackRecovery();
 	}
 	else if (bFlint) UpdateRoad();
 	UpdateView(DeltaSeconds, TravelCm);
@@ -237,6 +241,45 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 }
 
 const FCountyPosition& AMotorcyclePawn::CountyPosition() const { return Ride->CountyPose; }
+
+bool AMotorcyclePawn::AtMotorWorks() const
+{
+	return bCounty && Works::Inside(GetActorLocation()*.01);
+}
+
+bool AMotorcyclePawn::RequestTestStart(int32 Index)
+{
+	if (!AtMotorWorks() || HasPendingTravel() || Index<0 || Index>=Works::StartCount ||
+		!ResolveWorksStart(*this,Index,PendingTravelPose)) return false;
+	TestStart=Index;
+	PendingTravelEdge=FCounty::Get().FindEdge(TEXT("KL"));
+	PendingStation=INDEX_NONE;
+	bRecover=false;
+	return true;
+}
+
+void AMotorcyclePawn::TrackRecovery()
+{
+	const auto& Here=Ride->CountyPose;
+	if (Here.bWorks)
+	{
+		// A recovery request resolves and checks the selected start at the
+		// moment of use. Keep this flag through slides and verge excursions.
+		bWorksRecovery=true;
+		return;
+	}
+	if (!Here.bValid || Here.Node!=INDEX_NONE || (Here.bLot && !bWorksRecovery) ||
+		Ride->IsBlocked() || Ride->IsFallen() || (Ride->UsesCoupled() &&
+		(!Ride->CanCredit() || !Ride->Wheels().Front.bContact || !Ride->Wheels().Rear.bContact))) return;
+	const FTransform Candidate=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
+	const auto* RootBox=CastChecked<UBoxComponent>(GetRootComponent());
+	if (!GetWorld()->OverlapBlockingTestByChannel(Candidate.GetLocation(),Candidate.GetRotation(),ECC_Pawn,
+		RootBox->GetCollisionShape(),FCollisionQueryParams(SCENE_QUERY_STAT(RecoveryPose),false,this)))
+	{
+		SafePose=Candidate;
+		bWorksRecovery=false;
+	}
+}
 
 bool AMotorcyclePawn::RequestTravel(const FString& Id)
 {
@@ -289,6 +332,8 @@ void AMotorcyclePawn::UpdateRoad()
 void AMotorcyclePawn::Park(bool bTitle)
 {
 	CountyStop=ViewIndex=0;
+	TestStart=0;
+	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;
 	bOffRoute=bRecover=false;

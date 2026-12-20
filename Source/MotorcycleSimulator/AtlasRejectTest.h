@@ -32,12 +32,12 @@ struct FAtlasRejectTest
 	}
 
 
-	bool Tick(ARiderController& PC,AMotorcyclePawn& Bike,float Dt)
+	bool Tick(ARiderController& PC,AMotorcyclePawn& Bike,float Dt,int32 Index=0)
 	{
 		if ((Wait-=FMath::Clamp(Dt,0.f,.065f))>0.f || FScreenshotRequest::IsScreenshotRequested()) return false;
 		auto& Atlas=*PC.GetCountyMap();
 		const auto& Ride=Bike.GetRide();
-		const auto& Site=CountyDestinations()[0];
+		const auto& Site=CountyDestinations()[Index];
 		const FKey A=EKeys::Gamepad_FaceButton_Bottom;
 		const FKey Right=EKeys::Gamepad_DPad_Right;
 		auto Send=[&](FKey K,EInputEvent Type,float Value){PC.InputKey(FInputKeyEventArgs::CreateSimulated(K,Type,Value));};
@@ -86,8 +86,8 @@ struct FAtlasRejectTest
 			Resets=Bike.GetResetCount();
 			Engine=Ride.Shaft();
 			Tap(EKeys::Gamepad_Special_Left);
-			Tap(EKeys::Gamepad_RightShoulder);
-			Check(Frozen() && Atlas.Selected==0,TEXT("focus occupied lot"));
+			for (int32 I=0;I<=Index;++I) Tap(EKeys::Gamepad_RightShoulder);
+			Check(Frozen() && Atlas.Selected==Index,TEXT("focus occupied lot"));
 			Wait=.6f;
 			break;
 		}
@@ -117,7 +117,7 @@ struct FAtlasRejectTest
 			Check(Clear(),TEXT("no stuck navigation after rejection"));
 			Center=Atlas.View.Center;
 			Scale=Atlas.View.Scale;
-			FScreenshotRequest::RequestScreenshot(TEXT("Atlas221Rejected"),true,true);
+			FScreenshotRequest::RequestScreenshot(Site.bWorkshop ? TEXT("Atlas22WorksRejected") : TEXT("Atlas221Rejected"),true,true);
 			Wait=.5f;
 			break;
 		case 4:
@@ -127,7 +127,7 @@ struct FAtlasRejectTest
 			if (Blocker.IsValid()) Blocker->Destroy();
 			Tap(EKeys::X);
 			Check(Atlas.Selected==INDEX_NONE && Atlas.Error.IsEmpty(),TEXT("map responds after rejection"));
-			Tap(EKeys::PageDown);
+			for (int32 I=0;I<=Index;++I) Tap(EKeys::PageDown);
 			Tap(EKeys::Enter);
 			Tap(EKeys::Right);
 			Tap(EKeys::Enter);
@@ -137,7 +137,9 @@ struct FAtlasRejectTest
 		case 5:
 		{
 			Check(!PC.IsMapOpen() && !Bike.HasPendingTravel() && Bike.GetResetCount()==Resets+1 &&
-				Bike.CountyPosition().bLot && Bike.CountyPosition().Edge==Site.Edge &&
+				Bike.CountyPosition().bLot && Bike.CountyPosition().Edge==Site.Edge && Bike.CountyPosition().bWorks==Site.bWorkshop &&
+				Bike.GetActorLocation().Equals(Site.Point*100.+FVector(0,0,96),.5) &&
+				Bike.GetActorForwardVector().Dot(Site.Forward)>.9999 &&
 				!Ride.Shaft().bRunning && !Ride.Shaft().Gear && !Ride.GetSpeedKmh(),TEXT("retry reaches cleared lot"));
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest retry checks=%d passed=%d"),Checks,bPassed);
 			return true;

@@ -1,4 +1,5 @@
 #include "County.h"
+#include "MotorWorks.h"
 #include "Algo/BinarySearch.h"
 #include "ProceduralMeshComponent.h"
 
@@ -124,6 +125,13 @@ namespace CountyLand
 				{
 					if (FVector::DistSquared2D(P,N.P)<=27.*27.) Lock.Place(N.P.Z+Subgrade);
 				});
+			// Use the existing country-wide cut/fill and erosion passes to join
+			// the private deck to the valley. Public and shoreline locks win.
+			Visit(Works::P(193.,396.),310.,[](FVector Point,FAnchor& Lock)
+			{
+				double Height=0.;
+				if (!Lock.Fixed() && Works::GradeLand(Point,Height)) Lock.Place(Height);
+			});
 			for (int32 J=0;J<H;++J)
 			for (int32 I=0;I<W;++I)
 			{
@@ -147,6 +155,8 @@ namespace CountyLand
 				const int32 K=At(I,J);
 				Z[K]=Locks[K].Fixed() ? Locks[K].Z : float(Relief(X[I],Y[J]));
 				Grade[K]=float(.415+.165*Noise(X[I]/138.,Y[J]/165.));
+				if (X[I]>180. && X[I]<345. && Y[J]>310. && Y[J]<740.)
+					Grade[K]=float(Works::GradeLimit({X[I],Y[J],0.},Grade[K]));
 			}
 
 			// Propagate cuts and fills across the *whole* field. Two directional sweeps

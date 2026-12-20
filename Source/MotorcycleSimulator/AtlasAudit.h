@@ -22,6 +22,8 @@ struct FAtlasAudit
 		if (!Map.Imagery) return false;
 		const double Now=FPlatformTime::Seconds();
 		const auto& Photos=CountyDestinations();
+		const int32 Count=Photos.Num(),Overview=Count*3;
+		if (Count!=7 || FCountyImagery::TextureBudget()!=55) { bPassed=false; return true; }
 		const FCountyImageStats S=Map.Imagery->Stats();
 		auto Tap=[&](FKey Key)
 		{
@@ -49,7 +51,8 @@ struct FAtlasAudit
 			if (!S.bComplete) ++Incomplete;
 			if (Now-Observe<1.) return false;
 			const bool Good=S.bComplete && !Incomplete && !S.Pending && S.Uploads==Settled.Uploads &&
-				S.Requests==Settled.Requests && S.Evictions==Settled.Evictions && Map.Imagery->Resident()<=54;
+				S.Requests==Settled.Requests && S.Evictions==Settled.Evictions && Map.Imagery->Resident()<=55 &&
+				S.Bytes<=125ull*1024*1024;
 			bPassed &= Good;
 			UE_LOG(LogTemp,Display,TEXT("AtlasAudit %s ok=%d demand=%d visible=%d ready=%d incomplete=%d pending=%d full_ms=%.2f hits=%llu misses=%llu requests=%llu evictions=%llu decodes=%llu uploads=%llu idleRequests=%llu idleEvictions=%llu idleDecodes=%llu idleUploads=%llu entries=%d textureMiB=%.2f workingMiB=%.2f"),
 				*Name,Good,S.Demand,S.Visible,S.Ready,Incomplete,S.Pending,Complete*1000.,
@@ -64,11 +67,11 @@ struct FAtlasAudit
 		Map.Selected=INDEX_NONE;
 		Map.bConfirm=false;
 		const double Fit=Map.FitScale();
-		if (Index<18)
+		if (Index<Overview)
 		{
-			const int32 D=Index%6;
+			const int32 D=Index%Count;
 			const auto& Site=Photos[D];
-			if (Index<6)
+			if (Index<Count)
 			{
 				Map.SetTarget(Map.Bounds.GetCenter(),Fit);
 				Map.Focus(D);
@@ -76,18 +79,18 @@ struct FAtlasAudit
 			}
 			else
 			{
-				Map.SetTarget(V(Site.Point),Index<12 ? Map.MaxScale() : Fit*2.2);
-				Name=(Index<12 ? TEXT("Bay_") : TEXT("Area_"))+Site.Id;
+				Map.SetTarget(V(Site.Point),Index<2*Count ? Map.MaxScale() : Fit*2.2);
+				Name=(Index<2*Count ? TEXT("Bay_") : TEXT("Area_"))+Site.Id;
 			}
 		}
-		else if (Index==18)
+		else if (Index==Overview)
 		{
 			Tap(EKeys::Gamepad_FaceButton_Left);
 			Name=TEXT("Overview");
 		}
-		else if (Index<23)
+		else if (Index<Overview+5)
 		{
-			int32 N=19;
+			int32 N=Overview+1;
 			bool Found=false;
 			for (const auto& Edge:FCounty::Get().Edges)
 			{
@@ -101,9 +104,9 @@ struct FAtlasAudit
 					}
 			}
 			if (!Found) {bPassed=false; return true;}
-			Name=FString::Printf(TEXT("Crossing_%d"),Index-18);
+			Name=FString::Printf(TEXT("Crossing_%d"),Index-Overview);
 		}
-		else if (Index==23)
+		else if (Index==Overview+5)
 		{
 			Map.SetTarget(Map.Bounds.GetCenter(),Fit);
 			Map.Focus(1);

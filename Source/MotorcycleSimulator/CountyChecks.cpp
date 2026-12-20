@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "CountyDestinations.h"
+#include "MotorWorks.h"
 #include "MotorcyclePawn.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
@@ -144,7 +145,10 @@ namespace CountyChecks
 					Expect(Position.bValid && Position.Edge==Index && Position.bLot==(L>5.),TEXT("apron"),E.Id,D);
 					Probe(P,E.Id,D,true);
 				}
-				Expect(!Map.Locate(A.P+A.R*34.,A.R,Position).bValid,TEXT("apron limit"),E.Id,D);
+				const auto Beyond=Map.Locate(A.P+A.R*34.,A.R,Position);
+				if (E.Id==TEXT("KL") && D==37.) // x283, y686 in the service drive
+					Expect(Beyond.bValid && Beyond.bWorks && Beyond.Edge==Index,TEXT("drive mouth"),E.Id,D);
+				else Expect(!Beyond.bValid,TEXT("apron limit"),E.Id,D);
 			}
 		}
 
@@ -220,8 +224,8 @@ namespace CountyChecks
 			const auto* PC=World.GetFirstPlayerController();
 			auto* Rider=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			const auto& Sites=CountyDestinations();
-			Expect(Rider && Sites.Num()==6,TEXT("six destinations"),TEXT("registry"));
-			if (!Rider || Sites.Num()!=6) return;
+			Expect(Rider && Sites.Num()==7,TEXT("seven destinations"),TEXT("registry"));
+			if (!Rider || Sites.Num()!=7) return;
 			const FTransform Original=Rider->GetActorTransform();
 			const int32 Resets=Rider->GetResetCount();
 			// Survey points from the candidate brief, independently of the paint generator.
@@ -230,15 +234,30 @@ namespace CountyChecks
 			FTransform Pose=FTransform::Identity;
 			int32 Edge=INDEX_NONE;
 			TSet<int32> Approved;
-			for (int32 I=0;I<Sites.Num();++I)
+			const TCHAR* PublicIds[]={TEXT("valley-store"),TEXT("fire-tower"),TEXT("canoe-landing"),
+				TEXT("old-mill"),TEXT("milltown"),TEXT("lookout-dam")};
+			for (int32 I=0;I<UE_ARRAY_COUNT(Expected);++I)
 			{
 				const auto& Site=Sites[I];
 				const bool bSafe=ResolveCountyTravel(*Rider,Site.Id,Pose,Edge);
-				Expect(bSafe && Edge==Site.Edge && !Approved.Contains(Edge) && Site.Point.Equals(Expected[I],.01) &&
+				Expect(bSafe && !Site.bWorkshop && Site.Id==PublicIds[I] && Edge==Site.Edge &&
+					!Approved.Contains(Edge) && Site.Point.Equals(Expected[I],.01) &&
 					Pose.GetLocation().Equals(Site.Point*100.+FVector(0,0,96),.01) &&
 					Pose.GetRotation().GetForwardVector().Dot(-Map.Edges[Site.Edge].Samples[0].R)>.9999,
 					TEXT("approved bay and heading"),Site.Id);
 				Approved.Add(Edge);
+			}
+			const auto& Shop=Sites.Last();
+			Expect(Approved.Num()==6 && Shop.Id==TEXT("flint-river-motor-works") && Shop.bWorkshop &&
+				Shop.Edge==Sites[2].Edge && Shop.BayCount==0 && Shop.Point.Equals(FVector(230.,621.,0.),.01) &&
+				ResolveCountyTravel(*Rider,Shop.Id,Pose,Edge) && Edge==Shop.Edge &&
+				Pose.GetLocation().Equals(Shop.Point*100.+FVector(0,0,96),.01) &&
+				Pose.GetRotation().GetForwardVector().Y<-.9999,TEXT("independent rear yard"),Shop.Id);
+			for (int32 I=0;I<Works::StartCount;++I)
+			{
+				const auto Mark=Works::Start(I);
+				Expect(ResolveWorksStart(*Rider,I,Pose) && Pose.GetLocation().Equals(Mark.GetLocation()*100.+FVector(0,0,96),.01) &&
+					Pose.GetRotation().Equals(Mark.GetRotation(),.0001),TEXT("validated test start"),Shop.Id,I);
 			}
 			// Every node must have a path to all six lots without route-specific graph data.
 			for (int32 Origin=0;Origin<Map.Nodes.Num();++Origin)
@@ -275,11 +294,28 @@ namespace CountyChecks
 				Blocker->SetActorLocation((Site.Point-Map.Edges[Site.Edge].Samples[0].R*Distance)*100.+FVector(0,0,96));
 				Expect(!Rider->RequestTravel(Site.Id),TEXT("blocked travel accepted"),Site.Id,Distance);
 			}
+			const FTransform Held=Pose;
+			const int32 HeldEdge=Edge;
+			Expect(!ResolveWorksStart(*Rider,-1,Pose) && !ResolveWorksStart(*Rider,Works::StartCount,Pose) &&
+				Pose.Equals(Held),TEXT("invalid start accepted"),Shop.Id);
+			for (int32 I=0;I<Works::StartCount;++I)
+			{
+				const auto Mark=Works::Start(I);
+				Blocker->SetActorLocation((Mark.GetLocation()+Mark.GetRotation().GetForwardVector()*3.)*100.+FVector(0,0,96));
+				Expect(!ResolveWorksStart(*Rider,I,Pose) && Pose.Equals(Held),TEXT("obstructed launch"),Shop.Id,I);
+			}
+			// Includes the tight apron turn, second bend and the open gate.
+			for (double D : {0.,6.,42.,Works::ExitLength()-58.05})
+			{
+				Blocker->SetActorLocation(Works::Exit(D).P*100.+FVector(0,0,96));
+				Expect(!ResolveCountyTravel(*Rider,Shop.Id,Pose,Edge) && Edge==HeldEdge && Pose.Equals(Held) &&
+					!Rider->RequestTravel(Shop.Id),TEXT("obstructed yard travel accepted"),Shop.Id,D);
+			}
 			Blocker->Destroy();
 			Expect(!Rider->HasPendingTravel() && Rider->GetActorTransform().Equals(Original) &&
 				Rider->GetResetCount()==Resets,TEXT("travel rejection changed rider"),Site.Id);
-			UE_LOG(LogTemp,Display,TEXT("CountyTest parking bays=%d origins=%d invalid=4 blockers=2 cumulativeFailures=%d"),
-				Approved.Num(),Map.Nodes.Num(),Failures);
+			UE_LOG(LogTemp,Display,TEXT("CountyTest parking bays=%d destinations=%d origins=%d invalid=4 blockers=2 worksStarts=%d worksBlocks=%d cumulativeFailures=%d"),
+				Approved.Num(),Sites.Num(),Map.Nodes.Num(),Works::StartCount,Works::StartCount+4,Failures);
 		}
 
 		bool Run()

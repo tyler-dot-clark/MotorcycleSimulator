@@ -1,5 +1,6 @@
 #include "Valley.h"
 #include "County.h"
+#include "MotorWorks.h"
 
 namespace ValleyGroves
 {
@@ -889,6 +890,7 @@ void County::BuildForest(FFlintScene& S)
 		const double H=Site.GetScale3D().Z;
 		const auto& Model=H<4. ? Sapling : Plants.FarTrees[I%3];
 		const double Size=H/(H<4. ? 4.3 : 18.);
+		if (Works::Clear(Site.GetLocation(),5.)) continue;
 		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size);
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
@@ -1303,11 +1305,43 @@ void County::BuildForest(FFlintScene& S)
 		}
 		UE_LOG(LogTemp,Display,TEXT("County thickets=%d riverbank=%d"),Thickets,Wetland);
 	}
+	// The ordinary road seeds do not reach the old trailer yard. Short tufts
+	// and volunteer flowers follow the outside of the new gravel shoulders,
+	// keeping the strips clear for unrestricted riding and measurement.
+	if (bEnhanced)
+	{
+		FRandomStream Meadow(125677);
+		int32 Tufts=0;
+		for (int32 I=0;I<12000 && Tufts<4600;++I)
+		{
+			const double X=Meadow.FRandRange(95.f,292.f),Y=Meadow.FRandRange(94.f,683.f);
+			const FVector Base=Works::P(X,Y);
+			if (!Works::Clear(Base,7.5) || Works::Clear(Base,2.3) || S.Settlement(Base)) continue;
+			const int32 Size=Meadow.RandRange(3,7);
+			for (int32 J=0;J<Size;++J)
+			{
+				FVector Root=Base+Horizontal(2.4*J)*Meadow.FRandRange(.14f,1.57f);
+				if (Works::Clear(Root,2.12)) continue;
+				FVector N;
+				double Land;
+				if (!TerrainPoint(Root,Land,N) || N.Z<.91) continue;
+				Root.Z=Land-.018;
+				const auto& Model=Plants.Grass[Meadow.FRand()<.86f ? 0 : Meadow.RandRange(1,2)];
+				const double H=Meadow.FRandRange(.32f,.79f);
+				const auto Face=FRotationMatrix::MakeFromZX(N,Horizontal(Meadow.FRand()*6.28)).Rotator();
+				S.Plant(Model.Name,FTransform(Face,Root,FVector(H*1.3,H*1.2,H)),Model.Points,Model.Colors);
+				++Tufts;
+			}
+		}
+	}
 	for (const auto* Band : {&Close,&Far,&Brush,&Grass,&Hills,&Extra})
 	{
 		for (const auto& Site : Band->Sites)
 		{
-			if (Band==&Close || Band==&Far)
+			// Clip the trunk and its blocking core as one. Continue drawing the
+			// same random sequence for stands elsewhere in the county.
+			const bool bClear=Works::Clear(Site.Root,Band==&Grass || Band==&Extra ? 2. : 5.);
+			if (!bClear && (Band==&Close || Band==&Far))
 			{
 				// Only the lower trunk blocks. Keep leaf clusters, twigs and
 				// the background canopy layer out of motorcycle sweeps.
@@ -1329,7 +1363,7 @@ void County::BuildForest(FFlintScene& S)
 				const double Span=1.55+.28*FMath::Sin(.018*Site.Root.X+.037*Site.Root.Y);
 				Scale*=FVector(Span,1.54,.93);
 			}
-			S.Plant(Site.Model->Name,FTransform(Rotation,Site.Root,Scale),Site.Model->Points,Site.Model->Colors);
+			if (!bClear) S.Plant(Site.Model->Name,FTransform(Rotation,Site.Root,Scale),Site.Model->Points,Site.Model->Colors);
 		}
 	}
 	UE_LOG(LogTemp,Display,TEXT("County groves close=%d distant=%d brush=%d tufts=%d canopy=%d"),

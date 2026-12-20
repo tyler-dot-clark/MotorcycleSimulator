@@ -1,5 +1,9 @@
 # Physics specification
 
+## Motor Works reference surfaces
+
+The [yard](MOTOR_WORKS.md) reuses the coupled County model. Sample the projected front and rear patches independently. Asphalt grip factor is 1.0, loose gravel 0.66 and grass 0.40. The shoulder eases into grass. On the rise the derivative of the longitudinal profile supplies the normal and the projected slope for gravity. The level pad intentionally omits road roughness. Those are simulator inputs. A braking result here cannot establish tire friction or stopping distance for a real motorcycle.
+
 ## Sprint 23 · Live County motion
 
 This section supersedes the road boundary, unsupported timeout and fall-stop descriptions below for the default coupled manual County ride. Historical tests and selectors retain their original models. All constants here are provisional.

@@ -3,6 +3,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "County.h"
+#include "MotorWorks.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -30,9 +31,14 @@ void StartAtlasPostcards(APracticeGameMode* Mode)
 			{TEXT("old-mill"),TEXT("LA"),{18,11,2.5},{2,38,6.1},68},
 			{TEXT("milltown"),TEXT("WH"),{-21,10,2.1},{-2,36,3.8},75},
 			{TEXT("lookout-dam"),nullptr,{69,2559,24},{-6,2636,-1},66},
+			{TEXT("flint-river-motor-works"),nullptr,
+				Works::P(Works::ShopE-4.,Works::ApronN-4.,2.35),
+				Works::P((Works::ShopW+Works::ShopE)*.5+1.5,Works::ShopN,3.),62},
 			{TEXT("bridge"),nullptr,{0,0,155},{0,0,0},245},
 			{TEXT("lot"),nullptr,{-1116,23,130},{-1116,23,0},148},
-			{TEXT("bend"),nullptr,{1430,250,580},{1430,250,0},720}
+			{TEXT("bend"),nullptr,{1430,250,580},{1430,250,0},720},
+			{TEXT("yard"),nullptr,Works::P(200,610,180),Works::P(200,610),340},
+			{TEXT("straight"),nullptr,Works::P(165,355,570),Works::P(165,355),1050}
 		};
 		const int32 Index=Tick/80;
 		if(Index>=UE_ARRAY_COUNT(Shots))

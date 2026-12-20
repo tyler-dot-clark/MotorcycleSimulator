@@ -47,6 +47,7 @@ private:
 	FlintAtlasCues::ECue LastCue=FlintAtlasCues::ECue::Step;
 #endif
 	bool bAwaitingArrival=false;
+	bool bReviewOpened=false;
 	TSharedPtr<struct FFlintCueSession> Cues;
 	void InitCues();
 	void Play(FlintAtlasCues::ECue Sound);

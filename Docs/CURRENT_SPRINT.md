@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### Flint River Motor Works · local review
+
+Integrate the [former marine service yard](MOTOR_WORKS.md) with the current County. Require connected pavement, five validated repeatable starts, two helmet approaches, an open-bay U-turn, seven distinct travel targets, refreshed aerial imagery, recovery and exit checks, Full regression, a comparable frame pacing run and Windows playtest. Keep hardware commissioning separate.
+
 ### Controller and cockpit review
 
 The director approved [player polish](PLAYER_POLISH.md) for public source release as `v0.4-county-player-polish`. Pause now exposes all 49 active motorcycle settings and 19 graphics settings through the same definitions as F2 and F5. See the [verification log](DEVELOPMENT_LOG.md) for input, travel, cockpit, menu and audio checks. Physical controller verification remains open.

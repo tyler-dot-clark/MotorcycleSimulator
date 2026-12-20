@@ -36,6 +36,9 @@ public:
 	int32 Laps() const { return Completed; }
 	void RequestStation(bool bHome);
 	bool RequestTravel(const FString& Id);
+	bool AtMotorWorks() const;
+	bool RequestTestStart(int32 Index);
+	int32 LastTestStart() const { return TestStart; }
 	bool HasPendingTravel() const { return PendingTravelEdge!=INDEX_NONE; }
 	void RequestRecovery() { bRecover=true; }
 	void Park(bool bTitle);
@@ -55,6 +58,7 @@ private:
 	TSharedPtr<struct FNeutralBench> Bench;
 #endif
 	friend class FRideTuning;
+	friend struct FWorksVerification;
 	void PreviewTuning();
 	void UpdateView(float DeltaSeconds, float TravelCm);
 	void RememberRideView();
@@ -111,6 +115,9 @@ private:
 	bool bFlint = false;
 	bool bCounty = false;
 	int32 CountyStop = 0;
+	int32 TestStart = 0;
+	bool bWorksRecovery = false;
+	void TrackRecovery();
 	FTransform SafePose;
 	bool bOffRoute = false;
 	double Progress = 0.;

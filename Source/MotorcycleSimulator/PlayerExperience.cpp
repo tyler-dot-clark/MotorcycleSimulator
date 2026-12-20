@@ -18,7 +18,7 @@ namespace
 		if (!County::Enhanced() || !Option(TEXT("ManualRide")) || Option(TEXT("ControllerBench")) ||
 			Option(TEXT("EngineBench")) || Option(TEXT("ClassicDynamics")) || Option(TEXT("Road18"))) return false;
 #if WITH_DEV_AUTOMATION_TESTS
-		if (Option(TEXT("SoundReview"))) return true;
+		if (Option(TEXT("SoundReview")) || Option(TEXT("WorksTest"))) return true;
 #endif
 		if ((Option(TEXT("ExperienceTest")) || Option(TEXT("AtlasTest")) || Option(TEXT("LiveTest"))) && Option(TEXT("CountyTest"))) return true;
 		return !FApp::IsUnattended() && !Option(TEXT("CountyTest")) && !Option(TEXT("RideViews")) &&
@@ -386,6 +386,14 @@ void FPlayerExperience::Tick(float Dt)
 	ArrivalSeconds=FMath::Max(0.f,ArrivalSeconds-Dt);
 	if (bDirty && (SaveIn-=Dt)<=0.f) Save();
 	if (IsTitle()) Title(*Bike,Dt);
+	// Optional one-shot personal inspection. Later sessions keep the normal start.
+	if (IsTitle() && bReady && !bReviewOpened && Option(TEXT("MotorWorksReview")))
+	{
+		bReviewOpened=true;
+		Open(EScreen::Ride);
+		const bool bAccepted=Bike->RequestTravel(TEXT("flint-river-motor-works"));
+		UE_LOG(LogTemp,Display,TEXT("Motor Works inspection arrival accepted=%d"),int32(bAccepted));
+	}
 	UpdateCues();
 	UpdateMenuMusic();
 	if (!FApp::IsUnattended() && !FApp::HasFocus())

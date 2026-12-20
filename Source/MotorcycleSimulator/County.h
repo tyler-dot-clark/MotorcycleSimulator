@@ -28,7 +28,7 @@ struct FCountyPosition
 {
 	int32 Edge=0, Node=INDEX_NONE, Direction=1;
 	double D=0., Offset=0., Z=0., Grade=0.;
-	bool bValid=false, bLot=false;
+	bool bValid=false, bLot=false, bWorks=false;
 };
 struct FCounty
 {

@@ -77,7 +77,7 @@ struct FAtlasEndurance
 				Shaft.bKilled,Shaft.Rpm,Ride.GetGear(),Ride.GetSpeedKmh(),Pos.Edge,Atlas.Selected);
 			return true;
 		};
-		if (!Atlas.Imagery || Sites.Num()!=6 || Edge<0) return Fail(TEXT("fixture"));
+		if (!Atlas.Imagery || Sites.Num()!=7 || Edge<0) return Fail(TEXT("fixture"));
 		auto& Images=*Atlas.Imagery;
 		if (!Start)
 		{
@@ -95,7 +95,7 @@ struct FAtlasEndurance
 		if (Ms>50.) UE_LOG(LogTemp,Display,TEXT("QA221 spike t=%.1f ms=%.1f stage=%d"),Elapsed,Ms,int32(Part));
 		PeakEntries=FMath::Max(PeakEntries,Images.Resident());
 		PeakJobs=FMath::Max(PeakJobs,Images.Pending());
-		if (PeakEntries>54 || PeakJobs>4) return Fail(TEXT("cache"));
+		if (PeakEntries>55 || PeakJobs>4 || Images.Stats().Bytes>125ull*1024*1024) return Fail(TEXT("cache"));
 		if (Elapsed>=NextLog) Report(Images,Elapsed);
 		if (T>6. && Part!=EPart::Drive) return Fail(TEXT("timeout"));
 		auto Send=[&](FKey Key,EInputEvent Event,float Value)
@@ -158,7 +158,7 @@ struct FAtlasEndurance
 			break;
 		case EPart::Travel:
 			if (PC.Experience->IsOpen() || Bike.HasPendingTravel() || T<1.3 || PC.IsAwaitingNeutral()) break;
-			if (!Pos.bLot || Pos.Edge!=Sites[Site].Edge || Ride.GetSpeedKmh() || Ride.GetGear() ||
+			if (!Pos.bLot || Pos.bWorks!=Sites[Site].bWorkshop || Pos.Edge!=Sites[Site].Edge || Ride.GetSpeedKmh() || Ride.GetGear() ||
 				Bike.GetResetCount()!=Resets+1 || Shaft.bRunning!=bRunning ||
 				(Atlas.View.ToMetres(Bike.GetActorLocation())-FVector2D(Sites[Site].Point)).Size()>.03) return Fail(TEXT("arrival"));
 			LongestTrip=FMath::Max(LongestTrip,T);
@@ -169,7 +169,8 @@ struct FAtlasEndurance
 		case EPart::Recover:
 			if (Bike.GetResetCount()!=Resets+2) break;
 			Release(EKeys::R);
-			if (!Pos.bLot || Pos.Edge!=Sites[(Visits-1)%Sites.Num()].Edge) return Fail(TEXT("recovery"));
+			if (!Pos.bLot || Pos.bWorks!=Sites[(Visits-1)%Sites.Num()].bWorkshop ||
+				Pos.Edge!=Sites[(Visits-1)%Sites.Num()].Edge) return Fail(TEXT("recovery"));
 			++Recoveries;
 			Next(EPart::Park);
 			break;

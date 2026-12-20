@@ -1,5 +1,7 @@
 #include "County.h"
 #include "CountyDestinations.h"
+#include "WorksArt.h"
+#include "WorksMarkings.h"
 
 namespace FlintHomes
 {
@@ -648,7 +650,7 @@ void County::BuildPlaces(FFlintScene& S)
 		{
 			const FFrontage Lot{S,Road.At(FCountyDestination::StationM)};
 			for (const auto& Site : CountyDestinations())
-				if (Site.EdgeId==Road.Id) Lot.Bays(Site.BayCount,Site.FirstStripeM);
+				if (Site.BayCount>0 && Site.EdgeId==Road.Id) Lot.Bays(Site.BayCount,Site.FirstStripeM);
 			S.Reserve(Lot.At({0.,23.,0.}),39.);
 			if (Road.Id==TEXT("AB"))
 			{
@@ -658,7 +660,12 @@ void County::BuildPlaces(FFlintScene& S)
 				Powerline(S);
 			}
 			else if (Road.Id==TEXT("JD")) FireTower(Lot);
-			else if (Road.Id==TEXT("KL")) Landing(Lot);
+			else if (Road.Id==TEXT("KL"))
+			{
+				Landing(Lot);
+				Works::BuildArt(S,Lot.Frame);
+				Works::Markings(S);
+			}
 			else if (Road.Id==TEXT("WH")) Milltown(Lot);
 			else if (Road.Id==TEXT("LA")) Mill(Lot);
 			else if (Road.Id==TEXT("SJ")) Dam(Lot);

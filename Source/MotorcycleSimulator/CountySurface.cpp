@@ -1,6 +1,7 @@
 #include "CountySurface.h"
 #include "Algo/BinarySearch.h"
 #include "CountyContact.h"
+#include "MotorWorks.h"
 #include "WheelDynamics.h"
 
 namespace CountySurface
@@ -35,6 +36,14 @@ namespace CountySurface
 		}
 		const auto& Map=FCounty::Get();
 		FCountyPosition Road=Map.Locate(P,Forward,Last,true);
+		bool bLoose=false;
+		if (Works::Sample(P,Hit.Z,Hit.Normal,Hit.Grip,bLoose))
+		{
+			Hit.bValid=true;
+			Hit.Kind=bLoose ? EKind::Gravel : EKind::Asphalt;
+			if (Road.bWorks) Hit.Road=Road;
+			return Hit;
+		}
 		const auto& E=Map.Edges[Road.Edge];
 		const double End=FMath::Min(Road.D,E.Length-Road.D);
 		// Locate's 5.38 m navigation margin is narrower than the 5.50 m mesh.
@@ -142,7 +151,8 @@ namespace CountySurface
 		Contact.Front=Wheel(Front,P.Z+Half.Z,Contact.FrontZ,Contact.FrontGrip,Contact.FrontSurface);
 		Contact.Rear=Wheel(Rear,P.Z-Half.Z,Contact.RearZ,Contact.RearGrip,Contact.RearSurface);
 		Contact.SlopeSin=Forward.Z;
-		if ((Contact.Front || Contact.Rear) && (Front.Kind!=EKind::Asphalt || Rear.Kind!=EKind::Asphalt))
+		if ((Contact.Front || Contact.Rear) && (Front.Kind!=EKind::Asphalt || Rear.Kind!=EKind::Asphalt ||
+			Front.Road.bWorks || Rear.Road.bWorks))
 		{
 			const FVector N=(Contact.Front ? Front.Normal : FVector::ZeroVector)+
 				(Contact.Rear ? Rear.Normal : FVector::ZeroVector);

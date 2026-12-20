@@ -27,6 +27,7 @@ static_assert(sizeof(Object)==52);
 struct Land{float h,w;};
 Land ground[4097][4097];
 vector<Object> bins[64][64];
+vector<Object> paint;
 bool paved[64][64];
 string folder;
 mutex catalogLock;
@@ -56,6 +57,9 @@ void read(){
 	if(!f.read((char*)ground,sizeof ground)) throw runtime_error("Missing survey");
 	Object o;
 	while(f.read((char*)&o,sizeof o)){
+		// Long strips can span several bins. Keep the small list independent
+		// of the anchor vertex and shade it after the receiving deck.
+		if(o.type==6){paint.push_back(o);continue;}
 		auto a=o.a,b=o.b,c=o.c,d=o.d;
 		if(o.type==3 || o.type==4) b=c=d=a;
 		float x=min({a.x,b.x,c.x,d.x}),y=min({a.y,b.y,c.y,d.y});
@@ -171,6 +175,7 @@ struct Scene {
 				}
 			}
 		}
+		for(const auto& strip:paint)marking(strip);
 		// A mown verge eases fields and supplemental crowns away from asphalt and roofs.
 		vector<int> distance(n*n,999);
 		for(int j=1;j<n-1;j++)for(int i=1;i<n-1;i++){
@@ -200,6 +205,29 @@ struct Scene {
 			if(edge<.022f && q>.46f) weight=max(weight,.57f);
 			if(rnd(i+71,j+17)>weight-.072f)continue;
 			crown(x,y,7+6*rnd(i-4,j+37)+4*q,.36f);
+		}
+	}
+	void marking(const Object& o){
+		const float x0=(o.a.x+o.d.x)*.5f,y0=(o.a.y+o.d.y)*.5f;
+		const float x1=(o.b.x+o.c.x)*.5f,y1=(o.b.y+o.c.y)*.5f;
+		const float pad=step+.2f;
+		if(max(x0,x1)<left-pad || min(x0,x1)>X(n)+pad ||
+		   max(y0,y1)<top-pad || min(y0,y1)>Y(n)+pad)return;
+		const float length=hypotf(x1-x0,y1-y0);
+		if(length<.001f)return;
+		const float dx=(x1-x0)/length,dy=(y1-y0)/length;
+		// Keep the thin instrument lines legible below one pixel. Fade
+		// both sides and both ends, including joints of the 40 m circle.
+		const float width=max(.8f*step,hypotf(o.a.x-o.d.x,o.a.y-o.d.y));
+		const Color tint={float(o.red),float(o.green),float(o.blue)};
+		for(int j=J(min(y0,y1)-pad);j<=J(max(y0,y1)+pad);++j)
+		for(int i=I(min(x0,x1)-pad);i<=I(max(x0,x1)+pad);++i){
+			auto& p=data[j*n+i];
+			if(p.kind!=1 || abs(p.h-o.a.z)>.1f)continue;
+			const float x=X(i)-x0,y=Y(j)-y0;
+			const float along=x*dx+y*dy,across=abs(x*dy-y*dx);
+			const float k=sat(.5f+(.5f*width-across)*density)*sat(.5f+min(along,length-along)*density);
+			p.tint=p.tint*(1-k)+tint*k;
 		}
 	}
 	void tri(Point a,Point b,Point c,Color color,int type){
@@ -328,7 +356,8 @@ int main(int argc,char** argv){
 	filesystem::create_directories(folder);
 	read();
 	if(preview){
-		for(Job job:vector<Job>{{4,8,7},{4,9,8},{6,26,32},{5,12,15},{5,15,15},{6,53,33}})produce(job);
+		for(Job job:vector<Job>{{4,8,7},{4,9,8},{6,26,32},{5,12,15},{5,15,15},{6,53,33},
+				{4,8,8},{6,32,32},{6,32,33},{6,32,34},{6,32,35},{6,33,34},{6,33,35}})produce(job);
 		return 0;
 	}
 	vector<Job> jobs;
@@ -351,6 +380,6 @@ int main(int argc,char** argv){
 	sort(catalog.begin(),catalog.end());
 	ofstream list(folder+"/catalog.txt");
 	for(auto& k:catalog)list<<k<<"\n";
-	for(auto id:{"valley-store","fire-tower","canoe-landing","old-mill","milltown","lookout-dam"})list<<id<<"\n";
+	for(auto id:{"valley-store","fire-tower","canoe-landing","old-mill","milltown","lookout-dam","flint-river-motor-works"})list<<id<<"\n";
 	cout<<"Atlas complete"<<endl;
 }

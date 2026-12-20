@@ -41,6 +41,7 @@ struct FFlintScene
 	void Tri(FVector A, FVector B, FVector C, FLinearColor Color); // two-sided, auto shade, grouped mesh
 	void Quad(FVector A, FVector B, FVector C, FVector D, FLinearColor Color); // corners in order
 	void Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Color,FVector Lane);
+	AActor& Owner() const;
 	void Text(FVector P, double FacingYaw, double Height, const FString& Value, FLinearColor Color); // facing yaw 180 visible from -X
 };
 

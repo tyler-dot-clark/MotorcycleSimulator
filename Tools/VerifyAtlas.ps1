@@ -65,7 +65,8 @@ foreach($test in $passes){
         if($reportedProfile.Count -ne 1 -or $reportedProfile[0].TrimEnd('/','\').Replace('/','\') -ne $save){
             throw "Expected the isolated travel profile at $save. See $log"
         }
-        if(!($lines -match 'TravelTest PASSED visits=13 exits=6 resets=20\b') -or !($lines -match 'TravelTest lane actualM=')){
+        if(!($lines -match 'TravelTest PASSED visits=15 exits=7 resets=23\b') -or !($lines -match 'TravelTest lane actualM=') -or
+           !($lines -match 'TravelTest exit=flint-river-motor-works padM=')){
             throw "Incomplete travel replay in $log"
         }
         $visits=@(Get-ChildItem -LiteralPath $save -Recurse -Force -File -Filter 'Visited-v1.txt')
@@ -84,7 +85,8 @@ foreach($test in $passes){
             if(!($lines -match $marker)){throw "Missing $marker in $log"}
         }
         if(!($files.Name -match '^Atlas221Rejected\d+\.png$')){throw "Missing rejected trip capture under $save"}
-        foreach($name in 'Overview','Card','Confirm','Raw','Medium','MediumRaw','Bridge','Lot','Departure','Arrival','Minimap','Ride'){
+        foreach($name in 'Overview','Card','Confirm','Raw','Medium','MediumRaw','Bridge','Lot','Departure','Arrival','Minimap','Ride',
+                         'WorksCard','WorksConfirm','WorksRaw','WorksRejected','WorksMinimap'){
             if(!($files.Name -match "^Atlas22$name\d+\.png$")){throw "Missing $name capture under $save"}
         }
         foreach($file in $files){

@@ -1,4 +1,5 @@
 #include "County.h"
+#include "MotorWorks.h"
 #include "Algo/BinarySearch.h"
 
 bool County::Enhanced()
@@ -265,6 +266,8 @@ double FCounty::Clearance(FVector P) const
 
 FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition& Last,bool bFootprint) const
 {
+	FCountyPosition Site;
+	if (Works::Locate(P,Heading,Last,bFootprint,Site)) return Site;
 	// Footprint queries find the physical XY candidate even when arriving
 	// from grass or above. CountySurface decides whether its elevation applies.
 	// A lot's far corner can be closer to another arm than its own road.
@@ -275,7 +278,11 @@ FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition&
 		const auto& First=Lot.Samples[0];
 		const FVector Local=P-First.P;
 		const double D=Local.Dot(First.T), Right=Local.Dot(First.R);
-		if (D>=36. && D<=92. && Right>5. && Right<=(bFootprint ? 33. : 32.75) &&
+		// The public apron retains its navigation inset except at the shared
+		// edge. Here it must meet the drive without a 25 cm invalid strip.
+		const bool bThroat=Right>32.75 && Right<=33. && Lot.Id==TEXT("KL") &&
+			Works::Paved(P+First.R*(33.-Right));
+		if (D>=36. && D<=92. && Right>5. && Right<=((bFootprint || bThroat) ? 33. : 32.75) &&
 			(bFootprint || FMath::Abs(Local.Z)<1.5))
 		{
 			FCountyPosition Bay;

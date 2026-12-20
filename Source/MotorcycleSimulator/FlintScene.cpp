@@ -2,6 +2,7 @@
 #include "AtlasSurvey.h"
 #include "Valley.h"
 #include "County.h"
+#include "MotorWorks.h"
 #include "CountyGraphics.h"
 #include "Engine/Texture2D.h"
 #include "Components/VolumetricCloudComponent.h"
@@ -143,7 +144,8 @@ struct FFlintImpl
 		++Instances;
 	}
 
-	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer,FVector Lane=FVector::ZeroVector)
+	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer,
+		FVector Lane=FVector::ZeroVector,const FVector* VergeDistance=nullptr)
 	{
 #if WITH_EDITOR
 		if(Survey && Layer!=ECountyLayer::Water && Layer!=ECountyLayer::Rock)
@@ -166,7 +168,11 @@ struct FFlintImpl
 			Item.Tangent=Tangent;
 			Item.Color=Tint;
 			// Paving vertices A/B share the left offset and C/D the right.
-			if (Layer==ECountyLayer::Asphalt || (Layer==ECountyLayer::Gravel && County::Showcase()))
+			// Clipped yard shoulders use independent offsets at all three corners.
+			// Map the two-metre transition onto the existing gravel/turf shader.
+			if (VergeDistance && Layer==ECountyLayer::Gravel && County::Showcase())
+				Item.UV1=FVector2D(3.925+(*VergeDistance)[Section.ProcVertexBuffer.Num()-I-1]*1.22,3.81);
+			else if (Layer==ECountyLayer::Asphalt || (Layer==ECountyLayer::Gravel && County::Showcase()))
 				Item.UV1=FVector2D(Section.ProcVertexBuffer.Num()-I<=2 ? Lane.X : Lane.Y,Lane.Z);
 			Item.UV0=FVector2D(V.X-160.*Key.X,V.Y-160.*Key.Y);
 			// Project steep County faces onto their dominant vertical plane.
@@ -236,6 +242,8 @@ struct FFlintImpl
 // One transient mesh per botanical variant. Each occurrence then costs a transform.
 void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
 {
+	// Loose brush and broad meadow patches are also emitted outside the nursery.
+	if (County::Enabled() && Works::Clear(Transform.GetLocation(),2.)) return;
 #if WITH_EDITOR
 	if(Impl.Survey) Impl.Survey->Tree(Model,Transform,Vertices);
 #endif
@@ -415,6 +423,11 @@ void FFlintScene::Tri(FVector A,FVector B,FVector C,FLinearColor Color)
 	Impl.Polygon(A,B,C,nullptr,Color,bCastLandscapeShadows,Layer);
 }
 
+void Works::Verge(FFlintScene& S,FVector A,FVector B,FVector C,FLinearColor Tint,FVector Distances)
+{
+	S.Impl.Polygon(A,B,C,nullptr,Tint,S.bCastLandscapeShadows,ECountyLayer::Gravel,FVector::ZeroVector,&Distances);
+}
+
 void FFlintScene::Quad(FVector A,FVector B,FVector C,FVector D,FLinearColor Color)
 {
 	Impl.Polygon(A,B,C,&D,Color,bCastLandscapeShadows,Layer);
@@ -423,6 +436,11 @@ void FFlintScene::Quad(FVector A,FVector B,FVector C,FVector D,FLinearColor Colo
 void FFlintScene::Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Color,FVector Lane)
 {
 	Impl.Polygon(A,B,C,&D,Color,bCastLandscapeShadows,Layer,Lane);
+}
+
+AActor& FFlintScene::Owner() const
+{
+	return Impl.Owner;
 }
 
 void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& Value,FLinearColor Color)
@@ -594,17 +612,34 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 	{
 		// A query-only ribbon under both contact patches. Sweeps ignore the ribbon
 		// and still hit the structural barriers. Render geometry stays collision free.
-		auto* Support=Impl.Part<UProceduralMeshComponent>();
-		Support->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		Support->SetCollisionResponseToAllChannels(ECR_Ignore);
-		Support->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
-		Support->SetHiddenInGame(true);
-		Support->SetCastShadow(false);
 		TArray<FVector> Verts;
 		TArray<int32> Indices;
+		auto RegisterSupport=[&]()
+		{
+			auto* Support=Impl.Part<UProceduralMeshComponent>();
+			Support->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Support->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Support->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+			Support->SetHiddenInGame(true);
+			Support->SetCastShadow(false);
+			Support->CreateMeshSection(0,Verts,Indices,{},{},{},{},true);
+			Support->RegisterComponent();
+			return Support;
+		};
 		if (County::Enabled())
 		{
 			const auto& Map=FCounty::Get();
+			Works::Support(Verts,Indices);
+			auto* YardDeck=RegisterSupport();
+			const FVector Pad=Works::P(196.75,541.25)*100., Lift(0.,0.,30.);
+			FHitResult Down,Above;
+			const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(WorksSupport),false);
+			const bool bDown=YardDeck->LineTraceComponent(Down,Pad+Lift,Pad-Lift,TraceParams);
+			const bool bUp=YardDeck->LineTraceComponent(Above,Pad-Lift,Pad+Lift,TraceParams);
+			UE_LOG(LogTemp,Display,TEXT("Motor Works support vertices=%d faces=%d bounds=%s down=%d up=%d normalZ=%.4f"),
+				Verts.Num(),Indices.Num()/3,*YardDeck->Bounds.GetBox().ToString(),bDown,bUp,Down.ImpactNormal.Z);
+			Verts.Reset();
+			Indices.Reset();
 			for (const auto& N : Map.Nodes)
 			{
 				const int32 I=Verts.Add(N.P*100.);
@@ -648,8 +683,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Verts.Add((A.P+A.R*5.5)*100.);
 			Indices.Append({I,I+1,J,J,I+1,J+1});
 		}
-		Support->CreateMeshSection(0,Verts,Indices,{},{},{},{},true);
-		Support->RegisterComponent();
+		RegisterSupport();
 		Impl.Foliage=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_ValleyLeaves.M_ValleyLeaves"));
 		if (Impl.bArt) Impl.Foliage=CountyGraphics::LeafMaterial(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Leaves.M_Leaves")));
 		if (County::Showcase())
@@ -677,6 +711,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			UE_LOG(LogTemp,Display,TEXT("County landscape checked %d shared vertex pairs"),Impl.SeamPairs);
 #endif
 			County::BuildRoads(S);
+			Works::Build(S);
 #if WITH_EDITOR
 			if(Impl.Survey) Impl.Survey->Roads=false;
 #endif

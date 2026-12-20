@@ -9,8 +9,13 @@
 namespace CountyImages
 {
 	constexpr double World=12288., Tile=768., Guard=2.;
-	constexpr int32 LastLevel=6, Budget=54;
+	constexpr int32 LastLevel=6;
 	FString Root(){ return FPaths::ProjectContentDir()/TEXT("Atlas/v1"); }
+}
+
+int32 FCountyImagery::TextureBudget()
+{
+	return TileBudget+1+CountyDestinations().Num();
 }
 
 FCountyImagery::FCountyImagery()
@@ -70,7 +75,7 @@ void FCountyImagery::Poll()
 			// Reuse the LRU texture in place so a fast pan cannot accumulate
 			// discarded texture allocations between garbage collections.
 			TStrongObjectPtr<UTexture2D> Slot;
-			if(Cache.Num()>=CountyImages::Budget)
+			if(Cache.Num()>=TextureBudget())
 			{
 				uint64 Oldest=MAX_uint64;
 				FString Drop;
@@ -206,9 +211,9 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 
 	// Each cell needs just its sharpest available tile. Flatten the sparse
 	// levels into unique sources before admitting any work to the queue.
-	const int32 Capacity=Budget-1-CountyDestinations().Num();
+	constexpr int32 Capacity=TileBudget;
 	struct FSource { FIntVector Address; int32 Cells; UTexture2D* Image; };
-	TArray<FSource,TInlineAllocator<Budget>> Sources;
+	TArray<FSource,TInlineAllocator<Capacity+1>> Sources;
 	int32 Level=FMath::Clamp(FMath::CeilToInt(FMath::Log2(Scale*World/Tile*.93)),2,LastLevel);
 	for (;;--Level)
 	{

@@ -12,7 +12,7 @@ namespace TravelVerification
 {
 	// First lap exits every lot under power. Second lap approaches each from
 	// a different origin. Finish with a stall and an immediate same-lot trip.
-	constexpr int32 Visits[]={1,2,0,3,4,5, 0,5,2,4,1,3, 3};
+	constexpr int32 Visits[]={1,2,0,3,4,5,6, 0,5,2,6,4,1,3, 3};
 	enum class EStage : uint8 { Begin, Arrived, Held, Arm, Ready, Recover, Start, Clutch, Shift,
 		Roll, Exit, Lane, LaneRun, Stall };
 
@@ -47,13 +47,12 @@ namespace TravelVerification
 			auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
 			auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			const auto& Sites=CountyDestinations();
-			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesCoupled() || !PC->GetCountyMap() || Sites.Num()!=6)
-				return Finish(TEXT("expected coupled County ride and six destinations"));
+			if (!Bike || !Bike->IsCounty() || !Bike->GetRide().UsesCoupled() || !PC->GetCountyMap() || Sites.Num()!=7)
+				return Finish(TEXT("expected coupled County ride and seven destinations"));
 			const auto& Ride=Bike->GetRide();
 			const auto& Engine=Ride.Shaft();
 			const auto& Pos=Bike->CountyPosition();
 			const auto& Site=Sites[Visits[Visit]];
-			const auto& Map=FCounty::Get();
 			if (Bike->OffRoute() || Ride.IsBlocked() || Ride.IsFallen()) return Finish(TEXT("invalid riding state"));
 			auto Key=[&](FKey K,bool Down)
 			{
@@ -76,9 +75,9 @@ namespace TravelVerification
 			};
 			auto InBay=[&]()
 			{
-				return Pos.bValid && Pos.bLot && Pos.Edge==Site.Edge && Pos.Node==INDEX_NONE &&
+				return Pos.bValid && Pos.bLot && Pos.bWorks==Site.bWorkshop && Pos.Edge==Site.Edge && Pos.Node==INDEX_NONE &&
 					Bike->GetActorLocation().Equals(Site.Point*100.+FVector(0,0,96),.1) &&
-					Bike->GetActorForwardVector().Dot(-Map.Edges[Site.Edge].Samples[0].R)>.9999 &&
+					Bike->GetActorForwardVector().Dot(Site.Forward)>.9999 &&
 					!Ride.GetGear() && Ride.GetSpeedKmh()<.001 && !Bike->IsInspecting() &&
 					Bike->GetResetCount()==ExpectedResets;
 			};
@@ -106,11 +105,12 @@ namespace TravelVerification
 						PC->IsAwaitingNeutral(),Engine.Rpm,Engine.bKilled);
 					return Finish(TEXT("parked pose, release gate or engine state"));
 				}
-				UE_LOG(LogTemp,Display,TEXT("TravelTest arrival=%d id=%s running=%d killed=%d resets=%d"),
-					Visit+1,*Site.Id,Engine.bRunning,Engine.bKilled,ExpectedResets);
+				UE_LOG(LogTemp,Display,TEXT("TravelTest arrival=%d id=%s running=%d killed=%d resets=%d rootM=%s yaw=%.2f"),
+					Visit+1,*Site.Id,Engine.bRunning,Engine.bKilled,ExpectedResets,
+					*(Bike->GetActorLocation()*.01).ToString(),Bike->GetActorRotation().Yaw);
 				if (bLast)
-					return Finish(Exits==6 && Arrivals==UE_ARRAY_COUNT(Visits) ? nullptr : TEXT("travel coverage"));
-				if (Visit>=6 && !bStallHere) return Queue(Visit+1);
+					return Finish(Exits==Sites.Num() && Arrivals==UE_ARRAY_COUNT(Visits) ? nullptr : TEXT("travel coverage"));
+				if (Visit>=Sites.Num() && !bStallHere) return Queue(Visit+1);
 				Next(EStage::Held);
 				break;
 			case EStage::Held:
@@ -172,6 +172,20 @@ namespace TravelVerification
 				Next(bLane ? EStage::LaneRun : EStage::Exit);
 				break;
 			case EStage::Exit:
+				if (Site.bWorkshop)
+				{
+					// The workshop faces into its own pad, never onto a road.
+					const FVector Delta=Bike->GetActorLocation()*.01-Site.Point;
+					if (!Pos.bWorks || Pos.Edge!=Site.Edge || FMath::Abs(Delta.X)>.25 || !Engine.bRunning)
+						return Finish(TEXT("wrong workshop exit"));
+					if (Delta.Dot(Site.Forward)<28.) break;
+					if (Ride.GetSpeedKmh()<1.) return Finish(TEXT("workshop drive stopped"));
+					++Exits;
+					UE_LOG(LogTemp,Display,TEXT("TravelTest exit=%s padM=%.2f speedKmh=%.2f"),
+						*Site.Id,Delta.Dot(Site.Forward),Ride.GetSpeedKmh());
+					Key(EKeys::W,false);
+					return Queue(Visit+1);
+				}
 				if (Pos.bLot || Pos.Offset>4.) break;
 				if (Pos.Edge!=Site.Edge || Pos.Offset<0. || Ride.GetSpeedKmh()<1. || !Engine.bRunning)
 					return Finish(TEXT("wrong apron exit"));

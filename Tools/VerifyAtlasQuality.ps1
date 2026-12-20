@@ -1,4 +1,4 @@
-# Run -Audit [-HD] for 24 rendered views or -Endurance [-Quick] for the High ride.
+# Run -Audit [-HD] for 27 rendered views or -Endurance [-Quick] for the High ride.
 param(
     [switch]$Audit,
     [switch]$HD,
@@ -71,9 +71,9 @@ if ($Endurance) {
     })
     $shots=Join-Path $dir 'Saved\Screenshots\WindowsEditor'
     $files=@(Get-ChildItem -LiteralPath $shots -Filter 'SurveyQA_*.png' -File)
-    if (!($lines -match 'AtlasAudit views=24 converged=1\b') -or
-        @($views | Sort-Object -Unique).Count -ne 24 -or $files.Count -ne 24) {
-        throw "Expected 24 converged views and 24 captures. See $log"
+    if (!($lines -match 'AtlasAudit views=27 converged=1\b') -or
+        @($views | Sort-Object -Unique).Count -ne 27 -or $files.Count -ne 27) {
+        throw "Expected 27 converged views and 27 captures. See $log"
     }
     Add-Type -AssemblyName System.Drawing
     foreach ($file in $files) {
@@ -86,5 +86,5 @@ if ($Endurance) {
             if ($image.Width -ne $width -or $image.Height -ne $height) { throw "Wrong resolution for $file" }
         } finally { $image.Dispose() }
     }
-    Write-Host "Verified 24 atlas captures in $shots"
+    Write-Host "Verified 27 atlas captures in $shots"
 }

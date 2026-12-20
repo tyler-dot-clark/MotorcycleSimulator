@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR
 #include "County.h"
+#include "MotorWorks.h"
 #include "HAL/FileManager.h"
 
 // Orthographic draw list recorded before mesh batching or view-dependent culling.
@@ -30,6 +31,17 @@ struct FAtlasSurvey
 	}
 	void Draw(FVector A,FVector B,FVector C,FVector D,FColor Color,uint8 Kind)
 	{
+		// Sub-texel paint on the private test deck. Preserve the original
+		// strip endpoints for coverage sampling across multiple atlas tiles.
+		if (Kind==2 && !C.Equals(D) && FVector::DistSquared(A,D)<.31*.31 &&
+			FMath::Abs(A.Z-C.Z)<.001 && Works::Paved(A))
+		{
+			double Z=0.,Grip=0.;
+			FVector Normal;
+			bool bLoose=false;
+			if (Works::Sample(A,Z,Normal,Grip,bLoose) && A.Z>Z && A.Z<Z+.018)
+				Kind=6;
+		}
 		const FVector3f Points[]={FVector3f(A),FVector3f(B),FVector3f(C),FVector3f(D)};
 		Out->Serialize((void*)Points,sizeof(Points));
 		Color.A=Kind;

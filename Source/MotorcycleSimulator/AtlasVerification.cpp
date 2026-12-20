@@ -37,7 +37,7 @@ struct FAtlasVerification
 	FAtlasEndurance Endurance;
 	const bool bEndurance=FParse::Param(FCommandLine::Get(),TEXT("AtlasEndurance"));
 	FAtlasReleaseTest ReleaseTest;
-	FAtlasRejectTest RejectTest;
+	FAtlasRejectTest RejectTest,WorksReject;
 	const bool bAudit=FParse::Param(FCommandLine::Get(),TEXT("AtlasAudit"));
 
 	void Check(bool Passed,const TCHAR* Label)
@@ -93,7 +93,8 @@ struct FAtlasVerification
 			for (const auto& P:Road.Samples)
 				if (FMath::Abs(P.P.X)<2.) { Test(V(P.P)); break; }
 		}
-		Check(Bridges==4 && CountyDestinations().Num()==6,TEXT("crossings and aprons"));
+		Check(Bridges==4 && CountyDestinations().Num()==7 && CountyDestinations().Last().bWorkshop,
+			TEXT("crossings, public aprons and workshop"));
 		for (const auto& D:CountyDestinations()) Test(V(D.Point));
 		for (const auto& Junction:Graph.Nodes) Test(V(Junction.P));
 		V A(-1.,2.),B(Lens.Size.X+1.,2.);
@@ -206,7 +207,7 @@ struct FAtlasVerification
 				Wait=0.f;
 				if (!Audit.Tick(*PC)) return;
 				UE_LOG(LogTemp,Display,TEXT("AtlasAudit views=%d converged=%d"),Audit.Index,Audit.bPassed);
-				Check(Audit.Index==24 && Audit.bPassed,TEXT("stationary atlas sweep"));
+				Check(Audit.Index==27 && Audit.bPassed,TEXT("stationary atlas sweep"));
 				return Finish();
 			}
 			Samples.Reserve(512);
@@ -273,7 +274,58 @@ struct FAtlasVerification
 				Check(Atlas.Imagery && Atlas.Imagery->Photo(Places[I].Id),TEXT("postcard decoded"));
 			}
 			Shot(TEXT("Atlas22Overview"));
+			Phase=42;
+			return;
+		case 42:
+			Check(Pin(2) && Pin(6) && (Atlas.Pins[2]-Atlas.Pins[6]).Size()>48.*Scale,
+				TEXT("separate KL hit areas at fit"));
+			if (!bPassed) return Finish();
+			Move(Atlas.Pins[2]); Tap(Mouse); Cue(Sound::Focus);
+			Check(Atlas.Selected==2 && !Atlas.bConfirm,TEXT("overview Canoe Landing click"));
+			Tap(EKeys::X); Cue(Sound::Recenter);
+			Wait=.7f;
 			break;
+		case 43:
+			Check(Pin(6) && FMath::IsNearlyEqual(View.Scale,Atlas.FitScale(),.001),TEXT("workshop at county fit"));
+			if (!bPassed) return Finish();
+			Move(Atlas.Pins[6]); Tap(Mouse); Cue(Sound::Focus);
+			Check(Atlas.Selected==6 && !Atlas.bConfirm,TEXT("overview workshop click"));
+			Wait=1.2f;
+			break;
+		case 44:
+			Check(Pin(2) && Pin(6) && Atlas.Card.bIsValid && Frozen(),TEXT("both KL pins next to card"));
+			Shot(TEXT("Atlas22WorksCard"));
+			break;
+		case 45:
+			Tap(Down); Cue(Sound::Focus);
+			Check(Atlas.Selected==2,TEXT("D-pad south to canoe rental"));
+			Tap(Up); Cue(Sound::Focus);
+			Check(Atlas.Selected==6,TEXT("D-pad north to workshop"));
+			Tap(EKeys::Enter); Cue(Sound::Choose);
+			Check(Atlas.bConfirm && !Atlas.bAccept,TEXT("workshop defaults to cancel"));
+			Wait=.6f;
+			break;
+		case 46:
+			Shot(TEXT("Atlas22WorksConfirm"));
+			break;
+		case 47:
+			Tap(EKeys::Enter); Cue(Sound::Cancel);
+			Check(Atlas.Selected==6 && !Atlas.bConfirm && Frozen(),TEXT("workshop canceled"));
+			Tap(EKeys::Escape); Cue(Sound::Cancel);
+			Tap(EKeys::O); Cue(Sound::Step);
+			Atlas.SetTarget(V(Places[6].Point),Atlas.MaxScale());
+			Wait=1.2f;
+			break;
+		case 48:
+			Check(Atlas.Imagery && Atlas.Imagery->Stats().bComplete,TEXT("workshop tile detail"));
+			Shot(TEXT("Atlas22WorksRaw"));
+			break;
+		case 49:
+			Tap(EKeys::O); Cue(Sound::Step);
+			Tap(EKeys::X); Cue(Sound::Recenter);
+			Wait=1.3f;
+			Phase=10;
+			return;
 		case 10:
 			Tap(EKeys::G);
 			Check(Atlas.Selected==INDEX_NONE && Atlas.bOverlay,TEXT("retired G"));
@@ -367,9 +419,9 @@ struct FAtlasVerification
 				Check(Atlas.Selected==I,TEXT("bumper cycle"));
 			}
 			Tap(RB); Tap(LB);
-			Check(Atlas.Selected==5,TEXT("bumper wrap"));
+			Check(Atlas.Selected==6,TEXT("bumper wrap"));
 			Tap(B); Tap(EKeys::PageDown); Tap(EKeys::PageUp);
-			Check(Atlas.Selected==5,TEXT("keyboard cycle"));
+			Check(Atlas.Selected==6,TEXT("keyboard cycle"));
 			Tap(B);
 			Atlas.SetTarget(V(0.,0.),Atlas.MaxScale()*.72);
 			Wait=1.45f;
@@ -586,6 +638,27 @@ struct FAtlasVerification
 				E.CueSerial,E.CueEvents[int32(Sound::Travel)],E.CueEvents[int32(Sound::Reject)],E.CueEvents[int32(Sound::Arrive)]);
 			Checks+=ReleaseTest.Checks+RejectTest.Checks;
 			bPassed &= RejectTest.bPassed;
+			if (!bPassed) return Finish();
+			Phase=50;
+			Wait=.5f;
+			return;
+		case 50:
+			Wait=0.f;
+			if (!WorksReject.Tick(*PC,*Bike,Dt,6)) return;
+			Checks+=WorksReject.Checks;
+			bPassed &= WorksReject.bPassed;
+			Check(E.CueEvents[int32(Sound::Travel)]==Departures+4 &&
+				E.CueEvents[int32(Sound::Arrive)]==Arrivals+2 &&
+				E.CueEvents[int32(Sound::Reject)]==Rejections+2 && E.LastCue==Sound::Arrive,
+				TEXT("workshop rejected and retried with cues"));
+			Wait=1.f;
+			break;
+		case 51:
+			Check(Atlas.Imagery && Atlas.Imagery->MiniPixelsPerPixel()>=1. && Bike->CountyPosition().bWorks,
+				TEXT("high detail workshop inset"));
+			Shot(TEXT("Atlas22WorksMinimap"));
+			break;
+		case 52:
 			return Finish();
 		}
 		if (!bPassed) return Finish();

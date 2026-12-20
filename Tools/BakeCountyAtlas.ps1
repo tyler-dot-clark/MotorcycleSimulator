@@ -22,7 +22,10 @@ try {
     if($LASTEXITCODE){throw 'Atlas generation failed'}
     if(!$Preview){
         Add-Type -AssemblyName System.Drawing
-        foreach($id in 'valley-store','fire-tower','canoe-landing','old-mill','milltown','lookout-dam'){
+        $catalog=Get-Content "$root\Content\Atlas\v1\catalog.txt"
+        $cards=@($catalog | Where-Object {$_ -notmatch '^(t_|overview$)'})
+        if($cards.Count -ne 7 -or $cards -notcontains 'flint-river-motor-works'){throw 'Unexpected postcard registry'}
+        foreach($id in $cards){
             $photo=Get-ChildItem "Saved\Screenshots\WindowsEditor\Survey22-$id*.png" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if(!$photo -or (!$ReuseSurvey -and $photo.LastWriteTime -lt $started)){throw "Missing $id"}
             $src=[Drawing.Image]::FromFile($photo.FullName)
@@ -30,5 +33,11 @@ try {
             try { $thumb.Save("$root\Content\Atlas\v1\$id.jpg",[Drawing.Imaging.ImageFormat]::Jpeg) }
             finally { $src.Dispose(); $thumb.Dispose() }
         }
+        $files=Get-ChildItem "$root\Content\Atlas\v1" -Filter '*.jpg' -File | ForEach-Object BaseName
+        if(Compare-Object $catalog $files){ throw 'Missing or stale aerial JPEGs. Compare the survey catalog to Content/Atlas/v1.' }
+        foreach($key in 't_4_8_8','t_6_32_32','t_6_32_33','t_6_32_34','t_6_32_35','t_6_33_34','t_6_33_35'){
+            if($catalog -notcontains $key){ throw "Missing Motor Works coverage in $key" }
+        }
+        Write-Output "Atlas inventory verified. $($files.Count) JPEGs including $($cards.Count) postcards."
     }
 } finally { Pop-Location }

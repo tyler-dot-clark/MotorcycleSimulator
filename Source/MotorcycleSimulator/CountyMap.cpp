@@ -56,6 +56,7 @@ FCountyMap::FCountyMap()
 FString FCountyMap::Location(const FCountyPosition& P) const
 {
 	if (!P.bValid) return TEXT("Off pavement");
+	if (P.bWorks) return TEXT("Flint River Motor Works");
 	const auto& Map = FCounty::Get();
 	if (Map.Nodes.IsValidIndex(P.Node)) return Map.Nodes[P.Node].Name;
 	if (!Map.Edges.IsValidIndex(P.Edge)) return TEXT("Flint County");
@@ -106,6 +107,14 @@ namespace CountyCartography
 			L({-4,-11},{5,2});
 			Art.Disc(P+V(-5,-11)*S,2.4*S,Color,0.,12);
 			Waves(8);
+		}
+		else if (Id==TEXT("flint-river-motor-works"))
+		{
+			// The gable and paired roll-up doors mirror the service building.
+			L({-14,-5},{0,-13},2.7); L({0,-13},{14,-5},2.7);
+			L({-11,-6},{-11,10}); L({11,-6},{11,10});
+			L({-13,10},{13,10}); L({-11,-2},{11,-2});
+			L({0,-2},{0,10}); L({-11,2},{11,2},1.7);
 		}
 		else if (Id==TEXT("old-mill"))
 		{
@@ -316,7 +325,9 @@ namespace CountyCartography
 			Spaced.AppendChar(Letter);
 		}
 		Text(Spaced,261,11,Mint,TEXT("Black"));
-		Text(Place.Name,301,30,White,TEXT("Black"));
+		double TitleSize=30.;
+		while (TitleSize>16. && CardArt.Measure(Place.Name,TitleSize,TEXT("Black")).X>377*S) TitleSize-=.5;
+		Text(Place.Name,301,TitleSize,White,TEXT("Black"));
 		Text(Place.Road,342,16,Pale,TEXT("Medium"));
 		double FontSize=12.5;
 		while (FontSize>9. && CardArt.Measure(Place.Caption,FontSize,TEXT("Regular")).X>377*S) FontSize-=.5;
@@ -349,6 +360,10 @@ namespace CountyCartography
 			return Rect.Min.X>=8*S && Rect.Min.Y>=8*S && Rect.Max.X<Frame.X-8*S && Rect.Max.Y<Frame.Y-80*S &&
 				!Taken.ContainsByPredicate([&](const FBox2D& Existing){return Rect.Intersect(Existing);});
 		};
+		// The two KL buildings project only a few pixels apart at county fit.
+		// Fan their pins to each side of the actual pair until the yard resolves.
+		const auto* Shop=Places.FindByPredicate([](const auto& D){return D.bWorkshop;});
+		const auto* Landing=Places.FindByPredicate([](const auto& D){return D.Id==TEXT("canoe-landing");});
 		// Focus first, then stable registry order. A short leader connects any
 		// pin displaced by the rider, another pin, or the edge of the viewport.
 		Pins.Init(V(-10000,-10000),Places.Num());
@@ -361,13 +376,18 @@ namespace CountyCartography
 			if (Point.X<0. || Point.Y<0. || Point.X>Frame.X || Point.Y>Frame.Y) continue;
 			const double R=Radius(I),Margin=R+(I==Atlas.Selected ? 10. : 3.)*S;
 			V At=Point;
+			if (Shop && Landing && (&Places[I]==Shop || &Places[I]==Landing))
+			{
+				const V Gap=V(Landing->Point-Shop->Point)*Atlas.View.Scale;
+				const double Space=FMath::Max(0.,72*S-Gap.X)*.5*(1.-FMath::SmoothStep(62*S,95*S,Gap.Y));
+				At.X+=(&Places[I]==Shop ? -Space : Space);
+			}
 			// At building scale let the parking bay and its markings show.
 			// Lead toward the driveway, on the road side of the bay.
 			const double Lift=FMath::SmoothStep(1.3,3.5,Atlas.View.Scale/S);
 			if (Lift>0.)
 			{
-				const auto& Frontage=FCounty::Get().Edges[Places[I].Edge];
-				At-=V(Frontage.At(FCountyDestination::StationM).R)*Lift*65.*S;
+				At+=V(Places[I].Forward)*Lift*65.*S;
 			}
 			for (int32 K=0;K<64 && !Free(Footprint(At,Margin));++K)
 				At=Point+FArt::Polar(.5+K/12.)*(R+S*(29+20*(K/12)));
@@ -498,7 +518,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 				const auto& Road=Roads[I];
 				if (!Road.Range.Intersect(Visible)) continue;
 				const auto& Path=Level<UE_ARRAY_COUNT(Tolerance) ? Road.Lods[Level] : Road.Points;
-				const bool Current=Position.bValid && I==Position.Edge;
+				const bool Current=Position.bValid && !Position.bWorks && I==Position.Edge;
 				const double Width=S*(bExpanded ? 2.45 : Current ? 4.25 : 3.2);
 				const C Paint=Current ? Mint : C(.97f,.91f,.76f);
 				const C Color=Casing ? Alpha(Ink,FadeRoads*.68) : Alpha(Paint,FadeRoads*(bExpanded ? .88 : 1.));
@@ -527,19 +547,38 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	}
 
 	const V Extent=Lens.Size;
+	TArray<V,TInlineAllocator<8>> Markers;
 	for (const auto& Place:CountyDestinations())
 	{
 		const V P=Lens.Project(V(Place.Point));
 		if (P.X<18*S || P.X>Extent.X-18*S || P.Y<44*S || P.Y>Extent.Y-18*S) continue;
-		const V Delta=P-Extent*.5;
 		V Spot=P;
-		if (Delta.Size()<36*S)
+		auto Clear=[&](V At)
 		{
-			V Out=Delta.Size()<3*S ? V(1,0) : Delta.GetSafeNormal();
-			Out.Y=FMath::Max(-.82,Out.Y);
-			Spot=Extent*.5+Out*39.*S;
-			Art.Line(Arrow,Origin+Spot,1.5*S,White);
+			return At.X>=17*S && At.Y>=43*S && At.X<=Extent.X-17*S && At.Y<=Extent.Y-17*S &&
+				(At-Extent*.5).Size()>=35*S && !Markers.ContainsByPredicate([&](V Other){return (Other-At).Size()<34*S;});
+		};
+		if (!Clear(P))
+		{
+			// At the two adjoining yards, displace the icon toward the nearest
+			// free point without covering another pin, the pointer or the header.
+			const double Side=Place.bWorkshop ? -1. : 1.;
+			double Best=UE_DOUBLE_BIG_NUMBER;
+			for (int32 Ring=1;Ring<=4;++Ring)
+			{
+				for (int32 I=0;I<16;++I)
+				{
+					const V Candidate=P+FArt::Polar(I/16.)*(10.*S*Side*Ring);
+					if (!Clear(Candidate)) continue;
+					const double Cost=FMath::Abs(Candidate.Y-P.Y)-Side*(Candidate.X-P.X)*.5;
+					if (Cost<Best) {Best=Cost;Spot=Candidate;}
+				}
+				if (Best<UE_DOUBLE_BIG_NUMBER) break;
+			}
+			if (Best==UE_DOUBLE_BIG_NUMBER) continue;
+			Art.Line(Origin+P,Origin+Spot,1.5*S,White);
 		}
+		Markers.Add(Spot);
 		Pin(Art,Place.Id,Origin+Spot,14*S,false,false,0.);
 	}
 	Rider(Art,Arrow,Heading,14*S);

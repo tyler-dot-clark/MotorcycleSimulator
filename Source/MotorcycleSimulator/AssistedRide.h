@@ -112,6 +112,7 @@ private:
 	friend class FRideTuning;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FLiveVerification;
+	friend struct FWorksVerification;
 	friend struct FFlintSoundReview;
 #endif
 	float StepLive(double Dt,TConstArrayView<ERiderEvent> Edges);

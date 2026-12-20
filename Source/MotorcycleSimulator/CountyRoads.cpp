@@ -1,4 +1,5 @@
 #include "County.h"
+#include "WorksArt.h"
 #include <initializer_list>
 
 namespace ValleyRoad
@@ -339,6 +340,11 @@ namespace CountyRoads
 			}
 		}
 	};
+
+	void Label(FFlintScene& S,FVector Right,FVector Center,const FString& Text,double Height,double MaxWidth,FLinearColor Ink)
+	{
+		FGuideFace{S,Right}.Label(Center,Text,Height,MaxWidth,Ink);
+	}
 
 	// One roadside guide in advance of each decision, in both directions of travel.
 	// Arrows use the actual angle at the mouth so a fork reads differently from a T.

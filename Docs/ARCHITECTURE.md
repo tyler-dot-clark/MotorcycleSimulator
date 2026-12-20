@@ -1,5 +1,9 @@
 # Architecture
 
+## Motor Works
+
+The [site definition](../Source/MotorcycleSimulator/MotorWorks.h) uses KL station 64 for its datum. The private hardstand reports a dedicated flag on a lot position. It adds no public edges or discovery progress. Terrain locks, foliage exclusions, support triangles, grade sampling, markings, art, the survey and validated poses use that frame. Visibility traces see a separate local deck component. Pawn sweeps see obstacles. Both tires and the sliding body query CountySurface. The restart menu queues validated poses through the existing travel path. Entering the yard changes the recovery domain until the next safe public-road pose. The optional `-MotorWorksReview` launch uses one validated arrival after title readiness and writes no preferred spawn.
+
 ## County motion ownership · Sprint 23
 
 The existing clock dispatches the coupled County path through [LiveMotion.cpp](../Source/MotorcycleSimulator/LiveMotion.cpp). Exactly one supported or rigid path commits the pawn transform per step. [CountySurface.cpp](../Source/MotorcycleSimulator/CountySurface.cpp) separates physical patches from graph identity. The road graph still drives navigation. [CrashBody.cpp](../Source/MotorcycleSimulator/CrashBody.cpp) has no independent tick. Menus suspend it with the ride clock. Four contact events and a debounced impact summary reserve a bounded path for later audio. No recordings or new effects are bundled.

@@ -9,7 +9,7 @@ class IImageWrapperModule;
 
 struct FCountyImageStats
 {
-	// Cumulative for this instance, including the overview and six photographs.
+	// Cumulative for this instance, including the overview and all photographs.
 	uint64 Hits=0, Misses=0, Requests=0, Evictions=0, Decodes=0, Uploads=0;
 	// Bytes of resident BGRA surfaces only. Excludes staging and driver overhead.
 	uint64 Bytes=0;
@@ -19,11 +19,13 @@ struct FCountyImageStats
 	bool bComplete=false;
 };
 
-// A single pinned overview and six postcards. Refinements are retained in a
+// A single pinned overview and one postcard per destination. Refinements are retained in a
 // bounded LRU, with at most four reads and two texture uploads per draw.
 class FCountyImagery
 {
 public:
+	static constexpr int32 TileBudget=47;
+	static int32 TextureBudget();
 	FCountyImagery();
 	void Draw(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre);
 	void DrawMini(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre,FVector2D PanelTopLeftPx,FVector2D PanelSizePx);

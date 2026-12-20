@@ -1,4 +1,5 @@
 #include "County.h"
+#include "MotorWorks.h"
 
 namespace CountyRock
 {
@@ -15,7 +16,7 @@ namespace CountyRock
 		double Radius,double Depth,double Height,FLinearColor Stone)
 	{
 		const FCounty& Map=FCounty::Get();
-		if (S.Settlement(Centre) || Map.Clearance(Centre)<MinSetback+Radius) return 0;
+		if (Works::Clear(Centre,2.+Radius) || S.Settlement(Centre) || Map.Clearance(Centre)<MinSetback+Radius) return 0;
 
 		const FVector Across(-T.Y,T.X,0.);
 		FVector Foot[Sides],Previous[Sides];
@@ -129,7 +130,7 @@ namespace CountyRock
 			// Each cross-section fits in a 3 m disc. Include a further 1.75 m
 			// allowance for the connecting triangles on curved segments.
 			C.Centre=Toe+C.Bank*3.;
-			if (Map.Clearance(C.Centre)<MinSetback+4.75 ||
+			if (Works::Clear(C.Centre,7.) || Map.Clearance(C.Centre)<MinSetback+4.75 ||
 				S.Settlement(Toe) || S.Settlement(C.Centre) || S.Settlement(Toe+C.Bank*6.)) return 0;
 			if (Cut.Num()>1 && FVector::DistSquared2D(C.Centre,Cut[Cut.Num()-2].Centre)>3.5*3.5)
 				return 0;

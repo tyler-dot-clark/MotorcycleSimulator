@@ -56,7 +56,7 @@ function Get-Checks {
     New-Check Tour Road County CountyTest-60-Showcase-Golden @{Soak=$true; Quality='Showcase'; GoldenHour=$true} (
         $junctions + 'CountyTest tour legs=48 seconds=')
     New-Check Atlas Full Atlas AtlasTest @{} @('AtlasTest Atlas22Overview','AtlasTest Atlas22Arrival')
-    New-Check Travel Full Atlas TravelTest @{Travel=$true} @('TravelTest PASSED visits=13 exits=6')
+    New-Check Travel Full Atlas TravelTest @{Travel=$true} @('TravelTest PASSED visits=15 exits=7 resets=23','TravelTest exit=flint-river-motor-works padM=')
     New-Check Experience Rendered Experience ExperienceTest @{} @(
         'Ride21 menu PASS checks=', 'Ride21 lighting mean wall_ms', 'ExperienceTest moving kmh=', 'ExperienceTest PASSED')
     New-Check Pitch Rendered County CountyPitch19-Showcase-Golden @{PitchView=$true; Quality='Showcase'; GoldenHour=$true} 'CountyTest landing19 .*loaded=1'

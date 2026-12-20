@@ -1,5 +1,7 @@
 #include "CountyContact.h"
 #include "County.h"
+#include "CountySurface.h"
+#include "MotorWorks.h"
 #include "WheelDynamics.h"
 #include "Algo/BinarySearch.h"
 
@@ -50,6 +52,17 @@ namespace CountyContact
 
 	void Sample(const FCountyPosition& Center, FVector PositionM, FVector Forward, FWheelContact& Contact)
 	{
+		// Do not project the private deck back onto the public KL centerline.
+		// Include the shared seam where one wheel can still be on the public apron.
+		if (Center.bWorks || (Center.bLot && Works::Inside(PositionM)))
+		{
+			CountySurface::FHit Front,Rear;
+			const bool bFront=Contact.Front, bRear=Contact.Rear;
+			CountySurface::Sample(PositionM,Forward,Center,Contact,Front,Rear);
+			Contact.Front &= bFront;
+			Contact.Rear &= bRear;
+			return;
+		}
 		Contact.CenterZ=PositionM.Z;
 		Contact.FrontZ=Contact.RearZ=0.;
 		Contact.FrontGrip=Contact.RearGrip=1.;
