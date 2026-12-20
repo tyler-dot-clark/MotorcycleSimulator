@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "RiderActuators.h"
+#include "RiderHaptics.h"
 #include "RiderController.generated.h"
 
 class UInputAction;
@@ -87,6 +88,7 @@ private:
 	void ReadPadButton(const FKey& Key, bool bDown);
 	void SendButtons();
 	void TickFeedback(float Dt);
+	void StopFeedback();
 	TSharedPtr<IInputProcessor> PanelSafety;
 	FInputDeviceId PadDevice = INPUTDEVICEID_NONE;
 	uint64 ConnectionFrame = 0;
@@ -100,6 +102,9 @@ private:
 	bool bPadNeedsNeutral = false;
 	float PadGas = 0.f, PadFront = 0.f, PadSteer = 0.f, PadYaw = 0.f, PadPitch = 0.f;
 	FDynamicForceFeedbackHandle MotorFeedback = 0;
+	FDynamicForceFeedbackHandle FineFeedback = 0;
+	FRiderHaptics RiderHaptics;
+	bool bOriginalFeedback = false;
 	float FeedbackPulse = 0.f, EnginePhase = 0.f;
 	bool bWasBlocked = false;
 	int32 LastGear = -1;

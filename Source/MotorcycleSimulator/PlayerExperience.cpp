@@ -18,7 +18,7 @@ namespace
 		if (!County::Enhanced() || !Option(TEXT("ManualRide")) || Option(TEXT("ControllerBench")) ||
 			Option(TEXT("EngineBench")) || Option(TEXT("ClassicDynamics")) || Option(TEXT("Road18"))) return false;
 #if WITH_DEV_AUTOMATION_TESTS
-		if (Option(TEXT("SoundReview")) || Option(TEXT("WorksTest"))) return true;
+		if (Option(TEXT("SoundReview")) || Option(TEXT("WorksTest")) || Option(TEXT("RiderReview"))) return true;
 #endif
 		if ((Option(TEXT("ExperienceTest")) || Option(TEXT("AtlasTest")) || Option(TEXT("LiveTest"))) && Option(TEXT("CountyTest"))) return true;
 		return !FApp::IsUnattended() && !Option(TEXT("CountyTest")) && !Option(TEXT("RideViews")) &&

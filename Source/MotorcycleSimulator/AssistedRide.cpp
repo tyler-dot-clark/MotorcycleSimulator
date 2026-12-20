@@ -13,6 +13,9 @@ UAssistedRide::UAssistedRide()
 	const bool Drive=Flag(TEXT("ManualRide")), WheelsRequested=Flag(TEXT("WheelRide"));
 	const bool BalanceRequested=Flag(TEXT("BalanceRide")), Classic=Flag(TEXT("ClassicDynamics"));
 	const bool Road18=Flag(TEXT("Road18"));
+#if WITH_DEV_AUTOMATION_TESTS
+	bRiderMotion=!Flag(TEXT("OriginalRiderExperience"));
+#endif
 	bMT07=!Legacy;
 	bManual=bMT07 && Drive && !Bench;
 	Manual.bUseWheels=bManual && WheelsRequested;
@@ -46,6 +49,7 @@ void UAssistedRide::Reset(const FTransform& Start)
 	History = {};
 	Speed = LeanDegrees = 0.f;
 	Clock.Recover();
+	ResetRiderMotion();
 	bBlocked = false;
 	bLeftPavement = false;
 	bDynamic=false;
@@ -70,6 +74,9 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	if (Clock.Total.Capped==1 && Clock.Total.Consecutive==1)
 		UE_LOG(LogTemp,Warning,TEXT("Ride catch-up capped at %d steps (frame %.3f s)"),FSimulationClock::MaxSteps,DeltaSeconds);
 	FRiderCommands Sample=Input;
+	// A fresh coast/brake sample can be inhibited for drive while the bike
+	// still moves. A focus-loss placeholder has no acquisition timestamp.
+	bool bObserve=bRiderMotion && (Input.bValid || (Input.Sequence && Input.SampleTimeSeconds>0.));
 	if (Count && Events)
 	{
 		const double Now=FPlatformTime::Seconds();
@@ -77,6 +84,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			Now-Sample.SampleTimeSeconds>FRiderBuffer::Timeout))
 		{
 			Events->Clear(true);
+			bObserve=false;
 			Sample={};
 		}
 		Events->Consume(Now);
@@ -97,12 +105,14 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 	}
 	if (!Sample.bSteeringValid) Steering.Reset();
 	if (UsesBalance() && (!Sample.bSteeringValid || !Sample.bValid)) Manual.Balance.ClearInput();
+	if (!bObserve || DeltaSeconds>.25f) ResetRiderMotion();
 	if (!Count) return 0.f;
 
 	AActor* Bike = GetOwner();
 	const UBoxComponent* Body = CastChecked<UBoxComponent>(Bike->GetRootComponent());
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RideSupport), false, Bike);
 	const FVector Start = Bike->GetActorLocation();
+	if (bHasViewAnchor && !ViewAnchor.Equals(Start,1.)) ResetRiderMotion();
 	const bool bSupported = UsesWheels() || GetWorld()->LineTraceTestByChannel(Start,
 		Start - FVector(0, 0, Body->GetScaledBoxExtent().Z + 5.), ECC_Visibility, Query);
 	const double YawLimit = FMath::DegreesToRadians(double(MaxYawRate));
@@ -138,6 +148,16 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 				Commands.LookPitch=Sample.LookPitch;
 			}
 			TravelCm+=StepLive(Step,Edges);
+			if (bObserve)
+			{
+				if (IsCrashed() || IsStranded()) ResetRiderMotion();
+				else if (!bDynamic) RiderMotion.Step(Step,Speed,Wheels(),Balance());
+				if (Index==Count-1)
+				{
+					ViewAnchor=Bike->GetActorLocation();
+					bHasViewAnchor=true;
+				}
+			}
 			if (!bDynamic) History.Record(Commands,LeanDegrees);
 #if WITH_DEV_AUTOMATION_TESTS
 			if (ManualRecorder) ManualRecorder(*this,Edges);

@@ -57,6 +57,7 @@ private:
 #endif
 	friend class FRideTuning;
 	friend struct FWorksVerification;
+	friend struct FRiderReview;
 	void PreviewTuning();
 	void UpdateView(float DeltaSeconds, float TravelCm);
 	void RememberRideView();

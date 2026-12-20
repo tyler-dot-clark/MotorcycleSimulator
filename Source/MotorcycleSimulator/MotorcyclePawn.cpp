@@ -107,6 +107,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		Ride->ApplyPendingKill(Rider->Events);
 		LastActiveTick=0.;
 		Ride->Clock.Pause();
+		Ride->PauseRiderMotion();
 #if WITH_DEV_AUTOMATION_TESTS
 		if (Bench) Bench->Clock.Pause();
 #endif
@@ -430,7 +431,9 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		RememberRideView();
 		return;
 	}
-	Helmet->SetFieldOfView(HorizontalFOV);
+	const auto Motion=Ride->RiderPose();
+	const double Facing=1.-RearBlend;
+	Helmet->SetFieldOfView(float(FMath::Min(115.,HorizontalFOV+Facing*Motion.FovDeg)));
 	const double Angle = FMath::DegreesToRadians(double(Roll));
 	const double Offset = EyeHeight - 30.;
 	// Keep the rider's gaze partly level while following the sprung chassis at the seat.
@@ -444,20 +447,27 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 		// separately so the bars cannot swing through a partially attached camera.
 		// The head has less fore/aft reach than the simulated weight shift.
 		const double Shift = Ride->Wheels().RiderShift;
-		const double Reach = FMath::Clamp(EyeForward + 10.*Shift, -65., 0.);
+		const double Reach = FMath::Clamp(EyeForward + 10.*Shift + Facing*Motion.ForwardCm, -65., 0.);
 		const double Crouch = FMath::Min(3.*FMath::Max(Shift,0.), double(EyeHeight)-115.);
-		const FVector LocalEye(Reach, Offset * FMath::Sin(Angle), 30. + Offset * FMath::Cos(Angle) - Crouch);
+		// Project the residual motion along the leaned torso, then pitch the
+		// complete eye about the original seat. Respect the existing eye limits.
+		const double Up=FMath::Clamp(Facing*Motion.UpCm,115.-EyeHeight+Crouch,185.-EyeHeight+Crouch);
+		const double Right=Facing*Motion.RightCm;
+		const FVector LocalEye(Reach, (Offset+Up)*FMath::Sin(Angle)+Right*FMath::Cos(Angle),
+			30.+(Offset+Up)*FMath::Cos(Angle)-Right*FMath::Sin(Angle)-Crouch);
 		Eye = Bike->GetRelativeLocation() + FRotator(Pitch,0.,0.).RotateVector(LocalEye);
 	}
-	Helmet->SetRelativeLocationAndRotation(Eye, FRotator(FMath::Lerp(ViewPitch+HeadPitch,-6.f,RearBlend)+.42*Pitch,
-		FMath::Lerp(HeadYaw,180.f,RearBlend), Roll * RollFraction));
+	const double Nod=Facing*Motion.PitchDeg;
+	const double Bank=Facing*Motion.RollDeg*FMath::Clamp(RollFraction/.35,0.,1.);
+	Helmet->SetRelativeLocationAndRotation(Eye, FRotator(FMath::Lerp(ViewPitch+HeadPitch,-6.f,RearBlend)+.42*Pitch+Nod,
+		FMath::Lerp(HeadYaw,180.f,RearBlend), Roll * RollFraction+Bank));
 	if (bRigid)
 	{
 		// During a recoverable jump the root now owns roll and pitch. Keep the
 		// helmet on the bike, but retain the same partial horizon compensation.
 		const FRotator Body = GetActorRotation();
-		Helmet->SetWorldRotation(FRotator(FMath::Lerp(ViewPitch+HeadPitch,-6.f,RearBlend)+.42*Body.Pitch,
-			Body.Yaw+FMath::Lerp(HeadYaw,180.f,RearBlend), Body.Roll*RollFraction));
+		Helmet->SetWorldRotation(FRotator(FMath::Lerp(ViewPitch+HeadPitch,-6.f,RearBlend)+.42*Body.Pitch+Nod,
+			Body.Yaw+FMath::Lerp(HeadYaw,180.f,RearBlend), Body.Roll*RollFraction+Bank));
 	}
 	RememberRideView();
 }

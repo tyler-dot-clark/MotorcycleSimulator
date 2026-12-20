@@ -12,6 +12,7 @@
 #include "County.h"
 #include "CrashBody.h"
 #include "CountySurface.h"
+#include "RiderMotion.h"
 #include "AssistedRide.generated.h"
 
 // Four seconds at 30 Hz, independent of rendering and whether telemetry is visible.
@@ -47,6 +48,8 @@ public:
 	bool UsesBalance() const { return Manual.bUseBalance; }
 	bool UsesRoadModel() const { return Manual.bRoadModel; }
 	bool UsesCoupled() const { return Manual.bCoupled; }
+	FRiderMotionPose RiderPose() const { return RiderMotion.Pose(); }
+	void PauseRiderMotion() { RiderMotion.Pause(); }
 	bool IsFallen() const { return IsCrashed() || (UsesBalance() && Balance().bFallen); }
 	bool IsCrashed() const { return bDynamic && Crash.bCrashed; }
 	bool IsSlidingBody() const { return IsCrashed() && Crash.bSupported && !Crash.bSleeping && !Crash.bStranded; }
@@ -113,9 +116,17 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FLiveVerification;
 	friend struct FWorksVerification;
+	friend struct FCrashReview;
+	friend struct FRiderReview;
 	friend struct FFlintSoundReview;
 #endif
 	float StepLive(double Dt,TConstArrayView<ERiderEvent> Edges);
+	// Presentation observer only. Never participates in force or input calculations.
+	FRiderMotion RiderMotion;
+	void ResetRiderMotion() { RiderMotion.Reset(); bHasViewAnchor=false; }
+	FVector ViewAnchor=FVector::ZeroVector;
+	bool bHasViewAnchor=false;
+	bool bRiderMotion = true;
 	void Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why);
 	void RunBody(double Dt);
 	void Strand(const TCHAR* Why);

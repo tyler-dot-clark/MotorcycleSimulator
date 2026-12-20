@@ -609,6 +609,18 @@ void APracticeGameMode::StartPlay()
 	}
 	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("CrashReview")))
+		{
+			extern void StartCrashReview(APracticeGameMode*);
+			StartCrashReview(this);
+			return;
+		}
+		if (FParse::Param(FCommandLine::Get(),TEXT("RiderReview")))
+		{
+			extern void StartRiderReview(APracticeGameMode*);
+			StartRiderReview(this);
+			return;
+		}
 		if (FParse::Param(FCommandLine::Get(),TEXT("WorksTest")))
 		{
 			extern void StartWorksVerification(APracticeGameMode*);

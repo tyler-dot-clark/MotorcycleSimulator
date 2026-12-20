@@ -12,6 +12,7 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "GenericPlatform/IInputInterface.h"
 #include "Input/Events.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -86,6 +87,10 @@ void ARiderController::OnPossess(APawn* InPawn)
 	Super::OnPossess(InPawn);
 	auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
 	if (!Bike || !IsLocalPlayerController()) return;
+#if WITH_DEV_AUTOMATION_TESTS
+	bOriginalFeedback=FParse::Param(FCommandLine::Get(),TEXT("OriginalRiderExperience"));
+	if (FParse::Param(FCommandLine::Get(),TEXT("RiderHapticsTest"))) FRiderHaptics::Verify();
+#endif
 	if (!Rig) Rig = MakeShared<FRiderRig>();
 	ResetRideButtons();
 	Experience = MakeShared<FPlayerExperience>();
@@ -425,6 +430,7 @@ void ARiderController::FinishTuning()
 
 void ARiderController::OnUnPossess()
 {
+	StopFeedback();
 	if (Experience) Experience->Shutdown();
 	Experience.Reset();
 	if (IsGraphicsOpen()) ToggleGraphics();
@@ -493,7 +499,7 @@ void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	PanelSafety.Reset();
 	if (Experience) Experience->Shutdown();
 	Experience.Reset();
-	TickFeedback(0.f);
+	StopFeedback();
 	if (IsGraphicsOpen()) ToggleGraphics();
 	if (Controls) CloseControls(false);
 	Rig.Reset();
@@ -519,6 +525,8 @@ void ARiderController::FlushPressedKeys()
 
 void ARiderController::RequireNeutral()
 {
+	// Also covers focus flush, controller loss, map, pause and repositioning.
+	StopFeedback();
 	Events.Clear(false);
 	KeyMask = PadMask = 0;
 	// Gamepad buttons bypass Enhanced Input. Hand their release ownership
@@ -578,6 +586,22 @@ void ARiderController::TickActor(float DeltaTime,ELevelTick TickType,FActorTickF
 	}
 }
 
+void ARiderController::StopFeedback()
+{
+	RiderHaptics.Reset();
+	EnginePhase = FeedbackPulse = 0.f;
+	bWasBlocked = false;
+	LastGear = -1;
+	if (!MotorFeedback && !FineFeedback) return;
+	for (auto* Handle : {&MotorFeedback,&FineFeedback})
+		if (*Handle) *Handle=PlayDynamicForceFeedback(0.f,0.f,false,false,false,false,EDynamicForceFeedbackAction::Stop,*Handle);
+	// Stopping an action only removes it from the next mix. Flush the platform
+	// values now as a focus transition may also suspend the next game tick.
+	if (ULocalPlayer* Local=GetLocalPlayer(); Local && FSlateApplication::IsInitialized())
+		if (IInputInterface* Input=FSlateApplication::Get().GetInputInterface())
+			Input->SetForceFeedbackChannelValues(Local->GetControllerId(),FForceFeedbackValues());
+}
+
 void ARiderController::TickFeedback(float Dt)
 {
 	const auto* Bike = Cast<AMotorcyclePawn>(GetPawn());
@@ -585,15 +609,22 @@ void ARiderController::TickFeedback(float Dt)
 		!IsGraphicsOpen() && !IsTuningOpen() && !IsBenchOpen() &&
 		Experience->Settings.Vibration>0.f && FApp::HasFocus() &&
 		FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached();
-	if (!bActive)
+	if (!bActive || (!bOriginalFeedback && (UsingUsb() || !PadDevice.IsValid() || bPadNeedsNeutral)))
 	{
-		EnginePhase = FeedbackPulse = 0.f;
-		bWasBlocked = false;
-		LastGear = -1;
-		if (MotorFeedback) MotorFeedback = PlayDynamicForceFeedback(0.f,0.f,false,false,false,false,EDynamicForceFeedbackAction::Stop,MotorFeedback);
+		StopFeedback();
 		return;
 	}
 	const auto& Ride = Bike->GetRide();
+	if (!bOriginalFeedback && Ride.UsesWheels())
+	{
+		const auto Values=RiderHaptics.Sample(Ride,Dt,Experience->Settings.Vibration);
+		bForceFeedbackEnabled=true;
+		// Reuse two short actions so a stopped mixer cannot sustain a pulse.
+		MotorFeedback=PlayDynamicForceFeedback(Values.Large,.12f,true,false,false,false,EDynamicForceFeedbackAction::Start,MotorFeedback);
+		FineFeedback=PlayDynamicForceFeedback(Values.Small,.12f,false,false,false,true,EDynamicForceFeedbackAction::Start,FineFeedback);
+		return;
+	}
+	// Original single-amplitude mix retained for A/B and non-wheel rides.
 	FeedbackPulse = FMath::Max(0.f,FeedbackPulse-Dt);
 	if (LastGear>=0 && Ride.GetGear()!=LastGear) FeedbackPulse = .10f;
 	if (LastGear>=0 && Ride.IsBlocked() && !bWasBlocked) FeedbackPulse = .16f;
