@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### R03b · local ride review
+
+Keep the 120 Hz contact handoff and the approved riding response. Require repeatable impacts, visible water entry and sinking, propulsion isolation, delayed turnover shutdown, independent manual kill and deliberate restart. See the [evidence and five-minute test](CRASH_R03B.md). The director still owns feel and listening approval.
+
 ### Rider Experience 2.0 · approved for public source release
 
 The director approved the [posture, wind, touchdown and optional edge pass](RIDER_EXPERIENCE_2.md) after riding the standalone. Full passed 25/25 on the local implementation recorded in ef0256a. The [development log](DEVELOPMENT_LOG.md) covers the comparisons with 697a2e6. Continue tracking long-session comfort separately.

@@ -22,6 +22,8 @@ Run [the yard checks](MOTOR_WORKS.md#verification) and Full sequentially. Requir
 
 ## Live crashes · Sprint 23
 
+For R03b, run `VerifyRider.ps1 -Crash` and the [crash comparison procedure](CRASH_R03B.md). Require every deep terminal pose within 1 mm for 61 samples, continuous wet motion before rest, one splash, no starter bypass, no powered torque while down and no extra crash cue on the clean return. Test the body, ignition and sound observers separately before comparing their integrated, rendered output.
+
 For cockpit regression run the [Hurricane Creek capture](DEVELOPMENT_LOG.md#2026-12-19--sprint-23-follow-up--cockpit-trails-and-wind) with -LiveCockpit, -LiveShots and an active mixer. Compare the moving mirrors, stalks, display, levers and tank against the stationary reference. The title and settled ride must have zero active wind loops. Listen separately for menu cues, ignition and engine playback on the personal profile.
 
 After building Development Editor, run `Tools\VerifyLive.ps1 -Shots`. For the standalone use `Tools\VerifyLive.ps1 -Windows .\Packaged\<stamp>\Windows -Rate 60 -Shots`. Use one Unreal process at a time. Each invocation creates isolated user directories under `Saved/Automation/QA23`. Preserve local screenshots and QA logs outside Git.

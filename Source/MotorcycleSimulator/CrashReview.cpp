@@ -24,6 +24,64 @@ struct FCrashReview
 	bool bComplete = false;
 	bool bValid = true;
 	FString Trace;
+	// Separate the instantaneous change of owner from an external impulse.
+	// Measure the actual component transforms before and after the switch.
+	void Handoff(AMotorcyclePawn& Bike)
+	{
+		auto& R=Bike.TestRide();
+		FRiderCommands U;
+		U.bValid=U.bSteeringValid=true;
+		U.Throttle=1.f;
+		double PeakCm=0.;
+		for (double Lean : {-49.,0.,35.})
+		{
+			R.Reset(FTransform(FRotator(5.,27.,0.),100.*Works::P(110.,560.,1.96)));
+			R.Manual.Reset();
+			auto& W=R.Manual.Wheels;
+			auto& S=R.Manual.Balance.State;
+			W.bCoupled=W.bRoadModel=true;
+			S.RollRad=FMath::DegreesToRadians(Lean);
+			R.LeanDegrees=float(Lean);
+			S.BarRad=.17;
+			W.PitchRad=.044;
+			W.Front.CompressionM=.037;
+			W.Rear.CompressionM=.018;
+			W.Front.Omega=51.;
+			W.Rear.Omega=46.;
+			R.Speed=14.f;
+			Bike.UpdateView(0.f,0.f);
+			const FVector Front=Bike.Bike->FrontWheel->GetComponentLocation();
+			const FVector Rear=Bike.Bike->RearWheel->GetComponentLocation();
+			const FQuat Before=Bike.Bike->GetComponentQuat();
+			R.Transfer(Bike.GetActorTransform(),true,TEXT("handoff test"));
+			R.RunBody(0.,false);
+			Bike.UpdateView(0.f,0.f);
+			PeakCm=FMath::Max3(PeakCm,(Front-Bike.Bike->FrontWheel->GetComponentLocation()).Size(),
+				(Rear-Bike.Bike->RearWheel->GetComponentLocation()).Size());
+			bValid &= Before.Equals(Bike.Bike->GetComponentQuat(),1.e-5) && PeakCm<1. &&
+				W.Front.Omega==51. && W.Rear.Omega==46. && !R.Crash.EventCount;
+		}
+		// Deliberately put the solver to sleep first. A regression that skips
+		// the engine on an early-out cannot pass this test.
+		R.Reset(FTransform(FQuat::Identity,100.*Works::P(110.,560.,.96)));
+		R.Manual.Reset();
+		R.Manual.Balance.State.RollRad=UE_DOUBLE_PI*.5;
+		R.Manual.State.Rpm=3600.;
+		R.Manual.State.Omega=3600.*UE_DOUBLE_PI/30.;
+		R.Transfer(Bike.GetActorTransform(),true,TEXT("settled before tilt delay"));
+		R.Crash.bSleeping=true;
+		const FTransform Fixed=R.Crash.Root();
+		int32 Off=0;
+		for (int32 I=1; I<=120; ++I)
+		{
+			R.Advance(1.f/120.f,U,nullptr);
+			if (!Off && !R.Shaft().bRunning) Off=I;
+			bValid &= !R.Commands.Throttle && !R.Shaft().DriveNm && Fixed.Equals(Bike.GetActorTransform(),.001);
+			if (I==30) bValid &= R.Shaft().bRunning && R.Shaft().Rpm<3600.;
+		}
+		bValid &= Off==60 && R.Manual.CrashEngine.Stop==FCrashEngine::EStop::Turnover;
+		UE_LOG(LogTemp,Display,TEXT("CrashHandoff visual peak=%.6fmm sleepingCut=%d valid=%d"),PeakCm*10.,Off,int32(bValid));
+	}
 	FString Contacts=TEXT("case,step,event,time,part,material,x,y,z,armX,armY,armZ,normalX,normalY,normalZ,approach,slip,normalNs,tangentNs,workJ,repairM,strike\n");
 	uint32 LastSerial=0;
 #include "CrashFrames.inl"
@@ -211,6 +269,7 @@ struct FCrashReview
 			bValid &= CrashEngineChecks::Verify();
 			bValid &= FCrashSound::Verify();
 			bValid &= FCrashBody::Verify(*Bike);
+			Handoff(*Bike);
 			Trace = TEXT("case,step,dynamic,crash,sleep,stop,support,ax,ay,az,cx,cy,cz,vx,vy,vz,wx,wy,wz,qx,qy,qz,qw,")
 				TEXT("surface,z,grade,mu,linear,angular,total,front,rear,slide,events,closing,slip,wall,grass,ex,ey,ez,peak,serial,normal,scrape,")
 				TEXT("gravityJ,buoyancyJ,dragJ,dampingJ,contactJ,repairJ,wheelJ,exhausted,immersion,depth,intake,splashes,rpm,running,shutdown,overturn,distress,evidence,soundPeak\n");
