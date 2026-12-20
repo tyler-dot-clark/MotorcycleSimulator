@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-19 · Pavement crash sound
+
+The rider reported a tinny patter during road wipeouts. Added `Tools/CaptureFlintSound.ps1 -Pass Slide` to the isolated submix review. This starts a 22 m/s fall on AB with only Impacts and scrapes audible. After seeding the roll and wheel speeds the live simulation runs normally. In the baseline recording, the patter continued while new contact events were below the threshold for another hit. The hard scrape modulated bright noise with about 49 random spikes per second. Separate impact synthesis added two ringing partials and a delayed second attack.
+
+Replaced the spikes with filtered friction and a finer abrasive layer, both fading with speed. Gave the hard hit a single damped attack. A first listening pass was too diffuse, so the final mix restores some abrasive texture and smooths short gaps in support. Hard barrier scrapes share this path. No changes to physics, the engine voice, the grass mix controls or saved levels.
+
+- Built MotorcycleSimulatorEditor Win64 Development via Build.bat and captured baseline, first and final revisions. The final incremental build ran four actions. MSVC preference and Fab dependency warnings remain. `Tools/PackageDemo.ps1 -Verify` built the game in five actions after a current Editor prerequisite. Non-Windows SDK notices remained. Win64 Development 20261219-185848-559 passed the 4,566-entry archive review and rendered County replay.
+- Listened to the three Editor captures and the packaged replay. Each baseline and final fall covered 39.87 m with 29 contact serials and 3.02 s of supported asphalt sliding. At 48 kHz, 0.5–2.5 s after the fall marker, left-channel RMS was −41.30 dBFS before, −51.95 in the revised Editor and −51.98 packaged. No clipping or settled sound before the fall or at rest on the isolated bus. The local comparison uses the same +13 dB listening gain on each five-second section.
+- Local C++ channel isolation checks passed at 44.1 and 48 kHz. Four 200-second overlap tests with synthetic and recorded water and 60 Hz updates had zero clipped samples and silent mute recovery.
+- On the new package, `CaptureFlintSound.ps1 -Pass Mix` passed with zero clips and eleven silent windows. Listened to the impact preview at both gains and score return. `VerifyLive.ps1 -Rate 60` passed 555 checks and matched 62 motion samples exactly. `SetupLocalRide.ps1 -Verify` confirmed local ignition, V2 playback and County replay, then updated the personal shortcut. The current profile, bank selection and private audio copies matched their references. Full was not repeated for this sound fix. Rider listening pending. Local only.
+
 ## 2026-12-19 · Local environment mixer and surface sound
 
 Reviewed the consolidated patch against the clean public base 6252200. `git apply --check` succeeded and the consolidated patch applied directly. Kept work on a separate local branch. Checkpoint a97fb68 covers nine saved levels, a separate preview renderer, live menu controls, surface-aware sound and a [main-submix replay](FLINT_AUDIO.md#private-listening-verification). The crash model reports contact surface for audio. Steering, impact forces, recorded engine processing, ride bindings and atlas logic are unchanged. Saved music including zero wins over the new 30% default.

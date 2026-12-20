@@ -143,9 +143,9 @@ namespace FlintEnvironment
 
 	struct FStrike
 	{
-		float Low=0, Sharp=0, Phase=0, Tone=0, Cooldown=0, Resonance=0, Rattle=0;
+		float Low=0, Sharp=0, Phase=0, Tone=0, Cooldown=0;
 		FBand Shell, Drag;
-		float Turf=0, GrassBlade=0;
+		float Turf=0, GrassBlade=0, Friction=0, Grit=0;
 		bool SoftHit=false;
 		void Trigger(float Strength,FRandom& Random,bool Grass=false)
 		{
@@ -153,34 +153,31 @@ namespace FlintEnvironment
 			SoftHit=Grass;
 			Tone=68.f+36.f*Random.Unit();
 			Low=Sharp=Strength;
-			Phase=Resonance=0;
+			Phase=0;
 			Cooldown=.103f;
 		}
 		float Next(FRandom& Random,float Dt,float Ratio,float Scrape,float GrassDrag,float Texture,
 			const FlintMix::FLevels& Levels)
 		{
-			if (Cooldown>0)
-			{
-				Cooldown-=Dt;
-				if (Cooldown<=.056f && Cooldown>.056f-Dt) Sharp+=Low*.85f;
-			}
+			if (Cooldown>0) Cooldown-=Dt;
 			const float Rough=Shell.Next(Random.Noise(),.025f*Ratio,.31f*Ratio);
-			Rattle*=1.f-156.f*Dt;
-			if (Random.Unit()<Dt*49.f) Rattle=Random.Unit();
 			const float Grind=Drag.Next(Random.Noise(),.016f*Ratio,.084f*Ratio);
 			Turf+=.039f*Ratio*(Grind-Turf);
 			GrassBlade+=(.09f+.079f*Texture)*Ratio*(Rough-GrassBlade);
-			// The normal rigid scrape is still available on asphalt and barriers.
+			// Continuous contact: a low grinding bed with a finer, speed-dependent
+			// abrasive edge. Vary pressure smoothly instead of firing random ticks.
+			Friction+=.068f*Ratio*(Grind-Friction);
+			Grit+=(.062f+.065f*Scrape)*Ratio*(Rough-Grit);
+			const float DragSound=(.070f+.035f*Texture)*Friction+(.016f+.036f*Scrape)*Grit;
 			const float Impacts=FlintMix::Level(Levels,ELayer::Impacts), Grass=FlintMix::Level(Levels,ELayer::Grass);
-			float Y=Scrape*(.11f*Grind+(.032f+.22f*Rattle)*Rough)*Impacts
+			float Y=Scrape*DragSound*Impacts
 				+GrassDrag*(.086f*Turf+(.009f+.100f*Texture*Texture)*GrassBlade)*Grass;
 			if (Low>.0001f)
 			{
 				Phase+=Dt*6.2831853f*Tone*(1.f+.63f*Sharp);
-				Resonance+=Dt*6.2831853f*(483.f+Tone);
 				if (SoftHit) Y+=Low*(.061f*std::sin(Phase)+.12f*Turf)*Grass;
-				else Y+=(Low*(.122f*std::sin(Phase)+.19f*Grind+.026f*std::sin(Resonance))
-					+Sharp*(.22f*Rough+.042f*std::sin(2.63f*Resonance)))*Impacts;
+				// One damped body hit. No ringing partials or delayed second strike.
+				else Y+=(Low*(.103f*std::sin(Phase)+.21f*Grind)+Sharp*(.17f*Grit+.045f*Rough))*Impacts;
 				Low*=1.f-21.f*Dt;
 				Sharp*=1.f-76.f*Dt;
 			}
@@ -299,7 +296,8 @@ namespace FlintEnvironment
 				Ease(G.Forest,T.Forest,5.f*Dt);
 				Ease(G.Water,T.Water,7.f*Dt);
 				Ease(G.Air,T.Air,32.f*Dt);
-				Ease(G.Scrape,T.Scrape,98.f*Dt);
+				// Smooth brief gaps between contact probes without masking the onset.
+				Ease(G.Scrape,T.Scrape,(T.Scrape>G.Scrape ? 98.f : 32.f)*Dt);
 				Ease(G.GrassDrag,T.GrassDrag,42.f*Dt);
 				Ease(G.Tire[0],T.Tire[0],100.f*Dt);
 				Ease(G.Tire[1],T.Tire[1],100.f*Dt);

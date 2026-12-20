@@ -209,7 +209,8 @@ struct FFlintEnvironmentSession
 		{
 			const float Body=float(FMath::SmoothStep(.15,7.,Speed));
 			T.GrassDrag=Body*Ride.SlidingGrassShare();
-			T.Scrape=Body-T.GrassDrag;
+			// Ease out as the bike decelerates even above the low-speed contact ramp.
+			T.Scrape=(Body-T.GrassDrag)*float(.48+.52*FMath::SmoothStep(0.,24.,Speed));
 		}
 		Bus->Send(T);
 	}

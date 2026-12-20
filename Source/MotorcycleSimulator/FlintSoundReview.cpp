@@ -46,6 +46,9 @@ struct FFlintSoundReview
 	bool bActive=false,bDone=false,bFailed=false,bLoose=false;
 	const bool bMax=FParse::Param(FCommandLine::Get(),TEXT("SoundMax"));
 	const bool bMixer=FParse::Param(FCommandLine::Get(),TEXT("SoundMix"));
+	const bool bSlide=FParse::Param(FCommandLine::Get(),TEXT("SoundSlide"));
+	uint32 LastContact=0;
+	double PavementSeconds=0.;
 	int32 CheckFrom=0;
 	enum class EListen { Skip, Audible, Quiet };
 	EListen Listen=EListen::Skip;
@@ -121,6 +124,19 @@ struct FFlintSoundReview
 		if (!N || !Hz || (!Phase && !E.Ready())) return;
 		const double Time=.5*N/Hz;
 		if (Phase==29 && R.IsOffRoad()) bLoose=true;
+		if (bSlide && Phase==4)
+		{
+			if (R.IsSlidingBody() && R.SlidingGrassShare()==0.f &&
+				CountySurface::Query(Bike->GetActorLocation()*.01,Bike->GetActorForwardVector(),{}).Kind==CountySurface::EKind::Asphalt)
+				PavementSeconds+=World.GetDeltaSeconds();
+			const auto& Contact=R.LastImpact();
+			if (Contact.Serial!=LastContact)
+			{
+				LastContact=Contact.Serial;
+				UE_LOG(LogTemp,Display,TEXT("SoundSlide t=%.3f normal=%.3f grass=%d speed=%.2f"),
+					Time,Contact.NormalMps,int32(Contact.bGrass),R.Speed);
+			}
+		}
 		if (Time<Next) return;
 		auto Key=[&](FKey K,bool Down){ PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f)); };
 		auto Press=[&](FKey K){Key(K,true); Key(K,false);};
@@ -133,6 +149,43 @@ struct FFlintSoundReview
 		};
 		auto Frozen=[&](){Check(R.Clock.Total.Executed==Freeze,TEXT("simulation frozen throughout menu"));};
 		const auto& County=FCounty::Get();
+		// Isolate the hard-contact bus, then let the live solver own the entire fall.
+		if (bSlide && Phase>=2)
+		{
+			CheckWindow(N);
+			if (Phase==2)
+			{
+				E.Settings.EnvironmentMix.fill(0.f);
+				E.Settings.EnvironmentMix[static_cast<int32>(FlintMix::ELayer::Impacts)]=1.f;
+				CheckFrom=N+Hz;
+				Listen=EListen::Quiet;
+				Mark(TEXT("Before fall"),1.);
+			}
+			else if (Phase==3)
+			{
+				constexpr float Speed=22.f;
+				R.Park(County.Spawn(County.FindEdge(TEXT("AB")),380.));
+				R.Speed=Speed;
+				R.Manual.bParked=false;
+				R.Manual.Wheels.Front.Omega=Speed/.295;
+				R.Manual.Wheels.Rear.Omega=Speed/.31;
+				R.Manual.Balance.State.RollRad=1.04;
+				R.Manual.Balance.State.RollRate=1.2;
+				CheckFrom=N+Hz; // exclude the initial impact from the slide check
+				Listen=EListen::Audible;
+				Mark(TEXT("Pavement fall"),7.);
+			}
+			else if (Phase==4)
+			{
+				Check(R.IsCrashed() && R.Crash.bSleeping && PavementSeconds>.5,TEXT("pavement slide to rest"));
+				UE_LOG(LogTemp,Display,TEXT("SoundSlide pavement=%.2f distance=%.2f contacts=%u"),PavementSeconds,R.Crash.Distance,LastContact);
+				CheckFrom=N;
+				Listen=EListen::Quiet;
+				Mark(TEXT("At rest"),1.);
+			}
+			else return Finish(World);
+			return;
+		}
 		// Use the actual pause menu and audio device, with a fresh disposable profile.
 		if (bMixer && Phase>=2)
 		{

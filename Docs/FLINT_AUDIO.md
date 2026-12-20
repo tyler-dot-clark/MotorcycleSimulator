@@ -44,11 +44,14 @@ For a listening check, solo each channel and try 0%, 100% and 200%. Compare the 
 ```powershell
 .\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Ride
 .\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Mix
+.\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Slide
 .\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Before
 .\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Max
 .\Tools\CaptureFlintSound.ps1 -Windows $windows -Pass Fallback
 ```
 
 Each private run in Saved/AudioReview contains Review.log and Saved/AudioReview/Main.f32 plus Marks.txt. The tap copies the first two output channels as interleaved float32. The first marker line gives sample rate, followed by frame offsets and actions. These mark game commands, subject to audio buffers. The shoulder segment starts from a seeded engine-off rolling pose. Before recreates the hard menu mute with the same V2 engine and no score, effects or interface layers. Mix drives all nine paused previews at 100%, 200% and mute, checks the frozen ride clock, then checks score recovery and a direct resume. Max drives every group at 100% and every environment channel at 200% while retaining the V2 shaping controls. Fallback uses an empty media profile. Run separately from all other games and builds.
+
+Slide isolates **Impacts and scrapes** and sets up a 22 m/s pavement fall. After the initial pose, the live bike determines contact and motion. Listen from the Pavement fall marker for a damped hit and a continuous abrasive sound that eases with speed. There should be no repetitive ticking, metallic ringing or residual sound at rest. The same hard-contact sound also plays on barriers. Grass still has its own slide and landing sounds.
 
 Keep all captures, listening files, bank identifiers, original recordings, derived clips and music local. The distribution audit is unchanged. See [tests](TEST_PLAN.md) and [measured results](DEVELOPMENT_LOG.md).

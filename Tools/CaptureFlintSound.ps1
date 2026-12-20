@@ -1,5 +1,5 @@
 # Private, isolated game submix. No microphone or system capture.
-param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
+param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
@@ -34,6 +34,7 @@ try {
     if ($Pass -eq 'Before') { $options+=' -SoundBefore -NoMenuMusic' }
     if ($Pass -eq 'Max') { $options+=' -SoundMax' }
     if ($Pass -eq 'Mix') { $options+=' -SoundMix' }
+    if ($Pass -eq 'Slide') { $options+=' -SoundSlide' }
     if ($Windows) {
         $cwd=(Resolve-Path -LiteralPath $Windows).Path
         $exe="$cwd\MotorcycleSimulator.exe"
@@ -50,6 +51,7 @@ try {
     $markers=if ($Pass -eq 'Fallback') { 'EngineVoice local recording=0','FlintMenuMusic loaded=0','FlintEnvironment active=1 river=0' }
         elseif ($Pass -eq 'Before') { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active' }
         elseif ($Pass -eq 'Mix') { 'FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1','SoundMix window=34 muted=1' }
+        elseif ($Pass -eq 'Slide') { 'FlintEnvironment active=1','SoundSlide pavement=','SoundMix window=5 muted=1' }
         else { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
     foreach ($marker in $markers) { if (!($lines -match $marker)) { throw "Missing $marker" } }
 } finally { $lock.Dispose() }
