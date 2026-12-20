@@ -1,5 +1,7 @@
 # MotorcycleSimulator · project status
 
+**Local rider review** — [Flint River Motor Works](MOTOR_WORKS.md) behind Paddles & Bait on Mill Bridge Road. Select the garage symbol or enter from Canoe Landing. Pause → Restart test is local to this yard. Full passed 25/25 on f49fec9. Windows Development 20261219-220904-687 includes the updated atlas. The normal start remains unchanged.
+
 **Current sprint** — Sprint 23 · Keep the ride alive. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
 **Baseline** — Local recovery branch `codex/pre-sprint23` holds the completed Sprint 22.1 at b835631. The director authorized the Sprint 23 source milestone `v0.4-live-crashes` for public release.
