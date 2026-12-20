@@ -34,7 +34,7 @@ Inside that folder, double-click **FlintCounty.cmd** or run the following in Pow
 .\FlintCounty.cmd
 ```
 
-The launcher supplies the Flint Bend map and County, manual, wheel, balance and Showcase flags. Opening the bare executable can load the default Practice Lot. The launcher uses a 1600 × 900 window. **Alt+F4** or the window's close button exits. Esc pauses the ride. Use Exit Game and confirm to close. For development append `-SkipTitle` to the full game arguments to bypass only the intro.
+The launcher supplies the Flint Bend map and County, manual, wheel, balance and Showcase flags. Opening the bare executable can load the default Practice Lot. The launcher and both personal shortcuts open fullscreen. **Alt+Enter** toggles windowed mode. Offscreen verification keeps its fixed 1600 × 900 viewport. **Alt+F4** exits. Esc pauses the ride. Use Exit Game and confirm to close. For development append `-SkipTitle` to the full game arguments to bypass only the intro.
 
 ### Controller playtest
 

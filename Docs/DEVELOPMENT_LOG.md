@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-19 · Fullscreen launch and Motor Works pause follow-up
+
+Approved for GitHub as `v0.4-fullscreen-and-pause`. Interactive FlintCounty.cmd and the two personal shortcuts request fullscreen. The two offscreen verification runs retain 1600 × 900. No engine or gameplay changes in the display update.
+
+Tools/PackageDemo.ps1 -Verify reported both Win64 Development targets up to date (zero compile actions). Package 20261219-225726-145 passed archive review (4,567 files) and rendered County replay. Tools/SetupLocalRide.ps1 -Verify passed the personal replay with local recording=1 and the V2 recorded layer active. Checked both shortcut arguments. Launched Flint County.lnk and confirmed title readiness and a responding 1920 × 1080 client at (0,0), matching the monitor bounds. The Editor shortcut and other display configurations were not run interactively. See below for the pause regression results.
+
 ## 2026-12-19 · Motor Works · standard pause menu
 
 Local review b989eb8 removes Restart test, its submenu, prompts and remembered pose. No separate input binding existed. Standard recovery prefers the clear apron. The five marked starts remain available to the automated replay. The destination, site and riding model are unchanged.

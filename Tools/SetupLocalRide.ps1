@@ -30,7 +30,8 @@ $line=Get-Content -LiteralPath "$Windows\FlintCounty.cmd" | Where-Object { $_ -l
 if ($line -notmatch '^"%~dp0MotorcycleSimulator.exe" (/Game/Maps/FlintBend -ManualRide .+?) %CHECK%$') {
     throw 'Unexpected packaged launch command. Review before making shortcuts.'
 }
-$ride=$Matches[1]
+# Older verified packages embedded the fixed replay size in the interactive line.
+$ride=($Matches[1] -replace ' -windowed -ResX=1600 -ResY=900\b','')+' -fullscreen'
 $privateRide=$ride+' -UserDir="'+$local+'"'
 $shell=New-Object -ComObject WScript.Shell
 function Set-RideShortcut([string]$Name,[string]$Target,[string]$Options,[string]$Working) {
@@ -125,7 +126,8 @@ if ($Verify) {
         }
         $log=Join-Path $save ('AudioCheck-'+[guid]::NewGuid().ToString('N')+'.log')
         # Benchmark mode disables the mixer. Exercise ignition through a real-time keyboard replay.
-        $options=$privateRide+' -unattended -CountyTest -PitchView -seconds=90 -RenderOffscreen -muteaudio -AudioMixer -abslog="'+$log+'"'
+        $replay=$privateRide.Replace(' -fullscreen',' -windowed -ResX=1600 -ResY=900')
+        $options=$replay+' -unattended -CountyTest -PitchView -seconds=90 -RenderOffscreen -muteaudio -AudioMixer -abslog="'+$log+'"'
         $run=Start-Process -FilePath $exe -WorkingDirectory $Windows -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
         $lines=Get-Content -LiteralPath $log
         if ($run.ExitCode -ne 0 -or $lines -match ': Error:|Fatal error:|Ensure condition failed|EngineVoice local recording=0') { throw "Review $log" }
