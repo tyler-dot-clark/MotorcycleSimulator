@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### The rider experience · local comparison
+
+Compare the [new helmet response and two-motor feedback](RIDER_MOTION.md) with the fullscreen baseline on identical simulation inputs. Require quiet idle, precise low speed, a distinct loaded response at 30 mph, progressive high-speed cues, camera continuity through pause, clean recovery and matching bike traces. Inspect both films, run Full and verify personal Windows launch. Keep the [crash investigation](CRASH_PHYSICS_REVIEW.md) separate from behavior changes. The director owns comfort, physical feedback and creative approval. Hold publication.
+
 ### Flint River Motor Works · approved for public source release
 
 Integrate the [former marine service yard](MOTOR_WORKS.md) with the current County. Require connected pavement, five validated reference positions for automation, the standard County pause menu, two helmet approaches, an open-bay U-turn, seven distinct travel targets, refreshed aerial imagery, recovery and exit checks, Full regression, a comparable frame pacing run and Windows playtest. Keep hardware commissioning separate.

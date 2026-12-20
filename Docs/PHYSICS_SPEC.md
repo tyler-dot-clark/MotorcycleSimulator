@@ -1,5 +1,9 @@
 # Physics specification
 
+## Rider perception
+
+The [helmet spring model](RIDER_MOTION.md) observes the completed coupled step. Its displacement, attitude, pressure and vibration are presentation estimates. None feeds back into the rider's mass distribution, grip, drivetrain, steering or suspension. The [crash study](CRASH_PHYSICS_REVIEW.md) measures the existing equations and documents open problems.
+
 ## Motor Works reference surfaces
 
 The [yard](MOTOR_WORKS.md) reuses the coupled County model. Sample the projected front and rear patches independently. Asphalt grip factor is 1.0, loose gravel 0.66 and grass 0.40. The shoulder eases into grass. On the rise the derivative of the longitudinal profile supplies the normal and the projected slope for gravity. The level pad intentionally omits road roughness. Those are simulator inputs. A braking result here cannot establish tire friction or stopping distance for a real motorcycle.

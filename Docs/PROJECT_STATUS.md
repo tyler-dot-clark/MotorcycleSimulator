@@ -1,5 +1,7 @@
 # MotorcycleSimulator · project status
 
+**Current local review** — [The rider experience](RIDER_MOTION.md) adds motion-driven helmet response and independent controller motor effects. Use either developer shortcut on the same personal standalone for comparison. Subjective approval, physical pad checks and publication remain pending. The [crash engineering review](CRASH_PHYSICS_REVIEW.md) records reproducible water, sliding and impact problems for R03b.
+
 **Approved source milestone** — `v0.4-fullscreen-and-pause` opens Flint County fullscreen and restores the standard County pause menu at [Flint River Motor Works](MOTOR_WORKS.md). Select the garage symbol or enter from Canoe Landing. Windows Development 20261219-225726-145 passed the County and personal audio replays. See the [development log](DEVELOPMENT_LOG.md) for the targeted pause and travel checks.
 
 **Current sprint** — Sprint 23 · Keep the ride alive. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)

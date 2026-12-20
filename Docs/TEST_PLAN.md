@@ -1,5 +1,9 @@
 # Test plan
 
+## The rider experience
+
+Use [the local A/B procedure](RIDER_MOTION.md) and [crash measurement protocol](CRASH_PHYSICS_REVIEW.md). Require identical paired gameplay fields, no idle motion, smooth resume, a bounded speed response, contact-specific motor output and a HUD-hidden visual review. Check the actual controller separately.
+
 ## Flint River Motor Works
 
 Run [the yard checks](MOTOR_WORKS.md#verification) and Full sequentially. Require supported clear decks, correct independent tire materials, 5% slope, stationary brake holds, both entries, exit, unassisted path clearance in the open bay, both circle directions, asphalt return, grass excursion, local crash recovery, held-trigger gating at all five automated poses and an unchanged public start. Check the same nine pause rows in order on public roads and in the yard. Focus starts on Resume Ride. Two D-pad steps down must reach Return to Start via Recover Motorcycle. Cancel with B, verify recovery to the apron, then confirm Return to Start by keyboard. Inspect the helmet and overhead views, both pins at overview zoom, the postcard, minimap and blocked travel. Repeat in the package. Check the actual analog rig separately when available.

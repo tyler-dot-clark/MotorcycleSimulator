@@ -1,5 +1,9 @@
 # Architecture
 
+## Rider feedback
+
+The [helmet observer](RIDER_MOTION.md) reads each completed live ride step. The pawn combines those offsets with the configured eye after the existing chassis update. The player controller owns both force feedback handles and reads the latest available state. Neither observer returns commands or forces. The Development comparison switch bypasses both new responses without selecting an older map or dynamics model.
+
 ## Motor Works
 
 The [site definition](../Source/MotorcycleSimulator/MotorWorks.h) uses KL station 64 for its datum. The private hardstand reports a dedicated flag on a lot position. It adds no public edges or discovery progress. Terrain locks, foliage exclusions, support triangles, grade sampling, markings, art, the survey and validated poses use that frame. Visibility traces see a separate local deck component. Pawn sweeps see obstacles. Both tires and the sliding body query CountySurface. Only `FWorksVerification` can explicitly queue individual test marks for replay. Standard recovery checks the workshop apron first, then the remaining poses if obstructed. Entering the yard changes the recovery domain until the next safe public-road pose. The optional `-MotorWorksReview` launch uses one validated arrival after title readiness and writes no preferred spawn.

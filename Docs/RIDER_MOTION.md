@@ -8,7 +8,7 @@ The original camera followed the bike's seat, lean and wheel lift. On a smooth s
 2. Six critically damped springs follow their targets. For error e, velocity u, angular frequency w = 2πf and duration t, set d = (u + we)t. The new error is (e + d) exp(−wt) and the new velocity is (u − wd) exp(−wt). This is the exact fixed-target step. Clamp targets and positions and cancel outward velocity at a limit.
 3. [MotorcyclePawn](../Source/MotorcycleSimulator/MotorcyclePawn.cpp) applies the offsets in the helmet frame before the original pitch arc. Existing reach, height, FOV and roll preferences bound the additions. Manual look retains its original yaw and pitch inputs. Rear look fades the offsets out. Exterior and crash cameras keep their own framing.
 
-Use `-OriginalRiderExperience` to bypass the response. Reset clears spring positions, rates, gust distance and derivative history. Free flight holds the last offsets. An uninitialized chassis or loss of both supports invalidates the derivative sample so the next supported step cannot read a spurious impact across the gap.
+Use `-OriginalRiderExperience` in Development to bypass the response. Recovery, travel, input loss and unexpected position discontinuities clear spring positions, rates, gust distance and derivative history. A pause keeps the displayed pose and clears velocities and derivative samples. Fresh inhibited coast samples can still carry braking and motion. Free flight holds the last offsets. An uninitialized chassis or loss of both supports invalidates the derivative sample.
 
 ## Physical reasoning and tuning
 
@@ -36,4 +36,26 @@ These are calculated steady targets on level ground with zero acceleration. Actu
 | 80 | 2.19 | 2.35° |
 | 100 | 3.49 | 3.06° |
 
-At 30 mph, compare held speed, drive and braking. Only drive should press the head farther back and only braking should bring it forward. Check bounded return after a shift and touchdown, identical output at matching completed steps across render rates, quiet idle, unchanged rear look and absence of stale offsets after travel. Check the center road, instrument and both mirrors in moving footage. Subjective comfort and speed perception require rider review.
+At 30 mph, compare held speed, drive and braking. Under power, expect rearward displacement. Braking and overrun should carry the eye forward. Check bounded return after a shift and touchdown, quiet idle, unchanged rear look and absence of stale offsets after travel. Compare matching step endpoints at different render rates. Digital timing and continuous control samples can differ between rates. Check the center road, instrument and both mirrors in moving footage. Subjective comfort and speed perception require rider review.
+
+## Controller feedback
+
+[RiderHaptics.cpp](../Source/MotorcycleSimulator/RiderHaptics.cpp) keeps gains and envelope durations in RiderFeedback. The original mode sends one amplitude to both motors. The new mode samples the last completed motion at controller tick and sends separate heavy and fine envelopes. The heavy motor emphasizes forward drive, overrun, rear braking, grass and larger impacts. The fine motor emphasizes high RPM, front braking, gravel and gear engagement. The 2.4–7.7 Hz engine beat reflects RPM and transmitted torque. A 7 Hz slip pulse uses contact state, spin, lock, relaxed slip and lateral slip angle. Compression uses travel rate. Wheel return uses time unloaded and gap. Impact events use closing speed. Gear, compression, landing and impact decay over 47, 43, 71 and 109 ms time constants. These are amplitude envelopes. Device response can differ.
+
+The existing Vibration setting scales final amplitudes. Menu entry, controller loss, neutral gating and shutdown stop the actions. Each expires after 120 ms of engine time without refresh. Feedback never drives a USB rig. With real hardware check both motors, zero gain, pause, map, focus changes, hot unplug and reconnect. A platform request cannot establish physical motor stop timing.
+
+## Local A/B procedure
+
+Build Win64 Development Editor. Run each command separately from the repository root.
+
+```powershell
+.\Tools\VerifyRider.ps1
+.\Tools\VerifyRider.ps1 -Original
+.\Tools\VerifyRider.ps1 -Film
+.\Tools\VerifyRider.ps1 -Film -Original
+.\Tools\VerifyRider.ps1 -Crash
+```
+
+Add `-Windows <packaged Windows folder>` for Development standalone. The disposable profiles, logs, traces and PNGs are under Saved/RiderExperienceReview. Trace time identifies the start of each control interval. Each row reports its end state. Compare original and new at each cadence for exact agreement in path, speed, RPM, gear, acceleration, bank, contact, gap, surface and crash fields at the recorded precision. The compact run batches advances. Film uses one per rendered frame at 30 Hz with the HUD hidden and checks the camera manager against the helmet. It records the straight, bridge, weave, braking, lift and road sequences plus spot views. These replays seed initial velocities, then use real contacts and drive commands. Sound is disabled in these runs.
+
+After packaging and running SetupLocalRide.ps1 -Verify, run Tools/SetupRiderComparison.ps1. Both developer shortcuts share the same verified executable and personal profile. Close one ride before starting the other. Keep settings and time of day unchanged for comparison. The original switch only changes the two feedback paths. The default launcher uses the new response.

@@ -38,6 +38,8 @@ The launcher supplies the Flint Bend map and County, manual, wheel, balance and 
 
 ### Controller playtest
 
+For the local rider comparison, run `Tools\SetupRiderComparison.ps1` after verifying the personal setup. Launch **Flint County — Original Rider Experience** or **Flint County — New Rider Experience**. Close the current ride before switching. The two shortcuts share saved settings and private audio. See [the comparison procedure](RIDER_MOTION.md#local-ab-procedure).
+
 1. Double-click **Flint County.lnk**. Leave the sticks resting, squeeze and release the triggers and click the sticks. The title should stay up. Press **A** and verify neutral, no engine and low beam.
 2. Hold Back and tap X. Check the recorded starter and idle. Pull LB, tap B for first, squeeze RT gently and release LB. Check steering, combined brakes and vibration.
 3. Try L3, the D-pad indicators and R3 in helmet and exterior views. On the high beam the blue light should stay lit through camera changes and pauses. Try each brake from the rear camera.

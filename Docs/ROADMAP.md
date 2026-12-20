@@ -1,5 +1,7 @@
 # Product roadmap
 
+**Sprint 23 rider follow-up** · Evaluate [E13](RIDER_MOTION.md) on the existing manual County ride. Preserve v0.5 input commissioning as a separate milestone. Carry the [measured crash findings](CRASH_PHYSICS_REVIEW.md) into R03b ahead of v0.7 visual consequences.
+
 **Sprint 23 facility follow-up** · [Flint River Motor Works](MOTOR_WORKS.md) establishes repeatable routes for v0.5 control calibration. Keep these available in free ride when structured v0.6 exercises arrive.
 
 **Sprint 23 player experience follow-up** · [Cockpit and menu review](PLAYER_POLISH.md) brings forward controller access to the existing engineering settings. Preserve riding behavior and physical controller commissioning as separate work. The free-ride atlas now shows current position without collecting road history.
