@@ -1,6 +1,6 @@
 # Motorcycle Rider Training Simulator
 
-**Personal Flint County sound** · [Listen and set up](Docs/FLINT_AUDIO.md). Open Pause → Audio for Engine, Menu sounds, Music and Environment. The optional local score plays on the title, in pause and on the full map. The ride itself stays music-free.
+**Personal Flint County sound** · [Listen and set up](Docs/FLINT_AUDIO.md). Open Pause → Audio for Engine, Menu sounds, Music and Environment. The optional local score plays on the title, in pause and on the full map. The ride itself stays music-free. Choose [Environment mix](Docs/FLINT_AUDIO.md#adjusting-individual-sounds) to preview and adjust nine sounds while paused. Press A or Enter, then use left or right to hear each change.
 
 **Sprint 23, local County ride.** Try the [Winchester Pike grass and bridge runs](Docs/CURRENT_SPRINT.md#two-rides-to-try). The ride continues off pavement. After a crash, look around or change view and press **Y** or **R** whenever ready. Release controls before restarting the engine.
 

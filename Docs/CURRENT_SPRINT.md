@@ -2,6 +2,8 @@
 
 ### Local listening pass
 
+The environment mixer follow-up stays local. Check softer wind, tire scrub and grass against the recorded engine. Require nine saved levels in 5% steps from 0% to 200%, reset confined to this mix, a 30% music default that respects saved values, and live paused previews with score fades and a frozen simulation clock. Cover keyboard, controller and mouse. Verify the Editor and Windows package with audible captures and leave the personal ride at the title for listening.
+
 [Flint County audio](FLINT_AUDIO.md) follows the approved V2 and HUD revision. Require dry engine recovery, a continuous private score across menus, world silence without extra ride steps, feedback tied to accepted gestures, distinct water and roadside ambience, independent saved levels and usable fallback without private files. [Verification](TEST_PLAN.md) includes a non-muted standalone comparison. The director authorized public source publication under `v0.4-flint-county-audio`. Recordings, music and listening files stay private.
 
 [Project status](PROJECT_STATUS.md) assigns this sprint. [Prior work](SPRINT_HISTORY.md) and local recovery branch `codex/pre-sprint23` preserve b835631.

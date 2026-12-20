@@ -1,5 +1,38 @@
 # Development log
 
+## 2026-12-19 · Local environment mixer and surface sound
+
+Reviewed the consolidated patch against the clean public base 6252200. `git apply --check` succeeded and the consolidated patch applied directly. Kept work on a separate local branch. Checkpoint a97fb68 covers nine saved levels, a separate preview renderer, live menu controls, surface-aware sound and a [main-submix replay](FLINT_AUDIO.md#private-listening-verification). The crash model reports contact surface for audio. Steering, impact forces, recorded engine processing, ride bindings and atlas logic are unchanged. Saved music including zero wins over the new 30% default.
+
+### Integration fixes and isolated tests
+
+- Gave preview its own score envelope and held the score down through direct resume. Tested rapid reversals, return, loop position and silence with local C++ fixtures at 32, 44.1, 48 and 96 kHz. Fixed stale gain on wake from hard mute when a channel was silenced in the same update. Replayed individual layers with recorded and synthetic water at 44.1 and 48 kHz and 30, 60 and 120 Hz updates. Equal input at 200% doubled solo samples. Settled muted previews were silent.
+- A forced 20-minute overlap of loud environment layers and repeated impacts produced four full-scale excursions in 115,200,000 samples, peak 1.05236. Added a linked stereo soft knee only above 0.8 on the environment path. Repeated the 48 kHz stress run with zero clips, peak 0.89408. This is a synthetic overload test, separate from game captures.
+- In isolated 48 kHz fixtures, wind RMS changed from −36.47 to −49.26 dBFS, pavement from −39.89 to −45.03, scrub from −37.05 to −47.55 and grass from −34.94 to −40.73. These are test levels, not acoustic calibration.
+
+### Win64 Development verification
+
+- UE 5.9 `Tools/VerifyRegression.ps1 -Tier Full` passed 25/25 in 1,446.48 s, including the incremental Editor build, controls, manual shift, wheel, balance, county 30/60/120, tour, atlas, travel, original menu layout, views and profile. Report under `Saved/Automation/Regression/20261219-235231-135-27676`. Warnings included Fab dependencies, nonpreferred MSVC, editor widget registrations, delayed console commands and capped catch-up on long rendered frames.
+- `Tools/VerifyManual.ps1 -Rate 60 -AudioV2 -CompareSession <private-copy>` passed both loops and 1,858 trace samples. The 1,246,400-sample comparison reported active V2 recordings, identical ignition and bypass, peak 0.5754.
+- Editor `Tools/VerifyExperience.ps1 -HD -AudioV2Session <selected>` passed 141 menu checks, 28 riding checks and 1,290 follow-up checks. The original menu passed 127 checks in Full. Exercised injected keyboard, controller and viewport mouse input, save and reload, legacy levels, isolated reset and cancellation, simulated focus loss and disconnect. Inspected the 1080p mixer. `Tools/VerifyLive.ps1` passed 293, 555 and 1,078 checks at 30/60/120 Hz. Each matched 62 reference motion samples with zero maximum component difference.
+- Ran `Tools/CaptureFlintSound.ps1` with `-Pass Mix` and `-Pass Ride` using the Editor game at 48 kHz. Final captures peaked at −21.60 and −18.03 dBFS respectively. All 32 paused markers stayed at step 416. Eleven settled silence windows were exactly zero. Heard the score dip and return, distinct rolling and sliding sounds, recorded starter, quick map reversal, river and verge.
+- `Tools/PackageDemo.ps1 -Verify` produced Windows Development 20261219-182620-027. The packaging Editor prerequisite was current, then the game ran five actions including the link. Missing non-Windows SDK notices did not block the Win64 build. The 4,566-entry archive audit and rendered silent County replay passed. No private audio paths or files appeared in the inventory.
+
+### Packaged sound check
+
+Repeated `Tools/CaptureFlintSound.ps1 -Windows <archive>/Windows -Pass <pass>` with sound enabled, separate profiles and the 48 kHz stereo game output. Inspected unmodified float samples and listened to downmixed excerpts with additional listening gain. No clipped or nonfinite samples across the four captures. The V2 ride reported local ignition, 20 loops, active recorded playback, river and the 9,216,000-frame score.
+
+| Pass | Seconds | Peak dBFS | Observation |
+| --- | ---: | ---: | --- |
+| Mix | 50.99 | −21.51 | All nine rows louder at 200% than 100%. Nine mute tails, Environment mute and direct resume after the gesture all measured zero. Step 419 throughout 32 pause markers. |
+| Ride | 50.39 | −17.77 | Recorded start, pull-away, map and pause reversals, travel, river, engine-off coast, recovery and restart. |
+| Max | 50.39 | −16.28 | All groups full and environmental levels doubled. Engine remained audible. |
+| Fallback | 50.39 | −16.52 | No private bank, ignition recording, river or score. Map feedback remained audible. |
+
+Master mute tails were exactly zero in the three ride passes. No persistent hiss, abrupt score cut or music leak was apparent in the reviewed passages. Gravel is conspicuous when doubled. Rider approval on the actual playback device, physical pad, unplug and desktop focus changes remain open.
+
+With the same Windows directory, ran `VerifyExperience.ps1 -HD` with and without the V2 session. Both exercised viewport clicks and wheel input, passed 141 and 127 menu checks respectively, and reloaded the changed Wind level across processes. Inspected the packaged 1080p mixer. `VerifyAtlas.ps1 -HD` passed 312 checks and `-Travel` covered 13 visits and six exits. `VerifyLive.ps1 -Rate 60` passed 555 checks and matched 62 fixed samples exactly. Ran `SetupLocalRide.ps1 -Verify` twice with the remembered bank. Both replays passed with the local recording and active V2 layers. Confirmed unchanged player profile and selection hashes and matching ignition, score and river copies. Launched the updated personal shortcut with audio enabled. The window responded and the log confirmed the title, headphone device and stereo score. No tag or push.
+
 ## Flint County sound · source publication
 
 The director lifted the local publication hold for the tested source at 5b0507d and the listening report at b75c612. The milestone is `v0.4-flint-county-audio`. The public repository includes code, tools and documentation. The soundtrack, recorded bank, river recording, profiles, listening page and Windows builds remain local. No runtime changes since the [sound verification](FLINT_AUDIO.md).
