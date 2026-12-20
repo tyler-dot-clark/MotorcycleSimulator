@@ -23,6 +23,8 @@ struct FLiveVerification
 	int32 Bridge=0,Crossed=0,Air=0;
 	double Wait=0.,Peak=0.,AirSpeed=0.;
 	uint64 Frozen=0;
+	int32 DeepAt=0;
+	bool SawWet=false,SawSink=false;
 	FVector At=FVector::ZeroVector;
 	FTransform Safe,Rest;
 	const bool Cockpit=FParse::Param(FCommandLine::Get(),TEXT("LiveCockpit"));
@@ -393,7 +395,16 @@ struct FLiveVerification
 			Phase=20;
 			return;
 		case 20:
-			if (N<240) return;
+			SawWet|=Body.bWet && !R.IsStranded() && Body.Velocity.Size()>.1;
+			SawSink|=Body.bSubmerged && !R.IsStranded() && Body.DragJ<0.;
+			if (R.IsStranded())
+			{
+				if (!DeepAt) DeepAt=N;
+				Check(Body.Root().Equals(Bike.GetActorTransform(),.001),TEXT("deep pose published"));
+			}
+			if (!DeepAt && N<960) return;
+			if (N<DeepAt+60) return;
+			Check(SawWet && SawSink && DeepAt>0 && DeepAt<=960 && Body.SplashCount==1 && !R.Shaft().bRunning,TEXT("continuous river entry"));
 			Check(R.IsStranded() && Body.Stop==FCrashBody::EStop::DeepWater && !E.IsOpen(),TEXT("submerged, nonmodal"));
 			Safe=Bike.GetSafePose();
 			Resets=Bike.GetResetCount();
@@ -401,13 +412,13 @@ struct FLiveVerification
 			Phase=21;
 			return;
 		case 21:
-			if (N<268) return;
+			if (N<DeepAt+88) return;
 			Send(EKeys::R,IE_Released,0.f);
 			Recovered();
 			Phase=22;
 			return;
 		case 22:
-			if (N<320) return;
+			if (N<DeepAt+140) return;
 			Tip(16.);
 			Phase=23;
 			return;

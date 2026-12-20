@@ -29,7 +29,7 @@ void SeedShot(AMotorcyclePawn& B)
 	case AirKill: P.Z+=18.; Speed=5.; Roll=.2; break;
 	case Wall: P=Works::P(230.,616.,.96); Yaw=90.; Speed=9.; break;
 	case GravelRide: P=Works::P(185.,625.,.96); Yaw=180.; Speed=10.; Roll=1.04; Rate=1.2; break;
-	case TurfRide: P=Works::P(189.,585.,.96); Speed=10.; Roll=1.04; Rate=1.2; break;
+	case TurfRide: P=Works::P(120.,560.,.96); Speed=10.; Roll=1.04; Rate=1.2; break;
 	}
 	R.Reset(FTransform(FRotator(0.,Yaw,0.),100.*P));
 	R.Manual.Reset();
@@ -54,10 +54,18 @@ void SeedShot(AMotorcyclePawn& B)
 		const FVector A=Ride.GetOwner()->GetActorLocation()*.01;
 		const FQuat Q=Ride.GetOwner()->GetActorQuat();
 		const auto& C=Ride.Crash;
-		Trace.Appendf(TEXT("%s,%d,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%d,%d,%d,%u,%.3f,%d,%.4f,%.5f\n"),
+		const auto& Ignition=Ride.Manual.CrashEngine;
+		Trace.Appendf(TEXT("%s,%d,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%d,%d,%d,%u,%.3f,%d,%.4f,%.5f,%d,%.5f,%.5f,%d,%u,%u,%.6f,%.6f\n"),
 			Shots[Scene].Name,++Steps,A.X,A.Y,A.Z,Q.X,Q.Y,Q.Z,Q.W,int32(C.bCrashed),int32(C.Stop),
-			int32(C.bSleeping),C.EventCount,Ride.Shaft().Rpm,int32(Ride.Shaft().bRunning),Ride.Speed,Ride.Commands.Throttle);
+			int32(C.bSleeping),C.EventCount,Ride.Shaft().Rpm,int32(Ride.Shaft().bRunning),Ride.Speed,Ride.Commands.Throttle,
+			int32(Ignition.Stop),Ignition.OverturnSeconds,Ride.Shaft().IntakeDistress,C.SplashCount,Ride.CrashSound.Evidence,
+			Ride.CrashSound.Hits.Total,C.FrontSpin,C.RearSpin);
 		bValid &= !A.ContainsNaN() && !Q.ContainsNaN() && C.Stop!=FCrashBody::EStop::Invalid;
+		if (C.bCrashed) bValid &= Ignition.bCommitted && !Ride.Commands.Throttle && !Ride.Shaft().DriveNm && !Ride.Shaft().ClutchNm;
+		if (Scene==EarlyReset && Steps>24) bValid &= !Ride.Shaft().bRunning && !Ride.Shaft().CrankSteps && !Ride.CrashSound.Hits.Total;
+		if (Scene==Inverted && Steps<=60) bValid &= Ride.Shaft().bRunning==(Steps<60);
+		if (Scene==AirKill) bValid &= Ride.Shaft().bRunning==(Steps<=60);
+		if (Scene==TipRide && Steps<=60) bValid &= Ride.Shaft().bRunning;
 	};
 }
 void FrameTick(UWorld& World)
@@ -78,7 +86,7 @@ void FrameTick(UWorld& World)
 		{ bComplete=true; FPlatformMisc::RequestExit(false); return; }
 		Scene=First;
 		if (FParse::Param(FCommandLine::Get(),TEXT("CrashMix"))) Mix=MakeUnique<FRiderSoundtrack>();
-		Trace=TEXT("case,step,x,y,z,qx,qy,qz,qw,crash,stop,sleep,events,rpm,running,speed,throttle\n");
+		Trace=TEXT("case,step,x,y,z,qx,qy,qz,qw,crash,stop,sleep,events,rpm,running,speed,throttle,shutdown,turnover,distress,splashes,evidence,cues,front,rear\n");
 	}
 	if (FScreenshotRequest::IsScreenshotRequested()) return;
 	if (Scene==Limit)
@@ -116,6 +124,7 @@ void FrameTick(UWorld& World)
 		Cm=R.Advance(Dt,U,nullptr);
 	}
 	B->UpdateView(Dt,Cm);
+	if (R.Crash.bWet && R.Crash.bCrashed) bValid &= B->Helmet->GetComponentLocation().Z>100.*County::WaterZ;
 	if (Mix) B->UpdateEnvironment();
 	// Side-on witness views keep the water plane fixed during sinking.
 	if (Scene==ShoreRide || Scene==BridgeRide)
@@ -130,6 +139,14 @@ void FrameTick(UWorld& World)
 	if (++Index==Shot.Seconds*Hz)
 	{
 		bValid &= Steps==(Shot.Seconds*2-1)*60;
+		const auto Cause=R.Manual.CrashEngine.Stop;
+		if (Scene==TipRide || Scene==Inverted || Scene==TurfRide || Scene==GravelRide) bValid &= Cause==FCrashEngine::EStop::Turnover;
+		if (Scene==AirKill) bValid &= Cause==FCrashEngine::EStop::Manual;
+		if (Scene==ShoreRide || Scene==BridgeRide) bValid &= Cause==FCrashEngine::EStop::Water && R.CrashSound.Splashes==1;
+		if (Scene==Wall) bValid &= R.IsCrashed() && R.Shaft().bRunning && R.Shaft().Rpm>1100.;
+		if (Scene==Glance || Scene==ReturnRide) bValid &= !R.IsCrashed() && R.Shaft().bRunning;
+		if (Scene==Glance) bValid &= R.CrashSound.Evidence>0;
+		if (Scene==ReturnRide) bValid &= !R.CrashSound.Hits.Total && !R.bDynamic;
 		UE_LOG(LogTemp,Display,TEXT("CrashShot %s steps=%d hits=%u crash=%d stop=%d rpm=%.1f ok=%d"),Shot.Name,Steps,
 			R.Crash.EventCount,int32(R.IsCrashed()),int32(R.Crash.Stop),R.Shaft().Rpm,int32(bValid));
 		Index=0;

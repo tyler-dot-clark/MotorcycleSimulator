@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "CrashEngineChecks.h"
+#include "BikeVisuals.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
@@ -22,6 +24,8 @@ struct FCrashReview
 	bool bComplete = false;
 	bool bValid = true;
 	FString Trace;
+	FString Contacts=TEXT("case,step,event,time,part,material,x,y,z,armX,armY,armZ,normalX,normalY,normalZ,approach,slip,normalNs,tangentNs,workJ,repairM,strike\n");
+	uint32 LastSerial=0;
 #include "CrashFrames.inl"
 
 	static const TCHAR* Material(CountySurface::EKind Kind)
@@ -63,7 +67,7 @@ struct FCrashReview
 		}
 		const FVector Local = FrameQ.UnrotateVector(Omega);
 		const double Translation = .5 * V.SizeSquared();
-		const double Rotation = .5 * Local.Dot(Local * FVector(.14, .36, .31));
+		const double Rotation = .5 * Local.Dot(Local * FCrashBody::InertiaPerKg());
 		const auto& Last = B.Events[(B.EventCount + FCrashBody::EventCapacity - 1) % FCrashBody::EventCapacity];
 		const auto& Delivered = R.LastImpact();
 		bValid &= !Center.ContainsNaN() && !V.ContainsNaN() && !Omega.ContainsNaN() &&
@@ -76,9 +80,35 @@ struct FCrashReview
 		Trace.Appendf(TEXT("%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"),
 			Material(Ground.Kind), Ground.Z, Ground.Normal.Size2D()/FMath::Max(.01,Ground.Normal.Z), Mu,
 			Translation, Rotation, Translation + Rotation + 9.81 * Center.Z, W.Front.Omega, W.Rear.Omega, B.Distance);
-		Trace.Appendf(TEXT("%u,%.6f,%.6f,%d,%d,%.6f,%.6f,%.6f,%.6f,%u,%.6f,%d\n"),
+		Trace.Appendf(TEXT("%u,%.6f,%.6f,%d,%d,%.6f,%.6f,%.6f,%.6f,%u,%.6f,%d,"),
 			B.EventCount, Last.NormalMps, Last.SlipMps, int32(Last.bObstacle), int32(Last.bGrass),
 			Last.PointM.X, Last.PointM.Y, Last.PointM.Z, B.Impact, Delivered.Serial, Delivered.NormalMps, int32(Delivered.bScrape));
+		Trace.Appendf(TEXT("%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.6f,%.6f,%.6f,%d,%.4f,%d,%d,%.4f,%.4f,%u,%.4f\n"),
+			B.GravityJ,B.BuoyancyJ,B.DragJ,B.DampingJ,B.ContactJ,B.RepairJ,B.WheelJ(),B.Exhausted,B.Immersion,B.MaxDepthM,
+			B.IntakeDepthM,B.SplashCount,R.Shaft().Rpm,int32(R.Shaft().bRunning),int32(R.Manual.CrashEngine.Stop),
+			R.Manual.CrashEngine.OverturnSeconds,R.Shaft().IntakeDistress,R.CrashSound.Evidence,R.CrashSound.PeakMps);
+		if (R.bDynamic)
+		{
+			bValid &= Bike.GetActorTransform().Equals(Pose,1.e-5) && B.DragJ<=1.e-6 &&
+				FMath::IsWithinInclusive(B.Immersion,0.,1.) && !R.Shaft().DriveNm;
+			Bike.UpdateView(0.f,0.f);
+			const FVector Foot=Pose.GetLocation()-FrameQ.GetAxisZ()*96.;
+			bValid &= Bike.Bike->FrontWheel->GetComponentLocation().Equals(Foot+100.*FrameQ.RotateVector(B.FrontHub),.1)
+				&& Bike.Bike->RearWheel->GetComponentLocation().Equals(Foot+100.*FrameQ.RotateVector(B.RearHub),.1);
+		}
+		if (LastSerial>B.EventCount) LastSerial=0;
+		bValid &= B.EventCount-LastSerial<=B.EventCapacity;
+		for (; LastSerial<B.EventCount; ++LastSerial)
+		{
+			const auto& E=B.Events[LastSerial%B.EventCapacity];
+			const auto& P=E.PointM;
+			const auto& A=E.ArmM;
+			const auto& N=E.Normal;
+			Contacts.Appendf(TEXT("%s,%d,%u,%.7f,%d,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d\n"),
+				Case,Step,LastSerial+1,E.Time,int32(E.Part),E.bWater ? TEXT("water") : E.bBed ? TEXT("sediment") :
+				E.bObstacle ? TEXT("obstacle") : E.bGrass ? TEXT("grass") : E.bGravel ? TEXT("gravel") : TEXT("pavement"),
+				P.X,P.Y,P.Z,A.X,A.Y,A.Z,N.X,N.Y,N.Z,E.NormalMps,E.SlipMps,E.NormalNs,E.TangentNs,E.WorkJ,E.RepairM,int32(E.bStrike));
+		}
 	}
 
 	void Replay(AMotorcyclePawn& Bike, const TCHAR* Case, FVector Origin, double Yaw, double Speed,
@@ -98,12 +128,22 @@ struct FCrashReview
 		Input.bValid = Input.bSteeringValid = true;
 		Observe(Bike, Case, 0);
 		int32 Terminal = 0;
-		for (int32 I = 1; I <= 1440; ++I)
+		const bool River=FString(Case).StartsWith(TEXT("water")) || FString(Case)==TEXT("shore");
+		bool WetMotion=false,Submerged=false;
+		const int32 Deadline=FString(Case)==TEXT("drop") ? 3600 : 1440;
+		const bool WasValid=bValid;
+		for (int32 I = 1; I <= Deadline; ++I)
 		{
 			R.Advance(1.f / 120.f, Input, nullptr);
 			Observe(Bike, Case, I);
+			WetMotion|=R.Crash.bWet && !R.IsStranded() && R.Crash.Velocity.Size()>.1;
+			Submerged|=R.Crash.bSubmerged && !R.IsStranded();
 			if ((R.Crash.bSleeping || R.IsStranded()) && ++Terminal >= 61) break;
 		}
+		if (River) bValid &= WetMotion && Submerged && Terminal>=61 && R.Crash.Stop==FCrashBody::EStop::DeepWater &&
+			R.CrashSound.Splashes==1 && R.Crash.SplashCount==1 && R.Crash.DragJ<0. && !R.Shaft().bRunning;
+		bValid &= !R.Crash.Exhausted;
+		if (WasValid && !bValid) UE_LOG(LogTemp,Error,TEXT("CrashReview first failed fixture %s"),Case);
 		UE_LOG(LogTemp,Display,TEXT("CrashReview %s hits=%u peak=%.3f grounded=%.2f sleeping=%d stop=%d"),
 			Case, R.Crash.EventCount, R.Crash.Impact, R.Crash.Distance, int32(R.Crash.bSleeping), int32(R.Crash.Stop));
 	}
@@ -168,14 +208,19 @@ struct FCrashReview
 		bValid = Bike && Bike->IsCounty() && Bike->TestRide().UsesCoupled();
 		if (bValid)
 		{
+			bValid &= CrashEngineChecks::Verify();
+			bValid &= FCrashSound::Verify();
+			bValid &= FCrashBody::Verify(*Bike);
 			Trace = TEXT("case,step,dynamic,crash,sleep,stop,support,ax,ay,az,cx,cy,cz,vx,vy,vz,wx,wy,wz,qx,qy,qz,qw,")
-				TEXT("surface,z,grade,mu,linear,angular,total,front,rear,slide,events,closing,slip,wall,grass,ex,ey,ez,peak,serial,normal,scrape\n");
+				TEXT("surface,z,grade,mu,linear,angular,total,front,rear,slide,events,closing,slip,wall,grass,ex,ey,ez,peak,serial,normal,scrape,")
+				TEXT("gravityJ,buoyancyJ,dragJ,dampingJ,contactJ,repairJ,wheelJ,exhausted,immersion,depth,intake,splashes,rpm,running,shutdown,overturn,distress,evidence,soundPeak\n");
 			Replay(*Bike, TEXT("low_side"), Works::P(110., 560., .96), -90., 16., 1.04, 1.2);
 			Replay(*Bike, TEXT("hard_wall"), Works::P(230., 616., .96), 90., 9.);
 			Replay(*Bike, TEXT("hard_rail"), FVector(-32., 3.35, .96), 37., 14.);
 			Replay(*Bike, TEXT("scrape_rail"), FVector(-32., 3.35, .96), 5., 14.);
 			Replay(*Bike, TEXT("gravel"), Works::P(185., 625., .96), 180., 10., 1.04, 1.2);
 			Replay(*Bike, TEXT("pad"), Works::P(245., 565., .96), 180., 10., 1.04, 1.2);
+			Replay(*Bike, TEXT("turf"), Works::P(120., 560., .96), -90., 10., 1.04, 1.2);
 			Replay(*Bike, TEXT("shallow"), Works::P(110., 560., 1.6), -90., 10.);
 			Replay(*Bike, TEXT("drop"), Works::P(110., 560., 8.96), -90., 10.);
 			Replay(*Bike, TEXT("water"), FVector(0., 0., -2.), 0., 2.);
@@ -188,6 +233,7 @@ struct FCrashReview
 			const FString Path = FPaths::Combine(Folder, TEXT("Crash-") + FGuid::NewGuid().ToString() + TEXT(".csv"));
 			IFileManager::Get().MakeDirectory(*Folder, true);
 			bValid &= FFileHelper::SaveStringToFile(Trace, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			bValid &= FFileHelper::SaveStringToFile(Contacts, *(Path+TEXT(".contacts.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 			UE_LOG(LogTemp,Display,TEXT("CrashReview trace=%s"), *Path);
 		}
 		UE_LOG(LogTemp,Display,TEXT("CrashReview %s"), bValid ? TEXT("PASSED") : TEXT("FAILED"));
