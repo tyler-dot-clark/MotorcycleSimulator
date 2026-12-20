@@ -167,10 +167,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			else if (AtMotorWorks() || bWorksRecovery)
 			{
 				// Do not return a rider who entered by road to the far side of the gate.
-				// A blocked start can be bypassed for recovery, never for an explicit selection.
+				// Prefer the workshop apron, then the remaining safe poses if obstructed.
 				bool bClear=false;
 				for (int32 N=0;N<Works::StartCount && !bClear;++N)
-					bClear=ResolveWorksStart(*this,(TestStart+N)%Works::StartCount,SafePose);
+					bClear=ResolveWorksStart(*this,N,SafePose);
 				if (!bClear) return;
 			}
 			bWorksRecovery=Works::Paved(SafePose.GetLocation()*.01);
@@ -247,17 +247,6 @@ bool AMotorcyclePawn::AtMotorWorks() const
 	return bCounty && Works::Inside(GetActorLocation()*.01);
 }
 
-bool AMotorcyclePawn::RequestTestStart(int32 Index)
-{
-	if (!AtMotorWorks() || HasPendingTravel() || Index<0 || Index>=Works::StartCount ||
-		!ResolveWorksStart(*this,Index,PendingTravelPose)) return false;
-	TestStart=Index;
-	PendingTravelEdge=FCounty::Get().FindEdge(TEXT("KL"));
-	PendingStation=INDEX_NONE;
-	bRecover=false;
-	return true;
-}
-
 void AMotorcyclePawn::TrackRecovery()
 {
 	const auto& Here=Ride->CountyPose;
@@ -332,7 +321,6 @@ void AMotorcyclePawn::UpdateRoad()
 void AMotorcyclePawn::Park(bool bTitle)
 {
 	CountyStop=ViewIndex=0;
-	TestStart=0;
 	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;

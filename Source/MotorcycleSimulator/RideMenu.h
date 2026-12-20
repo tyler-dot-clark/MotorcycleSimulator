@@ -36,7 +36,7 @@ struct FRideMenu
 
 private:
 	friend class FPlayerExperience;
-	enum class EPage : uint8 { Main, Restart, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
+	enum class EPage : uint8 { Main, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
 		Graphics, Display, Audio, EngineMix, EnvironmentMix };
 	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending };
 	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide };

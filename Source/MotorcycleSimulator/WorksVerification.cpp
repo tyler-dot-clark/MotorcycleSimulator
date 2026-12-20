@@ -334,6 +334,18 @@ struct FWorksVerification
 		}
 	}
 
+	// Exercise the marked positions only from this replay. Use the normal
+	// deferred pawn reset so held inputs still have to pass the release gate.
+	bool QueueMark(AMotorcyclePawn& Bike,int32 Index)
+	{
+		if(!Bike.AtMotorWorks() || Bike.HasPendingTravel() ||
+			!ResolveWorksStart(Bike,Index,Bike.PendingTravelPose)) return false;
+		Bike.PendingTravelEdge=FCounty::Get().FindEdge(TEXT("KL"));
+		Bike.PendingStation=INDEX_NONE;
+		Bike.bRecover=false;
+		return Bike.HasPendingTravel();
+	}
+
 	int32 TestIndex=0;
 	void Tick(UWorld& World)
 	{
@@ -346,6 +358,11 @@ struct FWorksVerification
 		auto Send=[&](FKey K,EInputEvent Type,float V){PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Type,V,Type==IE_Axis ? 1 : 0,FInputDeviceId::CreateFromInternalId(424)));};
 		auto Tap=[&](FKey K){ Send(K,IE_Pressed,1.f); Send(K,IE_Released,0.f); };
 		const auto Start=EKeys::Gamepad_Special_Right,A=EKeys::Gamepad_FaceButton_Bottom,Down=EKeys::Gamepad_DPad_Down;
+		auto CheckPause=[&]()
+		{
+			const TArray<FName> Rows={"Resume","Recover","Home","Bike","Controls","Graphics","Audio","Title","Exit"};
+			Check(E.IsOpen() && E.Menu.Ids()==Rows && E.Menu.SelectedId()=="Resume",TEXT("standard pause rows and focus"));
+		};
 		if(Shots) { Frames(*PC,*B); return; }
 		if(++Frame>240) { Check(false,TEXT("timeout")); return Finish(); }
 		if(Phase==0)
@@ -354,7 +371,7 @@ struct FWorksVerification
 			FParse::Value(FCommandLine::Get(),TEXT("FPS="),Rate);
 			Check(E.Enabled() && R.UsesCoupled(),TEXT("manual live play"));
 			Tap(Start);
-			Check(E.Menu.IndexOf("Restart")==INDEX_NONE,TEXT("no restart on public roads"));
+			CheckPause();
 			Tap(Start);
 			Survey(*B);
 			Courses(*B);
@@ -365,7 +382,8 @@ struct FWorksVerification
 		}
 		if(Phase==1)
 		{
-			Check(B->AtMotorWorks() && !R.IsFallen() && B->GetResetCount()==Count+1 && R.GetSpeedKmh()==0.f,TEXT("local crash recovery"));
+			Check(B->AtMotorWorks() && !R.IsFallen() && B->GetResetCount()==Count+1 && R.GetSpeedKmh()==0.f &&
+				B->GetActorLocation().Equals(Works::Start(0).GetLocation()*100.+FVector(0,0,96),.1),TEXT("workshop crash recovery"));
 			Phase=2;
 		}
 		if(Phase==2)
@@ -373,15 +391,15 @@ struct FWorksVerification
 			Count=B->GetResetCount();
 			Send(EKeys::Gamepad_RightTriggerAxis,IE_Axis,1.f);
 			Tap(Start);
-			Tap(Down); Tap(Down);
-			Check(E.Menu.SelectedId()=="Restart",TEXT("restart link"));
-			Tap(A);
-			Check(E.Menu.GetSelection()==B->LastTestStart() && E.Menu.Ids().Num()==Works::StartCount,TEXT("remember start"));
-			if(TestIndex>0) Tap(Down);
+			CheckPause();
+			Tap(Down);
+			Check(E.Menu.SelectedId()=="Recover",TEXT("recover follows resume"));
+			Tap(Down);
+			Check(E.Menu.SelectedId()=="Home",TEXT("home follows recover"));
 			Phase=5;
-			if (TestIndex==2 && Rate==60)
+			if (TestIndex==0 && Rate==60)
 			{
-				FScreenshotRequest::RequestScreenshot(TEXT("WorksRestart"),true,true);
+				FScreenshotRequest::RequestScreenshot(TEXT("WorksPause"),true,true);
 				return;
 			}
 		}
@@ -389,7 +407,21 @@ struct FWorksVerification
 		{
 			if(FScreenshotRequest::IsScreenshotRequested()) return;
 			Tap(A);
-			Check(!E.IsOpen() && B->HasPendingTravel(),TEXT("select once"));
+			Check(E.Menu.IsConfirming() && !B->HasPendingTravel(),TEXT("home requests confirmation"));
+			Tap(EKeys::Gamepad_FaceButton_Right);
+			Check(!E.Menu.IsConfirming() && E.Menu.SelectedId()=="Home" && B->GetResetCount()==Count,TEXT("cancel stays on home"));
+			if(TestIndex==Works::StartCount)
+			{
+				Tap(EKeys::Gamepad_DPad_Up);
+				Tap(A);
+				Check(!E.IsOpen() && B->bRecover && !B->HasPendingTravel(),TEXT("recover without travel"));
+			}
+			else
+			{
+				Tap(Start);
+				Check(!E.IsOpen() && !B->HasPendingTravel() && !B->bRecover,TEXT("resume without relocation"));
+				Check(QueueMark(*B,TestIndex),TEXT("automated marked pose"));
+			}
 			Phase=3;
 			return;
 		}
@@ -402,7 +434,12 @@ struct FWorksVerification
 			if((Frame%6)!=0) return;
 			Send(EKeys::Gamepad_RightTriggerAxis,IE_Axis,0.f);
 			if(++TestIndex<=Works::StartCount) {Phase=2; return;}
-			B->RequestStation(true);
+			Tap(EKeys::Escape);
+			CheckPause();
+			Tap(EKeys::Down); Tap(EKeys::Down); Tap(EKeys::Enter);
+			Check(E.Menu.IsConfirming(),TEXT("keyboard home confirmation"));
+			Tap(EKeys::Right); Tap(EKeys::Enter);
+			Check(!E.IsOpen() && B->PendingStation==0,TEXT("confirm return to start"));
 			Phase=4;
 			return;
 		}

@@ -2,7 +2,7 @@
 
 ### Flint River Motor Works · approved for public source release
 
-Integrate the [former marine service yard](MOTOR_WORKS.md) with the current County. Require connected pavement, five validated repeatable starts, two helmet approaches, an open-bay U-turn, seven distinct travel targets, refreshed aerial imagery, recovery and exit checks, Full regression, a comparable frame pacing run and Windows playtest. Keep hardware commissioning separate.
+Integrate the [former marine service yard](MOTOR_WORKS.md) with the current County. Require connected pavement, five validated reference positions for automation, the standard County pause menu, two helmet approaches, an open-bay U-turn, seven distinct travel targets, refreshed aerial imagery, recovery and exit checks, Full regression, a comparable frame pacing run and Windows playtest. Keep hardware commissioning separate.
 
 ### Controller and cockpit review
 

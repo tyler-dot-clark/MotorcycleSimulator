@@ -10,7 +10,7 @@ From riding, tap Back or press M. Cycle through destinations with LB/RB or Page 
 
 ## Repeat a test
 
-Inside the yard, open Start or Esc → Restart test. Choose the workshop apron, clutch lane, river straight, incline or gravel approach. Return here to repeat the last selection without searching for the line again. Release the controls after moving. Repositioning preserves a stopped engine. The ordinary Recover command still works after a crash. Return to Start goes to the County start. New riding sessions begin with the workshop apron as the preferred test position.
+Ride back to the painted marks to repeat a run. Start or Esc opens the same pause menu as on public roads. **Recover Motorcycle** prefers the workshop apron while you’re in the yard. **Return to Start** takes you to the County start after confirmation.
 
 - The two open bays face a **25 × 20 m** apron. The former marine service building is **25 × 16 m** with 6.14 m eaves and an 8.12 m ridge. Door clearances are approximately 7.89 m and 10.87 m wide by 4.54 m high. Use the wider Bay 02 to turn around.
 - The **120 × 80 m** pad has a **40 m diameter** reference circle, a **60 m** clutch lane with **5 m** ticks and a **4 m** stop box. Cones stand beyond the east edge.
@@ -26,7 +26,7 @@ The drive enters at X 280 on the rear lip of the public lot. Its 7 m width leave
 
 The gate posts leave 9.8 m of room. The 144.89 m departure check follows the curved driveway from the workshop to KL. The shoulder blends down 8 cm over 2 m. A wider graded strip on the eastern side of the pad keeps the natural hillside away from the test area. This is local grading only. A shared cut-and-fill field still joins the ground to nearby roads and the surveyed river.
 
-| Restart test | X east, m | Y south, m | Heading |
+| Reference position | X east, m | Y south, m | Heading |
 | --- | ---: | ---: | --- |
 | Workshop apron | 230 | 621 | North |
 | Clutch lane | 247 | 598 | North |
@@ -35,6 +35,8 @@ The gate posts leave 9.8 m of room. The 144.89 m departure check follows the cur
 | Gravel approach | 196 | 625 | West |
 
 ## Verification
+
+The automated replay places the bike at each of the five reference positions with the trigger held. It also checks the standard pause menu, cancellation, recovery and return to the County start.
 
 Build the Development Editor, then run the following from the repository root, one at a time. Each Works replay uses an isolated profile. Add `-Windows <package Windows folder>` for a standalone check.
 

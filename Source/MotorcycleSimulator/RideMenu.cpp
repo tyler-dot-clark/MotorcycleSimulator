@@ -121,8 +121,6 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 	case EPage::Main:
 		Add("Resume",TEXT("Resume Ride"));
 		Add("Recover",TEXT("Recover Motorcycle"));
-		if (const auto* Bike=Cast<AMotorcyclePawn>(PC.GetPawn()); Bike && Bike->AtMotorWorks())
-			LinkTo("Restart",TEXT("Restart test"),EPage::Restart,TEXT("Choose a marked start at Flint River Motor Works."));
 		Add("Home",TEXT("Return to Start"));
 		LinkTo("Bike",TEXT("Motorcycle Settings"),EPage::Bike,TEXT(""));
 		LinkTo("Controls",TEXT("Controls"),EPage::Controls,TEXT(""));
@@ -130,13 +128,6 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 		LinkTo("Audio",TEXT("Audio"),EPage::Audio,TEXT(""));
 		Add("Title",TEXT("Quit to Title"));
 		Add("Exit",TEXT("Exit Game"));
-		break;
-	case EPage::Restart:
-		Add("Apron",TEXT("Workshop apron"),TEXT("Face the open pad from the workshop door."),Action,0);
-		Add("Pad",TEXT("Clutch lane"),TEXT("Start on the level pad facing the stop box."),Action,1);
-		Add("Straight",TEXT("River straight"),TEXT("Stage 10 m before zero. Brake before the return bend."),Action,2);
-		Add("Grade",TEXT("Incline"),TEXT("Start uphill from level pavement on the 5% loop."),Action,3);
-		Add("Loose",TEXT("Gravel approach"),TEXT("Face west toward 40 m of loose gravel."),Action,4);
 		break;
 	case EPage::Bike:
 		if(!T) { Error=TEXT("Motorcycle settings unavailable."); return; }
@@ -243,7 +234,7 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 	}
 	if(Page!=EPage::Main) Parents.Add(MoveTemp(Active));
 	Active=MoveTemp(Next);
-	Focus(Page==EPage::Restart ? CastChecked<AMotorcyclePawn>(PC.GetPawn())->LastTestStart() : 0);
+	Focus(0);
 }
 
 void FRideMenu::Focus(int32 Index)
@@ -419,11 +410,6 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 		if(CountyGraphics::ReapplyPreset(Draft)) Notice=TEXT("Preset values restored in draft.");
 	}
 	else if(Adjustable(R.Kind)) Adjust(PC,1);
-	else if(Active.Page==EPage::Restart)
-	{
-		if(CastChecked<AMotorcyclePawn>(PC.GetPawn())->RequestTestStart(R.Item)) return ERideChoice::Resume;
-		Error=TEXT("Start blocked. Choose another position.");
-	}
 	else if(Id=="Resume") return ERideChoice::Resume;
 	else if(Id=="Recover") return ERideChoice::Recover;
 	else if(Id=="Home") Ask(EPrompt::Home);
@@ -940,7 +926,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const bool Field=R.Kind==EKind::Field;
 		const bool Helmet=Field && T->Fields()[R.Item].Page==ETuningPage::Helmet;
 		const auto V=Value(PC,R);
-		const bool Compact=Page==EPage::Restart || Page==EPage::Controls || Page==EPage::Audio || Page==EPage::EngineMix ||
+		const bool Compact=Page==EPage::Controls || Page==EPage::Audio || Page==EPage::EngineMix ||
 			Page==EPage::EnvironmentMix || Page==EPage::Library || Page==EPage::Import;
 		const float Height=Helmet || Compact ? 327.f : 437.f;
 		const float Base=Helmet ? 525.f : 465.f-Height*.5f;

@@ -37,8 +37,6 @@ public:
 	void RequestStation(bool bHome);
 	bool RequestTravel(const FString& Id);
 	bool AtMotorWorks() const;
-	bool RequestTestStart(int32 Index);
-	int32 LastTestStart() const { return TestStart; }
 	bool HasPendingTravel() const { return PendingTravelEdge!=INDEX_NONE; }
 	void RequestRecovery() { bRecover=true; }
 	void Park(bool bTitle);
@@ -115,7 +113,6 @@ private:
 	bool bFlint = false;
 	bool bCounty = false;
 	int32 CountyStop = 0;
-	int32 TestStart = 0;
 	bool bWorksRecovery = false;
 	void TrackRecovery();
 	FTransform SafePose;

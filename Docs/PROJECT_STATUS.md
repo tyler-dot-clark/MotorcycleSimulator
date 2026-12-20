@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Approved source milestone** — [Flint River Motor Works](MOTOR_WORKS.md) (`v0.4-flint-river-motor-works`) behind Paddles & Bait on Mill Bridge Road. Select the garage symbol or enter from Canoe Landing. Pause → Restart test is local to this yard. Full passed 25/25 on f49fec9. Windows Development 20261219-220904-687 includes the updated atlas. The normal start remains unchanged.
+**Approved source milestone** — [Flint River Motor Works](MOTOR_WORKS.md) (`v0.4-flint-river-motor-works`) behind Paddles & Bait on Mill Bridge Road. Select the garage symbol or enter from Canoe Landing. The local follow-up restores the standard County pause menu in the yard. Full passed 25/25 on f49fec9. Windows Development 20261219-220904-687 includes the updated atlas. The normal start remains unchanged.
 
 **Current sprint** — Sprint 23 · Keep the ride alive. This page assigns the sprint number. [Scope and acceptance](CURRENT_SPRINT.md) · [Evidence](DEVELOPMENT_LOG.md) · [Open issues](KNOWN_ISSUES.md)
 
