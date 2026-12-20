@@ -2,7 +2,7 @@
 
 ## Ride profiles
 
-All launchers use the same manual bike, Sprint 12 heightfield, collision ribbon, routes, discovery file and controls. The startup choice determines the available scene assets. F5 switches skies and adjusts rendering during an enhanced ride. The launchers use UE 5.9 Editor game mode with virtual shadow maps. Lumen lighting, Lumen reflections and hardware ray tracing remain off.
+All launchers use the same manual bike, Sprint 12 heightfield, collision ribbon, routes and controls. The startup choice determines the available scene assets. F5 switches skies and adjusts rendering during an enhanced ride. The launchers use UE 5.9 Editor game mode with virtual shadow maps. Lumen lighting, Lumen reflections and hardware ray tracing remain off.
 
 | Launcher | Scene | Mirrors |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Start with `-County -CountyShowcase` to use the saved light, or add `-GoldenHour
 
 ## Environment and graphics
 
-Press **F5** to pause. Use the mouse or arrows to change the highlighted value. **Enter** applies and saves. **D** stages defaults. **B** runs the engine's short synthetic benchmark, which can briefly stall the viewport. The recommendation only changes the draft. **Esc** or **F5** closes and discards pending edits. Release controls to rearm. The controller also maps the open panel to D-pad, bottom face button for Apply, right for Close, left for Defaults and top for Benchmark.
+Press **F5** to pause. Use the mouse or arrows to change the highlighted value. **Enter** applies and saves. **D** stages defaults. **B** runs the engine's short synthetic benchmark, which can briefly stall the viewport. The recommendation only changes the draft. **Esc** or **F5** closes and discards pending edits. Release controls to rearm. The controller also maps the open panel to D-pad, bottom face button for Apply, right for Close, left for Defaults and top for Benchmark. The same settings are available in Pause → Display & Graphics. In Rendering, press A on the preset row to reapply it. In F5 use RB, R or the quality label. Reapplying Ultra selects 30 Hz while preserving the existing Ultra quality tier. Saved refresh overrides are respected on load.
 
 Settings live in `Saved/County/Graphics.json`. Missing, malformed or unsupported files load defaults. On Windows a complete replacement must succeed to commit. An unsupported file is preserved. The simulator shares the settings between enhanced launchers, independently of bike tuning. Live mirror availability follows the launcher.
 
@@ -24,7 +24,7 @@ Settings live in `Saved/County/Graphics.json`. Missing, malformed or unsupported
 | --- | --- | ---: | ---: | ---: | ---: |
 | Performance | TSR where supported | 75% | 51% | 1 | 10 Hz |
 | High | TSR where supported | 90% | 78% | 2 | 15 Hz |
-| Ultra | TAA | 100% | 100% | 4 | 20 Hz |
+| Ultra | TAA | 100% | 100% | 4 | 30 Hz |
 | Cinematic | TAA | 112% | 119% | 6 | 30 Hz |
 
 F5 Performance changes rendering within the existing scene. The separate legacy launcher also omits enhanced assets. Scale is 67–120% of output dimensions. Grass and tree controls change culling distances. Shadows also lower directional resolution on the two faster presets. The benchmark suggests Ultra at GPU index ≥260 and CPU ≥135, High at ≥180 and ≥90, otherwise Performance. These are provisional hardware heuristics. Use actual ride frame times to choose.

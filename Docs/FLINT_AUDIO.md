@@ -2,9 +2,9 @@
 
 ## Listen on the personal ride
 
-Use the [local setup and shortcut](WINDOWS_DEMO.md#personal-ride-with-recorded-sound). Wait for the title to finish loading. Listen for the stereo entrance of Ambient 1. Enter the ride and wait before starting the engine. A quiet forest and the water at Canoe Landing should sound different. Accelerate, open the full map, change destination, cancel and return. Compare the quick reversal with a longer visit through Pause → Map → Pause. Travel to the river and kill the engine. Listen for road texture during an engine-off roll across the verge.
+Use the [local setup and shortcut](WINDOWS_DEMO.md#personal-ride-with-recorded-sound). Wait for the title to finish loading. Listen for the stereo entrance of Ambient 1. Enter the ride and wait before starting the engine. A quiet forest and the water at Canoe Landing should sound different. Accelerate, open the full map, change destination, cancel and return. Compare the quick reversal with a longer visit through Pause → Controls → Pause. Travel to the river and kill the engine. Listen for road texture during an engine-off roll across the verge.
 
-Under **Pause → Audio**, Master scales Engine, Menu sounds, Music and Environment once each. Factory levels are 100%, 100%, 60%, 30% and 60% respectively. Adjust each in 5% increments. V2 launchers retain the separate Original/V2 selector and six controls under Engine mix. The V2 reset affects only that mix. A gamepad reset preserves all sound levels. The version 1 player profile still reads the existing environment field. New profiles and profiles without a music field start at 30%. Saved settings, including mute, take precedence. Scene multipliers apply after this setting. Keep the personal profile, controller calibration and AudioV2.json independent.
+Under **Pause → Audio**, Master scales Engine, Menu sounds, Music and Environment once each. Factory levels are 100%, 100%, 60%, 30% and 60% respectively. Adjust each in 5% increments. V2 launchers retain the separate Original/Custom selector and six controls under Engine mix. The V2 reset affects only that mix. A gamepad reset preserves all sound levels. The version 1 player profile still reads the existing environment field. New profiles and profiles without a music field start at 30%. Saved settings, including mute, take precedence. Scene multipliers apply after this setting. Keep the personal profile, controller calibration and AudioV2.json independent.
 
 ## Adjusting individual sounds
 
@@ -25,7 +25,7 @@ For a listening check, solo each channel and try 0%, 100% and 200%. Compare the 
 | Ready title | Silent | Rise to full scene level in 2.4 s |
 | Ride to Pause | 620 Hz by 320 ms, silent by 850 ms | 80% in 950 ms |
 | Ride to full map | Same release | 68% in 1.25 s |
-| Pause and map | Remains closed | Change target over 650 ms |
+| Pause submenus | Remains closed | Pause music continues except during environment previews |
 | Environment preview | Keep the ride closed and solo a separate renderer with a 12 ms gate | Fade to silence in 140 ms. Return in 250 ms on stop, stay quiet for direct resume. |
 | Resume | Reopen filter in 420 ms, dry by 650 ms | Fade out over 750 ms, hold cursor until needed |
 

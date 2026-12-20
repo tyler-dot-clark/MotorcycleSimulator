@@ -4,9 +4,11 @@
 
 **Baseline** — Local recovery branch `codex/pre-sprint23` holds the completed Sprint 22.1 at b835631. The director authorized the Sprint 23 source milestone `v0.4-live-crashes` for public release.
 
+**Local review** — [Cockpit and controller polish](PLAYER_POLISH.md) on `codex/county-player-polish` adds the entire motorcycle and graphics setup to Pause. Use Controls → Button Layout for the live mapping, including ignition. Use Back on release or M from riding for the atlas. The map no longer tracks road visits.
+
 **Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). Personal setup remembers the selected Audio V2 bank outside the package. Use Pause → Audio for [the County mix](FLINT_AUDIO.md). Press F3 for left-side instruments and telemetry. At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
 
-**Verification** — The environment mixer at a97fb68 passed Full 25/25. Windows Development 20261219-182620-027 passed archive and County replay checks, both mixer layouts, restart, atlas and travel. [Listening evidence](DEVELOPMENT_LOG.md) covers V2 playback, nine paused previews, score and world transitions, maximum levels and fallback. The subsequent pavement scrape fix in 20261219-185848-559 passed targeted audio, crash and recorded-engine checks. The rider approved the revised pavement sound for publication. Physical controller checks remain open.
+**Verification** — The [local cockpit review](DEVELOPMENT_LOG.md) passed Full 25/25 at 5dcb5c3. After a note counter adjustment, Windows Development 20261219-203145-311 passed packaging, menu, restart, atlas, travel and personal audio capture checks. See the [checklist and rendered frames](PLAYER_POLISH.md). Physical controller testing remains open.
 
 **Hardware** — The director has used a wired aftermarket Xbox 360 pad. This sprint needs a [physical playtest](WINDOWS_DEMO.md#controller-playtest) of recovery, orbit, vibration, focus and unplug behavior. BU0836X commissioning is pending. Never rely on a fresh poll alone to detect a stuck sensor.
 

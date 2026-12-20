@@ -1,6 +1,10 @@
 # Sprint 23 · Keep the ride alive
 
-### Local listening pass
+### Controller and cockpit review
+
+[Player polish](PLAYER_POLISH.md) is a local follow-up. Verify that every active F2 and F5 field is reachable from Pause, the original shortcuts share the same data, fixed combinations never leak, travel remains safe, legacy history stays untouched and ordinary riding leaves the sightline clear. Check the title, ride, warning key, menu depth, map and live mix on the personal standalone. Keep this work local for the director's playtest.
+
+### Previous sound work
 
 The director authorized the environment mixer and pavement sound source for public release under `v0.4-environment-mix`. Private media and personal settings stay local. Check softer wind, tire scrub and grass against the recorded engine. Require nine saved levels in 5% steps from 0% to 200%, reset confined to this mix, a 30% music default that respects saved values, and live paused previews with score fades and a frozen simulation clock. Cover keyboard, controller and mouse. Verify the Editor and Windows package with audible captures and leave the personal ride at the title for listening.
 

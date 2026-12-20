@@ -1,6 +1,8 @@
 # Product roadmap
 
-**Sprint 23 sound follow-up** · [E12](FLINT_AUDIO.md) brings the County soundscape, atlas feedback and scene transitions into the v0.4 preview. The local mixer revision adds independent environmental levels and paused previews. Rider listening and physical pad checks remain open. No change to the handling model.
+**Sprint 23 player experience follow-up** · [Cockpit and menu review](PLAYER_POLISH.md) brings forward controller access to the existing engineering settings. Preserve riding behavior and physical controller commissioning as separate work. The free-ride atlas now shows current position without collecting road history.
+
+**Sprint 23 sound follow-up** · [E12](FLINT_AUDIO.md) brings the County soundscape, atlas feedback and scene transitions into the v0.4 preview. The local mixer revision adds independent environmental levels and paused previews. The director approved the revised pavement sound. Physical pad checks remain open. No change to the handling model.
 
 **Sprint 23 · Keep the ride alive.** The manual County ride now connects tire support, loose surfaces, flight, crash motion and deliberate recovery. This brings the physical part of R03 forward. Retain field calibration, rider feedback, impact audio and later debrief as separate milestones. No traffic, injury simulation or new roads.
 
