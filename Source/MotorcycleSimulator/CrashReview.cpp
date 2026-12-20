@@ -9,6 +9,10 @@
 #include "Misc/Paths.h"
 #include "MotorcyclePawn.h"
 #include "MotorWorks.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
+#include "RiderSoundtrack.h"
+#include "UnrealClient.h"
 
 // -CountyTest -CrashReview only. Prescribe initial conditions, then advance the
 // live model on the actual County collision scene. No production step hooks.
@@ -18,6 +22,7 @@ struct FCrashReview
 	bool bComplete = false;
 	bool bValid = true;
 	FString Trace;
+#include "CrashFrames.inl"
 
 	static const TCHAR* Material(CountySurface::EKind Kind)
 	{
@@ -193,6 +198,14 @@ struct FCrashReview
 void StartCrashReview(APracticeGameMode* Mode)
 {
 	auto Review = MakeShared<FCrashReview>();
+	if (FParse::Param(FCommandLine::Get(),TEXT("CrashFrames")))
+	{
+		FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(Mode,[Mode,Review](UWorld* World,ELevelTick,float)
+		{
+			if (World==Mode->GetWorld()) Review->FrameTick(*World);
+		});
+		return;
+	}
 	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode, [Mode, Review](UWorld* World, ELevelTick, float)
 	{
 		if (World == Mode->GetWorld()) Review->Tick(*World);
