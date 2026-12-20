@@ -1,6 +1,6 @@
 # Flint River Motor Works
 
-Local Sprint 23 follow-up. Use the yard for repeatable simulator comparisons. The friction, balance, clutch, braking and crash responses remain provisional. This facility does not establish real-world stopping distances or replace riding instruction.
+Sprint 23 follow-up. Use the yard for repeatable simulator comparisons. The friction, balance, clutch, braking and crash responses remain provisional. This facility does not establish real-world stopping distances or replace riding instruction.
 
 ## Find the yard
 

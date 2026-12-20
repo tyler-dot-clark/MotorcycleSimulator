@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-19 · Flint River Motor Works · source approval
+
+The director approved public source publication as `v0.4-flint-river-motor-works` after local review. The tested source and runtime atlas match f49fec9. Later changes only record verification and approval. The Windows package, personal recordings, profiles, launchers and review captures remain local. Physical controller testing is still open.
+
 ## 2026-12-19 · Flint River Motor Works · local review
 
 **Final verification on f49fec9** · Local only. UE 5.9 Win64 Development Editor rebuilt in nine actions before the final survey. Full's incremental build was a separate up-to-date check.
