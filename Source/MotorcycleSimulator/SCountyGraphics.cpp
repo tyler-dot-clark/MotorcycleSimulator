@@ -10,40 +10,14 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Text/STextBlock.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "InputKeyEventArgs.h"
+#endif
 
 namespace CountyPanel
 {
-	using FOptions = CountyGraphics::FSettings;
-	struct FRow
-	{
-		const TCHAR* Label;
-		int32 FOptions::*Field;
-		int32 Min, Max, Step;
-	};
-	constexpr FRow Rows[] = {
-		{TEXT("Time of day"), &FOptions::Light, 0, 1, 1},
-		{TEXT("Sun intensity"), &FOptions::Sun, 50, 150, 5},
-		{TEXT("Valley haze"), &FOptions::Haze, 0, 180, 5},
-		{TEXT("Cloud shade"), &FOptions::Clouds, 0, 100, 5},
-		{TEXT("Foliage wind"), &FOptions::Wind, 0, 200, 10},
-		{TEXT("Exposure"), &FOptions::Exposure, -10, 10, 1},
-		{TEXT("Quality preset"), &FOptions::Preset, 0, 3, 1},
-		{TEXT("Anti-aliasing"), &FOptions::AA, 0, 1, 1},
-		{TEXT("Resolution scale"), &FOptions::Scale, 67, 120, 5},
-		{TEXT("Grass range"), &FOptions::Grass, 0, 3, 1},
-		{TEXT("Tree range"), &FOptions::Trees, 0, 3, 1},
-		{TEXT("Shadows"), &FOptions::Shadows, 0, 3, 1},
-		{TEXT("Mirror refresh"), &FOptions::Mirrors, 0, 3, 1},
-		{TEXT("Low beam output"), &FOptions::LowGain, 20, 200, 5},
-		{TEXT("Half-spread"), &FOptions::LowSpread, 12, 34, 1},
-		{TEXT("Cutoff below level"), &FOptions::LowCutoff, 6, 30, 1},
-		{TEXT("High beam output"), &FOptions::HighGain, 20, 200, 5},
-		{TEXT("Half-spread"), &FOptions::HighSpread, 4, 13, 1},
-		{TEXT("Pitch"), &FOptions::HighPitch, -30, 10, 1}
-	};
-	constexpr int32 Count = UE_ARRAY_COUNT(Rows);
-	constexpr int32 QualityStart = 6;
-	constexpr int32 LampStart = 13;
+	using CountyGraphics::EGroup;
+	using CountyGraphics::Fields;
 	const FLinearColor PanelColor(.008f,.017f,.026f,.99f);
 	const FLinearColor Muted(.46f,.60f,.68f);
 	const FLinearColor Accent(.12f,.94f,.74f);
@@ -112,8 +86,6 @@ void SCountyGraphics::Construct(const FArguments& Args)
 	using namespace CountyPanel;
 	Rider=Args._Rider;
 	Draft=CountyGraphics::Current();
-	bLiveMirrors=CountyGraphics::HasMirrors();
-	bTSR=CountyGraphics::SupportsTSR();
 	Message=FText::FromString(TEXT("Apply to save these settings. Close to discard pending changes."));
 	static const FSlateRoundedBoxBrush Frame(PanelColor,13.f);
 	ChildSlot
@@ -143,27 +115,36 @@ void SCountyGraphics::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Column(0,QualityStart,TEXT("LIGHT & AIR")) ]
+							+ SVerticalBox::Slot().AutoHeight()[ Column(EGroup::LightAir,TEXT("LIGHT & AIR")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0,13,0,0)[ Caption(CountyGraphics::Adapter(),10,Muted,true) ]
 						]
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(QualityStart,LampStart,TEXT("RENDERING")) ]
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(EGroup::Rendering,TEXT("RENDERING")) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)[ Column(LampStart,LampStart+3,TEXT("HEADLIGHT    /    LOW BEAM")) ]
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(LampStart+3,Count,TEXT("HEADLIGHT    /    HIGH BEAM")) ]
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)[ Column(EGroup::LowBeam,TEXT("HEADLIGHT    /    LOW BEAM")) ]
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(EGroup::HighBeam,TEXT("HEADLIGHT    /    HIGH BEAM")) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,14)
 					[
-						SNew(STextBlock).Text_Lambda([this]{return Message;}).Font(Type(11)).ColorAndOpacity(Gold).WrapTextAt(760)
+						SNew(STextBlock).Text_Lambda([this]{
+							const auto Why=CountyGraphics::DisabledReason(CountyGraphics::Fields()[Selected]);
+							return Why.IsEmpty() || BenchmarkDelay ? Message : FText::FromString(Message.ToString()+TEXT("\n")+Why);
+						}).Font(Type(11)).ColorAndOpacity(Gold).WrapTextAt(760)
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth()[ Action(TEXT("B   Benchmark"),[this]{ Benchmark(); }) ]
 						+ SHorizontalBox::Slot().AutoWidth().Padding(8,0)[ Action(TEXT("D   Defaults"),[this]{ Restore(); }) ]
-						+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)[ Caption(TEXT("Use arrow keys to adjust"),10,Muted) ]
+						+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Text_Lambda([this]{
+								return FText::FromString(CountyGraphics::Fields()[Selected].Member==&CountyGraphics::FSettings::Preset
+									? TEXT("R / RB   Reapply preset") : TEXT("Use arrow keys to adjust"));
+							}).Font(Type(10)).ColorAndOpacity(Muted)
+						]
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[ Action(TEXT("F5   Close"),[this]{ Close(); }) ]
 						+ SHorizontalBox::Slot().AutoWidth()[ Action(TEXT("Enter   Apply & save"),[this]{ Commit(); },true) ]
 					]
@@ -173,34 +154,47 @@ void SCountyGraphics::Construct(const FArguments& Args)
 	];
 }
 
-TSharedRef<SWidget> SCountyGraphics::Column(int32 First, int32 End, const TCHAR* Heading)
+TSharedRef<SWidget> SCountyGraphics::Column(CountyGraphics::EGroup Group, const TCHAR* Heading)
 {
 	using namespace CountyPanel;
 	static const FSlateRoundedBoxBrush RowBackground(FLinearColor::White,5.f);
 	auto List = SNew(SVerticalBox);
 	List->AddSlot().AutoHeight().Padding(0,0,0,5)[ Caption(Heading,10,Muted,true) ];
-	for (int32 I=First; I<End; ++I)
+	for (int32 I=0; I<Fields().Num(); ++I)
 	{
-		const auto Field=Rows[I].Field;
-		const bool Enabled=(Field!=&FOptions::Mirrors || bLiveMirrors) && (Field!=&FOptions::AA || bTSR);
+		const auto& Field=Fields()[I];
+		if (Field.Group!=Group) continue;
+		const FString Reason=CountyGraphics::DisabledReason(Field);
+		const bool Enabled=Reason.IsEmpty();
+		const bool Preset=Field.Member==&CountyGraphics::FSettings::Preset;
+		const FString Help=Preset ? FString(TEXT("Click the preset name to reapply it.")) : FString(Field.Help);
 		List->AddSlot().AutoHeight().Padding(0,2)
 		[
 			SNew(SBorder).BorderImage(&RowBackground).Padding(FMargin(10,4,5,4))
+			.ToolTipText(FText::FromString(Enabled ? Help : Reason))
 			.BorderBackgroundColor_Lambda([this,I]() -> FSlateColor {
 				return Selected==I ? FLinearColor(.023f,.13f,.138f) : FLinearColor(.016f,.031f,.045f);
 			})
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-				[ Caption(Rows[I].Label,11,Enabled ? FLinearColor::White : Muted) ]
+				[ Caption(Field.Label,11,Enabled ? FLinearColor::White : Muted) ]
 				+ SHorizontalBox::Slot().AutoWidth()
 				[ SNew(SBox).WidthOverride(35).IsEnabled(Enabled)[ Action(TEXT("<"),[this,I]{Step(I,-1);}) ] ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
 					SNew(SBox).WidthOverride(126).HAlign(HAlign_Center)
 					[
-						SNew(STextBlock).Text_Lambda([this,I]{return Readout(I);}).Font(Type(11,true))
-						.ColorAndOpacity(Enabled ? Accent : Muted)
+						SNew(SButton).ButtonStyle(FCoreStyle::Get(),TEXT("NoBorder")).ContentPadding(0)
+						.IsFocusable(false).OnClicked_Lambda([this,I, Preset]{
+							Selected=I;
+							if (Preset) Step(I,0);
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock).Text_Lambda([this,I]{return Readout(I);}).Font(Type(11,true))
+							.ColorAndOpacity(Enabled ? Accent : Muted)
+						]
 					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
@@ -213,53 +207,27 @@ TSharedRef<SWidget> SCountyGraphics::Column(int32 First, int32 End, const TCHAR*
 
 FText SCountyGraphics::Readout(int32 Index) const
 {
-	using namespace CountyPanel;
-	const auto Field=Rows[Index].Field;
-	const int32 Value=Draft.*Field;
-	static constexpr const TCHAR* Presets[]={TEXT("Performance"),TEXT("High"),TEXT("Ultra"),TEXT("Cinematic"),TEXT("Custom")};
-	static constexpr const TCHAR* Detail[]={TEXT("Low"),TEXT("High"),TEXT("Ultra"),TEXT("Max")};
-	static constexpr const TCHAR* Rates[]={TEXT("10 Hz"),TEXT("15 Hz"),TEXT("20 Hz"),TEXT("30 Hz")};
-	FString Text;
-	if (Field==&FOptions::Light) Text=Value ? TEXT("Golden Hour") : TEXT("Daylight");
-	else if (Field==&FOptions::Preset) Text=Presets[FMath::Clamp(Value,0,4)];
-	else if (Field==&FOptions::AA) Text=Value ? TEXT("TSR") : TEXT("TAA");
-	else if (Field==&FOptions::Exposure) Text=FString::Printf(TEXT("%+.1f EV"),Value*.1);
-	else if (Field==&FOptions::LowSpread || Field==&FOptions::HighSpread) Text=FString::Printf(TEXT("%d deg"),Value);
-	else if (Field==&FOptions::LowCutoff || Field==&FOptions::HighPitch) Text=FString::Printf(TEXT("%.1f deg"),Value*.1);
-	else if (Field==&FOptions::Mirrors) Text=bLiveMirrors ? Rates[FMath::Clamp(Value,0,3)] : TEXT("Static");
-	else if (Field==&FOptions::Grass || Field==&FOptions::Trees || Field==&FOptions::Shadows)
-		Text=Detail[FMath::Clamp(Value,0,3)];
-	else Text=FString::Printf(TEXT("%d%%"),Value);
-	return FText::FromString(Text);
+	return FText::FromString(CountyGraphics::Readout(Draft,CountyGraphics::Fields()[Index]));
 }
 
 void SCountyGraphics::Step(int32 Index, int32 Direction)
 {
-	using namespace CountyPanel;
 	if (BenchmarkDelay) return;
 	Selected=Index;
-	const FRow& Row=Rows[Index];
-	if ((Row.Field==&FOptions::Mirrors && !bLiveMirrors) || (Row.Field==&FOptions::AA && !bTSR)) return;
-	int32& Value=Draft.*Row.Field;
-	int32 Next=Value+Row.Step*Direction;
-	if (Row.Field==&FOptions::Light || Row.Field==&FOptions::AA) Next=1-Value;
-	if (Row.Field==&FOptions::Scale)
+	const auto& Row=CountyGraphics::Fields()[Index];
+	if (Direction==0)
 	{
-		if (Direction<0) Next=((Value-1)/5)*5;
-		else Next=(Value/5+1)*5;
-		// Include the original Showcase scale between the regular 5% increments.
-		if ((Value<112 && Next>112) || (Value>112 && Next<112)) Next=112;
+		if (Row.Member!=&CountyGraphics::FSettings::Preset) return;
+		if (!CountyGraphics::ReapplyPreset(Draft))
+		{
+			Message=FText::FromString(Draft.Preset==Row.High
+				? TEXT("Choose a named preset to reapply it.") : TEXT("The draft already matches this preset."));
+			return;
+		}
 	}
-	if (Row.Field==&FOptions::Preset && Value>Row.Max) Next=Direction>0 ? Row.Min : Row.Max;
-	Next=FMath::Clamp(Next,Row.Min,Row.Max);
-	if (Next==Value) return;
-	if (Row.Field==&FOptions::Preset) CountyGraphics::SetPreset(Draft,Next);
-	else
-	{
-		Value=Next;
-		if (Index>QualityStart && Index<LampStart) Draft.Preset=4;
-	}
-	Message=FText::FromString(TEXT("Unsaved changes. Press Enter to apply or Esc to discard."));
+	else if (!CountyGraphics::Adjust(Draft,Row,Direction)) return;
+	Message=FText::FromString(Draft!=CountyGraphics::Current()
+		? TEXT("Unsaved changes. Press Enter to apply or Esc to discard.") : TEXT("No pending changes."));
 }
 
 void SCountyGraphics::Restore()
@@ -303,9 +271,9 @@ FReply SCountyGraphics::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Even
 {
 	const FKey Key=Event.GetKey();
 	if (Key==EKeys::Up || Key==EKeys::Gamepad_DPad_Up)
-		Selected=(Selected+CountyPanel::Count-1)%CountyPanel::Count;
+		Selected=(Selected+CountyGraphics::Fields().Num()-1)%CountyGraphics::Fields().Num();
 	else if (Key==EKeys::Down || Key==EKeys::Gamepad_DPad_Down)
-		Selected=(Selected+1)%CountyPanel::Count;
+		Selected=(Selected+1)%CountyGraphics::Fields().Num();
 	else if (Key==EKeys::Left || Key==EKeys::Gamepad_DPad_Left) Step(Selected,-1);
 	else if (Key==EKeys::Right || Key==EKeys::Gamepad_DPad_Right) Step(Selected,1);
 	else if (!Event.IsRepeat())
@@ -314,6 +282,7 @@ FReply SCountyGraphics::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Even
 		else if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Bottom) Commit();
 		else if (Key==EKeys::D || Key==EKeys::Gamepad_FaceButton_Left) Restore();
 		else if (Key==EKeys::B || Key==EKeys::Gamepad_FaceButton_Top) Benchmark();
+		else if (Key==EKeys::R || Key==EKeys::Gamepad_RightShoulder) Step(Selected,0);
 		else return FReply::Unhandled();
 	}
 	return FReply::Handled();
@@ -323,3 +292,64 @@ FReply SCountyGraphics::OnMouseButtonDown(const FGeometry&, const FPointerEvent&
 {
 	return FReply::Handled().SetUserFocus(AsShared());
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+bool CountyGraphics::VerifyF5(ARiderController& PC)
+{
+	if (!FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) || PC.IsGraphicsOpen() || !CheckState()) return false;
+	const auto Initial=Current();
+	const auto Open=[&]()
+	{
+		PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F5,IE_Pressed,1.f));
+		PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F5,IE_Released,0.f));
+		return PC.GetGraphicsPanel();
+	};
+	auto Panel=Open();
+	const auto Press=[&](FKey Key)
+	{
+		Panel->OnPreviewKeyDown(FGeometry(),FKeyEvent(Key,FModifierKeysState(),0,false,0,0));
+	};
+	const auto Select=[&](int32 FSettings::* Member)
+	{
+		for (const auto& Row : Fields())
+		{
+			if (Row.Member==Member) return true;
+			Press(EKeys::Down);
+		}
+		return false;
+	};
+	if (!Panel || Panel->PendingSettings()!=Initial) return false;
+	Press(EKeys::D);
+	if (Panel->PendingSettings()!=Defaults() || Current()!=Initial) return false;
+	Press(EKeys::Escape);
+	if (PC.IsGraphicsOpen() || Current()!=Initial || !CheckState()) return false;
+
+	// Emulate a previously saved Ultra profile. Opening and canceling a
+	// deliberate re-selection must leave the old override intact on disk.
+	auto Legacy=Initial;
+	SetPreset(Legacy,2);
+	const auto Expanded=Legacy;
+	Legacy.Mirrors=2;
+	if (!Apply(Legacy) || Current()!=Legacy || !CheckState()) return false;
+	Panel=Open();
+	if (!Panel || Panel->PendingSettings()!=Legacy || !Select(&FSettings::Preset)) return false;
+	Press(EKeys::Gamepad_RightShoulder);
+	if (Panel->PendingSettings()!=Expanded || Expanded.Mirrors!=3 || Current()!=Legacy) return false;
+	Press(EKeys::Escape);
+	if (PC.IsGraphicsOpen() || Current()!=Legacy || !CheckState() || !Apply(Initial)) return false;
+
+	Panel=Open();
+	if (!Panel || Panel->PendingSettings()!=Initial || !Select(&FSettings::Sun)) return false;
+	auto Edited=Initial;
+	Edited.Sun+=Initial.Sun<=145 ? 5 : -5;
+	Press(Edited.Sun>Initial.Sun ? EKeys::Right : EKeys::Left);
+	if (Panel->PendingSettings()!=Edited || Current()!=Initial) return false;
+	Press(EKeys::Enter);
+	Press(EKeys::F5);
+	if (PC.IsGraphicsOpen() || Current()!=Edited || !CheckState()) return false;
+	Panel=Open();
+	if (!Panel || Panel->PendingSettings()!=Edited) return false;
+	Press(EKeys::F5);
+	return !PC.IsGraphicsOpen() && Current()==Edited && CheckState();
+}
+#endif

@@ -40,7 +40,7 @@ function Get-Checks {
     New-Check Wheel Core Manual WheelTest-60 @{WheelRide=$true} 'WheelTest steps=[1-9]'
     New-Check Balance Core Manual BalanceTest-60 @{BalanceRide=$true} 'BalanceTest steps=[1-9]'
 
-    $junctions = @('CountyTest ridden turns=120 .*visited=24 reloaded=24\b','CountyTest ridden parking U-turns=6\b')
+    $junctions = @('CountyTest ridden turns=120 .*drivenEdges=24\b','CountyTest ridden parking U-turns=6\b')
     $reliability = @('Timing20 rates=5 variable=1','CourseEvaluation checks=[1-9]\d* failed=0','Reliability20 PASSED\b')
     foreach ($hz in 0,30,60,90,120,144) { $reliability += "Playback20 rate=$hz steps=1100 " }
     foreach ($rate in 60,30,120) {

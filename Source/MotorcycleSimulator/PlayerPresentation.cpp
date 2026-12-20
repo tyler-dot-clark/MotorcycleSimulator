@@ -1,6 +1,7 @@
 #include "PlayerExperience.h"
 #include "AssistedRide.h"
 #include "CanvasItem.h"
+#include "CountyArt.h"
 #include "CountyLoading.h"
 #include "CountyMap.h"
 #include "Engine/Canvas.h"
@@ -42,6 +43,7 @@ bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bi
 	{
 		FCanvasTextItem Item(FVector2D(X,Y),FText::FromString(T),
 			FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(Pt))),C);
+		Item.bCentreX=!bReady;
 		Item.Font=GEngine->GetMediumFont();
 		Canvas.DrawItem(Item);
 	};
@@ -64,38 +66,39 @@ bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bi
 		Left=Right;
 	}
 	const float X=.072f*W,Y=.5f*H;
-	auto Line=[&](float A,float B,float C,float D){ HUD.DrawLine(X+A*S,Y+B*S,X+C*S,Y+D*S,Mint,3*S); };
-	Line(0,-190,21,-210); Line(21,-210,37,-197); Line(25,-190,55,-217); Line(55,-217,83,-190);
-	Label(TEXT("N O R T H    A L A B A M A"),X+106*S,Y-213*S,13*S,Mint);
-	Label(TEXT("FLINT"),X-6*S,Y-179*S,109*S,White);
+	CountyCartography::FArt Art(Canvas,S);
+	auto Line=[&](float A,float B,float C,float D){ Art.Line({X+A*S,Y+B*S},{X+C*S,Y+D*S},3*S,Mint); };
+	Art.Disc({X+82*S,Y-219*S},9*S,Gold);
+	Line(0,-194,21,-214); Line(21,-214,37,-201); Line(25,-194,55,-221); Line(55,-221,83,-194);
+	const float Right=X+Art.Measure(TEXT("COUNTY"),77).X-6*S;
+	Art.Line({X+83*S,Y-194*S},{Right,Y-194*S},3*S,Mint);
+	Art.Flush();
+	Label(TEXT("FLINT"),X-6*S,Y-187*S,114*S,White);
 	Label(TEXT("COUNTY"),X-4*S,Y-37*S,77*S,White);
-	Box(X,Y+103*S,55*S,3*S,Gold);
-	Label(TEXT("M O T O R C Y C L E    S I M U L A T O R"),X+74*S,Y+91*S,13*S,White);
+	const TCHAR* Subtitle=TEXT("M O T O R C Y C L E    S I M U L A T O R");
+	const float SubtitleX=Right-Art.Measure(Subtitle,13).X;
+	Box(X,Y+103*S,FMath::Max(0.f,SubtitleX-X-19*S),3*S,Gold);
+	Label(Subtitle,SubtitleX,Y+91*S,13*S,White);
 	const float Pulse=.78f+.21f*FMath::Sin(3.2f*Age);
 	Box(X,Y+208*S,5*S,31*S,Mint*Pulse);
 	Label(TEXT("PRESS ANY BUTTON TO START"),X+23*S,Y+207*S,18*S,FLinearColor(1,1,1,Pulse));
-	Label(TEXT("DEVELOPMENT    /    0.4.22"),X,H-57*S,11*S,FLinearColor(.65f,.79f,.82f));
 	if (Transition>0) Box(0,0,W,H,FLinearColor(0,0,0,Transition/.36f));
 	return true;
 }
 
 void FPlayerExperience::DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike)
 {
-	if ((!bEnabled && ArrivalSeconds<=0.f) || IsOpen() || PC->IsTuningOpen() || PC->HidePanels()) return;
+	if ((!bEnabled && ArrivalSeconds<=0.f) || IsOpen() || PC->IsTuningOpen()) return;
 	const float W=Canvas.SizeX,H=Canvas.SizeY,S=FMath::Min(W/1600,H/900);
-	if ((ArrivalSeconds>0.f || Hint>0.f) && !Bike.IsInspecting() && !PC->ShowTelemetry() &&
+	if (ArrivalSeconds>0.f && !PC->HidePanels() && !Bike.IsInspecting() && !PC->ShowTelemetry() &&
 		!Bike.GetRide().IsCrashed() && !Bike.GetRide().IsStranded())
 	{
-		const float Alpha=FMath::Min(1.f,FMath::Max(ArrivalSeconds,Hint)*2);
-		const float Width=(ArrivalSeconds>0.f ? 464.f : 412.f)*S;
-		HUD.DrawRect(FLinearColor(.002f,.013f,.021f,.88f*Alpha),W/2-Width*.5,H*.078f,Width,52*S);
-		HUD.DrawRect(FLinearColor(.1f,.92f,.74f,Alpha),W/2-Width*.5,H*.078f,4*S,52*S);
-		const TCHAR* Message=bPad ? TEXT("Hold BACK and tap X to start") : TEXT("Start engine     /     I   or   BACK + X");
-		FCanvasTextItem Item(FVector2D(W/2,H*.078f+26*S),FText::FromString(ArrivalSeconds>0.f ? *Arrival : Message),
-			FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(16*S))),FLinearColor(1,1,1,Alpha));
-		Item.bCentreX=Item.bCentreY=true;
-		Item.Font=GEngine->GetMediumFont();
-		Canvas.DrawItem(Item);
+		const float Alpha=FMath::Min(1.f,ArrivalSeconds*2);
+		CountyCartography::FArt Art(Canvas,S);
+		const float Width=Art.Measure(Arrival,15).X+54*S,Top=H-128*S;
+		Art.Panel({(W-Width)*.5,Top},{Width,42*S},8*S,FLinearColor(.002f,.013f,.021f,.88f*Alpha));
+		Art.Disc({(W-Width)*.5+17*S,Top+21*S},4*S,FLinearColor(.1f,.92f,.74f,Alpha));
+		Art.Label(Arrival,{W/2+6*S,Top+21*S},15,FLinearColor(1,1,1,Alpha),.5);
 	}
 	if (Transition>0) HUD.DrawRect(FLinearColor(0,0,0,Transition/.38f),0,0,W,H);
 }

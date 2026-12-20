@@ -52,10 +52,10 @@ private:
 	void Play(FlintAtlasCues::ECue Sound);
 	void UpdateCues();
 	ARiderController* PC=nullptr;
-	bool bEnabled=false,bPad=false,bReady=false,bLost=false,bBack=false,bChord=false,bFromMenu=false;
-	bool bSetup=false,bDirty=false,bIntro=false,bExit=false,bCanSave=true;
+	bool bEnabled=false,bPad=false,bReady=false,bLost=false,bBack=false,bChord=false;
+	bool bSetup=false,bDirty=false,bExit=false,bCanSave=true;
 	int32 Frames=0,OldLight=0;
-	float Age=0.f,Delay=0.f,Transition=0.f,Hint=0.f,SaveIn=0.f;
+	float Age=0.f,Delay=0.f,Transition=0.f,SaveIn=0.f;
 	float ArrivalSeconds=0.f;
 	FString Arrival;
 	bool bMapGate=false;

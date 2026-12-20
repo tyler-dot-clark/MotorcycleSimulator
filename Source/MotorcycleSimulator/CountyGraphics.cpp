@@ -4,6 +4,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkyLightComponent.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -14,6 +15,10 @@
 #include "Scalability.h"
 #include "Serialization/JsonSerializer.h"
 #include "Misc/ScopeExit.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "BikeVisuals.h"
+#include "MotorcyclePawn.h"
+#endif
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -58,53 +63,172 @@ namespace CountyGraphics
 			::SupportsTSR(GMaxRHIShaderPlatform);
 	}
 	FString Adapter() { return GRHIAdapterName.IsEmpty() ? TEXT("Default graphics adapter") : GRHIAdapterName; }
-	bool HasMirrors() { return (County::Showcase() || Flag(TEXT("CountyMirrors"))) && !Flag(TEXT("NoCountyMirrors")); }
-	double MirrorInterval()
+	// Live capture belongs to the bike, independent of a lighting scene rebuild.
+	// Missing reflection assets leave the same read-only fallback as a static profile.
+	static TWeakObjectPtr<USceneCaptureComponent2D> RearCamera;
+	bool RequestMirrors()
 	{
-		constexpr double Rates[]={10.,15.,20.,30.};
-		return 1./Rates[Scene.Active.Mirrors];
+		return County::Enhanced() && (County::Showcase() || Flag(TEXT("CountyMirrors"))) &&
+			!Flag(TEXT("NoCountyMirrors")) && FApp::CanEverRender() && !Flag(TEXT("nullrhi"));
 	}
+	void RegisterMirrors(USceneCaptureComponent2D* Capture) { RearCamera=Capture; }
+	bool HasMirrors() { return RequestMirrors() && RearCamera.IsValid(); }
+
+	static constexpr int32 MirrorHz[]={10,15,20,30};
+	double MirrorInterval() { return 1./MirrorHz[Scene.Active.Mirrors]; }
 	FSettings Current() { return Scene.Active; }
+
+	// Ultra shares only the mirror rate with Cinematic. A load never expands a
+	// preset, so a saved Ultra profile can retain an earlier 20 Hz override.
+	static constexpr int32 Ultra=2, Cinematic=3, Custom=4;
+	static constexpr const TCHAR* Presets[]={TEXT("Performance"),TEXT("High"),TEXT("Ultra"),TEXT("Cinematic"),TEXT("Custom")};
 	void SetPreset(FSettings& S,int32 Index)
 	{
-		S.Preset=FMath::Clamp(Index,0,3);
-		S.Grass=S.Trees=S.Shadows=S.Mirrors=S.Preset;
+		S.Preset=FMath::Clamp(Index,0,Cinematic);
+		S.Grass=S.Trees=S.Shadows=S.Preset;
+		S.Mirrors=S.Preset==Ultra ? 3 : S.Preset;
 		constexpr int32 Scale[]={75,90,100,112};
 		S.Scale=Scale[S.Preset];
 		S.AA=(S.Preset<=1 && SupportsTSR()) ? 1 : 0;
 	}
+	bool ReapplyPreset(FSettings& Draft)
+	{
+		if (Draft.Preset==Custom) return false;
+		const auto Before=Draft;
+		SetPreset(Draft,Draft.Preset);
+		return Draft!=Before;
+	}
 	FSettings Defaults()
 	{
 		FSettings S;
-		SetPreset(S,County::Showcase() ? 2 : 1);
+		SetPreset(S,County::Showcase() ? Ultra : 1);
 		S.Light=Flag(TEXT("GoldenHour")) ? 1 : 0;
 		return S;
 	}
-	FString Benchmark(FSettings& S)
+	static FString Recommend(FSettings& Draft,float CPU,float GPU)
 	{
-		// This is deliberately advisory. Never apply global engine scalability
-		// groups or mutate GameUserSettings while the rider is previewing.
+		if (!(CPU>0 && GPU>0)) return TEXT("Benchmark unavailable. Your settings are unchanged.");
+		SetPreset(Draft,GPU>=260 && CPU>=135 ? Ultra : GPU>=180 && CPU>=90 ? 1 : 0);
+		return FString::Printf(TEXT("CPU %.0f   GPU %.0f   Suggested %s. Apply to keep."),CPU,GPU,Presets[Draft.Preset]);
+	}
+	FString Benchmark(FSettings& Draft)
+	{
+		// Measure only. No engine scalability groups or player files are applied here.
 		const auto Perf=Scalability::BenchmarkQualityLevels(3);
 		const float CPU=Perf.CPUBenchmarkResults,GPU=Perf.GPUBenchmarkResults;
 		UE_LOG(LogTemp,Display,TEXT("County benchmark CPU=%.1f GPU=%.1f"),CPU,GPU);
-		if (!(CPU>0 && GPU>0)) return TEXT("Benchmark unavailable. Your settings are unchanged.");
-		SetPreset(S,GPU>=260 && CPU>=135 ? 2 : GPU>=180 && CPU>=90 ? 1 : 0);
-		return FString::Printf(TEXT("CPU %.0f	GPU %.0f	Suggested preset ready. Apply to keep."),CPU,GPU);
+		return Recommend(Draft,CPU,GPU);
 	}
 
-	struct FValue { const TCHAR* Key; int32 FSettings::* Member; int32 Low,High; bool bOptional=false; };
-	static constexpr FValue Fields[]={
-		{TEXT("light"),&FSettings::Light,0,1},{TEXT("preset"),&FSettings::Preset,0,4},
-		{TEXT("aa"),&FSettings::AA,0,1},{TEXT("scale"),&FSettings::Scale,67,120},
-		{TEXT("grass"),&FSettings::Grass,0,3},{TEXT("trees"),&FSettings::Trees,0,3},
-		{TEXT("shadows"),&FSettings::Shadows,0,3},{TEXT("mirrors"),&FSettings::Mirrors,0,3},
-		{TEXT("sun"),&FSettings::Sun,50,150},{TEXT("haze"),&FSettings::Haze,0,180},
-		{TEXT("exposure"),&FSettings::Exposure,-10,10},{TEXT("wind"),&FSettings::Wind,0,200},
-		{TEXT("clouds"),&FSettings::Clouds,0,100},
-		{TEXT("lowGain"),&FSettings::LowGain,20,200,true},{TEXT("highGain"),&FSettings::HighGain,20,200,true},
-		{TEXT("lowSpread"),&FSettings::LowSpread,12,34,true},{TEXT("highSpread"),&FSettings::HighSpread,4,13,true},
-		{TEXT("lowCutoff"),&FSettings::LowCutoff,6,30,true},{TEXT("highPitch"),&FSettings::HighPitch,-30,10,true}
+	// One ordered registry supplies both menus and the persistence contract.
+	static constexpr FField Registry[]={
+		{TEXT("light"),TEXT("Time of day"),TEXT("Switch between clear daylight and the warm light of golden hour."),
+			EGroup::LightAir,&FSettings::Light,0,1,1},
+		{TEXT("sun"),TEXT("Sun intensity"),TEXT("Adjust direct sunlight across the county."),
+			EGroup::LightAir,&FSettings::Sun,50,150,5},
+		{TEXT("haze"),TEXT("Valley haze"),TEXT("Change how quickly distant hills fade into the air."),
+			EGroup::LightAir,&FSettings::Haze,0,180,5},
+		{TEXT("clouds"),TEXT("Cloud shade"),TEXT("Soften or deepen the shadows of passing clouds."),
+			EGroup::LightAir,&FSettings::Clouds,0,100,5},
+		{TEXT("wind"),TEXT("Foliage wind"),TEXT("Adjust the motion of leaves and grasses. Wind sound has its own control."),
+			EGroup::LightAir,&FSettings::Wind,0,200,10},
+		{TEXT("exposure"),TEXT("Exposure"),TEXT("Brighten or darken the camera image in tenths of a stop."),
+			EGroup::LightAir,&FSettings::Exposure,-10,10,1},
+
+		{TEXT("preset"),TEXT("Quality preset"),TEXT("Set image quality and mirror refresh together. Light and headlight settings stay unchanged."),
+			EGroup::Rendering,&FSettings::Preset,0,Custom,1},
+		{TEXT("aa"),TEXT("Anti-aliasing"),TEXT("TAA smooths edges. TSR reconstructs detail, especially at lower resolution scales."),
+			EGroup::Rendering,&FSettings::AA,0,1,1},
+		{TEXT("scale"),TEXT("Resolution scale"),TEXT("Set the internal image size. Lower values reduce GPU work. Above 100% adds detail."),
+			EGroup::Rendering,&FSettings::Scale,67,120,5},
+		{TEXT("grass"),TEXT("Grass range"),TEXT("Set how far roadside grass stays visible."),
+			EGroup::Rendering,&FSettings::Grass,0,3,1},
+		{TEXT("trees"),TEXT("Tree range"),TEXT("Change how far trees and shrubs stay visible."),
+			EGroup::Rendering,&FSettings::Trees,0,3,1},
+		{TEXT("shadows"),TEXT("Shadows"),TEXT("Higher settings add detail to shadows and use more GPU time."),
+			EGroup::Rendering,&FSettings::Shadows,0,3,1},
+		{TEXT("mirrors"),TEXT("Mirror refresh"),TEXT("Set the maximum update rate for both mirrors. Lower rates reduce GPU work."),
+			EGroup::Rendering,&FSettings::Mirrors,0,3,1},
+
+		{TEXT("lowGain"),TEXT("Low beam output"),TEXT("Adjust the brightness of the dipped beam. It stays on with high beam."),
+			EGroup::LowBeam,&FSettings::LowGain,20,200,5,true},
+		{TEXT("lowSpread"),TEXT("Half-spread"),TEXT("Set how far the dipped beam spreads to each side of center."),
+			EGroup::LowBeam,&FSettings::LowSpread,12,34,1,true},
+		{TEXT("lowCutoff"),TEXT("Cutoff below level"),TEXT("Lower the top edge of the beam by increasing this angle."),
+			EGroup::LowBeam,&FSettings::LowCutoff,6,30,1,true},
+
+		{TEXT("highGain"),TEXT("High beam output"),TEXT("Adjust the extra light projected down the road with high beam on."),
+			EGroup::HighBeam,&FSettings::HighGain,20,200,5,true},
+		{TEXT("highSpread"),TEXT("Half-spread"),TEXT("Set how far the high beam spreads to each side of center."),
+			EGroup::HighBeam,&FSettings::HighSpread,4,13,1,true},
+		{TEXT("highPitch"),TEXT("Pitch"),TEXT("Aim high beam above or below level. Negative angles tilt it down."),
+			EGroup::HighBeam,&FSettings::HighPitch,-30,10,1,true}
 	};
+	TConstArrayView<FField> Fields() { return MakeArrayView(Registry); }
+
+	FString Readout(const FSettings& S,const FField& F)
+	{
+		const auto Field=F.Member;
+		const int32 Value=S.*Field;
+		static constexpr const TCHAR* Detail[]={TEXT("Low"),TEXT("High"),TEXT("Ultra"),TEXT("Max")};
+		if (Field==&FSettings::Light) return Value ? TEXT("Golden Hour") : TEXT("Daylight");
+		if (Field==&FSettings::Preset) return Presets[FMath::Clamp(Value,0,Custom)];
+		if (Field==&FSettings::AA) return Value ? TEXT("TSR") : TEXT("TAA");
+		if (Field==&FSettings::Exposure) return FString::Printf(TEXT("%+.1f EV"),Value*.1);
+		if (Field==&FSettings::LowSpread || Field==&FSettings::HighSpread) return FString::Printf(TEXT("%d deg"),Value);
+		if (Field==&FSettings::LowCutoff || Field==&FSettings::HighPitch) return FString::Printf(TEXT("%.1f deg"),Value*.1);
+		if (Field==&FSettings::Mirrors)
+			return HasMirrors() ? FString::Printf(TEXT("%d Hz"),MirrorHz[FMath::Clamp(Value,0,3)]) : FString(TEXT("Static"));
+		if (Field==&FSettings::Grass || Field==&FSettings::Trees || Field==&FSettings::Shadows)
+			return Detail[FMath::Clamp(Value,0,3)];
+		return FString::Printf(TEXT("%d%%"),Value);
+	}
+
+	static const TCHAR* Unavailable(const FField& F,bool bTSR,bool bMirrors)
+	{
+		if (F.Member==&FSettings::AA && !bTSR)
+			return TEXT("TSR is unavailable on this renderer. The ride uses TAA.");
+		if (F.Member==&FSettings::Mirrors && !bMirrors)
+			return TEXT("Live mirrors are unavailable in this session. Static mirrors do not refresh.");
+		return nullptr;
+	}
+	FString DisabledReason(const FField& F)
+	{
+		const TCHAR* Reason=Unavailable(F,SupportsTSR(),HasMirrors());
+		return Reason ? FString(Reason) : FString();
+	}
+	static bool Step(FSettings& Draft,const FField& F,int32 Direction,bool bTSR,bool bMirrors)
+	{
+		if (!Direction || Unavailable(F,bTSR,bMirrors)) return false;
+		const int32 Value=Draft.*F.Member;
+		int32 Next=Value+(Direction>0 ? F.Step : -F.Step);
+		if (F.Member==&FSettings::Light || F.Member==&FSettings::AA) Next=1-Value;
+		if (F.Member==&FSettings::Scale)
+		{
+			Next=(Direction<0 ? (Value-1)/F.Step : Value/F.Step+1)*F.Step;
+			// Preserve both 67% and the 112% Showcase option on a 5% grid.
+			if ((Value<112 && Next>112) || (Value>112 && Next<112)) Next=112;
+		}
+		if (F.Member==&FSettings::Preset)
+		{
+			// Custom describes manual edits. Only named presets can be selected.
+			if (Value==Custom) Next=Direction>0 ? F.Low : Cinematic;
+			Next=FMath::Clamp(Next,F.Low,Cinematic);
+		}
+		Next=FMath::Clamp(Next,F.Low,F.High);
+		if (Next==Value) return false;
+		if (F.Member==&FSettings::Preset) SetPreset(Draft,Next);
+		else
+		{
+			Draft.*F.Member=Next;
+			if (F.Group==EGroup::Rendering) Draft.Preset=Custom;
+		}
+		return true;
+	}
+	bool Adjust(FSettings& Draft,const FField& F,int32 Direction)
+	{
+		return Step(Draft,F,Direction,SupportsTSR(),HasMirrors());
+	}
 
 	static FString File()
 	{
@@ -112,7 +236,7 @@ namespace CountyGraphics
 	}
 	static void Validate(FSettings& S)
 	{
-		for (const auto& F : Fields)
+		for (const auto& F : Fields())
 			S.*F.Member=FMath::Clamp(S.*F.Member,F.Low,F.High);
 		if (S.AA && !SupportsTSR())
 		{
@@ -132,7 +256,7 @@ namespace CountyGraphics
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Data) || !Data ||
 			!Data->TryGetNumberField(TEXT("version"),Version) || Version!=1) return false;
 		FSettings Loaded;
-		for (const auto& F : Fields)
+		for (const auto& F : Fields())
 		{
 			int32 V;
 			if (F.bOptional && !Data->HasField(F.Key)) continue; // pre-refinement v1
@@ -223,7 +347,7 @@ namespace CountyGraphics
 		Validate(S);
 		auto Data=MakeShared<FJsonObject>();
 		Data->SetNumberField(TEXT("version"),1);
-		for (const auto& F : Fields) Data->SetNumberField(F.Key,S.*F.Member);
+		for (const auto& F : Fields()) Data->SetNumberField(F.Key,S.*F.Member);
 		FString Text;
 		const FString Path=File(),Directory=FPaths::GetPath(Path);
 		IFileManager& Files=IFileManager::Get();
@@ -300,6 +424,53 @@ namespace CountyGraphics
 	}
 
 #if WITH_DEV_AUTOMATION_TESTS
+	bool VerifyFields(AMotorcyclePawn& Bike)
+	{
+		const FSettings Fresh;
+		auto Reset=Defaults();
+		if (Fresh.Mirrors!=3 || (County::Showcase() && (Reset.Preset!=Ultra || Reset.Mirrors!=3))) return false;
+		const auto* Rig=Bike.FindComponentByClass<UBikeVisuals>();
+		if (!Rig || HasMirrors()!=RequestMirrors()) return false;
+		UE_LOG(LogTemp,Display,TEXT("County graphics registry fields=%d liveMirrors=%d preset=%d scheduledInterval=%.8f sec"),
+			Fields().Num(),HasMirrors(),Current().Preset,Rig->ScheduledMirrorInterval);
+		if (HasMirrors())
+		{
+			if (!FMath::IsNearlyEqual(Rig->ScheduledMirrorInterval,MirrorInterval(),1.e-6) ||
+				(County::Showcase() && !FMath::IsNearlyEqual(MirrorInterval(),1./30.,1.e-6))) return false;
+		}
+		else if (Rig->ScheduledMirrorInterval!=0.) return false;
+		constexpr int32 ExpectedHz[]={10,15,30,30},ExpectedScale[]={75,90,100,112};
+		for (int32 I=0; I<=Cinematic; ++I)
+		{
+			SetPreset(Reset,I);
+			if (MirrorHz[Reset.Mirrors]!=ExpectedHz[I] || Reset.Scale!=ExpectedScale[I] ||
+				Reset.Grass!=I || Reset.Trees!=I || Reset.Shadows!=I) return false;
+		}
+		Recommend(Reset,135.f,260.f);
+		if (Reset.Preset!=Ultra || Reset.Mirrors!=3 || Reset.Grass!=2 || Reset.Scale!=100) return false;
+		int32 Counts[4]{};
+		TSet<FString> Keys;
+		for (const auto& F : Fields())
+		{
+			++Counts[static_cast<uint8>(F.Group)];
+			if (!*F.Label || !*F.Help || !*F.Key || Keys.Contains(F.Key) || F.Step<=0 ||
+				Readout(Fresh,F).IsEmpty() || !FMath::IsWithinInclusive(Fresh.*F.Member,F.Low,F.High)) return false;
+			Keys.Add(F.Key);
+			for (const auto& Other : Fields()) if (&Other!=&F && F.Member==Other.Member) return false;
+			FSettings Draft;
+			const bool bOptionalHardware=F.Member==&FSettings::AA || F.Member==&FSettings::Mirrors;
+			if ((Unavailable(F,false,false)!=nullptr)!=bOptionalHardware) return false;
+			if (bOptionalHardware && (Step(Draft,F,-1,false,false) || Draft!=Fresh)) return false;
+			Draft.*F.Member=F.Low;
+			if (!Step(Draft,F,1,true,true) || Draft.*F.Member<=F.Low) return false;
+			if (!Step(Draft,F,-1,true,true) || Draft.*F.Member!=F.Low) return false;
+			Draft.*F.Member=(F.Member==&FSettings::Preset ? Cinematic : F.High);
+			if (!Step(Draft,F,-1,true,true) || Draft.*F.Member>=F.High) return false;
+			if (!Step(Draft,F,1,true,true) || Draft.*F.Member!=(F.Member==&FSettings::Preset ? Cinematic : F.High)) return false;
+		}
+		return Counts[0]==6 && Counts[1]==7 && Counts[2]==3 && Counts[3]==3;
+	}
+
 	bool CheckState()
 	{
 		FSettings Saved;

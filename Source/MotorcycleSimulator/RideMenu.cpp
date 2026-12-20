@@ -1,7 +1,8 @@
 #include "RideMenu.h"
 
 #include "AudioV2Settings.h"
-#include "CanvasItem.h"
+#include "CountyArt.h"
+#include "WheelIndicators.h"
 #include "CountyGraphics.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -15,11 +16,6 @@
 
 namespace RideMenuUI
 {
-	static constexpr const TCHAR* Main[]={
-		TEXT("Resume Ride"), TEXT("Map"), TEXT("Recover Motorcycle"), TEXT("Return to Start"),
-		TEXT("Motorcycle Settings"), TEXT("Controls"), TEXT("Display & Graphics"), TEXT("Audio"),
-		TEXT("Quit to Title"), TEXT("Exit Game")
-	};
 	static constexpr const TCHAR* Action[]={
 		TEXT("Shift up"), TEXT("Shift down"), TEXT("Rear brake"), TEXT("Clutch"),
 		TEXT("Cycle camera"), TEXT("Recover motorcycle"), TEXT("Toggle high beam"), TEXT("Look back (hold)")
@@ -35,22 +31,6 @@ namespace RideMenuUI
 		if(K==EKeys::Gamepad_FaceButton_Left) return TEXT("X");
 		if(K==EKeys::Gamepad_FaceButton_Top) return TEXT("Y");
 		return TEXT("-");
-	}
-
-	struct FBikeOption { const TCHAR* Key; const TCHAR* Label; };
-	static constexpr FBikeOption BikeOptions[]={
-		{TEXT("BalanceAssist"),TEXT("Balance assist")},
-		{TEXT("IntentPerSecond"),TEXT("Steering response")},
-		{TEXT("LeanDeg"),TEXT("Target lean")},
-		{TEXT("BrakeApplySeconds"),TEXT("Button brake ramp")},
-		{TEXT("ClutchReleaseSeconds"),TEXT("Keyboard clutch release")},
-		{TEXT("HorizontalFovDeg"),TEXT("Helmet field of view")},
-		{TEXT("CameraRollPercent"),TEXT("Follow lean")}
-	};
-	static const FTuningField* Field(const TSharedPtr<FRideTuning>& T,int32 I)
-	{
-		if(!T) return nullptr;
-		return T->Fields().FindByPredicate([I](const FTuningField& F){ return F.Key==BikeOptions[I].Key; });
 	}
 
 	struct FLevel
@@ -96,248 +76,489 @@ namespace RideMenuUI
 		TEXT("Set the volume of the surroundings and road sounds.")
 	};
 	static_assert(UE_ARRAY_COUNT(Mix)==UE_ARRAY_COUNT(MixHelp));
-	int32 EnvironmentMixRow() { return int32(UE_ARRAY_COUNT(Mix)); }
-	int32 EngineMixRow() { return EnvironmentMixRow()+1; }
-	using FGraphics=CountyGraphics::FSettings;
-	struct FDisplay
+	static constexpr const TCHAR* PadIds[]={TEXT("Steering"),TEXT("Curve"),TEXT("StickDead"),TEXT("LookDead"),TEXT("Look"),TEXT("Invert"),TEXT("Clutch"),TEXT("Vibration")};
+	static constexpr const TCHAR* SoundIds[]={TEXT("Master"),TEXT("Motor"),TEXT("Interface"),TEXT("Music"),TEXT("Environment")};
+	static constexpr const TCHAR* BindIds[]={TEXT("ShiftUp"),TEXT("ShiftDown"),TEXT("RearBrake"),TEXT("PullClutch"),TEXT("Camera"),TEXT("Recovery"),TEXT("Beam"),TEXT("RearLook")};
+	static_assert(UE_ARRAY_COUNT(PadIds)==UE_ARRAY_COUNT(Controls) && UE_ARRAY_COUNT(SoundIds)==UE_ARRAY_COUNT(Mix) && UE_ARRAY_COUNT(BindIds)==UE_ARRAY_COUNT(Action));
+	static FString Units(const FTuningField& F,float V)
 	{
-		const TCHAR* Label;
-		int32 FGraphics::* Member;
-		int32 Min,Max,Step;
-		const TCHAR* Help;
-	};
-	static constexpr FDisplay Display[]={
-		{TEXT("Lighting"),&FGraphics::Light,0,1,1,TEXT("Change the light without leaving your ride.")},
-		{TEXT("Quality preset"),&FGraphics::Preset,0,3,1,TEXT("Balance detail against frame rate.")},
-		{TEXT("Anti-aliasing"),&FGraphics::AA,0,1,1,TEXT("TSR can improve detail below native resolution.")},
-		{TEXT("Render scale"),&FGraphics::Scale,67,120,5,TEXT("100% renders the world at native resolution.")},
-		{TEXT("Grass distance"),&FGraphics::Grass,0,3,1,TEXT("Set how far the grass stays visible.")},
-		{TEXT("Tree distance"),&FGraphics::Trees,0,3,1,TEXT("Set the draw distance for foliage.")},
-		{TEXT("Shadows"),&FGraphics::Shadows,0,3,1,TEXT("Choose how much shadow detail to draw.")},
-		{TEXT("Mirror refresh"),&FGraphics::Mirrors,0,3,1,TEXT("Higher rates make rear views smoother.")},
-		{TEXT("Exposure"),&FGraphics::Exposure,-10,10,1,TEXT("Adjust brightness in tenths of a stop.")},
-		{TEXT("Sun intensity"),&FGraphics::Sun,50,150,5,TEXT("Change the strength of direct sunlight.")}
-	};
-	static bool Supported(int32 I)
-	{
-		return (I!=2 || CountyGraphics::SupportsTSR()) && (I!=7 || CountyGraphics::HasMirrors());
+		return FString::Printf(TEXT("%.2f %s"),F.ToDisplay(V),*F.Unit);
 	}
-	static FString Quality(const FGraphics& G,int32 I)
-	{
-		static constexpr const TCHAR* Presets[]={TEXT("Performance"),TEXT("High"),TEXT("Ultra"),TEXT("Cinematic"),TEXT("Custom")};
-		static constexpr const TCHAR* Rates[]={TEXT("10 Hz"),TEXT("15 Hz"),TEXT("20 Hz"),TEXT("30 Hz")};
-		switch(I)
-		{
-		case 0: return G.Light ? TEXT("Golden Hour") : TEXT("Daylight");
-		case 2: return G.AA ? TEXT("TSR") : TEXT("TAA");
-		case 3: return FString::FromInt(G.Scale)+TEXT("%");
-		case 7: return CountyGraphics::HasMirrors() ? Rates[G.Mirrors] : TEXT("Off");
-		case 8: return FString::Printf(TEXT("%+.1f EV"),G.Exposure*.1);
-		case 9: return FString::FromInt(G.Sun)+TEXT("%");
-		default: return Presets[G.*Display[I].Member];
-		}
-	}
-	static constexpr float RowStart=199.f,RowHeight=53.f;
-	static constexpr float PreviewLeft=344.f,PreviewWidth=86.f;
-	static_assert(FlintMixMenu::ResetRow+1<=10, "Environment mix must fit the pause menu.");
-	static constexpr int32 BackHit=-2;
 }
 
-void FRideMenu::Reset()
+void FRideMenu::Reset(ARiderController& PC)
 {
 	*this=FRideMenu{};
+	Enter(PC,EPage::Main);
+}
+
+TArray<FName> FRideMenu::Ids() const
+{
+	TArray<FName> Result;
+	for(const FRow& R:Active.Rows) Result.Add(R.Id);
+	return Result;
+}
+
+void FRideMenu::Enter(ARiderController& PC,EPage Page)
+{
+	using namespace RideMenuUI;
+	using enum EKind;
+	FScreen Next;
+	Next.Page=Page;
+	Next.Title=Page==EPage::Main ? TEXT("Ride paused") : Active.Current().Label;
+	const auto T=PC.GetTuning();
+	auto Add=[&](FName Id,const FString& Label,const FString& Help=FString(),EKind Kind=EKind::Action,int32 Item=0)
+	{
+		check(Next.Find(Id)==INDEX_NONE);
+		Next.Rows.Add(FRow{Id,Label,Help,Kind,Item});
+	};
+	auto LinkTo=[&](FName Id,const TCHAR* Label,EPage Target,const TCHAR* Help)
+	{
+		Add(Id,Label,Help,Link,int32(Target));
+	};
+	switch(Page)
+	{
+	case EPage::Main:
+		Add("Resume",TEXT("Resume Ride"));
+		Add("Recover",TEXT("Recover Motorcycle"));
+		Add("Home",TEXT("Return to Start"));
+		LinkTo("Bike",TEXT("Motorcycle Settings"),EPage::Bike,TEXT(""));
+		LinkTo("Controls",TEXT("Controls"),EPage::Controls,TEXT(""));
+		LinkTo("Graphics",TEXT("Display & Graphics"),EPage::Graphics,TEXT(""));
+		LinkTo("Audio",TEXT("Audio"),EPage::Audio,TEXT(""));
+		Add("Title",TEXT("Quit to Title"));
+		Add("Exit",TEXT("Exit Game"));
+		break;
+	case EPage::Bike:
+		if(!T) { Error=TEXT("Motorcycle settings unavailable."); return; }
+		T->BeginEdit();
+		bBikeDirty=false;
+		{
+			auto Category=[&](FName Id,const TCHAR* Label,ETuningPage Group,const TCHAR* Help)
+			{
+				if(Group==ETuningPage::Road && !T->UsesRoadModel()) return;
+				if(T->Fields().ContainsByPredicate([Group](const FTuningField& F){return F.Page==Group;}))
+					Add(Id,Label,Help,Link,int32(Group));
+			};
+			Category("Drive",TEXT("Drive & Brakes"),ETuningPage::Drive,TEXT("Set engine response, rider weight and brake pressure."));
+			Category("Clutch",TEXT("Clutch"),ETuningPage::Clutch,TEXT("Shape the friction zone and lever response."));
+			Category("Wheels",TEXT("Wheels"),ETuningPage::Wheels,TEXT("Tune grip, springs and weight distribution."));
+			Category("Road",TEXT("Road"),ETuningPage::Road,TEXT("Adjust road contact while stopped. Compare tires in F3."));
+			Category("Handling",TEXT("Handling"),ETuningPage::Handling,TEXT("Fine-tune steering, lean and balance assistance."));
+			Category("Helmet",TEXT("Helmet"),ETuningPage::Helmet,TEXT("Preview your riding position and field of view."));
+		}
+		LinkTo("Presets",TEXT("Presets"),EPage::Presets,TEXT("Keep a named setup, edit notes or bring back a previous ride."));
+		Add("Revert",TEXT("Revert Changes"),TEXT("Restore all values and notes from when you opened Motorcycle Settings."));
+		Add("Factory",TEXT("Restore Factory Settings"),TEXT("Reset the motorcycle only. Named presets are kept."));
+		break;
+	case EPage::Fields:
+		for(int32 I=0;I<T->Fields().Num();++I)
+		{
+			const auto& F=T->Fields()[I];
+			if(int32(F.Page)==Active.Current().Item) Add(FName(*F.Key),F.Label,F.Help,Field,I);
+		}
+		break;
+	case EPage::Presets:
+		Add("Save",TEXT("Save Named Preset"),TEXT("Name a copy of this setup and its notes."));
+		LinkTo("Library",TEXT("Load Preset"),EPage::Library,TEXT("Browse saved setups. Revert Changes restores the setup at entry."));
+		Add("Session",TEXT("Last Session"),TEXT("Restore the last setup saved on this device."));
+		Add("Notes",TEXT("Session Notes"),TEXT("Write a note about the current setup."));
+		if(T->HasPreviousSession() || !T->PreviousPresets().IsEmpty())
+			LinkTo("Import",TEXT("Import Older Setup"),EPage::Import,TEXT("Bring in a compatible older setup. New fields start at factory values."));
+		break;
+	case EPage::Library:
+	case EPage::Import:
+		if(Page==EPage::Import && T->HasPreviousSession()) Add("Older",TEXT("Previous session"),TEXT("Import the older session."),Import,1);
+		for(const FString& Name:Page==EPage::Library ? T->List() : T->PreviousPresets())
+			Add(FName(*(TEXT("Preset.")+Name)),Name,TEXT("Load these settings and notes."),Page==EPage::Library ? Load : Import);
+		if(Next.Rows.IsEmpty()){Notice=TEXT("No saved presets yet."); return;}
+		break;
+	case EPage::Graphics:
+		Draft=CountyGraphics::Current();
+		Add("LightAir",TEXT("Light & Air"),TEXT("Change the time of day, atmosphere and exposure."),Link,int32(CountyGraphics::EGroup::LightAir));
+		Add("Rendering",TEXT("Rendering"),TEXT("Adjust image quality, vegetation distance and mirror refresh."),Link,int32(CountyGraphics::EGroup::Rendering));
+		Add("LowBeam",TEXT("Low Beam"),TEXT("Adjust dipped beam intensity, width and cutoff."),Link,int32(CountyGraphics::EGroup::LowBeam));
+		Add("HighBeam",TEXT("High Beam"),TEXT("Set the reach and direction of the high beam."),Link,int32(CountyGraphics::EGroup::HighBeam));
+		Add("Benchmark",TEXT("Benchmark"),TEXT("Test this device. Review the recommended preset before applying."));
+		Add("Defaults",TEXT("Defaults"),TEXT("Stage the recommended defaults for your device."));
+		Add("Apply",TEXT("Apply & Save"),TEXT("Apply your draft and remember it for future rides."));
+		Add("Discard",TEXT("Discard Changes"),TEXT("Drop the draft and keep the active display settings."));
+		break;
+	case EPage::Display:
+		for(int32 I=0;I<CountyGraphics::Fields().Num();++I)
+		{
+			const auto& F=CountyGraphics::Fields()[I];
+			if(int32(F.Group)==Active.Current().Item) Add(F.Key,F.Label,F.Help,Graphic,I);
+		}
+		break;
+	case EPage::Controls:
+		for(int32 I=0;I<int32(UE_ARRAY_COUNT(Controls));++I) Add(PadIds[I],Controls[I].Label,ControlHelp[I],Control,I);
+		LinkTo("Layout",TEXT("Button Layout"),EPage::Layout,TEXT("Review riding, map and menu controls, or reassign buttons."));
+		LinkTo("Icons",TEXT("Wheel Indicators"),EPage::Icons,TEXT("Learn the symbols for tire lock, spin and lift."));
+		Add("Restore",TEXT("Restore Controls"),ControlHelp[9]);
+		break;
+	case EPage::Icons:
+		Add("Lock",TEXT("Wheel lock"),TEXT("The highlighted wheel is sliding under braking."),Guide);
+		Add("Spin",TEXT("Wheel spin"),TEXT("Rotation arcs mean the wheel is spinning faster than the road."),Guide);
+		Add("Lift",TEXT("Wheel lift"),TEXT("An upward arrow and a gap mean the wheel has left the road."),Guide);
+		break;
+	case EPage::Layout:
+		for(int32 I=0;I<int32(UE_ARRAY_COUNT(BindIds));++I) Add(BindIds[I],RideMenuUI::Action[I],TEXT(""),Bind,I);
+		Add("MapGuide",TEXT("Map"),TEXT(""),Guide);
+		Add("Menus",TEXT("Menus"),TEXT(""),Guide);
+		Add("Keyboard",TEXT("Keyboard   /   Riding"),TEXT(""),Guide);
+		Add("KeysMap",TEXT("Keyboard   /   Map & Menus"),TEXT(""),Guide);
+		break;
+	case EPage::Audio:
+		for(int32 I=0;I<int32(UE_ARRAY_COUNT(Mix));++I) Add(SoundIds[I],Mix[I].Label,MixHelp[I],Audio,I);
+		LinkTo("EnvironmentMix",TEXT("Environment mix"),EPage::EnvironmentMix,TEXT("Preview and balance individual sounds from the county."));
+		if(FAudioV2Settings::IsRequested()) LinkTo("EngineMix",TEXT("Engine mix"),EPage::EngineMix,TEXT("Choose your engine sound and adjust its layers."));
+		break;
+	case EPage::EnvironmentMix:
+		for(int32 I=0;I<FlintMixMenu::ResetRow;++I)
+		{
+			const auto& C=FlintMixMenu::Channels[I];
+			Add(C.Key,C.Label,C.Help,Environment,I);
+		}
+		Add("ResetEnvironment",TEXT("Restore Environment Mix"),TEXT("Reset these nine channels only."));
+		break;
+	case EPage::EngineMix:
+		Add("Voice",TEXT("Engine sound"),TEXT("Choose Original or use the custom engine layers below."),Voice);
+		for(int32 I=0;I<AudioV2Menu::ResetRow-1;++I)
+		{
+			const auto& C=AudioV2Menu::Channels[I];
+			Add(C.Key,C.Label,C.Help,Engine,I);
+		}
+		Add("ResetEngine",TEXT("Restore Engine Mix"),TEXT("Restore the custom sound and its six levels."));
+		break;
+	}
+	if(Page!=EPage::Main) Parents.Add(MoveTemp(Active));
+	Active=MoveTemp(Next);
+	Focus(0);
+}
+
+void FRideMenu::Focus(int32 Index)
+{
+	StopPreview();
+	Active.Focus=Active.Rows[Index].Id;
+	Active.First=FMath::Clamp(Active.First,Index-Visible+1,Index);
 }
 
 int32 FRideMenu::PreviewRow() const
 {
-	return bPreview && Page==EPage::EnvironmentMix && Prompt==EPrompt::None && CanAdjust(Selected)
-		? Selected : INDEX_NONE;
+	return bPreview && !IsConfirming() ? Active.Current().Item : INDEX_NONE;
 }
 
-int32 FRideMenu::Count() const
+bool FRideMenu::Adjustable(EKind Kind)
 {
-	using namespace RideMenuUI;
-	switch(Page)
-	{
-	case EPage::Main: return UE_ARRAY_COUNT(Main);
-	case EPage::Bike: return UE_ARRAY_COUNT(BikeOptions);
-	case EPage::Controls: return UE_ARRAY_COUNT(Controls)+2;
-	case EPage::Graphics: return UE_ARRAY_COUNT(Display);
-	case EPage::Audio:
-		return EngineMixRow()+(FAudioV2Settings::IsRequested() ? 1 : 0);
-	case EPage::EnvironmentMix:
-		return FlintMixMenu::ResetRow+1;
-	case EPage::EngineMix:
-		return AudioV2Menu::ResetRow+1;
-	case EPage::Layout: return UE_ARRAY_COUNT(Action);
-	}
-	return 0;
+	return Kind==EKind::Audio || Kind==EKind::Control || Kind==EKind::Engine || Kind==EKind::Voice ||
+		Kind==EKind::Environment || Kind==EKind::Graphic || Kind==EKind::Field;
 }
 
-bool FRideMenu::CanAdjust(int32 Row) const
+void FRideMenu::Tick()
 {
-	using namespace RideMenuUI;
-	if(Page==EPage::Audio) return Row<EnvironmentMixRow();
-	if(Page==EPage::EnvironmentMix) return Row>=0 && Row<FlintMixMenu::ResetRow;
-	if(Page==EPage::Controls) return Row<int32(UE_ARRAY_COUNT(Controls));
-	if(Page==EPage::EngineMix) return Row<Count()-1;
-	return Page==EPage::Bike || Page==EPage::Graphics;
+	if(BenchFrames && --BenchFrames==0) Notice=CountyGraphics::Benchmark(Draft);
 }
 
 void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 {
 	using namespace RideMenuUI;
-	if(!CanAdjust(Selected)) return;
+	const auto& R=Active.Current();
 	auto& P=PC.Experience->Settings;
-	if(Page==EPage::Bike)
+	const int32 I=R.Item;
+	auto Level=[Direction](float& V,int32 Limit=40)
 	{
-		const auto T=PC.GetTuning();
-		if(const auto* F=Field(T,Selected))
+		V=float(FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,Limit)/20.0);
+	};
+	switch(R.Kind)
+	{
+	case EKind::Field:
 		{
-			const float Value=F->ToDisplay(T->Get(F->Key));
-			T->SetDisplay(*F,Value+F->DisplayStep*Direction);
-			if(!T->SaveSession()) Error=TEXT("Could not save the ride setup.");
+			const auto T=PC.GetTuning();
+			const auto& F=T->Fields()[I];
+			T->SetDisplay(F,F.ToDisplay(T->Get(F.Key))+Direction*F.DisplayStep);
+			bBikeDirty=true;
+		}
+		break;
+	case EKind::Graphic:
+		CountyGraphics::Adjust(Draft,CountyGraphics::Fields()[I],Direction);
+		break;
+	case EKind::Environment: Level(P.EnvironmentMix[I]); break;
+	case EKind::Voice:
+	case EKind::Engine:
+		{
+			auto Next=FAudioV2Settings::Get();
+			if(R.Kind==EKind::Voice) Next.bEnabled=!Next.bEnabled;
+			else Level(Next.*AudioV2Menu::Channels[I].Member);
+			if(!Next.Save()) Error=TEXT("Could not save the engine mix. Previous values retained.");
+		}
+		break;
+	case EKind::Audio: Level(P.*Mix[I].Member,20); break;
+	case EKind::Control:
+		{
+			const auto& L=Controls[I];
+			if(!L.Member) P.bInvert=!P.bInvert;
+			else P.*L.Member=FMath::Clamp(P.*L.Member+L.Step*Direction,L.Min,L.Max);
+		}
+		break;
+	default: break;
+	}
+}
+
+bool FRideMenu::ApplyGraphics()
+{
+	if(CountyGraphics::Apply(Draft))
+	{
+		Draft=CountyGraphics::Current();
+		Notice=TEXT("Display settings saved.");
+		return true;
+	}
+	Error=TEXT("Could not save. Your previous display settings are still active.");
+	return false;
+}
+
+void FRideMenu::Ask(EPrompt Question)
+{
+	StopPreview();
+	Answer=0;
+	Prompt=Question;
+}
+
+ERideChoice FRideMenu::Leave(ARiderController& PC,bool bResume)
+{
+	StopPreview();
+	if((Active.Page==EPage::Graphics || (bResume && Active.Page==EPage::Display)) && Draft!=CountyGraphics::Current())
+	{
+		bResumePending=bResume;
+		Ask(EPrompt::Pending);
+		return ERideChoice::None;
+	}
+	if((bResume || Active.Page==EPage::Bike) && bBikeDirty)
+	{
+		bBikeDirty=false;
+		if(!PC.GetTuning()->SaveSession())
+		{
+			Error=PC.GetTuning()->Message();
+			return ERideChoice::None;
 		}
 	}
-	else if(Page==EPage::Graphics && Supported(Selected))
+	if(bResume || Parents.IsEmpty()) return ERideChoice::Resume;
+	Active=Parents.Pop();
+	return ERideChoice::None;
+}
+
+ERideChoice FRideMenu::Confirm(ARiderController& PC)
+{
+	const auto Previous=Prompt;
+	Prompt=EPrompt::None;
+	const int32 Choice=Answer;
+	Answer=0;
+	if(!Choice)
 	{
-		auto G=CountyGraphics::Current();
-		const auto& D=Display[Selected];
-		int32& Target=G.*D.Member;
-		if(Selected==1)
-			CountyGraphics::SetPreset(G,Target==4 && Direction>0 ? 0 : Target+Direction);
-		else
-		{
-			Target=D.Max==1 ? 1-Target : FMath::Clamp(Target+Direction*D.Step,D.Min,D.Max);
-			if(Selected>=2 && Selected<=7 && G!=CountyGraphics::Current()) G.Preset=4;
-		}
-		if(G!=CountyGraphics::Current() && !CountyGraphics::Apply(G)) Error=TEXT("Could not save these graphics settings.");
+		if(Previous==EPrompt::Overwrite) Editing="Save";
+		return ERideChoice::None;
 	}
-	else if(Page==EPage::EnvironmentMix)
+	auto& P=PC.Experience->Settings;
+	auto T=PC.GetTuning();
+	switch(Previous)
 	{
-		float& V=P.EnvironmentMix[Selected];
-		V=float(FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.0);
+	case EPrompt::Home: return ERideChoice::Home;
+	case EPrompt::Title: return ERideChoice::Title;
+	case EPrompt::Exit: return ERideChoice::Exit;
+	case EPrompt::Restore: P.ResetControls(); Notice=TEXT("Controls restored."); break;
+	case EPrompt::RestoreEnvironment: P.EnvironmentMix=FlintMix::Defaults(); break;
+	case EPrompt::RestoreMix:
+		if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the engine mix.");
+		break;
+	case EPrompt::Swap:
+		if(P.Buttons.IsValidIndex(SwapIndex)) P.Buttons.Swap(Active.Current().Item,SwapIndex);
+		break;
+	case EPrompt::Factory:
+		T->Factory();
+		bBikeDirty=true;
+		Notice=T->Message();
+		break;
+	case EPrompt::Pending:
+		if(Choice==1 && !ApplyGraphics()) break;
+		Draft=CountyGraphics::Current();
+		return Leave(PC,bResumePending);
+	case EPrompt::Overwrite:
+		if(!T->Save(Buffer,true)) { Error=T->Message(); Editing="Save"; }
+		else { Notice=T->Message(); bBikeDirty=true; }
+		break;
+	default: break;
 	}
-	else if(Page==EPage::EngineMix)
-	{
-		auto Next=FAudioV2Settings::Get();
-		if(!Selected) Next.bEnabled=!Next.bEnabled;
-		else
-		{
-			float& V=Next.*AudioV2Menu::Channels[Selected-1].Member;
-			// Round once to float after scaling the integer step. Optimized
-			// Win64 builds can replace /20.f with a rounded float reciprocal.
-			V=float(FMath::Clamp(FMath::RoundToInt(V*20.f)+Direction,0,40)/20.0);
-		}
-		if(!Next.Save()) Error=TEXT("Could not save the engine mix. Previous values retained.");
-	}
-	else if(Page==EPage::Audio || Page==EPage::Controls)
-	{
-		const auto& L=Page==EPage::Audio ? Mix[Selected] : Controls[Selected];
-		if(!L.Member) P.bInvert=!P.bInvert;
-		else if(Page==EPage::Audio)
-			P.*L.Member=float(FMath::Clamp(FMath::RoundToInt(P.*L.Member*20.f)+Direction,0,20)/20.0);
-		else P.*L.Member=FMath::Clamp(P.*L.Member+L.Step*Direction,L.Min,L.Max);
-	}
+	return ERideChoice::None;
 }
 
 ERideChoice FRideMenu::Select(ARiderController& PC)
 {
-	auto& P=PC.Experience->Settings;
-	if(Prompt!=EPrompt::None)
+	if(IsConfirming()) return Confirm(PC);
+	const auto T=PC.GetTuning();
+	const auto& R=Active.Current();
+	const FName Id=R.Id;
+	if(R.Kind==EKind::Link)
 	{
-		const auto Previous=Prompt;
-		Prompt=EPrompt::None;
-		if(!bConfirm) return ERideChoice::None;
-		bConfirm=false;
-		switch(Previous)
-		{
-		case EPrompt::Home: return ERideChoice::Home;
-		case EPrompt::Title: return ERideChoice::Title;
-		case EPrompt::Exit: return ERideChoice::Exit;
-		case EPrompt::Restore: P.ResetControls(); break;
-		case EPrompt::RestoreEnvironment: P.EnvironmentMix=FlintMix::Defaults(); break;
-		case EPrompt::RestoreMix:
-			if(!FAudioV2Settings{}.Save()) Error=TEXT("Could not restore the engine mix.");
-			break;
-		case EPrompt::Swap:
-			if(P.Buttons.IsValidIndex(SwapIndex)) P.Buttons.Swap(Selected,SwapIndex);
-			break;
-		default: break;
-		}
+		if(Active.Page==EPage::Bike && Id!="Presets") Enter(PC,EPage::Fields);
+		else if(Active.Page==EPage::Graphics) Enter(PC,EPage::Display);
+		else Enter(PC,EPage(R.Item));
 	}
-	else if(Page==EPage::Main)
+	else if(R.Kind==EKind::Bind) bBinding=true;
+	else if(R.Kind==EKind::Environment) bPreview=!bPreview;
+	else if(R.Kind==EKind::Graphic && CountyGraphics::Fields()[R.Item].Member==&CountyGraphics::FSettings::Preset)
 	{
-		switch(Selected)
-		{
-		case 0: return ERideChoice::Resume;
-		case 1: return ERideChoice::Map;
-		case 2: return ERideChoice::Recover;
-		case 3: Prompt=EPrompt::Home; break;
-		case 4: Page=EPage::Bike; break;
-		case 5: Page=EPage::Controls; break;
-		case 6: Page=EPage::Graphics; break;
-		case 7: Page=EPage::Audio; break;
-		case 8: Prompt=EPrompt::Title; break;
-		case 9: Prompt=EPrompt::Exit; break;
-		}
-		if(Page!=EPage::Main) Selected=0;
+		if(CountyGraphics::ReapplyPreset(Draft)) Notice=TEXT("Preset values restored in draft.");
 	}
-	else if(Page==EPage::Controls && Selected==8)
+	else if(Adjustable(R.Kind)) Adjust(PC,1);
+	else if(Id=="Resume") return ERideChoice::Resume;
+	else if(Id=="Recover") return ERideChoice::Recover;
+	else if(Id=="Home") Ask(EPrompt::Home);
+	else if(Id=="Title") Ask(EPrompt::Title);
+	else if(Id=="Exit") Ask(EPrompt::Exit);
+	else if(Id=="Restore") Ask(EPrompt::Restore);
+	else if(Id=="ResetEnvironment") Ask(EPrompt::RestoreEnvironment);
+	else if(Id=="ResetEngine") Ask(EPrompt::RestoreMix);
+	else if(Id=="Factory") Ask(EPrompt::Factory);
+	else if(Id=="Defaults") Draft=CountyGraphics::Defaults();
+	else if(Id=="Benchmark") { BenchFrames=3; Notice=TEXT("Benchmark running. This may take a few seconds."); }
+	else if(Id=="Apply") ApplyGraphics();
+	else if(Id=="Discard") { Draft=CountyGraphics::Current(); Notice=TEXT("Draft discarded."); }
+	else if(Id=="Save" || Id=="Notes")
 	{
-		Page=EPage::Layout;
-		Selected=0;
+		Editing=Id;
+		Buffer=Id=="Notes" ? T->Current().Notes : FString();
+		Cursor=TextPage=0;
+		bCaps=true;
 	}
-	else if(Page==EPage::Controls && Selected==9) Prompt=EPrompt::Restore;
-	else if(Page==EPage::Audio && Selected==RideMenuUI::EnvironmentMixRow())
+	else if(Id=="Revert" || Id=="Session" || R.Kind==EKind::Load || R.Kind==EKind::Import)
 	{
-		Page=EPage::EnvironmentMix;
-		Selected=0;
+		if(Id=="Revert") T->Revert();
+		else if(Id=="Session") T->RestoreSession();
+		else if(R.Kind==EKind::Load) T->Load(R.Label);
+		else T->ImportPrevious(R.Item ? FString() : R.Label);
+		if(T->HasError()) Error=T->Message();
+		else { Notice=T->Message(); bBikeDirty=true; }
 	}
-	else if(Page==EPage::EnvironmentMix)
-	{
-		if(CanAdjust(Selected)) bPreview=!bPreview;
-		else
-		{
-			StopPreview();
-			Prompt=EPrompt::RestoreEnvironment;
-			bConfirm=false;
-		}
-	}
-	else if(Page==EPage::Audio && Selected==RideMenuUI::EngineMixRow() && FAudioV2Settings::IsRequested())
-	{
-		Page=EPage::EngineMix;
-		Selected=0;
-	}
-	else if(Page==EPage::EngineMix && Selected==AudioV2Menu::ResetRow) Prompt=EPrompt::RestoreMix;
-	else if(Page==EPage::Layout) bBinding=true;
-	else Adjust(PC,1);
 	return ERideChoice::None;
+}
+
+FString FRideMenu::Letter(int32 Cell) const
+{
+	static const FString Keys=TEXT("1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.,");
+	static const TCHAR* Extra[]={TEXT("Aa"),TEXT("Space"),TEXT("Erase"),TEXT("Clear"),TEXT("Done")};
+	if(Cell>=40) return Extra[Cell-40];
+	const TCHAR Ch=Keys[Cell];
+	return FString::Chr(bCaps ? Ch : FChar::ToLower(Ch));
+}
+
+void FRideMenu::FinishEdit(ARiderController& PC)
+{
+	auto T=PC.GetTuning();
+	if(Editing=="Notes") { T->SetNotes(Buffer); Notice=TEXT("Notes updated."); }
+	else
+	{
+		Buffer.TrimStartAndEndInline();
+		if(T->List().ContainsByPredicate([this](const FString& N){return N.Equals(Buffer,ESearchCase::IgnoreCase);}))
+		{
+			Editing=NAME_None;
+			Ask(EPrompt::Overwrite);
+			return;
+		}
+		if(!T->Save(Buffer)) { Error=T->Message(); return; }
+		Notice=T->Message();
+	}
+	bBikeDirty=true;
+	Editing=NAME_None;
+}
+
+void FRideMenu::Edit(ARiderController& PC,FKey K)
+{
+	if(K==EKeys::Escape) { Editing=NAME_None; return; }
+	if(K==EKeys::PageUp || K==EKeys::Gamepad_LeftShoulder || K==EKeys::MouseScrollUp)
+	{
+		TextPage=FMath::Min(TextPage+1,FMath::Max(0,(Buffer.Len()-1)/CharsPerPage));
+		return;
+	}
+	if(K==EKeys::PageDown || K==EKeys::Gamepad_RightShoulder || K==EKeys::MouseScrollDown)
+	{
+		TextPage=FMath::Max(TextPage-1,0);
+		return;
+	}
+	if(K==EKeys::Up || K==EKeys::Down)
+	{
+		const int32 Row=(Cursor/10+(K==EKeys::Up ? 4 : 1))%5;
+		const int32 Col=Cursor>=40 ? (Cursor-40)*2 : Cursor%10;
+		Cursor=Row*10+(Row==4 ? Col/2 : Col);
+		return;
+	}
+	if(K==EKeys::Left || K==EKeys::Right)
+	{
+		const int32 Width=Cursor>=40 ? 5 : 10;
+		Cursor=Cursor/10*10+(Cursor%10+Width+(K==EKeys::Left ? -1 : 1))%Width;
+		return;
+	}
+	FString Add;
+	if(K==EKeys::Enter || K==EKeys::Gamepad_FaceButton_Top) { FinishEdit(PC); return; }
+	if(K==EKeys::Gamepad_FaceButton_Bottom)
+	{
+		if(Cursor==44) { FinishEdit(PC); return; }
+		if(Cursor==43) { TextPage=0; Buffer.Reset(); return; }
+		if(Cursor==42) K=EKeys::BackSpace;
+		else if(Cursor==41) Add=TEXT(" ");
+		else if(Cursor==40) { bCaps=!bCaps; return; }
+		else Add=Letter(Cursor);
+	}
+	else if(K==EKeys::SpaceBar) Add=TEXT(" ");
+	else if(K==EKeys::Hyphen) Add=TEXT("-");
+	else if(K==EKeys::Period) Add=TEXT(".");
+	else if(K==EKeys::Comma) Add=TEXT(",");
+	else if(K==EKeys::LeftShift || K==EKeys::RightShift) { bCaps=!bCaps; return; }
+	else if(K==EKeys::Gamepad_FaceButton_Left) K=EKeys::BackSpace;
+	else
+	{
+		const FString Name=K.GetDisplayName().ToString();
+		if(Name.Len()==1 && FChar::IsAlnum(Name[0])) Add=bCaps ? Name.ToUpper() : Name.ToLower();
+	}
+	if(K==EKeys::BackSpace) { TextPage=0; if(Buffer.Len()) Buffer.LeftChopInline(1); return; }
+	if(Add.IsEmpty()) return;
+	if(Editing=="Save" && (Add==TEXT(".") || Add==TEXT(","))) { Error=TEXT("Names allow letters, numbers, spaces, - and _."); return; }
+	if(Buffer.Len()>=(Editing=="Save" ? 48 : 4096)) { Error=TEXT("Character limit reached."); return; }
+	TextPage=0;
+	Buffer+=Add;
+	bCaps=false;
 }
 
 int32 FRideMenu::Hit(FVector2D Mouse) const
 {
-	using namespace RideMenuUI;
 	const float X=(Mouse.X-Left)/Scale,Y=(Mouse.Y-Top)/Scale;
-	if(Prompt!=EPrompt::None)
+	if(IsEditing())
 	{
-		if(Y>=488 && Y<=550)
-		{
-			if(X>=498 && X<=790) return 0;
-			if(X>=810 && X<=1102) return 1;
-		}
-		return INDEX_NONE;
+		if(Y>=202 && Y<258 && X>=1030 && X<1200) return BackHit;
+		if(Buffer.Len()>CharsPerPage && Y>=195 && Y<260 && X>=795 && X<1015) return X<905 ? EarlierHit : LaterHit;
+		if(X<400 || X>=1200 || Y<386 || Y>=686) return INDEX_NONE;
+		const int32 Row=int32((Y-386)/60);
+		return Row*10+int32((X-400)/(Row==4 ? 160 : 80));
+	}
+	if(IsConfirming())
+	{
+		if(Y<488 || Y>550) return INDEX_NONE;
+		const int32 N=Prompt==EPrompt::Pending ? 3 : 2;
+		const float Start=800.f-156*N;
+		const float Delta=X-Start;
+		return Delta>=0 && Delta<312*N && FMath::Fmod(Delta,312.f)>=10 && FMath::Fmod(Delta,312.f)<302 ? int32(Delta/312) : INDEX_NONE;
 	}
 	if(Y>=770 && Y<=833 && X>=98 && X<=288) return BackHit;
-	if(X<94 || X>662 || Y<RowStart || Y>=RowStart+10*RowHeight) return INDEX_NONE;
-	return FMath::FloorToInt((Y-RowStart)/RowHeight);
+	if(Active.Page==EPage::Fields && Y>=770 && Y<=833 && X>=350 && X<=662) return ResetHit;
+	if(X<94 || X>662 || Y<RowStart || Y>=RowStart+Visible*RowHeight) return INDEX_NONE;
+	const int32 I=Active.First+FMath::FloorToInt((Y-RowStart)/RowHeight);
+	return Active.Rows.IsValidIndex(I) ? I : INDEX_NONE;
 }
 
 ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 {
-	using namespace RideMenuUI;
+	if(BenchFrames) return ERideChoice::None;
 	Error.Reset();
-	Changed=FPlatformTime::Seconds();
+	Notice.Reset();
 	if(K==EKeys::LeftMouseButton)
 	{
 		float X=0,Y=0;
@@ -345,87 +566,105 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		LastMouse=FVector2D(X,Y);
 		const int32 I=Hit(LastMouse);
 		if(I==BackHit) K=EKeys::Escape;
-		else if(!bBinding && I>=0 && I<Count())
+		else if(I==EarlierHit || I==LaterHit) K=I==EarlierHit ? EKeys::PageUp : EKeys::PageDown;
+		else if(I==ResetHit) K=EKeys::R;
+		else if(I<0 || bBinding) return ERideChoice::None;
+		else if(IsEditing()) { Cursor=I; K=EKeys::Gamepad_FaceButton_Bottom; }
+		else if(IsConfirming()) { Answer=I; K=EKeys::Enter; }
+		else
 		{
+			if(I!=GetSelection()) Focus(I);
 			K=EKeys::Enter;
-			if(Prompt!=EPrompt::None) bConfirm=I==1;
-			else
-			{
-				if(Selected!=I) StopPreview();
-				Selected=I;
-				const float LocalX=(X-Left)/Scale;
-				if(CanAdjust(I))
-				{
-					// Enter toggles a preview here. The arrows still adjust its level.
-					if(Page==EPage::EnvironmentMix)
-					{
-						if(LocalX<PreviewLeft || LocalX>PreviewLeft+PreviewWidth)
-							K=LocalX<540 ? EKeys::Left : EKeys::Right;
-					}
-					else if(LocalX<540) K=EKeys::Left;
-				}
-			}
+			const float LocalX=(X-Left)/Scale;
+			const auto Kind=Active.Current().Kind;
+			if(Adjustable(Kind) && !(Kind==EKind::Environment && LocalX>=344 && LocalX<=430) &&
+				!(Kind==EKind::Graphic && LocalX<430))
+				K=LocalX<540 ? EKeys::Left : EKeys::Right;
 		}
-		else return ERideChoice::None;
 	}
 	if(bBinding)
 	{
-		if(K==EKeys::Escape || K==EKeys::Gamepad_Special_Right) bBinding=false;
+		if(K==EKeys::Escape || K==EKeys::Gamepad_Special_Right || K==EKeys::RightMouseButton) bBinding=false;
 		else
 		{
 			SwapIndex=PC.Experience->Settings.Buttons.IndexOfByKey(K);
 			if(SwapIndex!=INDEX_NONE)
 			{
 				bBinding=false;
-				if(Selected!=SwapIndex) Prompt=EPrompt::Swap;
+				if(Active.Current().Item!=SwapIndex) Ask(EPrompt::Swap);
 			}
 			else Error=TEXT("Choose A, B, X, Y, LB, RB, L3 or R3.");
 		}
-		return ERideChoice::None;
 	}
-	if(K==EKeys::Escape)
+	else if(IsEditing()) Edit(PC,K);
+	else if(K==EKeys::Escape)
 	{
-		StopPreview();
-		if(Prompt!=EPrompt::None) { Prompt=EPrompt::None; bConfirm=false; }
-		else if(Page==EPage::Main) return ERideChoice::Resume;
-		else if(Page==EPage::Layout) { Page=EPage::Controls; Selected=8; }
-		else if(Page==EPage::EnvironmentMix) { Page=EPage::Audio; Selected=RideMenuUI::EnvironmentMixRow(); }
-		else if(Page==EPage::EngineMix) { Page=EPage::Audio; Selected=RideMenuUI::EngineMixRow(); }
-		else
-		{
-			Selected=Page==EPage::Bike ? 4 : Page==EPage::Controls ? 5 : Page==EPage::Graphics ? 6 : 7;
-			Page=EPage::Main;
-		}
+		if(!IsConfirming()) return Leave(PC,false);
+		Answer=0;
+		return Confirm(PC);
 	}
 	else if(K==EKeys::Enter) return Select(PC);
 	else
 	{
 		const bool bUp=K==EKeys::Up || K==EKeys::MouseScrollUp;
 		const bool bDown=K==EKeys::Down || K==EKeys::MouseScrollDown;
-		if(Prompt!=EPrompt::None)
+		if(IsConfirming())
 		{
-			if(bDown || K==EKeys::Right) bConfirm=true;
-			if(bUp || K==EKeys::Left) bConfirm=false;
+			if(bDown || K==EKeys::Right) Answer=FMath::Min(Answer+1,Prompt==EPrompt::Pending ? 2 : 1);
+			if(bUp || K==EKeys::Left) Answer=FMath::Max(Answer-1,0);
 		}
-		else if(bUp || bDown)
-		{
-			StopPreview();
-			Selected=(Selected+Count()+(bUp ? -1 : 1))%Count();
-		}
+		else if(K==EKeys::Gamepad_Special_Right) return Leave(PC,true);
+		else if(bUp || bDown) Focus((GetSelection()+Active.Rows.Num()+(bUp ? -1 : 1))%Active.Rows.Num());
 		else if(K==EKeys::Left || K==EKeys::Right) Adjust(PC,K==EKeys::Left ? -1 : 1);
+		else if((K==EKeys::R || K==EKeys::Gamepad_FaceButton_Top) && Active.Page==EPage::Fields)
+		{
+			const auto T=PC.GetTuning();
+			T->Reset(T->Fields()[Active.Current().Item].Key);
+			bBikeDirty=true;
+		}
 	}
 	return ERideChoice::None;
+}
+
+FString FRideMenu::Value(ARiderController& PC,const FRow& R) const
+{
+	using namespace RideMenuUI;
+	auto Percent=[](float V){return FString::Printf(TEXT("%.0f%%"),100.f*V);};
+	const auto& P=PC.Experience->Settings;
+	const auto T=PC.GetTuning();
+	const int32 I=R.Item;
+	switch(R.Kind)
+	{
+	case EKind::Field:
+		{
+			const auto& F=T->Fields()[I];
+			return Units(F,T->Get(F.Key));
+		}
+	case EKind::Control:
+		{
+			const auto& L=Controls[I];
+			if(!L.Member) return P.bInvert ? TEXT("On") : TEXT("Off");
+			if(L.Unit[0]=='%') return Percent(P.*L.Member);
+			return FString::Printf(TEXT("%.2f%s"),P.*L.Member,L.Unit);
+		}
+	case EKind::Bind: return Button(P.Buttons[I]);
+	case EKind::Graphic: return CountyGraphics::Readout(Draft,CountyGraphics::Fields()[I]);
+	case EKind::Environment: return Percent(P.EnvironmentMix[I]);
+	case EKind::Engine: return Percent(FAudioV2Settings::Get().*AudioV2Menu::Channels[I].Member);
+	case EKind::Voice: return FAudioV2Settings::Get().bEnabled ? TEXT("Custom") : TEXT("Original");
+	case EKind::Audio: return Percent(P.*Mix[I].Member);
+	default: return FString();
+	}
 }
 
 void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bool bLost)
 {
 	using namespace RideMenuUI;
 	const float W=Canvas.SizeX,H=Canvas.SizeY;
-	if(W<=0 || H<=0) return;
+	if(W<=0 || H<=0 || Active.Rows.IsEmpty()) return;
 	Scale=FMath::Min(W/1600.f,H/900.f);
 	Left=(W-1600.f*Scale)*.5f;
 	Top=(H-900.f*Scale)*.5f;
-	const double Now=FPlatformTime::Seconds();
 	float X=0,Y=0;
 	if(PC.GetMousePosition(X,Y))
 	{
@@ -433,10 +672,11 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		if(!bPad && !bBinding && !bLost && LastMouse.X>=0 && Mouse!=LastMouse)
 		{
 			const int32 I=Hit(Mouse);
-			if(I>=0 && I<Count())
+			if(I>=0)
 			{
-				if(Prompt!=EPrompt::None) bConfirm=I==1;
-				else if(Selected!=I) { StopPreview(); Selected=I; Changed=Now; Error.Reset(); }
+				if(IsEditing()) Cursor=I;
+				else if(IsConfirming()) Answer=I;
+				else if(I!=GetSelection()) { Focus(I); Notice.Reset(); Error.Reset(); }
 			}
 		}
 		LastMouse=Mouse;
@@ -445,188 +685,124 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	const auto& P=PC.Experience->Settings;
 	const auto T=PC.GetTuning();
 	const auto G=CountyGraphics::Current();
-	const FLinearColor Navy(.008f,.025f,.04f),Panel(.007f,.021f,.034f,.94f),Mint(.12f,.9f,.72f),
+	const auto Page=Active.Page;
+	const auto& R=Active.Current();
+	const auto Id=R.Id;
+	const auto Selected=GetSelection();
+	const FLinearColor Navy(.005f,.022f,.028f),Panel(.006f,.021f,.029f,.956f),Mint(.065f,.91f,.68f),
 		Ice(.94f,.99f,1),Dim(.52f,.67f,.73f),Amber(1,.58f,.14f),Rule(.31f,.51f,.56f,.32f);
-	auto Box=[&](float A,float B,float Width,float Height,FLinearColor Ink)
+	CountyCartography::FArt Art(Canvas,Scale);
+	auto Pos=[&](double A,double B){return FVector2D(Left+A*Scale,Top+B*Scale);};
+	auto Box=[&](float A,float B,float Width,float Height,FLinearColor Ink,float Radius=0)
 	{
-		HUD.DrawRect(Ink,Left+A*Scale,Top+B*Scale,Width*Scale,Height*Scale);
+		if(Radius>0) Art.Panel(Pos(A,B),FVector2D(Width,Height)*Scale,Radius*Scale,Ink);
+		else Art.Box(Pos(A,B),FVector2D(Width,Height)*Scale,Ink);
 	};
 	auto Line=[&](float A,float B,float C,float D,FLinearColor Ink,float Thick=2)
 	{
-		HUD.DrawLine(Left+A*Scale,Top+B*Scale,Left+C*Scale,Top+D*Scale,Ink,Thick*Scale);
+		Art.Line(Pos(A,B),Pos(C,D),Thick*Scale,Ink);
 	};
-	auto Text=[&](const FString& S,float A,float B,float Pt,FLinearColor Ink,bool bBold=false,bool bCenter=false)
+	auto Text=[&](const FString& S,float A,float B,float Pt,FLinearColor Ink,bool bBold=false,bool bCenter=false,float Limit=0)
 	{
-		const auto Font=FCoreStyle::GetDefaultFontStyle(bBold ? TEXT("Bold") : TEXT("Regular"),
-			FMath::Max(6,FMath::RoundToInt(Pt*Scale)));
-		FCanvasTextItem Item(FVector2D(Left+A*Scale,Top+B*Scale),FText::FromString(S),Font,Ink);
-		Item.Font=GEngine->GetMediumFont(); // Canvas also requires a runtime UFont for Slate glyphs.
-		Item.bCentreX=bCenter;
-		Item.bCentreY=true;
-		Canvas.DrawItem(Item);
+		const auto Style=bBold ? TEXT("Bold") : TEXT("Regular");
+		if(Limit>0) Pt*=FMath::Min(1.,Limit*Scale/FMath::Max(1.,Art.Measure(S,Pt,Style).X));
+		Art.Label(S,Pos(A,B),Pt,Ink,bCenter ? .5 : 0.,Style);
 	};
 	auto Chip=[&](const FString& Caption,float A,float B,float Width)
 	{
-		Box(A,B-15,Width,30,FLinearColor(.05f,.15f,.18f));
-		Text(Caption,A+Width/2,B,12,Mint,true,true);
+		Box(A,B-16,Width,32,FLinearColor(.035f,.115f,.13f),6);
+		Text(Caption,A+Width/2,B,12,Mint,true,true,Width-6);
 	};
-	HUD.DrawRect(FLinearColor(.002f,.006f,.012f,.34f),0,0,W,H);
-	Box(70,48,616,804,Panel);
-	Box(70,48,105,4,Mint);
-	// County ridge mark.
+	auto Copy=[&](FString S,float A,float B,float Width,int32 Lines,FLinearColor Ink)
+	{
+		S.ReplaceInline(TEXT("\n"),TEXT(" "));
+		S.ReplaceInline(TEXT("\r"),TEXT(" "));
+		for(int32 I=0;I<Lines && !S.IsEmpty();++I)
+		{
+			int32 N=FMath::Min(S.Len(),100);
+			while(N>1 && Art.Measure(S.Left(N),15,TEXT("Regular")).X>Width*Scale) --N;
+			if(N<S.Len())
+			{
+				int32 Space;
+				if(S.Left(N).FindLastChar(' ',Space) && Space>0) N=Space;
+			}
+			Text(S.Left(N)+(I+1==Lines && N<S.Len() ? TEXT("...") : TEXT("")),A,B+29*I,15,Ink,false,false,Width);
+			S.RightChopInline(N);
+			S.TrimStartInline();
+		}
+	};
+
+	HUD.DrawRect(FLinearColor(.002f,.006f,.012f,Page==EPage::Fields ? .12f : .34f),0,0,W,H);
+	Box(70,48,616,804,Panel,16);
+	Box(103,48,104,4,Mint);
 	Line(112,101,129,82,Mint,3);
 	Line(129,82,148,101,Mint,3);
 	Line(141,93,151,83,Mint,3);
 	Line(151,83,167,101,Mint,3);
 	Box(141,78,5,5,Amber);
-	Text(TEXT("FLINT COUNTY     /     MT-07"),186,94,13,Mint,true);
-	static constexpr const TCHAR* Headers[]={TEXT("Ride paused"),TEXT("Motorcycle settings"),TEXT("Controls"),
-		TEXT("Display & graphics"),TEXT("Audio"),TEXT("Button layout"),TEXT("Engine mix"),TEXT("Environment mix")};
-	Text(Headers[static_cast<int32>(Page)],109,148,31,Ice,true);
-	Box(104,185,548,1,Rule);
-	const float Pulse=1.f-FMath::Clamp(static_cast<float>(Now-Changed)/.17f,0.f,1.f);
-	FString Detail,Title,Value;
-	float Fill=-1;
-	for(int32 I=0; I<Count(); ++I)
+	FString Trail=Parents.IsEmpty() ? TEXT("FLINT COUNTY     /     MT-07") : TEXT("PAUSE");
+	for(int32 I=1;I<Parents.Num();++I) Trail+=TEXT("   /   ")+Parents[I].Title.ToUpper();
+	Text(Trail,186,94,13,Mint,true,false,464);
+	Text(Active.Title,110,151,27,Ice,true,false,448);
+	const int32 Count=Active.Rows.Num();
+	if(Count>Visible)
 	{
-		const bool bCurrent=I==Selected;
-		const float B=RowStart+(I+.5f)*RowHeight;
-		FString Label,Option,Help;
-		bool bAdjust=false;
-		float Fraction=-1;
-		if(Page==EPage::Main) Label=Main[I];
-		else if(Page==EPage::Layout)
+		Text(FString::Printf(TEXT("%d / %d"),Selected+1,Count),604,154,13,Dim,true,true);
+		Box(672,202,3,524,Rule);
+		Box(672,202+524.f*Active.First/Count,3,524.f*Visible/Count,Mint);
+	}
+	Box(106,187,544,1,Rule);
+	for(int32 I=Active.First;I<FMath::Min(Count,Active.First+Visible);++I)
+	{
+		const auto& Row=Active.Rows[I];
+		const bool Current=I==Selected;
+		const float B=RowStart+RowHeight*(I-Active.First+.5f);
+		const bool Channel=Row.Kind==EKind::Environment;
+		const bool Graphic=Row.Kind==EKind::Graphic;
+		const bool Disabled=Graphic && !CountyGraphics::DisabledReason(CountyGraphics::Fields()[Row.Item]).IsEmpty();
+		const auto Option=Value(PC,Row);
+		const auto Ink=Current ? Navy : Disabled ? Dim : Ice;
+		if(Current) Box(94,B-24,568,48,Mint,7);
+		else if(Page==EPage::Main && (Row.Id=="Home" || Row.Id=="Audio")) Box(110,B+26,538,1,Rule);
+		bool Modified=false;
+		if(Row.Kind==EKind::Field)
 		{
-			Label=Action[I];
-			Option=bCurrent && bBinding ? TEXT("Press button") : Button(P.Buttons[I]);
+			const auto& F=T->Fields()[Row.Item];
+			Modified=!FMath::IsNearlyEqual(T->Get(F.Key),T->Default(F.Key));
 		}
-		else if(Page==EPage::Controls && I>=8)
-			Label=I==8 ? TEXT("Button layout") : TEXT("Restore default controls");
-		else if(Page==EPage::Audio && I==EnvironmentMixRow())
+		if(Graphic)
 		{
-			Label=TEXT("Environment mix");
-			Help=TEXT("Preview and adjust individual road and nature sounds.");
+			const auto Member=CountyGraphics::Fields()[Row.Item].Member;
+			Modified=Draft.*Member!=G.*Member;
 		}
-		else if(Page==EPage::Audio && I==EngineMixRow())
-		{
-			Label=TEXT("Engine mix (V2)");
-			Help=TEXT("Compare the original voice and your custom mix.");
-		}
-		else if(Page==EPage::EnvironmentMix)
-		{
-			bAdjust=CanAdjust(I);
-			if(bAdjust)
-			{
-				const auto& Channel=FlintMixMenu::Channels[I];
-				Label=Channel.Label;
-				Help=Channel.Help;
-				const float V=P.EnvironmentMix[I];
-				Option=FString::Printf(TEXT("%.0f%%"),V*100.f);
-				Fraction=V*.5f;
-			}
-			else
-			{
-				Label=TEXT("Restore default mix");
-				Help=TEXT("Reset only the nine environment channels to 100%.");
-			}
-		}
-		else if(Page==EPage::EngineMix)
-		{
-			const auto& Settings=FAudioV2Settings::Get();
-			bAdjust=CanAdjust(I);
-			if(I==0)
-			{
-				Label=TEXT("Engine sound");
-				Option=Settings.bEnabled ? TEXT("Audio V2") : TEXT("Original");
-				Help=TEXT("Switch voices while keeping your mix settings.");
-			}
-			else if(I==AudioV2Menu::ResetRow)
-			{
-				Label=TEXT("Restore default mix");
-				Help=TEXT("Enable Audio V2 and reset its six gains to 100%.");
-			}
-			else
-			{
-				const auto& Channel=AudioV2Menu::Channels[I-1];
-				Label=Channel.Label;
-				Help=Channel.Help;
-				const float V=Settings.*Channel.Member;
-				Option=FString::Printf(TEXT("%.0f%%"),V*100.f);
-				Fraction=V*.5f;
-			}
-		}
-		else if(Page==EPage::Controls || Page==EPage::Audio)
-		{
-			bAdjust=true;
-			const auto& L=Page==EPage::Controls ? Controls[I] : Mix[I];
-			Label=L.Label;
-			if(!L.Member) Option=P.bInvert ? TEXT("On") : TEXT("Off");
-			else
-			{
-				const float V=P.*L.Member;
-				Fraction=(V-L.Min)/(L.Max-L.Min);
-				Option=L.Unit[0]=='%' ? FString::Printf(TEXT("%.0f%%"),V*100) : FString::Printf(TEXT("%.2f%s"),V,L.Unit);
-			}
-			if(Page==EPage::Audio) Help=MixHelp[I];
-		}
-		else if(Page==EPage::Graphics)
-		{
-			const auto& D=Display[I];
-			Label=D.Label;
-			Option=Quality(G,I);
-			bAdjust=Supported(I);
-			Help=bAdjust ? D.Help : TEXT("This option is unavailable in this session.");
-			if(D.Max-D.Min>4) Fraction=float(G.*D.Member-D.Min)/(D.Max-D.Min);
-		}
-		else
-		{
-			Label=BikeOptions[I].Label;
-			if(const auto* F=Field(T,I))
-			{
-				bAdjust=true;
-				const float V=F->ToDisplay(T->Get(F->Key));
-				Option=FString::SanitizeFloat(FMath::RoundToInt(V*100)/100.,0)+TEXT(" ")+F->Unit;
-				Help=F->Help;
-				Fraction=(V-F->DisplayMin())/(F->DisplayMax()-F->DisplayMin());
-			}
-			else { Option=TEXT("Unavailable"); Help=TEXT("Unavailable with this motorcycle setup."); }
-		}
-		if(bCurrent)
-		{
-			Box(94,B-24,568,48,FLinearColor::LerpUsingHSV(Mint,Ice,.28f*Pulse));
-			Title=Label;
-			Value=Option;
-			Detail=Help;
-			Fill=Fraction;
-		}
-		else if(Page==EPage::Main && (I==3 || I==7)) Box(110,B+26,538,1,Rule);
-		const FLinearColor Ink=bCurrent ? Navy : Ice;
-		const bool bChannel=Page==EPage::EnvironmentMix && bAdjust;
-		Text(Label,117+(bCurrent ? 8-6*Pulse : 0),B,bChannel ? 14 : 15,Ink,bCurrent);
-		if(bChannel) Chip(PreviewRow()==I ? TEXT("Stop") : TEXT("Preview"),PreviewLeft,B,PreviewWidth);
-		if(!Option.IsEmpty()) Text(Option,540,B,14,bCurrent ? Navy : Mint,true,true);
-		if(bAdjust)
+		if(Modified) Art.Disc(Pos(106,B),3.2f*Scale,Current ? Navy : Amber);
+		Text(Row.Label,118,B,Channel ? 14 : 15,Ink,Current,false,Channel ? 219 : Option.IsEmpty() ? 485 : 309);
+		if(Channel) Chip(PreviewRow()==Row.Item ? TEXT("Stop") : TEXT("Preview"),344,B,86);
+		if(!Option.IsEmpty()) Text(Option,540,B,14,Current ? Navy : Disabled ? Dim : Mint,true,true,152);
+		if(Adjustable(Row.Kind) && !Disabled)
 		{
 			Line(451,B-6,445,B,Ink); Line(445,B,451,B+6,Ink);
 			Line(629,B-6,635,B,Ink); Line(635,B,629,B+6,Ink);
 		}
-		else if(Option.IsEmpty() && bCurrent)
+		else if(Row.Kind==EKind::Link || (Current && Row.Kind==EKind::Action))
 		{
-			Line(620,B,637,B,Ink); Line(630,B-7,637,B,Ink); Line(637,B,630,B+7,Ink);
+			Line(629,B-7,636,B,Ink); Line(636,B,629,B+7,Ink);
 		}
 	}
 	Box(104,757,548,1,Rule);
 	Chip(bPad ? (bBinding ? TEXT("Start") : TEXT("B")) : TEXT("Esc"),110,799,57);
 	Text(Page==EPage::Main ? TEXT("Resume") : bBinding ? TEXT("Cancel") : TEXT("Back"),179,799,14,Ice);
-	if(!bBinding)
+	if(!bBinding && R.Kind!=EKind::Guide && (R.Kind!=EKind::Graphic || CountyGraphics::DisabledReason(CountyGraphics::Fields()[R.Item]).IsEmpty()))
 	{
-		const bool bEdit=CanAdjust(Selected);
-		Chip(bEdit ? (bPad ? TEXT("D-pad") : TEXT("<  >")) : (bPad ? TEXT("A") : TEXT("Enter")),319,799,72);
-		Text(bEdit ? TEXT("Adjust") : Page==EPage::Layout ? TEXT("Reassign") : TEXT("Select"),404,799,14,Ice);
-		if(Page==EPage::EnvironmentMix && bEdit)
+		const bool Field=R.Kind==EKind::Field,Env=R.Kind==EKind::Environment;
+		const bool PadAdjust=Adjustable(R.Kind);
+		const FString OK=bPad ? TEXT("A") : TEXT("Enter");
+		Chip(PadAdjust ? (bPad ? TEXT("D-pad") : TEXT("<  >")) : OK,Field ? 268 : 300,799,73);
+		Text(PadAdjust ? TEXT("Adjust") : Page==EPage::Layout ? TEXT("Reassign") : TEXT("Select"),Field ? 352 : 384,799,14,Ice);
+		if(Field || Env)
 		{
-			Chip(bPad ? TEXT("A") : TEXT("Enter"),492,799,58);
-			Text(PreviewRow()==INDEX_NONE ? TEXT("Preview") : TEXT("Stop"),562,799,14,Ice);
+			Chip(Field ? (bPad ? TEXT("Y") : TEXT("R")) : OK,484,799,62);
+			Text(Field ? TEXT("Reset") : PreviewRow()==INDEX_NONE ? TEXT("Preview") : TEXT("Stop"),558,799,14,Ice);
 		}
 	}
 	if(Page==EPage::Main)
@@ -638,78 +814,227 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			const int32 Index=Bike->CountyPosition().Edge;
 			if(Bike->CountyPosition().bValid && Edges.IsValidIndex(Index))
 			{
-				Box(1060,725,470,127,Panel);
-				Box(1060,725,5,127,Amber);
+				Box(1060,725,470,127,Panel,12);
+				Box(1060,743,5,91,Amber);
 				Text(G.Light ? TEXT("GOLDEN HOUR") : TEXT("DAYLIGHT"),1096,761,13,Amber,true);
 				Text(Edges[Index].Name,1096,807,21,Ice,true);
 			}
 		}
 	}
-	else if(Page==EPage::Controls || Page==EPage::Layout)
+	else if(Page==EPage::Layout)
 	{
-		Box(728,166,802,568,Panel);
-		Box(728,166,95,4,Amber);
-		Text(TEXT("Xbox controller"),768,214,23,Ice,true);
-		Text(TEXT("RIDING"),768,273,12,Dim,true);
-		Text(TEXT("BUTTONS"),1152,273,12,Dim,true);
-		static constexpr const TCHAR* FixedKeys[]={TEXT("RT"),TEXT("LT"),TEXT("LS"),TEXT("RS"),TEXT("Up / Down"),TEXT("Left / Right"),TEXT("Start"),TEXT("Back")};
-		static constexpr const TCHAR* FixedLabels[]={TEXT("Throttle"),TEXT("Front brake"),TEXT("Steer"),TEXT("Look around"),TEXT("D-pad weight shift"),TEXT("D-pad turn signals"),TEXT("Pause or resume"),TEXT("Map on release")};
-		for(int32 I=0; I<8; ++I)
+		Box(728,155,802,697,Panel,16);
+		float YPos=254;
+		auto Pair=[&](const TCHAR* Keys,const TCHAR* Description)
 		{
-			const float B=313+I*40;
-			Chip(FixedKeys[I],768,B,110);
-			Text(FixedLabels[I],894,B,14,Ice);
-			Chip(Button(P.Buttons[I]),1152,B,64);
-			Text(Action[I],1232,B,14,Page==EPage::Layout && Selected==I ? Mint : Ice);
+			Text(Keys,772,YPos,14,Mint,true,false,234);
+			Text(Description,1020,YPos,15,Ice,false,false,460);
+			YPos+=42;
+		};
+		Text(R.Kind==EKind::Bind ? TEXT("RIDING    /    FIXED INPUTS") : *R.Label.ToUpper(),772,203,15,Amber,true);
+		if(R.Kind==EKind::Bind)
+		{
+			Pair(TEXT("Left stick"),TEXT("Steer"));
+			Pair(TEXT("Right stick"),TEXT("Look around"));
+			Pair(TEXT("RT   /   LT"),TEXT("Throttle   /   Front brake"));
+			Pair(TEXT("D-pad up   /   down"),TEXT("Shift weight forward   /   back"));
+			Pair(TEXT("D-pad left   /   right"),TEXT("Signal left or right. Tap again to cancel."));
+			Pair(TEXT("Start"),TEXT("Pause the ride"));
+			Pair(TEXT("Tap Back"),TEXT("Open the map on release"));
+			Pair(TEXT("Hold Back, tap X"),TEXT("Start engine or rearm after releasing inputs"));
+			Pair(TEXT("Hold Back, tap B"),TEXT("Stop engine"));
+			Box(772,628,704,1,Rule);
+			Copy(TEXT("Hold Back first. The physical X and B buttons keep these functions even after a swap."),772,664,704,2,Dim);
+			Text(bBinding ? TEXT("Press a face button, bumper or stick click") : TEXT("Choose a riding action on the left to reassign it."),772,772,16,bBinding ? Amber : Mint,true,false,706);
 		}
-		Box(768,625,720,1,Rule);
-		Text(TEXT("HOLD BACK FIRST"),768,661,12,Amber,true);
-		Chip(TEXT("X"),966,661,44); Text(TEXT("Ignition / rearm"),1022,661,14,Ice);
-		Chip(TEXT("B"),1240,661,44); Text(TEXT("Kill engine"),1296,661,14,Ice);
-		Text(bBinding ? TEXT("Press a face button, bumper or stick click. Choose the same button to cancel.") :
-			Page==EPage::Layout ? TEXT("Reassign two buttons by swapping their actions. Back combinations stay fixed.") :
-			ControlHelp[Selected],768,703,13,Dim);
+		else if(Id=="MapGuide")
+		{
+			Pair(TEXT("Left stick"),TEXT("Pan the map"));
+			Pair(TEXT("RT   /   LT"),TEXT("Zoom in   /   out"));
+			Pair(TEXT("D-pad"),TEXT("Select a destination in that direction"));
+			Pair(TEXT("LB   /   RB"),TEXT("Previous   /   next destination"));
+			Pair(TEXT("X   /   Y"),TEXT("Fit county   /   recenter on motorcycle"));
+			Pair(TEXT("R3"),TEXT("Toggle reduced motion"));
+			Pair(TEXT("A"),TEXT("Choose destination"));
+			Pair(TEXT("Left   /   right, A"),TEXT("Choose Cancel or Travel, then confirm"));
+			Pair(TEXT("B"),TEXT("Cancel selection or close map"));
+			Pair(TEXT("Tap Back"),TEXT("Close map"));
+		}
+		else if(Id=="Menus")
+		{
+			Pair(TEXT("D-pad or left stick"),TEXT("Up and down to move through a list"));
+			Pair(TEXT("Left   /   right"),TEXT("Adjust values. Hold to repeat."));
+			Pair(TEXT("A"),TEXT("Select or toggle an environment preview"));
+			Pair(TEXT("B"),TEXT("Go back one level"));
+			Pair(TEXT("Start"),TEXT("Resume outside prompts and text entry"));
+			Pair(TEXT("Y"),TEXT("Reset a single motorcycle value"));
+			Pair(TEXT("A on a binding"),TEXT("Press the new button and confirm the swap"));
+			Pair(TEXT("Start while binding"),TEXT("Cancel the reassignment"));
+			Pair(TEXT("A   /   X   /   Y"),TEXT("Type   /   erase   /   finish text"));
+		}
+		else if(Id=="Keyboard")
+		{
+			Pair(TEXT("I   /   K"),TEXT("Start or rearm   /   stop engine"));
+			Pair(TEXT("W   /   T"),TEXT("Throttle   /   light throttle"));
+			Pair(TEXT("A   /   D"),TEXT("Steer left   /   right"));
+			Pair(TEXT("Space   /   S"),TEXT("Front   /   rear brake. Hold Shift for light braking."));
+			Pair(TEXT("C"),TEXT("Hold clutch, let go to release"));
+			Pair(TEXT("X   /   Z"),TEXT("Pause clutch release   /   quick release"));
+			Pair(TEXT("E   /   Q"),TEXT("Shift up   /   down"));
+			Pair(TEXT("U   /   J"),TEXT("Shift weight forward   /   back"));
+			Pair(TEXT("Arrows   /   V"),TEXT("Look around   /   cycle camera"));
+			Pair(TEXT("L   /   comma, period"),TEXT("High beam   /   left and right signals"));
+			Pair(TEXT("R   /   N   /   Home"),TEXT("Recover   /   next station   /   return to start"));
+			Pair(TEXT("H   /   F1"),TEXT("Show or hide HUD   /   restore lit view"));
+			Pair(TEXT("Esc   /   M"),TEXT("Pause   /   map"));
+		}
+		else
+		{
+			Pair(TEXT("M"),TEXT("Open or close map"));
+			Pair(TEXT("Arrows   /   drag"),TEXT("Pan the map"));
+			Pair(TEXT("+   /   -   /   wheel"),TEXT("Zoom in or out"));
+			Pair(TEXT("PgUp   /   PgDn"),TEXT("Previous   /   next destination"));
+			Pair(TEXT("X   /   Y"),TEXT("Fit county   /   recenter"));
+			Pair(TEXT("F6   /   O"),TEXT("Reduced motion   /   overlay"));
+			Pair(TEXT("Enter"),TEXT("Choose, then use left or right and confirm"));
+			Pair(TEXT("Esc   /   right click"),TEXT("Cancel or go back"));
+			Pair(TEXT("Arrows or WASD"),TEXT("Move and adjust in menus"));
+			Pair(TEXT("Enter   /   Space"),TEXT("Select or toggle an environment preview"));
+			Pair(TEXT("R"),TEXT("Reset one motorcycle setting"));
+			Pair(TEXT("F2   /   F3"),TEXT("Motorcycle tuning   /   telemetry"));
+			Pair(TEXT("F4   /   F5"),TEXT("Hardware tools   /   graphics"));
+		}
+	}
+	else if(Page==EPage::Icons)
+	{
+		Box(728,180,802,540,Panel,16);
+		Text(TEXT("ON THE ROAD"),775,230,14,Amber,true);
+		Text(R.Label,775,291,26,Ice,true);
+		Copy(R.Help,775,350,700,2,Dim);
+		const auto Event=Id=="Lock" ? WheelIndicators::EEvent::Lock : Id=="Spin" ? WheelIndicators::EEvent::Spin : WheelIndicators::EEvent::Lift;
+		for(int32 I=0;I<2;++I)
+		{
+			const auto A=947+I*355;
+			Art.Flush();
+			WheelIndicators::Draw(Canvas,Left+(A-130)*Scale,Top+428*Scale,2.6f*Scale,!I,Event);
+			Text(!I ? TEXT("Front") : TEXT("Rear"),A,627,16,Mint,true,true);
+		}
 	}
 	else
 	{
-		Box(850,304,680,292,Panel);
-		Box(850,304,94,4,Amber);
-		const bool bEnvironment=Page==EPage::EnvironmentMix || (Page==EPage::Audio && Selected==EnvironmentMixRow());
-		Text(Value.IsEmpty() ? (bEnvironment ? TEXT("ENVIRONMENT") : TEXT("AUDIO V2")) : Title,890,354,15,Amber,true);
-		Text(Value.IsEmpty() ? Title : Value,890,411,32,Ice,true);
-		if(Fill>=0)
+		const bool Display=Page==EPage::Graphics || Page==EPage::Display;
+		const bool Field=R.Kind==EKind::Field;
+		const bool Helmet=Field && T->Fields()[R.Item].Page==ETuningPage::Helmet;
+		const auto V=Value(PC,R);
+		const bool Compact=Page==EPage::Controls || Page==EPage::Audio || Page==EPage::EngineMix ||
+			Page==EPage::EnvironmentMix || Page==EPage::Library || Page==EPage::Import;
+		const float Height=Helmet || Compact ? 327.f : 437.f;
+		const float Base=Helmet ? 525.f : 465.f-Height*.5f;
+		Box(728,Base,802,Height,Panel,16);
+		Text(V.IsEmpty() ? *Active.Title.ToUpper() : *R.Label.ToUpper(),772,Base+48,14,Amber,true,false,700);
+		Text(V.IsEmpty() ? R.Label : V,772,Base+108,28,Ice,true,false,700);
+		FString Help=R.Help;
+		float Fill=-1.f;
+		FString Detail;
+		if(Field)
 		{
-			Box(890,466,600,5,Rule);
-			Box(890,466,FMath::Clamp(Fill,0.f,1.f)*600,5,Mint);
+			const auto& F=T->Fields()[R.Item];
+			Fill=(T->Get(F.Key)-F.Min)/(F.Max-F.Min);
+			Detail=TEXT("Factory    ")+Units(F,T->Default(F.Key));
+			if(F.Page==ETuningPage::Clutch)
+			{
+				const float Bite=T->Get(TEXT("BitePullPercent")),Full=T->Get(TEXT("FullPullPercent"));
+				Box(772,Base+335,702,12,Rule);
+				Box(772+(100-Bite)*7.02f,Base+335,(Bite-Full)*7.02f,12,Mint);
+				Text(TEXT("Pulled"),772,Base+378,13,Dim);
+				Text(FString::Printf(TEXT("Friction zone    %.1f%%    /    %.2f s"),Bite-Full,(Bite-Full)*.01f*T->Get(TEXT("ClutchReleaseSeconds"))),1123,Base+378,14,Mint,true,true);
+				Text(TEXT("Released"),1392,Base+378,13,Dim);
+			}
+			else if(!Helmet) Text(F.Page==ETuningPage::Road ? TEXT("Adjust while stopped. Use F3 to compare tire response.") : TEXT("Changes preview live and save when leaving Motorcycle Settings."),772,Base+361,14,Dim);
 		}
-		Text(Detail,890,508,15,Ice);
-		const TCHAR* Hint=TEXT("Volume changes apply across rides.");
-		if(Page==EPage::Bike) Hint=TEXT("Fine-tune your motorcycle with F2 while riding.");
-		else if(Page==EPage::Graphics) Hint=TEXT("More graphics options are available with F5 while riding.");
-		else if(bEnvironment && (P.Master==0.f || P.Environment==0.f))
-			Hint=TEXT("Muted. Raise Master volume and Environment in Audio.");
-		else if(Page==EPage::EnvironmentMix && CanAdjust(Selected))
+		if(Page==EPage::Bike || Page==EPage::Presets)
 		{
-			if(Fill==0.f) Hint=TEXT("This channel is muted. Raise its level to hear it.");
-			else if(PreviewRow()!=INDEX_NONE) Hint=TEXT("Preview looping. Change the level as you listen.");
-			else Hint=TEXT("Preview one sound at a time. The default level is 100%.");
+			Detail=FString::Printf(TEXT("%s     /     %d changed from factory"),*T->Current().Name,T->Changes());
+			if(Id=="Notes") Copy(T->Current().Notes.IsEmpty() ? TEXT("No notes yet.") : T->Current().Notes,772,Base+319,704,3,Dim);
+			else Text(TEXT("Changes save when leaving Motorcycle Settings."),772,Base+359,14,Dim);
 		}
-		else if(Page==EPage::EngineMix)
-			Hint=FAudioV2Settings::Get().bEnabled ? TEXT("Auto-saved locally. Resume to hear your mix.") :
-				TEXT("Original voice selected. Enable Audio V2 to hear edits.");
-		Text(Hint,890,552,13,Dim);
+		if(Display)
+		{
+			Detail=G==Draft ? TEXT("No pending changes") : TEXT("Pending changes    /    Apply & Save to keep them");
+			Text(CountyGraphics::Adapter(),772,Base+370,14,Dim,true,false,700);
+			if(R.Kind==EKind::Graphic)
+			{
+				const auto& F=CountyGraphics::Fields()[R.Item];
+				const FString Reason=CountyGraphics::DisabledReason(F);
+				if(!Reason.IsEmpty()) Help=Reason;
+				else if(F.Member==&CountyGraphics::FSettings::Preset) Help+=bPad ? TEXT(" Press A to reapply.") : TEXT(" Press Enter to reapply.");
+				else if(F.High-F.Low>4) Fill=float(Draft.*F.Member-F.Low)/(F.High-F.Low);
+			}
+		}
+		if(Page==EPage::Controls) Detail=TEXT("Saved automatically on this device.");
+		if(Page==EPage::Audio) Detail=TEXT("Adjust levels here or open a mix to balance individual sounds.");
+		if(R.Kind==EKind::Control || R.Kind==EKind::Audio)
+		{
+			const auto& L=R.Kind==EKind::Control ? Controls[R.Item] : Mix[R.Item];
+			if(L.Member) Fill=(P.*L.Member-L.Min)/(L.Max-L.Min);
+		}
+		if(R.Kind==EKind::Environment)
+		{
+			Fill=P.EnvironmentMix[R.Item]*.5f;
+			if(P.Master==0 || P.Environment==0) Detail=TEXT("Muted. Raise Master volume and Environment in Audio.");
+			else if(Fill==0) Detail=TEXT("This channel is muted.");
+			else Detail=bPreview ? TEXT("Preview looping. Adjust the level as you listen.") : TEXT("Preview one sound at a time. Default level    100%");
+		}
+		if(R.Kind==EKind::Voice) Detail=TEXT("Saved locally. Resume to hear your selection.");
+		if(R.Kind==EKind::Engine)
+		{
+			Fill=FAudioV2Settings::Get().*AudioV2Menu::Channels[R.Item].Member*.5f;
+			Detail=FAudioV2Settings::Get().bEnabled ? TEXT("Resume to hear your mix.") : TEXT("Choose Custom to hear your changes.");
+		}
+		Box(772,Base+164,702,Fill>=0 ? 5 : 1,Rule);
+		if(Fill>0) Box(772,Base+164,702*Fill,5,Mint);
+		Copy(Help,772,Base+210,702,2,Ice);
+		Text(Detail,772,Base+281,14,Mint,true,false,700);
 	}
-	if(bLost || !Error.IsEmpty())
+	if(bLost || !Error.IsEmpty() || !Notice.IsEmpty())
 	{
-		Box(728,48,802,86,Panel);
-		Text(!Error.IsEmpty() ? Error : TEXT("Controller disconnected. Reconnect or press Esc to resume by keyboard."),
-			758,91,15,Amber,true);
+		Box(728,48,802,86,Panel,12);
+		const auto Message=!Error.IsEmpty() ? Error : !Notice.IsEmpty() ? Notice : FString(TEXT("Controller disconnected. Reconnect or use the keyboard."));
+		Text(Message,758,91,15,!Error.IsEmpty() || bLost ? Amber : Mint,true,false,740);
 	}
-	if(Prompt!=EPrompt::None)
+	if(IsEditing())
 	{
-		HUD.DrawRect(FLinearColor(0,0,0,.66f),0,0,W,H);
-		Box(455,305,690,290,Panel);
-		Box(455,305,128,4,Amber);
+		Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
+		Box(354,164,892,600,Panel,18);
+		Text(Editing=="Save" ? TEXT("Name your preset") : TEXT("Session notes"),404,229,23,Ice,true);
+		Chip(bPad ? TEXT("B   Cancel") : TEXT("Esc   Cancel"),1030,229,170);
+		Box(401,267,798,96,Navy,8);
+		if(Buffer.Len()>CharsPerPage)
+		{
+			Chip(bPad ? TEXT("LB   Prev") : TEXT("PgUp"),795,229,101);
+			Chip(bPad ? TEXT("RB   Next") : TEXT("PgDn"),910,229,101);
+		}
+		const int32 End=Buffer.Len()-TextPage*CharsPerPage;
+		const FString Slice=Buffer.Left(End).Right(CharsPerPage).Replace(TEXT("\r"),TEXT(" ")).Replace(TEXT("\n"),TEXT(" "));
+		Text(Slice.Left(30)+(Slice.Len()<=30 && !TextPage ? TEXT("|") : TEXT("")),418,294,15,Mint,false,false,747);
+		if(Slice.Len()>30) Text(Slice.Mid(30)+(TextPage ? TEXT("") : TEXT("|")),418,332,15,Mint,false,false,740);
+		Text(FString::Printf(TEXT("%d / %d"),End,Editing=="Save" ? 48 : Buffer.Len()),1126,333,11,Dim,true,true,102);
+		for(int32 I=0;I<45;++I)
+		{
+			const int32 Size=I>=40 ? 160 : 80;
+			const int32 A=400+I%10*Size,B=386+I/10*60;
+			Box(A+3,B+3,Size-6,54,I==Cursor ? Mint : Rule,6);
+			Text(Letter(I),A+Size/2,B+30,16,I==Cursor ? Navy : Ice,true,true);
+		}
+		Text(!Error.IsEmpty() ? Error : bPad ? TEXT("A   Type      X   Erase      Y   Finish") : TEXT("Type or click to enter text      Shift   Case      Enter   Finish"),800,723,14,!Error.IsEmpty() ? Amber : Dim,true,true,800);
+	}
+	if(IsConfirming())
+	{
+		const int32 N=Prompt==EPrompt::Pending ? 3 : 2;
+		const float Start=800.f-156*N;
+		Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
+		Box(Start-35,305,312*N+70,290,Panel,14);
+		Box(Start+10,305,128,4,Amber);
 		FString Question,Help,Confirm;
 		switch(Prompt)
 		{
@@ -722,21 +1047,29 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		case EPrompt::Restore:
 			Question=TEXT("Restore controls?"); Help=TEXT("Replace all gamepad settings and button assignments."); Confirm=TEXT("Restore"); break;
 		case EPrompt::RestoreMix:
-			Question=TEXT("Restore default mix?"); Help=TEXT("Enable Audio V2 and reset its six gains to 100%."); Confirm=TEXT("Restore"); break;
+			Question=TEXT("Restore default mix?"); Help=TEXT("Enable Custom and reset its six gains to 100%."); Confirm=TEXT("Restore"); break;
 		case EPrompt::RestoreEnvironment:
 			Question=TEXT("Restore environment mix?"); Help=TEXT("Reset only the nine environment channels to 100%."); Confirm=TEXT("Restore"); break;
 		case EPrompt::Swap:
 			Question=TEXT("Swap two buttons?");
-			Help=FString::Printf(TEXT("%s  %s     /     %s  %s"),Button(P.Buttons[SwapIndex]),Action[Selected],Button(P.Buttons[Selected]),Action[SwapIndex]);
+			Help=FString::Printf(TEXT("%s  %s     /     %s  %s"),Button(P.Buttons[SwapIndex]),Action[R.Item],Button(P.Buttons[R.Item]),Action[SwapIndex]);
 			Confirm=TEXT("Swap"); break;
+		case EPrompt::Factory:
+			Question=TEXT("Reset motorcycle?"); Help=TEXT("Restore factory settings and clear session notes."); Confirm=TEXT("Reset"); break;
+		case EPrompt::Overwrite:
+			Question=TEXT("Replace this preset?"); Help=Buffer; Confirm=TEXT("Overwrite"); break;
+		case EPrompt::Pending:
+			Question=TEXT("Keep display changes?"); Help=TEXT("Cancel to keep editing, apply your draft or leave it behind."); Confirm=TEXT("Apply & Save"); break;
 		default: break;
 		}
-		Text(Question,498,367,27,Ice,true);
-		Text(Help,498,431,15,Dim);
-		Box(498,488,292,62,bConfirm ? Rule : Mint);
-		Box(810,488,292,62,bConfirm ? Amber : Rule);
-		Text(TEXT("Cancel"),644,519,15,bConfirm ? Ice : Navy,true,true);
-		Text(Confirm,956,519,15,bConfirm ? Navy : Ice,true,true);
+		Text(Question,Start+10,367,26,Ice,true,false,312*N-20);
+		Text(Help,Start+10,431,15,Dim,false,false,312*N-20);
+		for(int32 I=0;I<N;++I)
+		{
+			const float A=Start+I*312+10;
+			Box(A,488,292,62,I==Answer ? (I ? Amber : Mint) : Rule,7);
+			Text(!I ? TEXT("Cancel") : I==1 ? *Confirm : TEXT("Discard"),A+146,519,15,I==Answer ? Navy : Ice,true,true);
+		}
 		Text(bPad ? TEXT("D-pad to choose      A to select      B to cancel") : TEXT("Arrows to choose      Enter to select      Esc to cancel"),800,571,12,Dim,false,true);
 	}
 }

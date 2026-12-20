@@ -140,6 +140,12 @@ struct FFlintSoundReview
 		if (Time<Next) return;
 		auto Key=[&](FKey K,bool Down){ PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f)); };
 		auto Press=[&](FKey K){Key(K,true); Key(K,false);};
+		auto MenuRow=[&](FName Id)
+		{
+			const int32 D=E.Menu.IndexOf(Id)-E.Menu.GetSelection();
+			for(int32 I=0;I<FMath::Abs(D);++I) Press(D<0 ? EKeys::Up : EKeys::Down);
+			Check(E.Menu.SelectedId()==Id,TEXT("menu focus"));
+		};
 		auto Mark=[&](const TCHAR* What,double Seconds)
 		{
 			UE_LOG(LogTemp,Display,TEXT("SoundReview t=%.3f %s scene=%d rpm=%.0f mph=%d steps=%llu"),Time,What,int32(E.Screen),R.GetRpm(),R.GetDisplaySpeedMph(),R.Clock.Total.Executed);
@@ -203,8 +209,8 @@ struct FFlintSoundReview
 			{
 				Freeze=R.Clock.Total.Executed;
 				Press(EKeys::Escape);
-				Repeat(EKeys::Down,7); Press(EKeys::Enter);
-				Repeat(EKeys::Down,RideMenuUI::EnvironmentMixRow()); Press(EKeys::Enter);
+				MenuRow("Audio"); Press(EKeys::Enter);
+				MenuRow("EnvironmentMix"); Press(EKeys::Enter);
 				Window(TEXT("Pause score"),1.65,EListen::Audible,1.1);
 			}
 			else if (Phase<After)
@@ -282,9 +288,9 @@ struct FFlintSoundReview
 		case 13:
 			Check(E.WorldAudible() && R.Clock.Total.Executed>Freeze,TEXT("resumed"));
 			Freeze=R.Clock.Total.Executed; Press(EKeys::Escape); Mark(TEXT("Pause"),1.65); break;
-		case 14: Press(EKeys::Down); Mark(TEXT("Menu step"),.45); break;
-		case 15: Press(EKeys::Enter); Check(PC->IsMapOpen(),TEXT("pause map")); Mark(TEXT("Pause to map"),1.6); break;
-		case 16: Press(EKeys::M); Check(E.Screen==FPlayerExperience::EScreen::Pause,TEXT("map to pause")); Mark(TEXT("Back to pause"),1.3); break;
+		case 14: MenuRow("Controls"); Mark(TEXT("Menu step"),.45); break;
+		case 15: Press(EKeys::Enter); Check(E.Menu.SelectedId()=="Steering",TEXT("controls")); Mark(TEXT("Controls"),1.6); break;
+		case 16: Press(EKeys::Escape); Check(E.Menu.SelectedId()=="Controls",TEXT("controls to pause")); Mark(TEXT("Back to pause"),1.3); break;
 		case 17: Frozen(); Press(EKeys::Escape); Mark(TEXT("Resume"),1.35); break;
 		case 18: Press(EKeys::M); Mark(TEXT("Quick open"),.15); break;
 		case 19: Press(EKeys::M); Mark(TEXT("Quick return"),1.05); break;

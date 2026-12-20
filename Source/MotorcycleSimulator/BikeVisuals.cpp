@@ -1217,9 +1217,7 @@ void UBikeVisuals::BeginPlay()
 		if (Finish) Parts.Surface=Finish;
 		Parts.Lens=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyLens.M_CountyLens"));
 		Parts.bEnhanced=true;
-		const TCHAR* Args=FCommandLine::Get();
-		if ((County::Showcase() || FParse::Param(Args,TEXT("CountyMirrors"))) &&
-			!FParse::Param(Args,TEXT("NoCountyMirrors")) && FApp::CanEverRender() && !FParse::Param(Args,TEXT("nullrhi")))
+		if (CountyGraphics::RequestMirrors())
 		{
 			if (auto* Rear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyRear.M_CountyRear")))
 			{
@@ -1229,8 +1227,9 @@ void UBikeVisuals::BeginPlay()
 				Parts.RearImage=Reflection;
 			}
 		}
+		CountyGraphics::RegisterMirrors(RearView.Get());
 		UE_LOG(LogTemp,Display,TEXT("County cockpit finish=%d lens=%d mirrors=%s"),Finish!=nullptr,Parts.Lens!=nullptr,
-			RearView ? TEXT("live 576x176 20Hz") : TEXT("static"));
+			RearView ? TEXT("live 576x176") : TEXT("static"));
 	}
 	Parts.Chassis();
 	Parts.Parent = Swingarm;
@@ -1557,6 +1556,9 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 			RearView->SetRelativeRotation(FRotator(-3.,180.+BarDegrees*1.5,0.));
 			RearView->CaptureSceneDeferred();
 			NextRearFrame=Now+CountyGraphics::MirrorInterval();
+#if WITH_DEV_AUTOMATION_TESTS
+			ScheduledMirrorInterval=NextRearFrame-Now;
+#endif
 			LastRearLocation=P;
 		}
 	}

@@ -1,6 +1,8 @@
 #include "PracticeGameMode.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ExperienceLampTest.h"
+#include "PolishCockpitTest.h"
+#include "PolishSettingsTest.h"
 #include "ExperienceMenuTest.h"
 #include "FlintMix.h"
 #include "Framework/Application/SlateApplication.h"
@@ -11,6 +13,7 @@ namespace ExperienceVerification
 	{
 		FExperienceLampTest Lamps;
 		FExperienceMenuTest Menu;
+		FPolishCockpitTest Cockpit;
 		bool bPassed=true,bDone=false;
 		int32 Phase=0,Checks=0,Shift=0,StartIndex=0;
 		uint64 Steps=0;
@@ -64,6 +67,90 @@ namespace ExperienceVerification
 				return E.Screen==FPlayerExperience::EScreen::Pause && Steps==Ride.Clock.Total.Executed &&
 					Pose.Equals(Bike->GetActorTransform()) && S.ShiftSteps==Shift && S.Rpm==Rpm && Ride.GetSignedSpeedKmh()==Speed;
 			};
+			auto Go=[&](FName Id)
+			{
+				const int32 Target=E.Menu.IndexOf(Id);
+				if(Target<0) { Check(false,*Id.ToString()); return; }
+				const int32 Delta=Target-E.Menu.GetSelection();
+				for(int32 N=0;N<FMath::Abs(Delta);++N) Tap(Delta<0 ? Up : Down);
+				Check(E.Menu.SelectedId()==Id,*Id.ToString());
+			};
+			if(FParse::Param(FCommandLine::Get(),TEXT("PolishTest")))
+			{
+				if(!Phase)
+				{
+					if(!Cockpit.Tick(*PC,*Bike,Dt)) return;
+					Check(Cockpit.bPassed,TEXT("cockpit"));
+					Phase=1;
+					Wait=.35;
+					return;
+				}
+				auto Page=[&](FName Id){Go(Id); if(bPassed) Tap(A);};
+				Wait=.18;
+				switch(Phase++)
+				{
+				case 1: Check(VerifyPolishSettings(*PC,*Bike),TEXT("settings")); break;
+				case 2:
+					Freeze();
+					Check(E.Menu.Ids()==TArray<FName>{"Resume","Recover","Home","Bike","Controls","Graphics","Audio","Title","Exit"},TEXT("pause order"));
+					break;
+				case 3: Shot(TEXT("PolishPause")); break;
+				case 4: Page("Controls"); break;
+				case 5: Shot(TEXT("PolishControls")); break;
+				case 6: Page("Layout"); break;
+				case 7: Shot(TEXT("PolishLayout")); break;
+				case 8:
+					Tap(A); Tap(Start);
+					Check(!E.Menu.IsBinding() && E.Menu.SelectedId()=="ShiftUp" && Frozen(),TEXT("Start cancels capture"));
+					Go("Keyboard"); break;
+				case 9: Shot(TEXT("PolishKeyboard")); break;
+				case 10:
+					Check(E.Menu.FirstVisible()>0,TEXT("keyboard scrolled into view"));
+					Tap(B); Go("Restore"); Go("Icons"); Page("Icons"); break;
+				case 11: Shot(TEXT("PolishIcons")); break;
+				case 12:
+					Tap(B);
+					Check(E.Menu.SelectedId()=="Icons" && E.Menu.FirstVisible()==1,TEXT("parent scroll retained"));
+					Tap(B); Page("Bike"); Page("Drive"); Tap(Up); break;
+				case 13: Shot(TEXT("PolishDrive")); break;
+				case 14: Tap(B); Page("Clutch"); break;
+				case 15: Shot(TEXT("PolishClutch")); break;
+				case 16: Tap(B); Page("Helmet"); break;
+				case 17: Shot(TEXT("PolishHelmet")); break;
+				case 18:
+					Tap(B); Page("Presets"); Page("Notes"); Tap(Start);
+					Check(E.Menu.IsEditing() && Frozen(),TEXT("Start cannot escape notes"));
+					break;
+				case 19: Shot(TEXT("PolishNotes")); break;
+				case 20: Tap(B); Tap(B); Tap(B); Page("Graphics"); Page("Rendering"); break;
+				case 21: Shot(TEXT("PolishRendering")); break;
+				case 22: Tap(B); Page("LowBeam"); Tap(Right); Tap(Start); break;
+				case 23:
+					Tap(Start);
+					Check(E.Menu.IsConfirming() && Frozen(),TEXT("Start cannot confirm"));
+					Shot(TEXT("PolishPending")); break;
+				case 24: Tap(B); Tap(B); Page("Discard"); Tap(B); Page("Audio"); Page("EnvironmentMix"); Tap(A); break;
+				case 25: Shot(TEXT("PolishEnvironment")); break;
+				case 26: Tap(B); if(FAudioV2Settings::IsRequested()) Page("EngineMix"); break;
+				case 27: Shot(TEXT("PolishEngine")); break;
+				case 28: Check(Frozen(),TEXT("settings freeze")); Tap(Start); Tap(Back); Wait=.7; break;
+				case 29: Shot(TEXT("PolishMap")); break;
+				case 30:
+					Tap(B); Check(!E.IsOpen(),TEXT("map closes"));
+					Freeze(); Page("Graphics"); Page("LightAir"); Go("sun"); Press(Right); Wait=.65;
+					break;
+				case 31:
+					Release(Right);
+					Check(E.Menu.GraphicsDraft().Sun>=CountyGraphics::Current().Sun+10 && Frozen(),TEXT("held slider repeat"));
+					Tap(B); Page("Discard"); Page("Benchmark"); Wait=.5;
+					break;
+				case 32:
+					Check(E.Menu.SelectedId()=="Benchmark" && Frozen() && CountyGraphics::Current()==CountyGraphics::Defaults(),TEXT("advisory benchmark"));
+					Page("Discard"); Tap(Start); Finish(); return;
+				}
+				if(!bPassed) Finish();
+				return;
+			}
 			const bool Reload=FParse::Param(FCommandLine::Get(),TEXT("ExperienceReload"));
 			Wait=.15;
 			switch (Phase)
@@ -211,7 +298,7 @@ namespace ExperienceVerification
 				break;
 			case 20:
 				Check(!PC->Events.NeedsArm() && !S.bRunning,TEXT("rearm only"));
-				Tap(L3); Tap(Start); Tap(Up); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Tap(L3); Tap(Start); Go("Title"); Tap(A); Tap(Right); Tap(A);
 				Check(E.IsTitle(),TEXT("title confirmed"));
 				Wait=1.;
 				break;
@@ -236,13 +323,13 @@ namespace ExperienceVerification
 				if (PC->IsGraphicsOpen()) PC->ToggleGraphics();
 				break;
 			case 25:
-				Tap(Start); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Tap(Start); Go("Exit"); Tap(A); Tap(Right); Tap(A);
 				Check(IsEngineExitRequested(),TEXT("confirmed exit"));
 				return Finish();
 			case 26:
 				Check(!E.IsOpen() && !C.Throttle && !C.RearBrake && !C.FrontBrake && !C.Clutch &&
 					!C.RiderShift && !Bike->GetResetCount(),TEXT("no first-frame commands"));
-				Tap(Start); Tap(Up); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Tap(Start); Go("Title"); Tap(A); Tap(Right); Tap(A);
 				Check(E.IsTitle(),TEXT("new title cycle"));
 				Phase=2;
 				return;

@@ -31,7 +31,6 @@ namespace CountyTest
 		bool bGraphics=FParse::Param(FCommandLine::Get(),TEXT("CountyGraphicsTest"));
 		TWeakObjectPtr<AMotorcyclePawn> TestBike;
 		FTransform Original;
-		int32 KnownRoads=0;
 		CountyGraphics::FSettings Initial;
 		bool bDistance=FParse::Param(FCommandLine::Get(),TEXT("CountyDistanceViews"));
 		bool bTerrainViews=bDistance || FParse::Param(FCommandLine::Get(),TEXT("CountyTerrainViews"));
@@ -172,8 +171,8 @@ namespace CountyTest
 				};
 				const auto S=CountyGraphics::Current();
 				if (Phase && (TestBike.Get()!=Bike || !Bike->GetActorTransform().Equals(Original,.1) ||
-					PC->GetCountyMap()->Count()!=KnownRoads || Bike->GetResetCount()!=Resets))
-					return Finish(TEXT("F5 changed ride or discovery"));
+					Bike->GetResetCount()!=Resets))
+					return Finish(TEXT("F5 changed ride"));
 				if (Phase>0 && Phase<6 && Phase!=3 && !Panel) return Finish(TEXT("F5 panel missing"));
 				switch (Phase)
 				{
@@ -182,7 +181,7 @@ namespace CountyTest
 						(S.Light!=1 || S.Haze!=55 || S.Grass!=0 || S.Scale!=100 || S.AA || S.HighGain!=110))
 						return Finish(TEXT("local settings relaunch with TSR disabled"));
 					TestBike=Bike; Original=Bike->GetActorTransform(); Resets=Bike->GetResetCount();
-					Initial=S; KnownRoads=PC->GetCountyMap()->Count();
+					Initial=S;
 					FScreenshotRequest::RequestScreenshot(TEXT("CountyLightingBefore"),false,true);
 					Tap(EKeys::F5);
 					break;
@@ -488,7 +487,7 @@ namespace CountyTest
 			{
 				const int32 Id=Phase-2;
 				if (PC->IsMapOpen() || PC->IsAwaitingNeutral() || Pos.Edge!=Id || Ride.GetSpeedKmh() || Ride.Shaft().bRunning ||
-					PC->GetCountyMap()->Count()!=0) return Finish(TEXT("map pause or station"));
+					!Pos.bValid) return Finish(TEXT("map pause or station"));
 				Tap(Id==23 ? EKeys::Home : EKeys::N);
 			}
 			else if (Phase==26)

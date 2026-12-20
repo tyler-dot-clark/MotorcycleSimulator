@@ -5,10 +5,7 @@
 #include "CountyDestinations.h"
 #include "CountyMap.h"
 #include "Engine/World.h"
-#include "HAL/PlatformFile.h"
-#include "HAL/PlatformFileManager.h"
 #include "InputKeyEventArgs.h"
-#include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 #include "UnrealClient.h"
@@ -17,13 +14,12 @@
 struct FAtlasRejectTest
 {
 	bool bPassed=true;
-	int32 Checks=0,Phase=0,Resets=0,Visited=0;
+	int32 Checks=0,Phase=0,Resets=0;
 	float Wait=0.f;
 	uint64 Steps=0;
 	FTransform Pose;
 	FManualState Engine;
 	TWeakObjectPtr<AActor> Blocker;
-	TUniquePtr<FCountyMap> Probe;
 	FVector2D Center=FVector2D::ZeroVector;
 	double Scale=0.;
 
@@ -35,33 +31,6 @@ struct FAtlasRejectTest
 		UE_LOG(LogTemp,Error,TEXT("AtlasTest rejection phase=%d failed %s"),Phase,What);
 	}
 
-	void BlockSave(AMotorcyclePawn& Bike)
-	{
-		// Disposable path only. Feed synthetic positions to the production
-		// discovery tracker without advancing or moving the live motorcycle.
-		Probe=MakeUnique<FCountyMap>();
-		Probe->File=FPaths::ProjectSavedDir()/TEXT("Automation/County")/FGuid::NewGuid().ToString()/TEXT("Visited-v1.txt");
-		auto Earn=[&](const TCHAR* Road)
-		{
-			FCountyPosition Sample;
-			Sample.Edge=FCounty::Get().FindEdge(Road);
-			Sample.bValid=true;
-			for (int32 I=0;I<=5;++I)
-			{
-				Sample.D=100.+I*5.;
-				TGuardValue<FCountyPosition> Guard(Bike.TestRide().CountyPose,Sample);
-				Probe->Track(Bike);
-			}
-		};
-		Earn(TEXT("AB"));
-		auto& Files=FPlatformFileManager::Get().GetPlatformFile();
-		Check(Probe->Count()==1 && Files.SetReadOnly(*Probe->File,true),TEXT("protect disposable discovery file"));
-		Earn(TEXT("JD"));
-		Check(Files.SetReadOnly(*Probe->File,false),TEXT("restore writable discovery file"));
-		TArray<FString> Lines;
-		Check(Probe->Count()==2 && FFileHelper::LoadFileToStringArray(Lines,*Probe->File) &&
-			Lines.Num()==1 && Lines.Contains(TEXT("AB")),TEXT("previous credit survives failed save"));
-	}
 
 	bool Tick(ARiderController& PC,AMotorcyclePawn& Bike,float Dt)
 	{
@@ -86,7 +55,7 @@ struct FAtlasRejectTest
 		{
 			const auto& State=Ride.Shaft();
 			return PC.IsMapOpen() && !Bike.HasPendingTravel() && Bike.GetActorTransform().Equals(Pose,.01) &&
-				Ride.Clock.Total.Executed==Steps && Bike.GetResetCount()==Resets && Atlas.Count()==Visited &&
+				Ride.Clock.Total.Executed==Steps && Bike.GetResetCount()==Resets &&
 				State.bRunning==Engine.bRunning && State.bKilled==Engine.bKilled && State.bStalled==Engine.bStalled &&
 				State.Gear==Engine.Gear && State.Rpm==Engine.Rpm;
 		};
@@ -115,9 +84,7 @@ struct FAtlasRejectTest
 			Steps=Ride.Clock.Total.Executed;
 			Pose=Bike.GetActorTransform();
 			Resets=Bike.GetResetCount();
-			Visited=Atlas.Count();
 			Engine=Ride.Shaft();
-			BlockSave(Bike);
 			Tap(EKeys::Gamepad_Special_Left);
 			Tap(EKeys::Gamepad_RightShoulder);
 			Check(Frozen() && Atlas.Selected==0,TEXT("focus occupied lot"));
@@ -170,14 +137,8 @@ struct FAtlasRejectTest
 		case 5:
 		{
 			Check(!PC.IsMapOpen() && !Bike.HasPendingTravel() && Bike.GetResetCount()==Resets+1 &&
-				Bike.CountyPosition().bLot && Bike.CountyPosition().Edge==Site.Edge && Atlas.Count()==Visited &&
+				Bike.CountyPosition().bLot && Bike.CountyPosition().Edge==Site.Edge &&
 				!Ride.Shaft().bRunning && !Ride.Shaft().Gear && !Ride.GetSpeedKmh(),TEXT("retry reaches cleared lot"));
-			Probe->Track(Bike); // Retry while already parked, with no new road.
-			TArray<FString> Lines;
-			const bool bLoaded=FFileHelper::LoadFileToStringArray(Lines,*Probe->File);
-			UE_LOG(LogTemp,Display,TEXT("AtlasTest discovery retry memory=%d disk=%d"),Probe->Count(),Lines.Num());
-			Check(bLoaded && Lines.Num()==2 && Lines.Contains(TEXT("AB")) && Lines.Contains(TEXT("JD")),
-				TEXT("retry saves both credits without another discovery"));
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest retry checks=%d passed=%d"),Checks,bPassed);
 			return true;
 		}

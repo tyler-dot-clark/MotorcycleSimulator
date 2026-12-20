@@ -1,33 +1,14 @@
 #include "CountyMap.h"
-#include "AssistedRide.h"
 #include "County.h"
 #include "CountyDestinations.h"
 #include "CountyImagery.h"
-#include "CanvasItem.h"
+#include "CountyArt.h"
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/Texture2D.h"
-#include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
-#include "GlobalRenderResources.h"
-#include "HAL/FileManager.h"
-#include "Misc/App.h"
-#include "Misc/FileHelper.h"
-#include "Misc/ScopeExit.h"
 #include "MotorcyclePawn.h"
-#include "Styling/CoreStyle.h"
-#include "TextureResource.h"
-#if PLATFORM_WINDOWS
-#include "Windows/WindowsHWrapper.h"
-#endif
 
 namespace CountyCartography
 {
-	using V=FVector2D;
-	using C=FLinearColor;
-	const C Ink(.003f,.011f,.013f),White(.96f,.99f,1.f),Mint(.024f,.94f,.62f),Pale(.63f,.77f,.78f);
-	C Alpha(C Color,double Opacity) { Color.A=float(Opacity); return Color; }
-
 	// Keep the original junction points and resolve curvature to subpixel accuracy
 	// at each scale. Build once per rider, independently of the imagery pyramid.
 	constexpr double Tolerance[]={2.,1.,.5,.25,.1};
@@ -53,25 +34,9 @@ namespace CountyCartography
 FCountyMap::FCountyMap()
 {
 	const auto& Map = FCounty::Get();
-	const bool bTest = FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) ||
-		FParse::Param(FCommandLine::Get(),TEXT("ManualTest")) || FApp::IsUnattended();
-	bool bTravelSave=false;
-#if WITH_DEV_AUTOMATION_TESTS
-	// The travel verifier uses a unique UserDir shared by two processes.
-	bTravelSave=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
-		FParse::Param(FCommandLine::Get(),TEXT("TravelTest")) && FParse::Param(FCommandLine::Get(),TEXT("TravelSave"));
-#endif
-	static const FString TestId=bTravelSave ? FString(TEXT("TravelTest")) : FGuid::NewGuid().ToString();
-	const FString Folder = bTest ? FPaths::ProjectSavedDir() / TEXT("Automation/County") / TestId
-		: FPaths::ProjectSavedDir() / TEXT("County");
-	File = Folder / TEXT("Visited-v1.txt");
-	TArray<FString> Visited;
-	if (IFileManager::Get().FileExists(*File)) FFileHelper::LoadFileToStringArray(Visited,*File);
 	for (const auto& E : Map.Edges)
 	{
 		auto& Line = Roads.AddDefaulted_GetRef();
-		Line.bVisited = Visited.Contains(E.Id);
-		if (Line.bVisited) ++Discovered;
 		for (const auto& Sample:E.Samples)
 		{
 			const FVector2D P(Sample.P);
@@ -87,83 +52,6 @@ FCountyMap::FCountyMap()
 	}
 }
 
-FCountyMap::~FCountyMap()
-{
-	// The rider may exit from a menu before another ride tick.
-	if (DiscoveryRetryAt>0. && !WriteDiscovery())
-		UE_LOG(LogTemp,Warning,TEXT("County map closed with unsaved road discovery"));
-}
-
-void FCountyMap::Track(const AMotorcyclePawn& Bike)
-{
-	// Retry even on a known road or in a parking bay. Coalesce any further
-	// discoveries during a storage outage instead of writing every frame.
-	if (DiscoveryRetryAt>0. && FPlatformTime::Seconds()>=DiscoveryRetryAt) SaveDiscovery();
-	const auto& P = Bike.CountyPosition();
-	const auto& Ride = Bike.GetRide();
-	if (!P.bValid || P.bLot || P.Node != INDEX_NONE || !Roads.IsValidIndex(P.Edge) ||
-		Roads[P.Edge].bVisited || Bike.OffRoute() || (Ride.UsesCoupled() && !Ride.CanCredit()))
-	{
-		LastRoad = INDEX_NONE;
-		return;
-	}
-	// Require 25 m of net movement on this road. No credit for sampling a
-	// junction mouth or jumping to a different spawn on the same road.
-	// A brief flight or excursion can start and finish between two rendered frames.
-	if (P.Edge != LastRoad || Bike.GetResetCount()!=LastReset || FMath::Abs(P.D-LastD)>10. ||
-		Ride.MotionEpoch != LastMotionEpoch)
-	{
-		LastRoad = P.Edge;
-		LastReset = Bike.GetResetCount();
-		LastMotionEpoch = Ride.MotionEpoch;
-		EntryD = P.D;
-	}
-	LastD = P.D;
-	if (FMath::Abs(P.D-EntryD) < 25.) return;
-	Roads[P.Edge].bVisited = true;
-	++Discovered;
-	if (DiscoveryRetryAt==0.) SaveDiscovery();
-}
-
-void FCountyMap::SaveDiscovery()
-{
-	if (WriteDiscovery())
-	{
-		if (DiscoveryRetryAt>0.) UE_LOG(LogTemp,Display,TEXT("County map saved pending road discovery"));
-		DiscoveryRetryAt=0.;
-		return;
-	}
-	if (DiscoveryRetryAt==0.) UE_LOG(LogTemp,Warning,TEXT("County map could not save visited roads, retrying"));
-	DiscoveryRetryAt=FPlatformTime::Seconds()+1.;
-}
-
-bool FCountyMap::WriteDiscovery() const
-{
-	// Preserve earlier credits even if their file was unreadable on startup.
-	IFileManager& Files=IFileManager::Get();
-	const bool bReplace=Files.FileExists(*File);
-	TArray<FString> Visited;
-	if (bReplace && !FFileHelper::LoadFileToStringArray(Visited,*File)) return false;
-	const auto& Map = FCounty::Get();
-	for (int32 I=0; I<Roads.Num(); ++I)
-		if (Roads[I].bVisited) Visited.AddUnique(Map.Edges[I].Id);
-
-	// Publish the complete snapshot in one same-directory replacement. A
-	// failed write or sharing violation must leave the last good save intact.
-	const FString Folder=FPaths::GetPath(File);
-	if (!Files.MakeDirectory(*Folder,true)) return false;
-	const FString Temp=FPaths::CreateTempFilename(*Folder,TEXT("Visited-"));
-	ON_SCOPE_EXIT { if (Files.FileExists(*Temp)) Files.Delete(*Temp); };
-	if (!FFileHelper::SaveStringArrayToFile(Visited,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-		&Files,FILEWRITE_NoReplaceExisting)) return false;
-#if PLATFORM_WINDOWS
-	const FString From=Files.ConvertToAbsolutePathForExternalAppForWrite(*Temp);
-	const FString To=Files.ConvertToAbsolutePathForExternalAppForWrite(*File);
-	return ::MoveFileExW(*From,*To,bReplace ? MOVEFILE_REPLACE_EXISTING : 0)!=0;
-#else
-	return Files.Move(*File,*Temp,bReplace,false,false,true);
-#endif
-}
 
 FString FCountyMap::Location(const FCountyPosition& P) const
 {
@@ -178,132 +66,6 @@ FString FCountyMap::Location(const FCountyPosition& P) const
 
 namespace CountyCartography
 {
-	// Triangle batches let the ink, circular pin edges, soft gradients and
-	// rounded photograph use the same physical pixel coordinates as the atlas.
-	struct FArt
-	{
-		UCanvas& Canvas;
-		const double S;
-		FCanvasTriangleItem Mesh{V::ZeroVector,V::ZeroVector,V::ZeroVector,GWhiteTexture};
-
-		FArt(UCanvas& InCanvas,double Scale):Canvas(InCanvas),S(Scale)
-		{
-			Mesh.BlendMode=SE_BLEND_Translucent;
-			Mesh.TriangleList.Reset();
-		}
-		~FArt(){ Flush(); }
-
-		void Flush(const FTexture* Surface=GWhiteTexture)
-		{
-			if (!Mesh.TriangleList.Num()) return;
-			Mesh.Texture=Surface;
-			Canvas.DrawItem(Mesh);
-			Mesh.TriangleList.Reset();
-		}
-		FCanvasUVTri& Tri(V A,V B,V D,C Ca,C Cb,C Cd)
-		{
-			auto& T=Mesh.TriangleList.AddDefaulted_GetRef();
-			T.V0_Pos=A; T.V1_Pos=B; T.V2_Pos=D;
-			T.V0_Color=Ca; T.V1_Color=Cb; T.V2_Color=Cd;
-			T.V0_UV=T.V1_UV=T.V2_UV=V::ZeroVector;
-			return T;
-		}
-		void Quad(V A,V B,V D,V E,C Top,C Bottom)
-		{
-			Tri(A,B,D,Top,Top,Bottom);
-			Tri(D,E,A,Bottom,Bottom,Top);
-		}
-		void Gradient(V P,V Size,C Top,C Bottom)
-		{
-			Quad(P,P+V(Size.X,0),P+Size,P+V(0,Size.Y),Top,Bottom);
-		}
-		void Box(V P,V Size,C Color) { Gradient(P,Size,Color,Color); }
-
-		// One pixel feather works at any viewport density.
-		void Line(V A,V B,double Width,C Color)
-		{
-			const V D=(B-A).GetSafeNormal();
-			const V N(-D.Y,D.X),I=N*FMath::Max(.08,(Width-1.)*.5),O=I+N;
-			A-=D*.37; B+=D*.37;
-			Quad(A-I,B-I,B+I,A+I,Color,Color);
-			const C Fade=Alpha(Color,0.);
-			Quad(A-O,B-O,B-I,A-I,Fade,Color);
-			Quad(A+I,B+I,B+O,A+O,Color,Fade);
-		}
-		static V Polar(double Turns)
-		{
-			double Sin,Cos;
-			FMath::SinCos(&Sin,&Cos,Turns*UE_DOUBLE_TWO_PI);
-			return {Cos,Sin};
-		}
-		void Disc(V P,double Radius,C Color,double Hole=0.,int32 Steps=36)
-		{
-			const C Clear=Alpha(Color,0.);
-			V A(1.,0.);
-			const double Outer=FMath::Max(.1,Radius-.5);
-			const double Inner=FMath::Min(Hole+.5,Outer);
-			for (int32 I=1;I<=Steps;++I)
-			{
-				const V B=Polar(double(I)/Steps);
-				if (Hole<=0.) Tri(P,P+A*Outer,P+B*Outer,Color,Color,Color);
-				else
-				{
-					Quad(P+A*(Inner-1.),P+B*(Inner-1.),P+B*Inner,P+A*Inner,Clear,Color);
-					Quad(P+A*Inner,P+B*Inner,P+B*Outer,P+A*Outer,Color,Color);
-				}
-				Quad(P+A*Outer,P+B*Outer,P+B*(Outer+1.),P+A*(Outer+1.),Color,Clear);
-				A=B;
-			}
-		}
-		void Panel(V P,V Size,double Radius,C Color,UTexture2D* Photo=nullptr)
-		{
-			if (Photo && !Photo->GetResource()) return;
-			if (Photo) Flush();
-			const V Mid=P+Size*.5;
-			const V Corners[]={ P+Size-V(Radius,Radius),P+V(Radius,Size.Y-Radius),
-				P+V(Radius,Radius),P+V(Size.X-Radius,Radius) };
-			V A=P+V(Size.X,Radius);
-			for (int32 I=0;I<4;++I)
-				for (int32 J=0;J<=8;++J)
-				{
-					const V B=Corners[I]+Polar((I+J*.125)*.25)*Radius;
-					auto& T=Tri(Mid,A,B,Color,Color,Color);
-					if (Photo)
-					{
-						T.V0_UV={.5,.5}; T.V1_UV=(A-P)/Size; T.V2_UV=(B-P)/Size;
-					}
-					A=B;
-				}
-			if (Photo) Flush(Photo->GetResource());
-		}
-		FSlateFontInfo Font(double Pt,const TCHAR* Style) const
-		{
-			return FCoreStyle::GetDefaultFontStyle(Style,FMath::Max(6,FMath::RoundToInt(Pt*S)));
-		}
-		V Measure(const FString& Text,double Pt,const TCHAR* Style=TEXT("Bold")) const
-		{
-			return V(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text,Font(Pt,Style)));
-		}
-		// Y always denotes the optical center. Anchor 0 = left, .5 = middle, 1 = right.
-		void Label(const FString& Text,V P,double Pt,C Color,double Anchor=0.,
-			const TCHAR* Style=TEXT("Bold"),bool bHalo=false)
-		{
-			Flush();
-			const V Size=Measure(Text,Pt,Style);
-			P-=V(Size.X*Anchor,Size.Y*.5);
-			FCanvasTextItem Item(V(FMath::RoundToDouble(P.X),FMath::RoundToDouble(P.Y)),FText::FromString(Text),Font(Pt,Style),Color);
-			Item.Font=GEngine->GetMediumFont();
-			if (bHalo)
-			{
-				Item.bOutlined=true;
-				Item.OutlineColor=Ink;
-				Item.EnableShadow(Ink,{0.,2.});
-			}
-			Canvas.DrawItem(Item);
-		}
-	};
-
-
 	// Draw in 32-unit glyph space. The same paths are used for pin hover,
 	// focused, unselected and simplified mini-map pin states.
 	void Pictogram(FArt& Art,const FString& Id,V P,double S,C Color)
@@ -438,8 +200,7 @@ namespace CountyCartography
 		Art.Gradient({0,H-135*S},{W,85*S},Clear,Alpha(Ink,.79));
 		Art.Gradient({0,H-50*S},{W,50*S},Alpha(Ink,.79),Alpha(Ink,.97));
 		Art.Label(TEXT("FLINT COUNTY"),V(44,43)*S,40,White,0.,TEXT("BlackItalic"));
-		Art.Label(FString::Printf(TEXT("F R E E   R I D E      /      %02d  OF  %d  ROADS DISCOVERED"),Atlas.Count(),FCounty::Get().Edges.Num()),
-			V(48,86)*S,11.5,Mint,0.,TEXT("Black"));
+		Art.Label(TEXT("F R E E   R I D E"),V(48,86)*S,11.5,Mint,0.,TEXT("Black"));
 		Art.Label(TEXT("N"),V(W-48*S,28*S),16,White,.5,TEXT("BlackItalic"));
 		Rider(Art,{W-48*S,60*S},{0,-1},15*S,true);
 		ScaleBar(Art,H,Atlas.View.Scale);
@@ -699,6 +460,9 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	if (bExpanded)
 	{
 		Card=Action=Accept=Cancel=FBox2D(ForceInit);
+		// Hide the paused scene while imagery loads and beyond its extent on extra-wide displays.
+		Art.Box(Origin,Frame,Ink);
+		Art.Flush();
 		Imagery->Draw(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale);
 		if (!bOverlay)
 		{
@@ -734,9 +498,9 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 				const auto& Road=Roads[I];
 				if (!Road.Range.Intersect(Visible)) continue;
 				const auto& Path=Level<UE_ARRAY_COUNT(Tolerance) ? Road.Lods[Level] : Road.Points;
-				const bool Current=Position.bValid && I==Position.Edge && !bExpanded;
+				const bool Current=Position.bValid && I==Position.Edge;
 				const double Width=S*(bExpanded ? 2.45 : Current ? 4.25 : 3.2);
-				const C Paint=Current ? Mint : Road.bVisited ? C(.53f,.97f,.82f) : C(.97f,.91f,.76f);
+				const C Paint=Current ? Mint : C(.97f,.91f,.76f);
 				const C Color=Casing ? Alpha(Ink,FadeRoads*.68) : Alpha(Paint,FadeRoads*(bExpanded ? .88 : 1.));
 				for (int32 K=1;K<Path.Num();++K)
 				{
@@ -762,7 +526,6 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		return;
 	}
 
-	const auto& Network=FCounty::Get();
 	const V Extent=Lens.Size;
 	for (const auto& Place:CountyDestinations())
 	{
@@ -782,6 +545,5 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	Rider(Art,Arrow,Heading,14*S);
 	Art.Gradient(Origin,V(Extent.X,46*S),Alpha(Ink,.93),Alpha(Ink,0.));
 	Art.Label(TEXT("FLINT COUNTY"),Origin+V(14,18)*S,12,White,0.,TEXT("BlackItalic"));
-	Art.Label(FString::Printf(TEXT("%d / %d"),Discovered,Network.Edges.Num()),Origin+V(241,18)*S,11,Mint,1.);
 	Art.Label(TEXT("N"),Origin+V(262,18)*S,10,White,.5,TEXT("BlackItalic"));
 }

@@ -4,7 +4,7 @@
 
 ## First ride
 
-Release Back by itself or press M. From Pause choose Map. The motorcycle is the white arrow with a mint edge. Dark pins are destinations. Use X for the county, then cycle with RB until you see Fire Tower. Press A to request **Ride from here**. The default is Cancel. Press right and press A again. Release the controls after the fade. Start the engine if needed. The bike faces out from a marked bay. Recovery returns here until the safe pose advances.
+During a ride, tap Back by itself or press M to open the full map. The controller waits for you to release Back. Closing the map returns directly to the ride. Resume riding before opening the map from a paused session. The motorcycle is the white arrow with a mint edge. Dark pins are destinations. Use X for the county, then cycle with RB until you see Fire Tower. Press A to request **Ride from here**. The default is Cancel. Press right and press A again. Release the controls after the fade. Start the engine if needed. The bike faces out from a marked bay. Recovery returns here until the safe pose advances.
 
 | Task | Xbox | Desktop |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Release Back by itself or press M. From Pause choose Map. The motorcycle is the 
 | Reduce motion for this session | Right stick click on map | F6 on map |
 | Inspect imagery without overlays | — | O |
 
-The map uses real time while the riding simulation is paused. Back+B and K retain emergency priority. Normal travel eases in and fades over 340 ms before handing the request to the bike. Reduced motion removes the camera easing and shortens that fade to 120 ms. Throttle, manual engine control, handling and lights stay with the riding systems. Release the controls before resuming. Traffic and routing are absent. The store has the same actions as every other destination.
+The map uses real time while the riding simulation is paused. Hold Back first and tap physical X to start or rearm during a ride. Hold Back first and tap physical B to stop the engine. Either release order keeps the map closed and preserves the view and gear. The stop combination and K retain emergency priority while the map is open. Normal travel eases in and fades over 340 ms before handing the request to the bike. Reduced motion removes the camera easing and shortens that fade to 120 ms. Throttle, manual engine control, handling and lights stay with the riding systems. Release the controls before resuming. Traffic and routing are absent. The store has the same actions as every other destination.
 
 ## From county geometry to the map
 
@@ -26,7 +26,7 @@ The offline survey captures terrain height and cover every 3 m, projected triang
 
 The square spans 12,288 m centered at the origin. The 1,536 px overview is a fallback. Higher levels use 768 px cores and two guard pixels per side. At 4, 2 and 1 m/px all tiles are available. At 0.5 and 0.25 m/px the pyramid covers road corridors, including parking. Remote areas retain the last detailed parent. No extra scene camera runs while riding.
 
-The riding inset keeps the county title, discovery count, north marker, pins and rider over the imagery. The frame fits the map without a destination or shortcuts footer. In Flint County, F3 adds the left instruments and clutch panel and places road telemetry below the map. The full atlas controls are unchanged.
+The riding inset keeps the county title, north marker, pins and rider over the imagery. Both views highlight the current road in mint. Other roads share one color regardless of ride history. The frame fits the map without a destination or shortcuts footer. In Flint County, F3 adds the left instruments and clutch panel and places road telemetry below the map. The full atlas controls are unchanged.
 
 The 770 m riding inset uses the complete 2 m/px grid up to 385 display pixels wide, then the 1 m/px grid. At 1080p it samples 385 source pixels across 336 display pixels. Request visible tiles before a 128 m margin in every direction. Roads and icons retain the same projection. After a jump, the overview can show briefly while the local tiles load. Verify at least one source pixel per display pixel in the settled starting and arrival views at 900p and 1080p.
 
@@ -51,11 +51,11 @@ For a fresh full bake run `.\Tools\BakeCountyAtlas.ps1` without switches. The fi
 
 [CountyDestinations.cpp](../Source/MotorcycleSimulator/CountyDestinations.cpp) assigns a stable ID to each bay. The order is Valley Store (AB), Fire Tower (JD), Canoe Landing (KL), Old Mill (LA), Milltown (WH) and Lookout Dam (SJ). Resolve from the frontage frame and stripe spacing. Validate the apron, grade, wheel supports, motorcycle corners and a blocking sweep all the way out. If the bay fails, stay on the map with the old pose intact. No lane fallback.
 
-The map supplies an ID. The pawn owns recovery, engine state, kill priority, pending jumps, camera and reset count. Travel starts stationary in neutral and never awards visit credit. Leave the lot and ride at least 25 m on a road to earn discovery. Continue to use Saved/County/Visited-v1.txt.
+The map supplies an ID. The pawn owns recovery, engine state, kill priority, pending jumps, camera and reset count. The bike arrives stationary in neutral. The next safe recovery position still requires eligible motion, wheel contact and a clear lane.
 
 A rejected departure discards pan, zoom and drag state before returning control to the map. The ride release gate includes held mapped buttons on entry to Map or Pause. Reconnection observes the initial poll without dispatching its presses. Loss of focus clears navigation while preserving unreleased ride controls. Kill and explicit ignition rearm still take priority.
 
-Discovery merges prior disk credit with the live set. Windows writes a temporary sibling and replaces the existing file only after a successful write. Failure leaves the snapshot pending. A ride tick retries after one second, including when parked. Further credits coalesce. There is one last attempt on map destruction. A persistent storage failure or forced shutdown can still lose unsaved progress.
+The atlas and minimap no longer track road discovery. The simulator leaves any existing `Saved/County/Visited-v1.txt` untouched. Keep that file ignored and private.
 
 ## Quality probes
 
@@ -74,6 +74,8 @@ The quick pilot covers seven trips and one short climb. The full soak alternates
 
 ## Regression
 
-Run VerifyAtlas at 1600 × 900 and with -HD for 1920 × 1080. Add -Windows with the packaged Windows directory to repeat offline. Inspect Overview, Medium and MediumRaw, Bridge, Lot and Raw, Card, Confirm, Arrival, Ride and Minimap. Inspect roads over water, parking stripes and roofs, tree lines and seams. Check the rider and active pin remain distinct. First HUD observation measures until the next tick with drawn pins, with the riding overview already requested. It excludes full-resolution convergence and display latency.
+Run `Tools/VerifyAtlas.ps1` at the default 1600 × 900, with `-HD` for 1920 × 1080, and with `-Width 1280 -Height 720` and `-Width 2560 -Height 1080`. Add `-Windows` with the packaged Windows directory to repeat offline. Inspect Overview, Medium and MediumRaw, Bridge, Lot and Raw, Card, Confirm, Departure, Rejected, Arrival, Ride and Minimap. Inspect roads over water, parking stripes and roofs, tree lines and seams. Check the rider and active pin remain distinct. First HUD observation measures until the next tick with drawn pins, with the riding overview already requested. It excludes full-resolution convergence and display latency.
 
-The rendered test drives controller events, mouse and keyboard through the player experience. The separate -Travel test uses a disposable user directory, a fixed clock, six powered exits and a second process to check discovery. Full also runs network, input, experience and performance checks. Keep a physical controller pass separate, especially remaps, held triggers, reconnect, hints and transitions. See [Windows playtest](WINDOWS_DEMO.md#controller-playtest).
+The rendered test drives controller events, mouse and keyboard through the player experience. It exercises pause and direct map access separately, both release orders of both fixed ride combinations, occupied parking and retry. Check the image dimensions and look for gameplay showing through at the edges on ultrawide.
+
+The separate `-Travel` test runs two full fixed-clock rides with a unique user directory under `Saved/Automation/Travel22`. Each ride covers 13 arrivals, six powered exits and a lane recovery followed by at least 28 m of riding. The fresh profile must produce zero visit files. Before the second launch the script creates two disposable legacy fixtures, one in the normal location and one in the previous automation location. Both hashes and modification times must remain unchanged. Full also runs network, input, experience and performance checks. Keep a physical controller pass separate, especially remaps, held triggers, reconnect, hints and transitions. See [Windows playtest](WINDOWS_DEMO.md#controller-playtest).

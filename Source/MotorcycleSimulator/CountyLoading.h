@@ -5,6 +5,10 @@
 // Only rectangles and type, so no world, scene textures or streamed assets are needed.
 namespace CountyLoading
 {
+	inline constexpr TCHAR Wordmark[]=TEXT("F L I N T   C O U N T Y");
+	inline constexpr TCHAR Status[]=TEXT("L O A D I N G");
+	inline constexpr int32 WordmarkSize=26, StatusSize=12;
+
 	template<class TBox,class TLabel>
 	void Paint(float W,float H,TBox Box,TLabel Label)
 	{
@@ -30,10 +34,10 @@ namespace CountyLoading
 				Box(I*Step,Z,Step+1,H-Z,FMath::Lerp(FLinearColor(.034f,.119f,.149f),Base,Layer/3.f));
 			}
 		}
-		Label(TEXT("F L I N T   C O U N T Y"),X-188*S,Y+166*S,26*S,FLinearColor::White);
-		Label(TEXT("LOADING  /  NORTH ALABAMA"),X-106*S,Y+277*S,11*S,Mint);
+		Label(Wordmark,X,Y+166*S,WordmarkSize*S,FLinearColor::White);
+		Label(Status,X,Y+256*S,StatusSize*S,Mint);
 		const float Offset=FMath::Sin(FPlatformTime::Seconds()*2.6)*117.f;
-		Box(X-144*S,Y+247*S,288*S,2*S,FLinearColor(.023f,.09f,.11f));
-		Box(X+(Offset-27)*S,Y+246*S,54*S,4*S,Mint);
+		Box(X-144*S,Y+235*S,288*S,2*S,FLinearColor(.023f,.09f,.11f));
+		Box(X+(Offset-27)*S,Y+234*S,54*S,4*S,Mint);
 	}
 }

@@ -734,7 +734,6 @@ void ARiderController::TickControls()
 	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty())
 	{
 		if (!Atlas) Atlas = MakeShared<FCountyMap>();
-		if (!bPlayerMenu) Atlas->Track(*Bike);
 	}
 	if (bAutoOpen && !bPlayerMenu && Rig && !IsTuningOpen() && !IsGraphicsOpen())
 	{

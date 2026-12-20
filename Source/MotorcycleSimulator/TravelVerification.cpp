@@ -2,10 +2,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
 #include "CountyDestinations.h"
-#include "CountyMap.h"
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
-#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
 
@@ -15,11 +14,11 @@ namespace TravelVerification
 	// a different origin. Finish with a stall and an immediate same-lot trip.
 	constexpr int32 Visits[]={1,2,0,3,4,5, 0,5,2,4,1,3, 3};
 	enum class EStage : uint8 { Begin, Arrived, Held, Arm, Ready, Recover, Start, Clutch, Shift,
-		Roll, Exit, Lane, Discover, Stall };
+		Roll, Exit, Lane, LaneRun, Stall };
 
 	struct FRun
 	{
-		int32 Visit=0, ExpectedResets=0, Credit=0, Exits=0, Arrivals=0;
+		int32 Visit=0, ExpectedResets=0, Exits=0, Arrivals=0;
 		EStage Stage=EStage::Begin;
 		double Time=0., EntryD=0.;
 		bool bDone=false, bLane=false;
@@ -33,8 +32,8 @@ namespace TravelVerification
 			}
 			else
 			{
-				UE_LOG(LogTemp,Display,TEXT("TravelTest PASSED visits=%d exits=%d resets=%d visited=%d"),
-					Arrivals,Exits,ExpectedResets,Credit);
+				UE_LOG(LogTemp,Display,TEXT("TravelTest PASSED visits=%d exits=%d resets=%d"),
+					Arrivals,Exits,ExpectedResets);
 			}
 			FPlatformMisc::RequestExitWithStatus(false,Error ? 1 : 0);
 		}
@@ -55,19 +54,6 @@ namespace TravelVerification
 			const auto& Pos=Bike->CountyPosition();
 			const auto& Site=Sites[Visits[Visit]];
 			const auto& Map=FCounty::Get();
-			const int32 Count=PC->GetCountyMap()->Count();
-			if (Stage==EStage::Begin && FParse::Param(FCommandLine::Get(),TEXT("TravelReload")))
-			{
-				TArray<FString> Lines;
-				const FString File=FPaths::ProjectSavedDir()/TEXT("Automation/County/TravelTest/Visited-v1.txt");
-				if (!FFileHelper::LoadFileToStringArray(Lines,*File) || Lines.Num()!=1 ||
-					Lines[0]!=Site.EdgeId || Count!=1 || Engine.bRunning || Pos.bLot)
-					return Finish(TEXT("relaunch discovery mismatch"));
-				Credit=Count;
-				UE_LOG(LogTemp,Display,TEXT("TravelTest relaunched with one discovery %s"),*Lines[0]);
-				return Finish();
-			}
-			if (Stage!=EStage::Discover && Count!=Credit) return Finish(TEXT("unexpected discovery"));
 			if (Bike->OffRoute() || Ride.IsBlocked() || Ride.IsFallen()) return Finish(TEXT("invalid riding state"));
 			auto Key=[&](FKey K,bool Down)
 			{
@@ -101,7 +87,8 @@ namespace TravelVerification
 			switch (Stage)
 			{
 			case EStage::Begin:
-				if (Engine.bRunning || Count || PC->IsAwaitingNeutral()) return Finish(TEXT("fresh parked profile"));
+				UE_LOG(LogTemp,Display,TEXT("TravelTest profile=%s"),*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()));
+				if (Engine.bRunning || Pos.bLot || PC->IsAwaitingNeutral()) return Finish(TEXT("fresh parked profile"));
 				ExpectedResets=Bike->GetResetCount();
 				// Supersede a stale debug jump, exit the external camera and
 				// keep throttle and brake held across the first reset.
@@ -119,10 +106,10 @@ namespace TravelVerification
 						PC->IsAwaitingNeutral(),Engine.Rpm,Engine.bKilled);
 					return Finish(TEXT("parked pose, release gate or engine state"));
 				}
-				UE_LOG(LogTemp,Display,TEXT("TravelTest arrival=%d id=%s running=%d killed=%d resets=%d visited=%d"),
-					Visit+1,*Site.Id,Engine.bRunning,Engine.bKilled,ExpectedResets,Count);
+				UE_LOG(LogTemp,Display,TEXT("TravelTest arrival=%d id=%s running=%d killed=%d resets=%d"),
+					Visit+1,*Site.Id,Engine.bRunning,Engine.bKilled,ExpectedResets);
 				if (bLast)
-					return Finish(Exits==6 && Count==1 && FCountyMap().Count()==1 ? nullptr : TEXT("disk discovery"));
+					return Finish(Exits==6 && Arrivals==UE_ARRAY_COUNT(Visits) ? nullptr : TEXT("travel coverage"));
 				if (Visit>=6 && !bStallHere) return Queue(Visit+1);
 				Next(EStage::Held);
 				break;
@@ -182,7 +169,7 @@ namespace TravelVerification
 			case EStage::Roll:
 				if (Time<1.6) break;
 				Key(EKeys::T,false); Key(EKeys::W,true);
-				Next(bLane ? EStage::Discover : EStage::Exit);
+				Next(bLane ? EStage::LaneRun : EStage::Exit);
 				break;
 			case EStage::Exit:
 				if (Pos.bLot || Pos.Offset>4.) break;
@@ -205,13 +192,13 @@ namespace TravelVerification
 				bLane=true;
 				Next(EStage::Ready);
 				break;
-			case EStage::Discover:
-				if (Count==0) break;
-				if (Count!=1 || FMath::Abs(Pos.D-EntryD)<25. || FCountyMap().Count()!=1)
-					return Finish(TEXT("25 m discovery or reload"));
-				UE_LOG(LogTemp,Display,TEXT("TravelTest discovery actualM=%.2f reload=%d"),FMath::Abs(Pos.D-EntryD),Count);
+			case EStage::LaneRun:
+				if (!Pos.bValid || Pos.bLot || Pos.Edge!=Site.Edge || !Engine.bRunning)
+					return Finish(TEXT("invalid lane after recovery"));
+				if (FMath::Abs(Pos.D-EntryD)<28.) break;
+				UE_LOG(LogTemp,Display,TEXT("TravelTest lane actualM=%.2f"),FMath::Abs(Pos.D-EntryD));
 				Key(EKeys::W,false);
-				bLane=false; Credit=1;
+				bLane=false;
 				Tap(EKeys::K); // kill queued before the jump, consumed during reset
 				Queue(Visit+1);
 				break;

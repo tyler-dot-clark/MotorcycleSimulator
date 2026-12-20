@@ -50,7 +50,11 @@ bool FCountyProjection::Clip(FVector2D& A,FVector2D& B) const
 double FCountyMap::FitScale() const
 {
 	const auto Span=Bounds.GetSize();
-	return FMath::Min(.88*View.Size.X/FMath::Max(1.,Span.X),.76*View.Size.Y/FMath::Max(1.,Span.Y));
+	const double VerticalFit=View.Size.Y/FMath::Max(1.,Span.Y);
+	const double Framed=FMath::Min(.88*View.Size.X/FMath::Max(1.,Span.X),.76*VerticalFit);
+	// At 21:9 use some of the vertical breathing room to fill the frame.
+	// On even wider screens preserve the whole road network.
+	return FMath::Max(Framed,FMath::Min(View.Size.X/12288.,.87*VerticalFit));
 }
 
 double FCountyMap::MaxScale() const

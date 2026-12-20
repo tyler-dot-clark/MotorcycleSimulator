@@ -26,7 +26,7 @@ struct FAtlasVerification
 	using V=FVector2D;
 	int32 Phase=0,Checks=0,Resets=0;
 	uint64 Steps=0;
-	uint32 BeforeCue=0,Arrivals=0,Departures=0,Rejections=0;
+	uint32 BeforeCue=0,Arrivals=0,Departures=0,Rejections=0,KillBase=0;
 	float Wait=.05f;
 	double ColdAt=0.,TimingAt=0.,BeforeScale=0.;
 	TArray<double> Samples;
@@ -169,13 +169,15 @@ struct FAtlasVerification
 			FScreenshotRequest::RequestScreenshot(Name,true,true);
 		};
 		auto Frozen=[&](){ return Ride.Clock.Total.Executed==Steps && Bike->GetActorTransform().Equals(Original,.1) &&
-			Bike->GetResetCount()==Resets && !Atlas.Count() && !Bike->Laps(); };
+			Bike->GetResetCount()==Resets && !Bike->Laps(); };
 		auto Pin=[&](int32 Index)
 		{
 			return Atlas.Pins.IsValidIndex(Index) && Atlas.Pins[Index].X>=0. && Atlas.Pick(Atlas.Pins[Index])==Index;
 		};
 		auto Move=[&](V Location){ Check(Point(*PC,Location),TEXT("test viewport pointer")); };
 		const V Center=View.Size*.5;
+		const double Scale=FMath::Min(View.Size.X/1600.,View.Size.Y/900.);
+		const V WheelPoint=Center+V(95.,-60.)*Scale;
 		Wait=.12f;
 		switch (Phase)
 		{
@@ -275,7 +277,7 @@ struct FAtlasVerification
 		case 10:
 			Tap(EKeys::G);
 			Check(Atlas.Selected==INDEX_NONE && Atlas.bOverlay,TEXT("retired G"));
-			Move(Center+V(48.,93.));
+			Move(Center+V(48.,93.)*Scale);
 			Tap(Mouse);
 			Check(Atlas.Selected==INDEX_NONE,TEXT("empty click"));
 			Move(Atlas.Pins[0]); Press(Mouse);
@@ -297,30 +299,31 @@ struct FAtlasVerification
 			Check(!Atlas.bConfirm && Atlas.Selected==0 && Frozen(),TEXT("pointer cancellation"));
 			Tap(EKeys::Escape);
 			Cue(Sound::Cancel);
-			Move(Center+V(95.,-60.));
-			Anchor=View.Unproject(Center+V(95.,-60.));
+			Move(WheelPoint);
+			Anchor=View.Unproject(WheelPoint);
 			BeforeScale=View.Scale;
 			Tap(EKeys::MouseScrollUp);
 			Wait=.65f;
 			break;
 		case 13:
-			Check(View.Scale>BeforeScale && (View.Project(Anchor)-(Center+V(95.,-60.))).Size()<4.,TEXT("pointer anchored zoom"));
+			Check(View.Scale>BeforeScale && (View.Project(Anchor)-WheelPoint).Size()<4.,TEXT("pointer anchored zoom"));
 			Move(Center); Press(Mouse);
 			Before=View.Center;
-			Move(Center+V(72.,20.)); Release(Mouse);
-			Check(View.Center.X<Before.X-40./View.Scale && Atlas.Selected==INDEX_NONE,TEXT("mouse drag pan"));
+			Move(Center+V(72.,20.)*Scale); Release(Mouse);
+			Check(View.Center.X<Before.X-40.*Scale/View.Scale && Atlas.Selected==INDEX_NONE,TEXT("mouse drag pan"));
 			Tap(EKeys::MouseScrollDown);
 			Quiet();
 			Tap(EKeys::F6);
 			Cue(Sound::Step);
 			Check(Atlas.bReduced,TEXT("reduced motion"));
+			// At county fit on ultrawide there is no horizontal pan margin.
+			BeforeScale=View.Scale;
+			Tap(EKeys::Equals);
+			Check(View.Scale>BeforeScale,TEXT("keyboard zoom in"));
 			Before=View.Center;
 			Tap(EKeys::Left); Tap(EKeys::Up);
 			Check(View.Center.X<Before.X && View.Center.Y<Before.Y,TEXT("arrow pan"));
 			Tap(EKeys::Right); Tap(EKeys::Down);
-			BeforeScale=View.Scale;
-			Tap(EKeys::Equals);
-			Check(View.Scale>BeforeScale,TEXT("keyboard zoom in"));
 			Tap(EKeys::Hyphen);
 			Quiet();
 			Check(FMath::IsNearlyEqual(View.Scale,BeforeScale,.001),TEXT("keyboard zoom out"));
@@ -404,7 +407,8 @@ struct FAtlasVerification
 			Axis(LX,1.f);
 			Before=View.Center;
 			TimingAt=Now;
-			Wait=2.3f;
+			// Stick pan speed scales with viewport height. Cover a full width even on ultrawide.
+			Wait=FMath::Max(2.3f,float(View.Size.X/View.Size.Y/.94+.35));
 			break;
 		}
 		case 22:
@@ -416,24 +420,30 @@ struct FAtlasVerification
 			BeforeCue=E.CueSerial;
 			Tap(EKeys::M);
 			Cue(Sound::MapClose);
-			Check(!E.IsOpen(),TEXT("map returns to ride"));
+			Check(!E.IsOpen() && E.WorldAudible(),TEXT("map returns to ride"));
 			Tap(Start); Cue(Sound::PauseIn);
+			Check(E.Screen==Screen::Pause && E.Menu.SelectedId()==FName(TEXT("Resume")) &&
+				!E.WorldAudible() && Frozen(),TEXT("pause opens on resume and hides world audio"));
 			Tap(Left); Quiet();
-			Tap(Down); Cue(Sound::Step);
-			Tap(A); Cue(Sound::MapOpen);
-			Check(PC->IsMapOpen(),TEXT("pause map"));
-			Tap(B);
-			Cue(Sound::MapClose);
-			Check(!E.WorldAudible(),TEXT("pause stays hidden after atlas"));
-			Check(E.Screen==Screen::Pause && E.Menu.GetSelection()==1,TEXT("return to map row"));
+			Tap(EKeys::M); Quiet();
+			Phase=41;
+			Wait=.24f;
+			return;
+		case 41:
+			Check(E.Screen==Screen::Pause && !E.WorldAudible() && Frozen(),TEXT("M leaves pause frozen"));
 			Tap(B);
 			Cue(Sound::Resume);
-			Tap(EKeys::M);
+			Check(!E.IsOpen() && E.WorldAudible() && Frozen(),TEXT("pause closes independently of atlas"));
+			Press(EKeys::M);
 			Cue(Sound::MapOpen);
+			Check(PC->IsMapOpen() && !E.WorldAudible() && Frozen(),TEXT("M directly opens atlas"));
+			Release(EKeys::M); Quiet();
 			PC->bReplayPadAxes=true;
 			Press(EKeys::W); Axis(RT,.95f); Axis(LT,.85f);
 			Tap(EKeys::M);
-			break;
+			Cue(Sound::MapClose);
+			Phase=23;
+			return;
 		case 23:
 			Check(!E.IsOpen() && !C.Throttle && !C.FrontBrake && PC->IsAwaitingNeutral(),TEXT("zoom and throttle held on exit"));
 			Axis(RT,0); Axis(LT,0);
@@ -487,15 +497,23 @@ struct FAtlasVerification
 			break;
 		case 29:
 			BeforeCue=E.CueSerial;
+			KillBase=PC->Events.Delivered[3];
 			Press(Back); Press(B); Release(B); Release(Back);
 			break;
 		case 30:
-			Check(Atlas.bConfirm && Ride.Shaft().bKilled && PC->Events.Delivered[3]==1 && Frozen(),TEXT("Back+B priority while confirming"));
+			Check(Atlas.bConfirm && Ride.Shaft().bKilled && PC->Events.Delivered[3]==KillBase+1 && Frozen(),TEXT("Back+B priority while confirming"));
+			Press(Back); Press(B); Release(Back); Release(B);
+			Phase=40;
+			return;
+		case 40:
+			Check(Atlas.bConfirm && PC->Events.Delivered[3]==KillBase+2 && !PC->Events.Held() && Frozen(),
+				TEXT("Back released before B while confirming"));
 			Tap(EKeys::K);
-			break;
+			Phase=31;
+			return;
 		case 31:
 			Quiet();
-			Check(Atlas.bConfirm && PC->Events.Delivered[3]==2 && Frozen(),TEXT("keyboard kill priority"));
+			Check(Atlas.bConfirm && PC->Events.Delivered[3]==KillBase+3 && Frozen(),TEXT("keyboard kill priority"));
 			Tap(B); Tap(B);
 			Check(PC->IsMapOpen() && Atlas.Selected==INDEX_NONE,TEXT("dismiss modal then card"));
 			Tap(RB); Tap(RB); Tap(A);
@@ -529,7 +547,7 @@ struct FAtlasVerification
 			UE_LOG(LogTemp,Display,TEXT("AtlasTest arrival id=%s error_m=%.4f gate=%d"),*Places[1].Id,Error,PC->IsAwaitingNeutral());
 			Check(!E.IsOpen() && !Bike->HasPendingTravel() && Bike->GetResetCount()==Resets+1 && Error<.03 &&
 				Pos.bLot && Pos.Edge==Places[1].Edge && !Ride.GetSpeedKmh() && !Ride.Shaft().bRunning &&
-				!Ride.Shaft().Gear && !Atlas.Count() && !Bike->Laps() && !C.Throttle,TEXT("travel from map"));
+				!Ride.Shaft().Gear && !Bike->Laps() && !C.Throttle,TEXT("travel from map"));
 			Shot(TEXT("Atlas22Arrival"));
 			Check(!C.Clutch && !C.RearBrake && E.WaitingForMapRelease(),TEXT("held gamepad across travel"));
 			Release(A); Release(LB);

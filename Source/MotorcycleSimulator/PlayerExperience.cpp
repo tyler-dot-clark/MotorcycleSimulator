@@ -111,12 +111,10 @@ void FPlayerExperience::Open(EScreen Next)
 		CountyGraphics::PreviewLight(OldLight);
 		PC->ResetRideButtons();
 		Bike->Park(false);
-		Hint=bIntro ? 0.f : 7.f;
-		bIntro=true;
 		Transition=.38f;
 	}
 	else Transition=0.f;
-	if (Next==EScreen::Pause && Previous!=EScreen::Map) Menu.Reset();
+	if (Next==EScreen::Pause && Previous!=EScreen::Pause) Menu.Reset(*PC);
 	const bool bMenu=Next==EScreen::Pause || Next==EScreen::Map;
 	PC->SetShowMouseCursor(bMenu && !bPad);
 	if (bMenu)
@@ -156,7 +154,6 @@ void FPlayerExperience::Disconnected()
 	LostFocus();
 	if (IsTitle() || !bEnabled || PC->IsTuningOpen() || PC->IsGraphicsOpen() || PC->IsBenchOpen()) return;
 	bLost=true;
-	Menu.Reset();
 	Open(EScreen::Pause);
 	UsingPad(false);
 }
@@ -177,8 +174,7 @@ void FPlayerExperience::LostFocus()
 
 void FPlayerExperience::OpenMap()
 {
-	if (!PC->GetCountyMap() || (Screen!=EScreen::Ride && Screen!=EScreen::Pause)) return;
-	bFromMenu=Screen==EScreen::Pause;
+	if (!PC->GetCountyMap() || Screen!=EScreen::Ride) return;
 	Open(EScreen::Map);
 	PC->GetCountyMap()->Begin(*PC,bPad);
 }
@@ -212,16 +208,19 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 {
 	if (Screen!=EScreen::Pause || bExit) return;
 	const auto Before=Settings;
-	const auto Page=Menu.Page;
+	const auto Page=Menu.Active.Page;
 	const auto Prompt=Menu.Prompt;
-	const int32 Row=Menu.Selected;
-	const bool Confirm=Menu.bConfirm,Binding=Menu.bBinding;
-	const auto Display=CountyGraphics::Current();
+	const FName Row=Menu.SelectedId();
+	const int32 Confirm=Menu.Answer;
+	const bool Binding=Menu.bBinding,Editing=Menu.IsEditing();
+	const auto Display=Menu.Draft;
 	const auto Mix=FAudioV2Settings::Get();
-	const auto Tuning=Page==FRideMenu::EPage::Bike ? PC->GetTuning() : nullptr;
+	const auto Tuning=Page==FRideMenu::EPage::Fields ? PC->GetTuning() : nullptr;
 	const auto Values=Tuning ? Tuning->Current().Values : TMap<FString,float>();
 	const bool bPreviewing=Menu.PreviewRow()!=INDEX_NONE;
 	const ERideChoice Choice=Menu.Key(*PC,Key);
+	if (Page!=Menu.Active.Page || Prompt!=Menu.Prompt || Editing!=Menu.IsEditing() || Binding!=Menu.bBinding)
+		Repeat=EKeys::Invalid;
 	if (Settings!=Before) { bDirty=true; SaveIn=.25f; }
 	// A held direction may adjust values, but only the initial press sounds.
 	// Screen changes (including opening Map) play once in Open().
@@ -229,22 +228,21 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 	{
 		using C=FlintAtlasCues::ECue;
 		if (!Menu.Error.IsEmpty()) Play(C::Reject);
-		else if (Menu.Page!=Page || Menu.Prompt!=Prompt || Binding!=Menu.bBinding)
+		else if (Menu.Active.Page!=Page || Menu.Prompt!=Prompt || Binding!=Menu.bBinding)
 		{
-			const bool Back=Key==EKeys::Escape || (Page!=Menu.Page && Menu.Selected!=0) ||
+			const bool Back=Key==EKeys::Escape || (Page!=Menu.Active.Page && Menu.Active.Page==FRideMenu::EPage::Main) ||
 				(Prompt!=FRideMenu::EPrompt::None && !Confirm && Settings==Before && Mix==FAudioV2Settings::Get()) ||
 				(Binding && Menu.Prompt==FRideMenu::EPrompt::None);
 			Play(Back ? C::Cancel : C::Choose);
 		}
-		else if (Row!=Menu.Selected || Confirm!=Menu.bConfirm || Settings!=Before ||
-			Display!=CountyGraphics::Current() || Mix!=FAudioV2Settings::Get() ||
+		else if (Row!=Menu.SelectedId() || Confirm!=Menu.Answer || Settings!=Before ||
+			Display!=Menu.Draft || Mix!=FAudioV2Settings::Get() ||
 			(Tuning && !Values.OrderIndependentCompareEqual(Tuning->Current().Values))) Play(C::Step);
 	}
 	switch (Choice)
 	{
 	case ERideChoice::Recover: CastChecked<AMotorcyclePawn>(PC->GetPawn())->RequestRecovery(); Open(EScreen::Ride); break;
 	case ERideChoice::Home: CastChecked<AMotorcyclePawn>(PC->GetPawn())->RequestStation(true); Open(EScreen::Ride); break;
-	case ERideChoice::Map: OpenMap(); break;
 	case ERideChoice::Resume: Open(EScreen::Ride); break;
 	case ERideChoice::Title: Open(EScreen::Title); break;
 	case ERideChoice::Exit: Save(); bExit=true; FPlatformMisc::RequestExit(false); break;
@@ -296,14 +294,14 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		if (IsOpen() && !IsTitle())
 		{
 			if (Screen==EScreen::Map) PC->GetCountyMap()->Input(*PC,Event);
-			if (K==EKeys::K || (bChord && K==EKeys::Gamepad_FaceButton_Right)) PC->Events.Buttons(0,FPlatformTime::Seconds());
+			if (K==EKeys::K || K==EKeys::Gamepad_FaceButton_Right) PC->Events.Buttons(0,FPlatformTime::Seconds());
 			if (K==EKeys::Gamepad_Special_Left)
 			{
 				if (bBack && !bChord && Screen==EScreen::Map)
 				{
 					auto& Atlas=*PC->GetCountyMap();
 					const bool Confirm=Atlas.bConfirm;
-					if (Atlas.Back(true)) Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
+					if (Atlas.Back(true)) Open(EScreen::Ride);
 					else if (Confirm && !Atlas.bConfirm) Play(FlintAtlasCues::ECue::Cancel);
 				}
 				bBack=bChord=false;
@@ -324,7 +322,6 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		if (K!=EKeys::Escape && K!=EKeys::Gamepad_Special_Right)
 		{
 			if (Held.Contains(K)) return true;
-			if (K==EKeys::H || K==EKeys::I || K==EKeys::Gamepad_FaceButton_Left) Hint=0.f;
 			return false;
 		}
 		Held.Add(K);
@@ -332,7 +329,8 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		return true;
 	}
 	if (K==EKeys::Gamepad_Special_Left) { bBack=true; return true; }
-	if (K==EKeys::K || (bBack && K==EKeys::Gamepad_FaceButton_Right))
+	if (bBack && K==EKeys::Gamepad_FaceButton_Left) { bChord=true; return true; }
+	if ((K==EKeys::K && !(Screen==EScreen::Pause && Menu.IsEditing())) || (bBack && K==EKeys::Gamepad_FaceButton_Right))
 	{
 		bChord|=bBack;
 		PC->Events.Buttons(8,FPlatformTime::Seconds());
@@ -341,11 +339,10 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 	if (Screen==EScreen::Map)
 	{
 		if (bBack) { bChord=true; return true; }
-		if (PC->GetCountyMap()->Input(*PC,Event)) Open(bFromMenu ? EScreen::Pause : EScreen::Ride);
+		if (PC->GetCountyMap()->Input(*PC,Event)) Open(EScreen::Ride);
 		return true;
 	}
-	if (K==EKeys::Gamepad_Special_Right && !Menu.IsBinding()) { Open(EScreen::Ride); return true; }
-	const FKey Normal=MenuKey(K);
+	const FKey Normal=Menu.IsEditing() && !K.IsGamepadKey() && K!=EKeys::RightMouseButton ? K : MenuKey(K);
 	if (Menu.IsBinding()) Navigate(K);
 	else if (Normal==EKeys::Left || Normal==EKeys::Right || Normal==EKeys::Up || Normal==EKeys::Down)
 	{
@@ -353,8 +350,8 @@ bool FPlayerExperience::Input(const FInputKeyEventArgs& Event)
 		Delay=.38f;
 		Navigate(Normal);
 	}
-	else if (Normal==EKeys::Enter || Normal==EKeys::Escape || K==EKeys::LeftMouseButton ||
-		K==EKeys::MouseScrollUp || K==EKeys::MouseScrollDown) Navigate(Normal);
+	else if (Menu.IsEditing() && K==EKeys::Gamepad_FaceButton_Bottom) Navigate(K);
+	else Navigate(Normal);
 	return true;
 }
 
@@ -391,7 +388,6 @@ void FPlayerExperience::Tick(float Dt)
 	if (IsTitle()) Title(*Bike,Dt);
 	UpdateCues();
 	UpdateMenuMusic();
-	if (!IsOpen()) Hint=FMath::Max(0.f,Hint-Dt);
 	if (!FApp::IsUnattended() && !FApp::HasFocus())
 	{
 		if (Repeat.IsValid() || bBack || !Held.IsEmpty() || Screen==EScreen::Map || Menu.PreviewRow()!=INDEX_NONE) LostFocus();
@@ -405,15 +401,15 @@ void FPlayerExperience::Tick(float Dt)
 			const auto& Destination=CountyDestinations()[Atlas->Selected];
 			Arrival=Destination.Name+TEXT("   /   ")+Destination.Road;
 			ArrivalSeconds=3.4f;
-			Hint=0.f;
 			bAwaitingArrival=true;
 			Open(EScreen::Ride);
 			Transition=.38f;
 		}
 	}
+	if (Screen==EScreen::Pause) Menu.Tick();
 	if (Screen==EScreen::Pause && Repeat.IsValid() && (Delay-=Dt)<=0.f)
 	{
-		if (!Menu.IsBinding()) Navigate(Repeat,true);
+		if (!Menu.IsBinding() && !Menu.IsConfirming()) Navigate(Repeat,true);
 		Delay=.12f;
 	}
 }

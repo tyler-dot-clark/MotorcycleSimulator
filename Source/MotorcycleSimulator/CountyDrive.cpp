@@ -1,7 +1,6 @@
 #include "County.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
-#include "CountyMap.h"
 #include "MotorcyclePawn.h"
 
 namespace CountyDrive
@@ -84,7 +83,7 @@ namespace CountyDrive
 			}
 		}
 
-		bool Drive(AMotorcyclePawn& Bike, FCountyMap& Atlas, int32 Rate)
+		bool Drive(AMotorcyclePawn& Bike, int32 Rate)
 		{
 			auto& Ride=Bike.TestRide();
 			const float Dt=1.f/Rate;
@@ -127,7 +126,6 @@ namespace CountyDrive
 				Seconds+=Dt;
 				const auto& Now=Ride.CountyPose;
 				Peak=FMath::Max(Peak,Now.Z);
-				Atlas.Track(Bike);
 				if (Now.Edge!=Edges[Road] && Edges.IsValidIndex(Road+1) && Now.Edge==Edges[Road+1]) ++Road;
 				if (Now.Edge!=Edges[Road] || !Now.bValid || Worst>4.7 || Ride.IsBlocked() || Ride.IsFallen() ||
 					!Ride.Wheels().Front.bContact || !Ride.Wheels().Rear.bContact || (Seconds>5. && V<1.) ||
@@ -180,7 +178,7 @@ namespace CountyDrive
 
 	struct FTest
 	{
-		FCountyMap Atlas;
+		TSet<int32> DrivenEdges; // Test coverage of completed junction paths.
 		FPath Soak;
 		int32 Node=0, Count=0;
 		double Worst=0.;
@@ -200,26 +198,26 @@ namespace CountyDrive
 					if (A==B) continue;
 					FPath Turn;
 					Turn.Build({Map.Edges[A].Other(Node),Node,Map.Edges[B].Other(Node)},true);
-					if (!Turn.Drive(Bike,Atlas,Rate) || !Turn.Done())
+					if (!Turn.Drive(Bike,Rate) || !Turn.Done())
 					{
 						UE_LOG(LogTemp,Error,TEXT("CountyTest movement %s > %s"),*Map.Edges[A].Id,*Map.Edges[B].Id);
 						return -1;
 					}
+					for (const int32 Edge:Turn.Edges) DrivenEdges.Add(Edge);
 					++Count;
 					Worst=FMath::Max(Worst,Turn.Worst);
 				}
 				++Node;
 				if (Node<Map.Nodes.Num()) return 0;
-				const int32 Reloaded=FCountyMap().Count();
-				UE_LOG(LogTemp,Display,TEXT("CountyTest ridden turns=%d Hz=%d maxPathErrorM=%.3f visited=%d reloaded=%d"),Count,Rate,Worst,Atlas.Count(),Reloaded);
-				if (Count!=120 || Reloaded!=24 || Atlas.Count()!=24) return -1;
+				UE_LOG(LogTemp,Display,TEXT("CountyTest ridden turns=%d Hz=%d maxPathErrorM=%.3f drivenEdges=%d"),Count,Rate,Worst,DrivenEdges.Num());
+				if (Count!=120 || DrivenEdges.Num()!=24 || DrivenEdges.Num()!=Map.Edges.Num()) return -1;
 				int32 Lots=0;
 				for (int32 I=0;I<Map.Edges.Num();++I)
 				{
 					if (!Map.Edges[I].bLot) continue;
 					FPath Bay;
 					Bay.Turnaround(I);
-					if (!Bay.Drive(Bike,Atlas,Rate) || !Bay.Done() || !Bike.CountyPosition().bLot ||
+					if (!Bay.Drive(Bike,Rate) || !Bay.Done() || !Bike.CountyPosition().bLot ||
 						Bike.CountyPosition().Direction!=-1 || Bike.GetActorForwardVector().Dot(Map.Edges[I].At(44.).T)>-.9) return -1;
 					++Lots;
 				}
@@ -230,7 +228,7 @@ namespace CountyDrive
 					Tour.Add(Map.FindNode(*FString::Chr(C)));
 				Soak.Build(Tour,false);
 			}
-			if (!Soak.Drive(Bike,Atlas,Rate)) return -1;
+			if (!Soak.Drive(Bike,Rate)) return -1;
 			if (!Soak.Done()) return 0;
 			UE_LOG(LogTemp,Display,TEXT("CountyTest tour legs=%d seconds=%.2f metres=%.1f maxPathErrorM=%.3f peakM=%.2f brakingS=%.1f"),
 				Soak.Road+1,Soak.Seconds,Soak.Distance,Soak.Worst,Soak.Peak,Soak.Braking);

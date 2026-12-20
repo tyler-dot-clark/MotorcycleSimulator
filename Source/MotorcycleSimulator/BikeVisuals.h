@@ -32,6 +32,7 @@ public:
 	void ResetTrip() { TripCm=0.; }
 #if WITH_DEV_AUTOMATION_TESTS
 	bool CheckLighting(bool bHigh, int32 Signal, bool bBraking) const;
+	double ScheduledMirrorInterval=0.;
 #endif
 
 protected:

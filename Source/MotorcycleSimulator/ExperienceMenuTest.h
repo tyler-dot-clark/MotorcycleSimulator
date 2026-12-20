@@ -86,6 +86,16 @@ struct FExperienceMenuTest
 		const FKey Down=EKeys::Gamepad_DPad_Down,Up=EKeys::Gamepad_DPad_Up;
 		const FKey Left=EKeys::Gamepad_DPad_Left,Right=EKeys::Gamepad_DPad_Right;
 		const FKey Start=EKeys::Gamepad_Special_Right,Back=EKeys::Gamepad_Special_Left;
+		auto Go=[&](FName Id)
+		{
+			const int32 Target=E.Menu.IndexOf(Id);
+			Check(Target>=0,TEXT("menu target exists"));
+			if(Target<0) return;
+			const int32 Delta=Target-E.Menu.GetSelection();
+			Tap(Delta<0 ? Up : Down,FMath::Abs(Delta));
+			Check(E.Menu.SelectedId()==Id,TEXT("stable focus"));
+		};
+		auto At=[&](FName Id){ return E.Screen==EScreen::Pause && E.Menu.SelectedId()==Id; };
 		const auto T=PC.GetTuning();
 		const auto* Atlas=PC.GetCountyMap();
 		if(!Atlas || !T || !T->Current().Values.Contains(TEXT("BalanceAssist")))
@@ -101,20 +111,20 @@ struct FExperienceMenuTest
 			PausedLocation=Bike.GetActorLocation();
 			BeforeReset=Bike.GetResetCount();
 			Tap(Start);
-			Check(Paused(0) && E.IsPad(),TEXT("Start opens pause with controller prompts"));
+			Check(At("Resume") && E.IsPad(),TEXT("Start opens pause with controller prompts"));
 			break;
 		case 2:
 			Shot(TEXT("Ride21Pause"));
 			break;
 		case 3:
 			Axis(-.3f); Axis(-.58f);
-			Check(Paused(0),TEXT("stick drift ignored"));
+			Check(At("Resume"),TEXT("stick drift ignored"));
 			Axis(-.9f); Axis(-.44f); Axis(-.98f);
-			Check(Paused(1),TEXT("stick must recenter before another press"));
+			Check(At("Recover"),TEXT("stick must recenter before another press"));
 			Axis(0.f); Axis(.87f); Axis(0.f);
-			Check(Paused(0),TEXT("recenter re-arms stick"));
+			Check(At("Resume"),TEXT("recenter re-arms stick"));
 			Push(Down,true);
-			Check(Paused(1),TEXT("D-pad initial step"));
+			Check(At("Recover"),TEXT("D-pad initial step"));
 			Wait=.46f;
 			break;
 		case 4:
@@ -122,18 +132,20 @@ struct FExperienceMenuTest
 			Check(E.Menu.GetSelection()>=2,TEXT("D-pad hold repeats after delay"));
 			Tap(Start);
 			Tap(EKeys::Escape);
-			Check(Paused(0) && !E.IsPad(),TEXT("Escape opens keyboard menu"));
+			Check(At("Resume") && !E.IsPad(),TEXT("Escape opens keyboard menu"));
 			Tap(EKeys::MouseScrollDown);
-			Check(Paused(1),TEXT("mouse wheel down"));
+			Check(At("Recover"),TEXT("mouse wheel down"));
 			Tap(EKeys::MouseScrollUp);
-			Check(Paused(0),TEXT("mouse wheel up"));
+			Check(At("Resume"),TEXT("mouse wheel up"));
 			break;
 		case 5:
 		{
-			const bool bPointer=Click(300,278);
-			if(!bPointer) { Tap(EKeys::Down); Tap(EKeys::Enter); }
+			const bool bPointer=Click(300,226);
+			if(!bPointer) Tap(EKeys::Enter);
+			Check(!E.IsOpen(),TEXT("Resume returns to ride"));
+			Tap(EKeys::M);
 			UE_LOG(LogTemp,Display,TEXT("Ride21 menu mouse hit=%s"),bPointer ? TEXT("exercised") : TEXT("skipped (no uncaptured viewport pointer)"));
-			Check(E.Screen==EScreen::Map,TEXT("open map from pause"));
+			Check(E.Screen==EScreen::Map,TEXT("open map from ride"));
 			Tap(EKeys::G);
 			Check(Atlas->Selected==INDEX_NONE,TEXT("no route shortcut"));
 			Tap(A);
@@ -145,8 +157,8 @@ struct FExperienceMenuTest
 			break;
 		case 7:
 			Tap(Back);
-			Check(Paused(1),TEXT("Back returns to selected menu row"));
-			Tap(B);
+			Check(!E.IsOpen(),TEXT("Back returns directly to ride"));
+			Tap(Start); Tap(B);
 			Check(E.Screen==EScreen::Ride,TEXT("B resumes ride from main"));
 			Push(Back,true);
 			Check(E.Screen==EScreen::Ride,TEXT("Back press waits for release"));
@@ -154,21 +166,22 @@ struct FExperienceMenuTest
 			Check(E.Screen==EScreen::Map,TEXT("Back release opens map"));
 			Tap(B);
 			Check(E.Screen==EScreen::Ride,TEXT("B closes direct map"));
-			Tap(Start); Tap(Down,4); Tap(A);
-			Check(Paused(0),TEXT("motorcycle settings"));
+			Tap(Start); Go("Bike"); Tap(A);
+			Check(At("Drive"),TEXT("motorcycle settings"));
 			break;
 		case 8:
 			Shot(TEXT("Ride21Motorcycle"));
 			break;
 		case 9:
 		{
+			Go("Handling"); Tap(A); Go("BalanceAssist");
 			const float Assist=T->Get(TEXT("BalanceAssist"));
 			const bool bReduce=Assist>.5f;
 			Tap(bReduce ? Left : Right);
 			Check(!FMath::IsNearlyEqual(Assist,T->Get(TEXT("BalanceAssist"))),TEXT("modify balance assist"));
 			Tap(bReduce ? Right : Left);
 			Check(FMath::IsNearlyEqual(Assist,T->Get(TEXT("BalanceAssist"))),TEXT("restore balance assist"));
-			Tap(B); Check(Paused(4),TEXT("return from motorcycle"));
+			Tap(B); Check(At("Handling"),TEXT("category restored")); Tap(B); Check(At("Bike"),TEXT("return from motorcycle"));
 			Tap(Down); Tap(A);
 			break;
 		}
@@ -176,8 +189,8 @@ struct FExperienceMenuTest
 			Shot(TEXT("Ride21Controls"));
 			break;
 		case 11:
-			Tap(Down,8); Tap(A);
-			Check(Paused(0),TEXT("layout entry"));
+			Go("Layout"); Tap(A);
+			Check(At("ShiftUp"),TEXT("layout entry"));
 			break;
 		case 12:
 			Shot(TEXT("Ride21Layout"));
@@ -186,7 +199,7 @@ struct FExperienceMenuTest
 			Tap(A);
 			Check(E.Menu.IsBinding(),TEXT("button capture"));
 			Tap(Down);
-			Check(E.Menu.IsBinding() && Paused(0),TEXT("reserved input rejected"));
+			Check(E.Menu.IsBinding() && At("ShiftUp"),TEXT("reserved input rejected"));
 			Tap(A);
 			Check(!E.Menu.IsBinding() && P.Buttons==Defaults.Buttons,TEXT("conflict cannot silently overwrite"));
 			Tap(B);
@@ -194,12 +207,12 @@ struct FExperienceMenuTest
 			Tap(A); Tap(A); Tap(Right); Tap(A);
 			Check(P.Buttons[0]==A && P.Buttons[2]==EKeys::Gamepad_RightShoulder,TEXT("confirmed swap"));
 			Tap(B);
-			Check(Paused(8),TEXT("layout back"));
-			Tap(Down); Tap(A); Tap(Right); Tap(A);
+			Check(At("Layout"),TEXT("layout back"));
+			Go("Restore"); Tap(A); Tap(Right); Tap(A);
 			Check(P==Defaults,TEXT("restore controls"));
 			Tap(Down); Tap(Right);
-			Check(Paused(0) && FMath::IsNearlyEqual(P.Steering,1.05f),TEXT("wrap and adjust steering"));
-			Tap(B); Check(Paused(5),TEXT("return from controls"));
+			Check(At("Steering") && FMath::IsNearlyEqual(P.Steering,1.05f),TEXT("wrap and adjust steering"));
+			Tap(B); Check(At("Controls"),TEXT("return from controls"));
 			Tap(Down); Tap(A);
 			break;
 		case 14:
@@ -208,11 +221,11 @@ struct FExperienceMenuTest
 		case 15:
 		{
 			const auto Original=CountyGraphics::Current();
-			Tap(Right);
-			Check(CountyGraphics::Current().Light!=Original.Light,TEXT("switch lighting"));
-			Tap(Left);
+			Go("LightAir"); Tap(A); Tap(Right);
+			Check(E.Menu.GraphicsDraft().Light!=Original.Light,TEXT("switch lighting"));
+			Tap(Left); Tap(B); Check(E.Menu.GraphicsDraft()==Original,TEXT("restore draft"));
 			Check(CountyGraphics::Current()==Original,TEXT("restore graphics"));
-			Tap(B); Check(Paused(6),TEXT("return from graphics"));
+			Tap(B); Check(At("Graphics"),TEXT("return from graphics"));
 			Tap(Down); Tap(A); Tap(Left);
 			Check(FMath::IsNearlyEqual(P.Master,.95f),TEXT("master volume"));
 			Tap(Down,3); Tap(Left);
@@ -220,7 +233,7 @@ struct FExperienceMenuTest
 			Tap(Down); Tap(Left);
 			Check(FMath::IsNearlyEqual(P.Environment,.55f),TEXT("lower environment"));
 			Tap(Up,4);
-			Check(Paused(0),TEXT("return to master volume"));
+			Check(At("Master"),TEXT("return to master volume"));
 			const auto Adjusted=P;
 			constexpr float FPlayerPreferences::* Levels[]={&FPlayerPreferences::Master,&FPlayerPreferences::Motor,
 				&FPlayerPreferences::Interface,&FPlayerPreferences::Music,&FPlayerPreferences::Environment};
@@ -233,9 +246,9 @@ struct FExperienceMenuTest
 			}
 			Tap(Up,4);
 			Check(P==Adjusted,TEXT("independent group restoration"));
-			Tap(Down,RideMenuUI::EnvironmentMixRow()); Tap(A);
+			Go("EnvironmentMix"); Tap(A);
 			const auto EngineMix=FAudioV2Settings::Get();
-			Check(Paused(0) && P.EnvironmentMix==FlintMix::Defaults() && E.Menu.PreviewRow()==INDEX_NONE,
+			Check(At("envWind") && P.EnvironmentMix==FlintMix::Defaults() && E.Menu.PreviewRow()==INDEX_NONE,
 				TEXT("environment mix opens at unity with preview off"));
 			Tap(Left,21);
 			Check(P.EnvironmentMix[0]==0.f,TEXT("wind clamps at mute"));
@@ -265,7 +278,7 @@ struct FExperienceMenuTest
 			Tap(A); Tap(Right); Tap(A);
 			Check(P==Adjusted && FAudioV2Settings::Get()==EngineMix,TEXT("restore only environment channels"));
 			Tap(Down); Tap(Left); Tap(A);
-			Check(Paused(0) && E.Menu.PreviewRow()==0 && P.EnvironmentMix[0]==.95f,TEXT("preview adjusted wind"));
+			Check(At("envWind") && E.Menu.PreviewRow()==0 && P.EnvironmentMix[0]==.95f,TEXT("preview adjusted wind"));
 			break;
 		}
 		case 16:
@@ -275,10 +288,10 @@ struct FExperienceMenuTest
 		{
 			const auto Saved=P;
 			Tap(B);
-			Check(Paused(RideMenuUI::EnvironmentMixRow()) && E.Menu.PreviewRow()==INDEX_NONE,
+			Check(At("EnvironmentMix") && E.Menu.PreviewRow()==INDEX_NONE,
 				TEXT("back stops preview and returns to environment mix row"));
 			Tap(EKeys::Enter); Tap(EKeys::Down); Tap(EKeys::Enter);
-			Check(!E.IsPad() && Paused(1) && E.EnvironmentPreviewRow()==1 && P==Saved,TEXT("keyboard preview"));
+			Check(!E.IsPad() && At("envPavement") && E.EnvironmentPreviewRow()==1 && P==Saved,TEXT("keyboard preview"));
 			Tap(EKeys::Right);
 			Check(E.EnvironmentPreviewRow()==1 && P.EnvironmentMix[1]==1.05f,TEXT("keyboard adjusts live preview"));
 			Tap(EKeys::Left); Tap(EKeys::Enter);
@@ -293,26 +306,26 @@ struct FExperienceMenuTest
 				Check(Click(387,278) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("click stop"));
 				Check(Click(387,226) && E.EnvironmentPreviewRow()==0 && P==Saved,TEXT("click preview on a different row"));
 				Tap(EKeys::MouseScrollDown);
-				Check(Paused(1) && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("mouse wheel stops preview"));
+				Check(At("envPavement") && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("mouse wheel stops preview"));
 			}
 			Tap(EKeys::Enter);
 			Check(E.EnvironmentPreviewRow()==1,TEXT("preview before focus loss"));
 			E.LostFocus();
-			Check(Paused(1) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("focus loss stops preview"));
+			Check(At("envPavement") && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("focus loss stops preview"));
 			Tap(EKeys::Enter); Tap(EKeys::Escape);
-			Check(Paused(RideMenuUI::EnvironmentMixRow()) && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("Escape stops preview"));
+			Check(At("EnvironmentMix") && E.EnvironmentPreviewRow()==INDEX_NONE,TEXT("Escape stops preview"));
 			Tap(A); Tap(A);
 			Check(E.EnvironmentPreviewRow()==0,TEXT("preview before disconnect"));
 			E.Disconnected();
-			Check(E.Lost() && Paused(0) && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("disconnect stops preview"));
-			Tap(EKeys::Escape);
+			Check(E.Lost() && At("envWind") && E.EnvironmentPreviewRow()==INDEX_NONE && P==Saved,TEXT("disconnect stops preview"));
+			Tap(EKeys::Escape); Tap(EKeys::Escape); Tap(EKeys::Escape);
 			Check(E.Screen==EScreen::Ride && !E.Lost(),TEXT("keyboard resumes after disconnect"));
-			Tap(Start); Tap(Down,7); Tap(A); Tap(Down,RideMenuUI::EnvironmentMixRow()); Tap(A); Tap(A);
+			Tap(Start); Go("Audio"); Tap(A); Go("EnvironmentMix"); Tap(A); Tap(A);
 			Check(E.EnvironmentPreviewRow()==0,TEXT("preview before direct resume"));
 			Tap(Start);
 			Check(E.Screen==EScreen::Ride && E.Menu.PreviewRow()==INDEX_NONE && P==Saved,TEXT("Start stops preview on direct resume"));
-			Tap(Start); Tap(Down,7); Tap(A);
-			Check(Paused(0),TEXT("return to master volume after environment mix"));
+			Tap(Start); Go("Audio"); Tap(A);
+			Check(At("Master"),TEXT("return to master volume after environment mix"));
 			break;
 		}
 		case 18:
@@ -323,7 +336,7 @@ struct FExperienceMenuTest
 		case 19:
 			{
 				const auto Original=P;
-				Tap(Down,RideMenuUI::EngineMixRow()); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
+				Go("EngineMix"); Tap(A); Tap(Up); Tap(A); Tap(Right); Tap(A);
 				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("preview mix defaults"));
 				Tap(Down); Tap(A);
 				Check(!FAudioV2Settings::Get().bEnabled,TEXT("original voice"));
@@ -341,7 +354,7 @@ struct FExperienceMenuTest
 				Tap(A); Tap(Right); Tap(A);
 				Check(FAudioV2Settings::Get()==FAudioV2Settings{},TEXT("confirm preview reset"));
 				Tap(Down,2); Tap(Right);
-				Check(Paused(1) && P==Original,TEXT("mix edits separate from user profile"));
+				Check(At("exhaust") && P==Original,TEXT("mix edits separate from user profile"));
 				Check(FMath::IsNearlyEqual(FAudioV2Settings::Get().Exhaust,1.05f,1.e-6f),
 					TEXT("exhaust step to 105 percent"));
 				break;
@@ -350,21 +363,21 @@ struct FExperienceMenuTest
 			Shot(TEXT("Ride21AudioV2"));
 			break;
 		case 21:
-			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(Paused(RideMenuUI::EngineMixRow()),TEXT("return from engine mix")); }
-			Tap(B); Check(Paused(7),TEXT("return from audio"));
-			Tap(Up,4); Tap(A); Tap(A);
-			Check(Paused(3),TEXT("return home defaults to cancel"));
+			if(FAudioV2Settings::IsRequested()) { Tap(B); Check(At("EngineMix"),TEXT("return from engine mix")); }
+			Tap(B); Check(At("Audio"),TEXT("return from audio"));
+			Go("Home"); Tap(A); Tap(A);
+			Check(At("Home"),TEXT("return home defaults to cancel"));
 			Check(PausedLocation.Equals(Bike.GetActorLocation(),.1f),TEXT("no movement during settings"));
 			Tap(Up); Tap(A);
 			Check(E.Screen==EScreen::Ride,TEXT("first recovery resumes"));
 			break;
 		case 22:
 			Check(Bike.GetResetCount()==BeforeReset+1,TEXT("first recovery executed once"));
-			Tap(Start); Tap(Down,2); Tap(A);
+			Tap(Start); Go("Recover"); Tap(A);
 			break;
 		case 23:
 			Check(Bike.GetResetCount()==BeforeReset+2,TEXT("second recovery executed once"));
-			Tap(Start); Tap(Down,3); Tap(A); Tap(Right); Tap(A);
+			Tap(Start); Go("Home"); Tap(A); Tap(Right); Tap(A);
 			break;
 		case 24:
 		{

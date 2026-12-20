@@ -22,14 +22,11 @@ struct FCountyProjection
 	bool Clip(FVector2D& A,FVector2D& B) const;
 };
 
-// Local rider discovery, atlas camera and destination picker. The pawn owns all movement.
+// Atlas camera and destination picker. The pawn owns all movement.
 struct FCountyMap
 {
 	FCountyMap();
-	~FCountyMap();
-	void Track(const AMotorcyclePawn& Bike);
 	FString Location(const FCountyPosition& Position) const;
-	int32 Count() const { return Discovered; }
 	void Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, bool bExpanded) const;
 	void Begin(ARiderController& PC,bool bUsingPad);
 	void ClearInput();
@@ -76,18 +73,7 @@ private:
 		TArray<FVector2D> Points;
 		TArray<FVector2D> Lods[5];
 		FBox2D Range=FBox2D(ForceInit);
-		bool bVisited = false;
 	};
 	TArray<FChartRoad> Roads;
 	FBox2D Bounds = FBox2D(ForceInit);
-	void SaveDiscovery();
-	bool WriteDiscovery() const;
-	double DiscoveryRetryAt=0.; // Real seconds, zero when clean
-	FString File;
-	int32 Discovered = 0;
-	int32 LastReset = INDEX_NONE;
-	uint32 LastMotionEpoch = 0;
-	int32 LastRoad = INDEX_NONE;
-	double EntryD = 0.;
-	double LastD = 0.;
 };

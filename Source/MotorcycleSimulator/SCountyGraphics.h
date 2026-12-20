@@ -18,9 +18,12 @@ public:
 	virtual FReply OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event) override;
 	virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override;
 	virtual void Tick(const FGeometry& Geometry, double Time, float Delta) override;
+#if WITH_DEV_AUTOMATION_TESTS
+	const CountyGraphics::FSettings& PendingSettings() const { return Draft; }
+#endif
 
 private:
-	TSharedRef<SWidget> Column(int32 First, int32 End, const TCHAR* Heading);
+	TSharedRef<SWidget> Column(CountyGraphics::EGroup Group, const TCHAR* Heading);
 	FText Readout(int32 Index) const;
 	void Step(int32 Index, int32 Direction);
 	void Restore();
@@ -33,6 +36,4 @@ private:
 	int32 Selected = 0;
 	int32 BenchmarkDelay = 0;
 	FText Message;
-	bool bLiveMirrors = false;
-	bool bTSR = false;
 };

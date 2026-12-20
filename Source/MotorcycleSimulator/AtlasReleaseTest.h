@@ -13,6 +13,7 @@ struct FAtlasReleaseTest
 {
 	bool bPassed=true;
 	int32 Step=0,Checks=0,AxisTrials=0;
+	uint32 KillBase=0,ShiftBase=0;
 	float Wait=0.f;
 
 	void Check(bool bOK,const TCHAR* What)
@@ -48,21 +49,27 @@ struct FAtlasReleaseTest
 		{
 			Send(RT,IE_Axis,Gas); Send(LT,IE_Axis,Brake); Send(LX,IE_Axis,Turn);
 		};
-		auto Visit=[&](bool FromPause)
+		auto Visit=[&](bool CheckPause)
 		{
-			if (FromPause)
+			if (CheckPause)
 			{
-				Tap(Start); Tap(EKeys::Down); Tap(EKeys::Enter);
-			}
-			else Tap(Back);
-			Check(PC.IsMapOpen(),TEXT("open via requested input"));
-			Tap(Back);
-			if (FromPause)
-			{
-				Check(E.Screen==FPlayerExperience::EScreen::Pause,TEXT("return to pause"));
 				Tap(Start);
+				Check(E.Screen==FPlayerExperience::EScreen::Pause,TEXT("pause while remapped controls held"));
+				Tap(Start);
+				Check(!E.IsOpen(),TEXT("resume before opening map"));
 			}
-			Check(!E.IsOpen(),TEXT("resume ride"));
+			Tap(Back);
+			Check(PC.IsMapOpen(),TEXT("open from ride"));
+			Tap(Back);
+			Check(!E.IsOpen(),TEXT("map returns directly to ride"));
+		};
+		auto Chord=[&](FKey Button,bool bBackFirst)
+		{
+			Press(Back); Press(Button);
+			Release(bBackFirst ? Back : Button);
+			Check(!E.IsOpen() && !Bike.IsInspecting(),TEXT("partial chord release keeps helmet view"));
+			Release(bBackFirst ? Button : Back);
+			Check(!E.IsOpen() && !Bike.IsInspecting() && !PC.Events.Held(),TEXT("complete chord release keeps helmet view"));
 		};
 		auto Inhibited=[&](const TCHAR* Reason)
 		{
@@ -167,8 +174,28 @@ struct FAtlasReleaseTest
 			break;
 		case 20:
 			Ready();
+			KillBase=PC.Events.Delivered[3];
+			ShiftBase=PC.Events.Delivered[0]+PC.Events.Delivered[1];
+			Chord(EKeys::Gamepad_FaceButton_Right,false);
+			break;
+		case 21:
+		case 23:
+			Check(PC.Events.NeedsArm() && PC.Events.Delivered[3]==KillBase+(Step==21 ? 1u : 2u),
+				TEXT("one kill per ride chord"));
+			Chord(X,Step==23);
+			break;
+		case 22:
+			Ready();
+			Chord(EKeys::Gamepad_FaceButton_Right,true);
+			break;
+		case 24:
+			Ready();
+			Check(!Bike.IsInspecting() && !Bike.GetRide().GetGear() &&
+				PC.Events.Delivered[0]+PC.Events.Delivered[1]==ShiftBase,TEXT("no camera or shift leaks from ride chords"));
 			Check(!PC.Events.Pending() && !PC.Events.Delivered[2] && !Bike.GetRide().GetSpeedKmh(),
 				TEXT("no ignition or movement during gate checks"));
+			UE_LOG(LogTemp,Display,TEXT("AtlasRelease rideChords=4 kills=%u shifts=%u"),PC.Events.Delivered[3]-KillBase,
+				PC.Events.Delivered[0]+PC.Events.Delivered[1]-ShiftBase);
 			UE_LOG(LogTemp,Display,TEXT("AtlasRelease checks=%d passed=%d"),Checks,bPassed);
 			return true;
 		}

@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
+#include "CountyGraphics.h"
+#include "RideTuning.h"
 
 class ARiderController;
 class AHUD;
@@ -10,42 +12,80 @@ class UCanvas;
 namespace RideMenuUI
 {
 	const TCHAR* Button(FKey Key);
-	int32 EnvironmentMixRow();
-	int32 EngineMixRow();
 }
 
-enum class ERideChoice : uint8 { None, Resume, Map, Recover, Home, Title, Exit };
+enum class ERideChoice : uint8 { None, Resume, Recover, Home, Title, Exit };
 
-// Player-facing menu state. The controller owns input capture and the ride owns pause.
 struct FRideMenu
 {
-	void Reset();
-	ERideChoice Key(ARiderController& PC, FKey Key);
-	void Draw(ARiderController& PC, AHUD& HUD, UCanvas& Canvas, bool bPad, bool bLost);
+	void Reset(ARiderController& PC);
+	ERideChoice Key(ARiderController& PC,FKey Key);
+	void Tick();
+	void Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bool bLost);
 	bool IsBinding() const { return bBinding; }
-	int32 GetSelection() const { return Selected; }
+	bool IsEditing() const { return !Editing.IsNone(); }
+	bool IsConfirming() const { return Prompt!=EPrompt::None; }
+	int32 GetSelection() const { return Active.Index(); }
+	int32 FirstVisible() const { return Active.First; }
+	FName SelectedId() const { return Active.Focus; }
+	int32 IndexOf(FName Id) const { return Active.Find(Id); }
+	TArray<FName> Ids() const;
+	const CountyGraphics::FSettings& GraphicsDraft() const { return Draft; }
 	int32 PreviewRow() const;
 	void StopPreview() { bPreview=false; }
 
 private:
 	friend class FPlayerExperience;
-	enum class EPage : uint8 { Main, Bike, Controls, Graphics, Audio, Layout, EngineMix, EnvironmentMix };
-	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment };
-	EPage Page=EPage::Main;
+	enum class EPage : uint8 { Main, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
+		Graphics, Display, Audio, EngineMix, EnvironmentMix };
+	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending };
+	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide };
+	struct FRow
+	{
+		FName Id;
+		FString Label,Help;
+		EKind Kind;
+		int32 Item;
+	};
+	struct FScreen
+	{
+		EPage Page=EPage::Main;
+		FString Title;
+		TArray<FRow> Rows;
+		FName Focus;
+		int32 First=0;
+		int32 Find(FName Id) const { return Rows.IndexOfByPredicate([Id](const FRow& R){return R.Id==Id;}); }
+		int32 Index() const { return Find(Focus); }
+		const FRow& Current() const { return Rows[Index()]; }
+	};
+	FScreen Active;
+	TArray<FScreen> Parents;
+	CountyGraphics::FSettings Draft;
 	EPrompt Prompt=EPrompt::None;
-	int32 Selected=0;
-	int32 SwapIndex=INDEX_NONE;
-	bool bBinding=false;
-	bool bConfirm=false;
-	bool bPreview=false;
-	FString Error;
-	double Changed=0.;
+	int32 SwapIndex=INDEX_NONE,Answer=0,BenchFrames=0;
+	bool bBinding=false,bPreview=false,bResumePending=false,bBikeDirty=false;
+	FString Error,Notice,Buffer;
+	FName Editing;
+	int32 Cursor=0,TextPage=0;
+	bool bCaps=false;
 	FVector2D LastMouse=FVector2D(-1,-1);
-	float Scale=1.f, Left=0.f, Top=0.f;
+	float Scale=1.f,Left=0.f,Top=0.f;
+	static constexpr int32 Visible=10;
+	static constexpr float RowStart=199,RowHeight=53;
+	static constexpr int32 BackHit=-2,ResetHit=-3,EarlierHit=-4,LaterHit=-5,CharsPerPage=48;
 
-	int32 Count() const;
-	bool CanAdjust(int32 Row) const;
-	int32 Hit(FVector2D Mouse) const;
-	void Adjust(ARiderController& PC, int32 Direction);
+	void Enter(ARiderController& PC,EPage Page);
+	void Focus(int32 Index);
+	void Ask(EPrompt Question);
+	void Adjust(ARiderController& PC,int32 Direction);
+	bool ApplyGraphics();
+	ERideChoice Leave(ARiderController& PC,bool bResume);
 	ERideChoice Select(ARiderController& PC);
+	ERideChoice Confirm(ARiderController& PC);
+	int32 Hit(FVector2D Mouse) const;
+	static bool Adjustable(EKind Kind);
+	FString Letter(int32 Cell) const;
+	void Edit(ARiderController& PC,FKey Key);
+	void FinishEdit(ARiderController& PC);
+	FString Value(ARiderController& PC,const FRow& Row) const;
 };
