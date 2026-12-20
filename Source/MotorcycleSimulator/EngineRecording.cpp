@@ -111,8 +111,8 @@ namespace EngineVoice
 		}
 		else if (bStopping)
 		{
-			// A stalled shaft gets a short compression tail. The recorded switch
-			// and spin-down belong only to deliberate engine shutdown.
+			// Stalls get a short compression tail. Manual and automatic
+			// ignition cuts share a single recorded shutdown and spin-down.
 			if (bLocal && Phase == EVoicePhase::Killed) Result = Recording.Read(TailStart+Frame,EndFrame,TailStart);
 			else Result = .26f * FMath::Exp(-34.f*T) * FMath::Sin(2.f*UE_PI*T*(94.f-90.f*T));
 		}

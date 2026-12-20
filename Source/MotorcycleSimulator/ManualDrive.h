@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EngineModel.h"
+#include "CrashEngine.h"
 #include "RiderCommands.h"
 #include "WheelDynamics.h"
 #include "RiderBalance.h"
@@ -28,6 +29,7 @@ struct FManualState
 	double RoadForceN = 0., BrakeJ = 0., StoredJ = 0., LimitJ = 0.;
 	int32 Gear = 0, ShiftSteps = 0, CrankSteps = 0, StallSteps = 0, Rejected = 0;
 	uint32 CutSerial = 0, IdleStep = 0;
+	float IntakeDistress = 0.f; // [0,1] partial misses in water
 	bool bRunning = true, bLocked = false, bCut = false, bNeedClutch = false, bKilled = false;
 	bool bStalled = false;
 };
@@ -36,6 +38,7 @@ struct FManualDrive
 {
 	FManualSettings Settings;
 	FManualState State;
+	FCrashEngine CrashEngine;
 	bool bUseWheels = false;
 	bool bUseBalance = false;
 	bool bRoadModel = false;
@@ -46,10 +49,13 @@ struct FManualDrive
 	FWheelState Wheels;
 	FWheelContact Contact;
 
-	void Reset() { State = {}; Wheels = {}; Contact = {}; Balance.Reset(); bParked = true; }
+	void Reset() { State = {}; CrashEngine = {}; Wheels = {}; Contact = {}; Balance.Reset(); bParked = true; }
 	void ResetOff(bool bKilled = false);
 	void Recover();
 	void Kill();
+	void CommitCrash();
+	// One existing ride step when the rigid body owns a committed crash.
+	void StepCrash(const FQuat& Orientation,double IntakeDepthM);
 	// Road speed remains with the common movement owner. One fixed step, never a device poll.
 	double Step(double SpeedMps, const FRiderCommands& Input, TConstArrayView<ERiderEvent> Events = {});
 private:

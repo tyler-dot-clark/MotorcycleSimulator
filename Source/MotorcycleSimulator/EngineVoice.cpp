@@ -44,16 +44,18 @@ struct FEngineVoiceFeed
 		uint64 Command = 0;
 		uint32 Reset = 0;
 		bool bMenu = false;
+		uint8 Distress = 0;
 	};
 
 	// Preserve all shaft bits and pair the menu flag and reset generation with
 	// the right frame. Never wait on a producer. If interrupted, keep one
 	// more block of the last complete snapshot. Atomics are seq_cst here.
-	void Publish(uint64 Packed, uint32 Reset, bool bMenu)
+	void Publish(uint64 Packed, uint32 Reset, bool bMenu, uint8 Distress = 0)
 	{
 		++Revision;
 		Command.store(Packed);
-		Context.store((uint64(Reset) << 1) | uint64(bMenu));
+		// Context holds menu, 32 reset bits and 8 bits of intake distress.
+		Context.store((uint64(Distress) << 33) | (uint64(Reset) << 1) | uint64(bMenu));
 		++Revision;
 	}
 
@@ -63,7 +65,7 @@ struct FEngineVoiceFeed
 		const uint64 Packed = Command.load();
 		const uint64 Flags = Context.load();
 		if (!(Before & 1) && Before == Revision.load())
-			Snapshot = {Packed, uint32(Flags >> 1), (Flags & 1) != 0};
+			Snapshot = {Packed, uint32(Flags >> 1), (Flags & 1) != 0, uint8(Flags >> 33)};
 	}
 
 	static uint64 LevelBits(float Volume)
@@ -80,11 +82,12 @@ struct FEngineVoiceFeed
 			// a switch sound or queue the old running state for resume.
 			Publish(uint64(EVoicePhase::Paused) << 26, Reset, true);
 		}
-		else Publish((Last & ~(1023ull << 48)) | LevelBits(Volume), Reset, true);
+		else Publish((Last & ~(1023ull << 48)) | LevelBits(Volume), Reset, true, uint8(Context.load() >> 33));
 	}
 
 	void Send(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume, bool bCut = false,
-		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f, uint32 Reset = 0)
+		uint32 CutSerial = 0, int32 Gear = 0, float Clutch = 0.f, float RoadMps = 0.f, uint32 Reset = 0,
+		float IntakeDistress = 0.f)
 	{
 		auto Pack = [](float Value, float Maximum)
 		{
@@ -99,7 +102,7 @@ struct FEngineVoiceFeed
 		Publish(Speed | (uint64(bMoving) << 15) | (uint64(Phase) << 26) | (Pack(Throttle * 1000.f, 1000.f) << 16)
 			| (uint64(FMath::Clamp(Gear,0,6)) << 29) | (Pack(Clutch * 31.f,31.f) << 43)
 			| (Pack(1000.f + Load * 1000.f, 2000.f) << 32) | LevelBits(Volume)
-			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), Reset, false);
+			| (uint64(bCut) << 58) | (uint64(CutSerial & 31) << 59), Reset, false, uint8(Pack(IntakeDistress*255.f,255.f)));
 	}
 };
 
@@ -155,6 +158,7 @@ namespace EngineVoice
 		bool bInitialized = false;
 		bool bStarterExpired = false;
 		float LastSample = 0.f, ResetFrom = 0.f;
+		float Distress = 0.f;
 		int32 ResetTail = 0;
 
 		void ResetSource()
@@ -165,6 +169,7 @@ namespace EngineVoice
 			// A live recovery can interrupt a full-amplitude exhaust pulse.
 			// Ease the final sample to zero over the new source's 4 ms attack.
 			ResetFrom = LastSample;
+			Distress = 0.f;
 			ResetTail = FMath::RoundToInt(.004f * Rate);
 			bStarterExpired = false;
 			Playback = {};
@@ -209,6 +214,7 @@ namespace EngineVoice
 			const float NewRpm = float(Cmd & 0x7fff);
 			const float NewThrottle = .001f * float((Cmd >> 16) & 1023);
 			const auto Phase = EVoicePhase((Cmd >> 26) & 7);
+			const float WetTarget = Phase == EVoicePhase::Running ? float(State.Distress)/255.f : 0.f;
 			const bool bResume = Old.bMenu && !State.bMenu;
 			const bool bReset = bInitialized && Old.Reset != State.Reset;
 			bInitialized = true;
@@ -377,6 +383,14 @@ namespace EngineVoice
 					Dry = Player.Mix(Feed->Bank, Dry, Rpm, Throttle, Load, Rate, Phase == EVoicePhase::Running && !bSkip);
 #endif
 				Out[I] = Gain * Playback.Mix(Feed->Recording, Dry, Rpm, Throttle, Rate);
+				// Follow combustion misses on the actual voice, including recorded
+				// idle. Release the attenuation smoothly into the shutdown tail.
+				if (WetTarget > 0.f || Distress > 0.f)
+				{
+					Distress += (WetTarget - Distress) * (110.f / Rate);
+					if (Distress < .00001f) Distress = 0.f;
+					Out[I] *= 1.f - .76f * Distress;
+				}
 			}
 			// Include recorded ignition, V2 events, fallback and silent blocks.
 			// In a settled ride Process is exactly unity.
@@ -407,7 +421,7 @@ Audio::EAudioMixerStreamDataFormat::Type UEnginePulseWave::GetGeneratedPCMDataFo
 }
 
 void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhase Phase, float Volume,
-	bool bCut, uint32 CutSerial, int32 Gear, float Clutch, float RoadMps, uint32 ResetCount)
+	bool bCut, uint32 CutSerial, int32 Gear, float Clutch, float RoadMps, uint32 ResetCount, float IntakeDistress)
 {
 	if (!Wave)
 	{
@@ -439,7 +453,7 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		Wave->bLooping = true;
 		Wave->bCanProcessAsync = true;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount);
+		Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount, IntakeDistress);
 		Player = UGameplayStatics::SpawnSound2D(this, Wave);
 		return;
 	}
@@ -454,7 +468,7 @@ void UEngineVoice::UpdateVoice(float Rpm, float Throttle, float Load, EVoicePhas
 		}
 #endif
 	}
-	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount);
+	Wave->Feed->Send(Rpm, Throttle, Load, Phase, Volume, bCut, CutSerial, Gear, Clutch, RoadMps, ResetCount, IntakeDistress);
 }
 
 void UEngineVoice::HoldForMenu(EVoicePhase ShaftPhase, float Volume, uint32 ResetCount)
@@ -743,6 +757,52 @@ namespace EngineVoice
 		return FFileHelper::SaveArrayToFile(Wav, *(Folder / TEXT("MT07Coast.wav"))) &&
 			bOk && S.Rpm < 1450. && S.Rpm > 1250. && S.ClutchNm == 0.;
 	}
+}
+
+bool VerifyCrashEngineVoice()
+{
+	// Same shaft trajectory and source, with/without intake modulation.
+	// Include the actual recorded idle and shutdown when locally available.
+	constexpr int32 Rate=48000, Block=Rate/120;
+	auto Feed=MakeShared<FEngineVoiceFeed, ESPMode::ThreadSafe>();
+	const bool Local=Feed->Recording.Load();
+	Feed->Send(1350.f,0.f,0.f,EVoicePhase::Running,.5f,false,0,0,0.f,0.f,MAX_uint32,.5f);
+	Feed->Hold(EVoicePhase::Running,.5f,MAX_uint32);
+	FEngineVoiceFeed::FSnapshot Held;
+	Feed->Read(Held);
+	if (Held.Reset!=MAX_uint32 || !Held.bMenu || Held.Distress!=128) return false;
+	EngineVoice::FGenerator Wet(Feed,Rate), Dry(Feed,Rate);
+	FManualDrive Model;
+	Model.CommitCrash();
+	double Damped=0., Reference=0., Tail=0., Late=0.;
+	for (int32 I=0; I<210; ++I)
+	{
+		Model.StepCrash(FQuat::Identity,I<60 ? 0. : .3);
+		const auto& S=Model.State;
+		auto Send=[&](float Loss)
+		{
+			Feed->Send(float(S.Rpm),0.f,0.f,EngineVoice::PhaseOf(S),.6f,false,0,0,0.f,0.f,0,Loss);
+		};
+		float A[Block], B[Block];
+		Send(S.IntakeDistress);
+		Wet.OnGenerateAudio(A,Block);
+		Send(0.f);
+		Dry.OnGenerateAudio(B,Block);
+		for (int32 J=0; J<Block; ++J)
+		{
+			if (!FMath::IsFinite(A[J]) || FMath::Abs(A[J])>=1.f || (I<60 && A[J]!=B[J])) return false;
+			if (S.bRunning && I>=65)
+			{
+				Damped+=A[J]*A[J];
+				Reference+=B[J]*B[J];
+			}
+			if (S.bKilled) Tail+=A[J]*A[J];
+			if (I>=180) Late+=A[J]*A[J];
+		}
+	}
+	UE_LOG(LogTemp,Display,TEXT("CrashEngine voice local=%d wetEnergy=%.5f dryEnergy=%.5f tail=%.5f late=%.8f"),
+		int(Local),Damped,Reference,Tail,Late);
+	return Damped>0. && Damped<.9*Reference && Tail>.001 && Late<1.e-8;
 }
 
 bool VerifyEngineVoice()

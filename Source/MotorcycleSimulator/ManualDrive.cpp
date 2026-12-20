@@ -47,6 +47,9 @@ void FManualDrive::ResetOff(bool bKilled)
 
 void FManualDrive::Kill()
 {
+	if (CrashEngine.bCommitted && CrashEngine.Stop==FCrashEngine::EStop::None)
+		CrashEngine.Stop=FCrashEngine::EStop::Manual;
+	State.IntakeDistress=0.f;
 	State.bKilled = true;
 	State.bStalled = State.bRunning = State.bCut = State.bLocked = false;
 	State.CrankSteps = State.StallSteps = State.ShiftSteps = 0;
@@ -56,6 +59,9 @@ void FManualDrive::Kill()
 
 void FManualDrive::Recover()
 {
+	// Even during the turnover delay or while upright after a hit, a
+	// committed crash must return parked and wait for a fresh starter edge.
+	if (CrashEngine.bCommitted) { ResetOff(true); return; }
 	// Keep quick retries after riding or stalling. Repositioning must never
 	// start a parked or killed bike, or turn an unfinished crank into a start.
 	if (State.bRunning || State.bStalled) Reset();
@@ -71,6 +77,7 @@ double FManualDrive::Step(double V, const FRiderCommands& Input, TConstArrayView
 	// Prioritize stop even for synthetic event spans or a fallen chassis.
 	for (ERiderEvent Event : Events)
 		if (Event == ERiderEvent::Kill) { Kill(); Events = {}; break; }
+	if (CrashEngine.bCommitted) return V;
 	if (bUseBalance && Balance.State.bFallen) return 0.;
 	if (!FMath::IsFinite(V) || (!bCoupled && V < 0.)) { Recover(); return 0.; }
 	if (!FMath::IsFinite(Input.RiderShift)) return Step(V,FRiderCommands{},Events);
