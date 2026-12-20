@@ -40,6 +40,30 @@ struct FFlintSoundReview
 		Check(End>CheckFrom && (Listen==EListen::Quiet ? Peak<1.e-6f : Peak>1.e-5f),TEXT("preview output or leakage"));
 		Listen=EListen::Skip;
 	}
+	void CheckPair(int32 End,int32 Hz)
+	{
+		// Detect the first audible frame of the isolated pair after the mixer
+		// latency. The louder onset must land 50 ms later in actual game output.
+		auto At=[&](int32 Index){ return FMath::Max(FMath::Abs(Tap->Audio[Index]),FMath::Abs(Tap->Audio[Index+1])); };
+		int32 First=CheckFrom;
+		while (First<End && At(First)<.0001f) First+=2;
+		float Light=0.f,Heavy=0.f;
+		int32 HeavyOnset=-1;
+		for (int32 I=First;I<End;++I)
+		{
+			const float Amplitude=FMath::Abs(Tap->Audio[I]);
+			const double Age=.5*(I-First)/Hz;
+			if (Age<.045) Light=FMath::Max(Light,Amplitude);
+			else
+			{
+				if (HeavyOnset<0 && Amplitude>Light*1.7f) HeavyOnset=I;
+				Heavy=FMath::Max(Heavy,Amplitude);
+			}
+		}
+		const double GapMs=500.*(HeavyOnset-First)/Hz;
+		UE_LOG(LogTemp,Display,TEXT("SoundSlide pair gapMs=%.3f firstPeak=%.6f secondPeak=%.6f"),GapMs,Light,Heavy);
+		Check(Light>.0001f && Heavy>Light*2.f && GapMs>47. && GapMs<59.,TEXT("two audible hits at 50 ms"));
+	}
 	uint64 Freeze=0;
 	int32 Phase=0,Resets=0;
 	double Start=FPlatformTime::Seconds(),Next=0.;
@@ -268,6 +292,22 @@ struct FFlintSoundReview
 				CheckFrom=N;
 				Listen=EListen::Quiet;
 				Mark(TEXT("At rest"),1.);
+			}
+			else if (Phase==5)
+			{
+				R.CrashSound.Reset();
+				R.CrashSound.SeedPair();
+				Check(R.CrashSound.Evidence==2 && R.CrashSound.Hits.Total==2,TEXT("two physical candidates"));
+				CheckFrom=N;
+				Mark(TEXT("Glance then barrier"),.85);
+			}
+			else if (Phase==6)
+			{
+				CheckPair(N,Hz);
+				Bike->RequestRecovery();
+				CheckFrom=N+Hz;
+				Listen=EListen::Quiet;
+				Mark(TEXT("Clear crash transients"),1.);
 			}
 			else return Finish(World);
 			return;

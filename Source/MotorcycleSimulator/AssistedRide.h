@@ -11,6 +11,7 @@
 #include "RideUnits.h"
 #include "County.h"
 #include "CrashBody.h"
+#include "CrashSound.h"
 #include "CountySurface.h"
 #include "RiderMotion.h"
 #include "AssistedRide.generated.h"
@@ -63,6 +64,8 @@ public:
 	FString MotionDebug() const;
 	struct FImpactEvent { uint32 Serial=0; double NormalMps=0.; bool bScrape=false, bGrass=false; };
 	const FImpactEvent& LastImpact() const { return ImpactEvent; }
+	FCrashSound CrashSound;
+	const FCrashBody& BodyState() const { return Crash; }
 	const FBalanceState& Balance() const { return Manual.Balance.State; }
 	const FBalanceSettings& BalanceSetup() const { return Manual.Balance.Setup; }
 	const FBrakeHistory& BrakeHistory() const { return History; }
@@ -130,12 +133,13 @@ private:
 	bool bRiderMotion = true;
 	bool bRevisedRider = true;
 	void Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why);
-	void RunBody(double Dt);
+	void RunBody(double Dt,bool bFullStep=true);
 	void Strand(const TCHAR* Why);
 	void SetEligibility(bool Eligible);
 	void RecordImpact(double NormalSpeed,bool Scrape,bool Grass=false);
 	bool bDynamic=false,bEligible=false;
 	FCrashBody Crash;
+	uint32 HeardContacts=0;
 	FImpactEvent ImpactEvent;
 	double ImpactCooldown=0.;
 	const TCHAR* Reason=TEXT("spawn");

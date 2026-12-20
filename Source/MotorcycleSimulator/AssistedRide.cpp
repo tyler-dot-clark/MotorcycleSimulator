@@ -55,6 +55,8 @@ void UAssistedRide::Reset(const FTransform& Start)
 	bLeftPavement = false;
 	bDynamic=false;
 	Crash={};
+	CrashSound.Reset();
+	HeardContacts=0;
 	FrontPatch={};
 	RearPatch={};
 	bEligible=false;

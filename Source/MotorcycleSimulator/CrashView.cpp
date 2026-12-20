@@ -1,6 +1,7 @@
 #include "MotorcyclePawn.h"
 
 #include "BikeVisuals.h"
+#include "AssistedRide.h"
 #include "Camera/CameraComponent.h"
 #include "CountySurface.h"
 #include "Engine/World.h"
@@ -35,7 +36,18 @@ void AMotorcyclePawn::FollowCrash(float DeltaSeconds)
 		{160., 395., 125.}, {65., 320., 108.}, {-32., 335., 123.}, {-123., 463., 229.}
 	};
 	const FOrbit Orbit = Orbits[ViewIndex];
-	const FVector Focus = CrashViewTarget(*Bike);
+	FVector Focus = CrashViewTarget(*Bike);
+	const auto& Body=Ride->BodyState();
+	if (Body.bWet)
+	{
+		// Keep the camera on the visible entry, not the submerged CG.
+		if (Body.SplashCount)
+		{
+			const FVector Back=(Body.SplashPointM*100.-Focus).GetClampedToMaxSize2D(270.);
+			Focus+=FVector(Back.X,Back.Y,0.)*(.65*FMath::SmoothStep(.2,.98,Body.Immersion));
+		}
+		Focus.Z=FMath::Max(Focus.Z,100.*County::WaterZ+16.);
+	}
 	const double Alpha = 1. - FMath::Exp(-6.5 * DeltaSeconds);
 	const double From = ViewArm.Rotation().Yaw;
 	const double To = EntryYaw + Orbit.Yaw * (1. - RearBlend) + HeadYaw;

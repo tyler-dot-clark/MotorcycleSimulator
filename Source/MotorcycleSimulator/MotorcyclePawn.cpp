@@ -388,6 +388,7 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	const auto& Controls = Ride->GetCommands();
 	const bool bFollow = Ride->IsCrashed() || Ride->IsStranded();
 	const bool bRigid = bFollow || Ride->IsAirborne();
+	if (SplashSerial || Ride->BodyState().SplashCount) UpdateSplash(DeltaSeconds);
 	const float Roll = bRigid ? 0.f : Ride->GetLeanDegrees();
 	int32 Rpm = FMath::RoundToInt(Ride->GetRpm());
 	int32 Gear = Ride->GetGear();
@@ -435,7 +436,8 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 			Gain*=Mix.Master*Mix.Motor;
 		}
 		Voice->UpdateVoice(float(Rpm), AudioThrottle, Load, Phase, Gain, bCut, CutSerial,
-			Gear, Controls.bValid ? Controls.Clutch : 0.f, Ride->GetSignedSpeedKmh() / 3.6f,uint32(ResetCount));
+			Gear, Controls.bValid ? Controls.Clutch : 0.f, Ride->GetSignedSpeedKmh() / 3.6f,uint32(ResetCount),
+			Ride->Shaft().IntakeDistress);
 	}
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);

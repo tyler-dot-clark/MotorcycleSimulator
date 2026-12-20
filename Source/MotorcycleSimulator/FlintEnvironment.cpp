@@ -2,6 +2,7 @@
 #include "RiderAirflow.h"
 
 #include "AssistedRide.h"
+#include "CrashSound.h"
 #include "Async/Async.h"
 #include "Components/AudioComponent.h"
 #include "CountyDestinations.h"
@@ -16,6 +17,129 @@
 #include "Sound/SoundGenerator.h"
 #include "UObject/StrongObjectPtr.h"
 #include <atomic>
+
+#if WITH_DEV_AUTOMATION_TESTS
+bool FCrashSound::Verify()
+{
+	using FlintMix::ELayer;
+	FCrashSound S;
+	S.SeedPair();
+	if (S.Evidence!=2 || S.Hits.Total!=2 || S.Hits.Events[1].Strength<=S.Hits.Events[0].Strength ||
+		S.PeakMps!=16. || S.Level(16.)<=S.Level(12.) || S.Level(32.)<=S.Level(16.)) return false;
+	FlintEnvironment::FMix Mix(48000,true);
+	FlintEnvironment::FFrame T;
+	T.Audible=true;
+	T.Volume=1.f;
+	auto Peak=[&](int32 Milliseconds)
+	{
+		float Maximum=0.f, Buffer[96];
+		for (int32 Block=0;Block<Milliseconds;++Block)
+		{
+			Mix.Render(T,Buffer,96);
+			for (float X:Buffer) Maximum=FMath::Max(Maximum,FMath::Abs(X));
+		}
+		return Maximum;
+	};
+	if (Peak(80)!=0.f) return false;
+	T.Hits=S.Hits;
+	const float Light=Peak(50);
+	const float Heavy=Peak(50);
+	if (Light<=.001f || Heavy<=2.f*Light) return false;
+	// A once-issued strong contact must never retrigger. Body slide remains
+	// audible after the strike and tails off independently of its lifetime.
+	Peak(500);
+	if (Peak(20)!=0.f) return false;
+	T.Scrape=.75f;
+	if (Peak(200)<.001f) return false;
+	const float Sliding=Peak(50);
+	T.Hits.Add({.10,.9f,.75f,ESurface::Barrier});
+	T.Hits.Seconds=.1;
+	const float StrikeOverSlide=Peak(50);
+	if (StrikeOverSlide<=2.f*Sliding) return false;
+	T.Scrape=0;
+	Peak(550);
+	if (Peak(20)!=0.f) return false;
+
+	FCrashBody::FEvent E;
+	E.bStrike=true;
+	E.Part=FCrashBody::EPart::Frame;
+	E.NormalNs=450.;
+	S.Advance(.2);
+	for (double V : {9.,14.,8.}) { E.NormalMps=V; S.Contact(E); }
+	if (S.Hits.Total!=3 || S.Hits.Events[2].Strength<S.Level(12.)*.95f) return false;
+	S.Advance(1./30.);
+	E.bGrass=true;
+	S.Contact(E);
+	E.bWater=true;
+	S.Contact(E);
+	if (S.Hits.Total!=5 || S.Splashes!=1) return false;
+	E.bWater=false;
+	E.bBed=true;
+	S.Advance(.01);
+	S.Contact(E);
+	if (S.Hits.Total!=5 || S.Evidence!=8) return false;
+	FCrashBody Body;
+	Body.bCrashed=Body.bSupported=true;
+	Body.SlipMps=12.f;
+	Body.GrassShare=.5f;
+	Body.GravelShare=.25f;
+	S.Surface(Body,.01);
+	if (S.Scrape<=0.f || S.GravelDrag<=0.f || S.GrassDrag!=2.f*S.GravelDrag) return false;
+	const float Loaded=S.Scrape;
+	Body.SlipMps=0.f;
+	S.Advance(.008);
+	S.Surface(Body,.008);
+	if (S.Scrape<Loaded*.85f || S.Scrape>=Loaded) return false;
+	Body.bSubmerged=true;
+	S.Advance(.01);
+	S.Surface(Body,.01);
+	if (S.Scrape+S.GravelDrag+S.GrassDrag+S.MetalDrag!=0.f) return false;
+	T.Hits=S.Hits;
+	T.Audible=false;
+	Peak(900);
+	T.Audible=true;
+	if (Peak(800)!=0.f) return false;
+	S.Reset();
+	T.Hits=S.Hits;
+	++T.Reset;
+	if (Peak(80)!=0.f) return false;
+	// Route each sound only through its own control, including water.
+	struct FRoute { ESurface Surface; ELayer Layer; };
+	const FRoute Routes[]={
+		{ESurface::Barrier,ELayer::Impacts},{ESurface::Pavement,ELayer::Impacts},
+		{ESurface::Gravel,ELayer::Gravel},{ESurface::Turf,ELayer::Grass},{ESurface::Water,ELayer::Water}
+	};
+	for (const auto& Route:Routes)
+	{
+		auto Audition=[&](bool Solo)
+		{
+			++T.Reset;
+			T.Levels.fill(Solo ? 0.f : 1.f);
+			T.Levels[int32(Route.Layer)]=Solo ? 1.f : 0.f;
+			T.Hits={};
+			T.Hits.Add({0.,.8f,.7f,Route.Surface});
+			return Peak(80);
+		};
+		const float Solo=Audition(true);
+		const float Muted=Audition(false);
+		UE_LOG(LogTemp,Display,TEXT("CrashSound surface=%d soloPeak=%.5f mutedPeak=%.5f"),int32(Route.Surface),Solo,Muted);
+		if (Solo<.001f || Solo>.95f || Muted!=0.f) return false;
+	}
+	// Simulate a device skipping an intermediate silent menu publication.
+	++T.Reset;
+	T.Levels=FlintMix::Defaults();
+	T.SkipHits=T.Hits.Total;
+	if (Peak(80)!=0.f) return false;
+	for (int32 I=0;I<12;++I)
+	{
+		S.Advance(1./120.);
+		S.Glance(.5,8.);
+	}
+	UE_LOG(LogTemp,Display,TEXT("CrashSound pair separated 50ms light=%.5f heavy=%.5f slide=%.5f overSlide=%.5f glances=%u cues=%u"),
+		Light,Heavy,Sliding,StrikeOverSlide,S.Evidence,S.Hits.Total);
+	return S.Hits.Total==1 && S.MetalDrag>0.f;
+}
+#endif
 
 struct FFlintEnvironmentFeed
 {
@@ -164,10 +288,9 @@ struct FFlintEnvironmentSession
 	TFuture<FlintEnvironment::FBus> Pending;
 	FlintEnvironment::FBus Bus;
 	TStrongObjectPtr<UAudioComponent> Voice;
-	uint32 Epoch=0, Serial=0, Hit=0, Generation=0;
+	uint32 Revision=0, SkipHits=0, Generation=0;
 	int32 Restarts=INDEX_NONE;
 	bool bReported=false, bDisabled=false;
-	float Strength=0;
 
 	FFlintEnvironmentSession()
 	{
@@ -181,28 +304,23 @@ struct FFlintEnvironmentSession
 
 	void Publish(AMotorcyclePawn& Bike,const UAssistedRide& Ride,FlintEnvironment::FFrame& T)
 	{
-		const auto& Impact=Ride.LastImpact();
-		// MotionEpoch also changes on traction loss, a verge crossing and the
-		// very first impact. Preserve newly advanced serials on those transitions.
-		// Only a real discontinuity should erase filter and one-shot history.
-		const bool Reset=Restarts!=Bike.GetResetCount() || (Epoch!=Ride.MotionEpoch && Impact.Serial<Serial);
-		if (Reset)
+		const auto& Contact=Ride.CrashSound;
+		if (Restarts!=Bike.GetResetCount() || Revision!=Contact.Generation)
 		{
 			++Generation;
-			Strength=0;
-		}
-		else if (T.Audible && Impact.Serial>Serial && Impact.NormalMps>.12)
-		{
-			Strength=float(FMath::Sqrt(FMath::Clamp(Impact.NormalMps/12.,0.,1.))*(Impact.bScrape ? .52 : 1.));
-			++Hit;
+			SkipHits=0;
 		}
 		Restarts=Bike.GetResetCount();
-		Epoch=Ride.MotionEpoch;
-		Serial=Impact.Serial;
+		Revision=Contact.Generation;
 		T.Reset=Generation;
-		T.Hit=Hit;
-		T.Strike=Strength;
-		T.GrassHit=Impact.bGrass;
+		T.Hits=Contact.Hits;
+		// Even if the mixer skips a menu frame, it must never replay its history.
+		if (!T.Audible || T.Volume<=0.f) SkipHits=T.Hits.Total;
+		T.SkipHits=SkipHits;
+		T.Scrape=Contact.Scrape;
+		T.GrassDrag=Contact.GrassDrag;
+		T.MetalDrag=Contact.MetalDrag;
+		T.GravelDrag=Contact.GravelDrag;
 		const double Speed=Ride.GetSpeedKmh()/3.6;
 		double Tuck=Ride.RiderPose().Tuck;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -224,14 +342,6 @@ struct FFlintEnvironmentSession
 			const auto& S=Ride.Balance();
 			T.Tire[0]=FlintEnvironment::Contact(Wheels.Front,WheelDynamics::FrontRadiusM,Speed,S.FrontSlipRad);
 			T.Tire[1]=FlintEnvironment::Contact(Wheels.Rear,MT07::RadiusM,Speed,S.RearSlipRad);
-		}
-		if (Ride.IsSlidingBody() ||
-			(Ride.IsBlocked() && Impact.bScrape && !Ride.IsFallen() && !Ride.IsAirborne() && !Ride.IsStranded()))
-		{
-			const float Body=float(FMath::SmoothStep(.15,7.,Speed));
-			T.GrassDrag=Body*Ride.SlidingGrassShare();
-			// Ease out as the bike decelerates even above the low-speed contact ramp.
-			T.Scrape=(Body-T.GrassDrag)*float(.48+.52*FMath::SmoothStep(0.,24.,Speed));
 		}
 		Bus->Send(T);
 	}

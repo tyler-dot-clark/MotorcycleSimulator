@@ -46,8 +46,10 @@ namespace FlintEnvironment
 			case ELayer::Foliage: T.Forest=1.f; break;
 			case ELayer::Water: T.Water=1.f; break;
 			case ELayer::Impacts:
-				T.Hit=static_cast<std::uint32_t>((Frames+Rate*9/10)/Rate);
-				T.Strike=.32f;
+				T.Hits.Total=static_cast<std::uint32_t>(Frames/Rate);
+				T.Hits.Seconds=double(Frames)/Rate;
+				if (Frames%Rate>=static_cast<std::uint64_t>(Rate/10))
+					T.Hits.Add({T.Hits.Seconds,.32f,.3f,FlintContact::ESurface::Pavement});
 				T.Scrape=.14f;
 				break;
 			default: break;

@@ -63,6 +63,14 @@ private:
 	void UpdateView(float DeltaSeconds, float TravelCm);
 	void RememberRideView();
 	void FollowCrash(float DeltaSeconds);
+	void UpdateSplash(float DeltaSeconds);
+	UPROPERTY(Transient)
+	TObjectPtr<class UProceduralMeshComponent> Spray;
+	int32 SplashSerial=0;
+	double SplashAge=0.;
+	FVector SplashDrift=FVector::ZeroVector;
+	TArray<FVector> SprayPoints;
+	TArray<FColor> SprayColors;
 	double EntryYaw = 0.;
 	FVector ViewArm = FVector(-32., 0., 89.);
 	FQuat ViewGaze = FQuat::Identity;
