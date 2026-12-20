@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-20 · Rider experience source release
+
+The director authorized GitHub publication as `v0.4-rider-experience` after local handoff. The release retains the tested code from `2a56999` and the Full regression evidence from `bf48ba0`. Only documentation changed after that run. Personal media, profiles, shortcut files, captures and packaged builds stay local.
+
 ## 2026-12-20 · The rider experience · Local comparison
 
 Kept the original on `codex/rider-original-3fcef6a`. Tested the changes on `codex/rider-experience` at `bf48ba0` with source from `2a56999`. Local only. [Morning review, A/B measurements, footage and remaining limits](RIDER_EXPERIENCE_REVIEW.md) · [Tuning](RIDER_MOTION.md) · [Crash investigation](CRASH_PHYSICS_REVIEW.md).

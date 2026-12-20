@@ -1,8 +1,8 @@
 # Sprint 23 · Keep the ride alive
 
-### The rider experience · local comparison
+### The rider experience · approved for public source release
 
-Compare the [new helmet response and two-motor feedback](RIDER_MOTION.md) with the fullscreen baseline on identical simulation inputs. Require quiet idle, precise low speed, a distinct loaded response at 30 mph, progressive high-speed cues, camera continuity through pause, clean recovery and matching bike traces. Inspect both films, run Full and verify personal Windows launch. Keep the [crash investigation](CRASH_PHYSICS_REVIEW.md) separate from behavior changes. The director owns comfort, physical feedback and creative approval. Hold publication.
+Compare the [new helmet response and two-motor feedback](RIDER_MOTION.md) with the fullscreen baseline on identical simulation inputs. Require quiet idle, precise low speed, a distinct loaded response at 30 mph, progressive high-speed cues, camera continuity through pause, clean recovery and matching bike traces. See the [comparison results](RIDER_EXPERIENCE_REVIEW.md) for the films, Full regression and personal Windows launch. Keep the [crash investigation](CRASH_PHYSICS_REVIEW.md) separate from behavior changes. The director owns comfort, physical feedback and creative approval.
 
 ### Flint River Motor Works · approved for public source release
 

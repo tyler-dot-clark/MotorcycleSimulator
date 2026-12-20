@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Current local review** — [The rider experience](RIDER_MOTION.md) adds motion-driven helmet response and independent controller motor effects. Use either developer shortcut on the same personal standalone for comparison. Subjective approval, physical pad checks and publication remain pending. The [crash engineering review](CRASH_PHYSICS_REVIEW.md) records reproducible water, sliding and impact problems for R03b.
+**Approved source milestone** — `v0.4-rider-experience` adds [motion-driven helmet response and independent controller motor effects](RIDER_MOTION.md). Use either developer shortcut on the same personal standalone for comparison. Comfort and physical pad feedback remain for hands-on assessment. The [crash engineering review](CRASH_PHYSICS_REVIEW.md) records reproducible water, sliding and impact problems for R03b.
 
 [Morning ride and comparison results](RIDER_EXPERIENCE_REVIEW.md) cover Win64 Development 20261220-012619-610, the 25 passing regression checks and local HUD-hidden footage. The previous approved package remains available.
 
