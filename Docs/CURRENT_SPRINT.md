@@ -2,7 +2,7 @@
 
 ### Controller and cockpit review
 
-[Player polish](PLAYER_POLISH.md) is a local follow-up. Verify that every active F2 and F5 field is reachable from Pause, the original shortcuts share the same data, fixed combinations never leak, travel remains safe, legacy history stays untouched and ordinary riding leaves the sightline clear. Check the title, ride, warning key, menu depth, map and live mix on the personal standalone. Keep this work local for the director's playtest.
+The director approved [player polish](PLAYER_POLISH.md) for public source release as `v0.4-county-player-polish`. Pause now exposes all 49 active motorcycle settings and 19 graphics settings through the same definitions as F2 and F5. See the [verification log](DEVELOPMENT_LOG.md) for input, travel, cockpit, menu and audio checks. Physical controller verification remains open.
 
 ### Previous sound work
 

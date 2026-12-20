@@ -1,5 +1,9 @@
 # Development log
 
+## Sprint 23 · cockpit and controller publication
+
+The director approved the QoL source milestone `v0.4-county-player-polish` for the public repository. It includes the controller and cockpit work at 5dcb5c3, the notes display adjustment at 67441ce and the verification record at cb5de64. The approval update changes documentation only. Personal recordings, profiles, launchers, screenshots and standalone builds stay local.
+
 ## Sprint 23 · local controller and cockpit review
 
 Starting point 38e3e35. The [player polish checklist](PLAYER_POLISH.md) covers the six feature areas and the handoff. Source checkpoint 5dcb5c3 changes menu navigation, presentation, the atlas and graphics settings. Simulation and sound rendering stay with their previous owners. No publication. The first Win64 Development Editor build completed 34 actions including a link. The next completed 16 actions. MSVC 14.52 is newer than preferred and Fab reports a missing dependency declaration.
