@@ -52,6 +52,7 @@ protected:
 	float HighIntensity = 14.f;
 
 private:
+	friend struct FCrashReview;
 	void CreateLighting(UMaterialInterface* Lens);
 	void ApplyOptics();
 	uint32 OpticsRevision=0;

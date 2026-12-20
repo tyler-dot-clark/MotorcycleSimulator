@@ -3,48 +3,88 @@
 #include "CoreMinimal.h"
 
 class AActor;
+struct FBalanceState;
+struct FWheelSettings;
+struct FWheelState;
+struct FHitResult;
 
-// This solver only runs after leaving the tire model. The caller advances it
-// on the ride clock and owns the single write to the actor. Nothing is ticked
-// or left simulating in Chaos while the menu, pause or recovery owns the bike.
+// Fixed-step game-thread body. The caller owns the single actor transform write.
+// All quantities are SI, except for Unreal transforms and sweep hit coordinates.
 struct FCrashBody
 {
 	enum class EStop : uint8 { None, DeepWater, Outside, Invalid };
+	enum class EPart : uint8 { FrontWheel, RearWheel, Frame, Bar, Mirror, Fork };
 	struct FEvent
 	{
 		FVector PointM=FVector::ZeroVector;
 		double NormalMps=0., SlipMps=0.;
 		bool bObstacle=false, bGrass=false;
+		EPart Part=EPart::Frame;
+		bool bWater=false, bGravel=false, bStrike=false, bBed=false;
+		FVector ArmM=FVector::ZeroVector, Normal=FVector::UpVector;
+		double Time=0., NormalNs=0., TangentNs=0., RepairM=0., WorkJ=0.;
 	};
 
-	// VisualRoot is the actor with its complete visual rotation, in Unreal cm.
-	// Its origin is 96 cm along local +Z from the nominal contact plane.
-	// Velocity is at the centre of mass. Omega uses quaternion axes in world
-	// radians/s (positive UE pitch and roll correspond to -Y and -X).
+	// VisualRoot is 96 cm along local +Z from the nominal contact plane.
+	// Hubs are measured from that plane. Velocity and omega are world vectors
+	// at the CG. UE pitch and roll use -Y and -X around the motorcycle.
+	struct FSnapshot
+	{
+		FTransform VisualRoot=FTransform::Identity;
+		FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
+		FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
+		double ForkM=0., SwingRad=0., SteeringRad=0.;
+	};
+	static FSnapshot Capture(const FTransform& Deck,const FWheelState& W,const FBalanceState& S,double SpeedMps);
+	static bool Sweep(AActor& Bike,const FSnapshot& Start,const FSnapshot& End,FHitResult& Hit,int32& ProbeIndex);
+	static FVector InertiaPerKg() { return {.19,.25,.50}; }
 	void Begin(FTransform VisualRoot,FVector VelocityMps,FVector OmegaRad,bool bCommitted);
-	void Strike(FVector PointM,FVector Normal);
-	void Step(AActor& Bike,double Dt);
+	void Begin(const FSnapshot& Snapshot,const FWheelState& W,const FWheelSettings& Settings,double Mass,bool bCommitted);
+	void Strike(FVector PointM,FVector Normal,int32 ProbeIndex=INDEX_NONE);
+	void Step(AActor& Bike,double Dt,bool bGravity=true);
 	FTransform Root() const;
+	double WheelJ() const;
+#if WITH_DEV_AUTOMATION_TESTS
+	static bool Verify(AActor& Bike);
+#endif
 
 	FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
 	FVector LastNormal=FVector::UpVector;
-	double Distance=0., Impact=0.; // grounded travel in metres, peak closing speed m/s
+	FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
+	double MassKg=265., FrontSpin=0., RearSpin=0.;
+	double FrontInertia=.55, RearInertia=.75, SteeringRad=0.;
+	double Distance=0., Impact=0., Elapsed=0., RemainingSeconds=0.;
 	bool bCrashed=false, bSleeping=false, bLanded=false, bStranded=false, bSupported=false;
 	EStop Stop=EStop::None;
-	// Audio telemetry only. The rigid body can straddle a verge after tire contact ends.
-	float GrassShare=0.f;
-	// The next serial overwrites the oldest event, even without an audio consumer.
-	static constexpr int32 EventCapacity=4;
+
+	// Wet contact is reversible. Only a supported, submerged rest strands.
+	bool bWet=false, bSubmerged=false;
+	double Immersion=0., MaxDepthM=0., IntakeDepthM=0., WetSeconds=0., FirstWetSeconds=-1.;
+	FVector SplashPointM=FVector::ZeroVector;
+	double SplashMps=0.;
+	int32 SplashCount=0;
+
+	// Signed work on the body. Contact work includes wheel energy exchange.
+	double GravityJ=0., BuoyancyJ=0., DragJ=0., DampingJ=0., ContactJ=0., RepairJ=0.;
+	int32 Exhausted=0;
+	float GrassShare=0.f, GravelShare=0.f, MetalShare=0.f, SlipMps=0.f;
+	static constexpr int32 EventCapacity=32;
 	FEvent Events[EventCapacity];
 	uint32 EventCount=0;
 
 private:
 	FVector Center=FVector::ZeroVector;
 	FQuat Orientation=FQuat::Identity;
-	double QuietSeconds=0., EventDelay=0.;
+	double QuietSeconds=0., SupportNs=0., DrySeconds=1.;
+	bool bSplashed=false;
 
 	void Strand(EStop Why);
-	void Record(FVector PointM,FVector Normal,bool bObstacle,bool bGrass=false);
+	void Record(FEvent Event);
 	void Move(AActor& Bike,double Dt);
+	double Touchdown(double Dt,bool bGravity) const;
 	void Ground(double Dt);
+	void Water(double Dt);
+	void Damp(double Dt);
+	double KineticJ() const;
+	FSnapshot Current() const;
 };

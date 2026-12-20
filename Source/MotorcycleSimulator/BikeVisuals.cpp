@@ -1480,8 +1480,9 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		// The body solver already placed and oriented the whole chassis. Never
 		// reconstruct the last road lean, suspension stroke or heave a second time.
 		SetRelativeLocationAndRotation(RestOrigin, FQuat::Identity);
-		ForkSlider->SetRelativeLocation(FVector::ZeroVector);
-		Swingarm->SetRelativeLocationAndRotation(FVector::ZeroVector, FQuat::Identity);
+		ForkSlider->SetRelativeLocation(Axis*(100.*Wheels->RigidForkM));
+		const FQuat Swing=FRotator(FMath::RadiansToDegrees(Wheels->RigidSwingRad),0.,0.).Quaternion();
+		Swingarm->SetRelativeLocationAndRotation(ArmPivot-Swing.RotateVector(ArmPivot),Swing);
 		FrontDegrees = float(FMath::RadiansToDegrees(-Wheels->Front.Angle));
 		RearDegrees = float(FMath::RadiansToDegrees(-Wheels->Rear.Angle));
 	}
