@@ -1,5 +1,9 @@
 # Development log
 
+## Environment mixer and pavement sound · source publication
+
+After listening to the revised crash sound, the director authorized `v0.4-environment-mix` for the public repository. The milestone includes the mixer at a97fb68, verification at 9416d73 and the pavement audio fix and replay at d7b7f3c. The publication update changes documentation only. Recordings, music, captures, profiles, launchers and packaged builds stay local.
+
 ## 2026-12-19 · Pavement crash sound
 
 The rider reported a tinny patter during road wipeouts. Added `Tools/CaptureFlintSound.ps1 -Pass Slide` to the isolated submix review. This starts a 22 m/s fall on AB with only Impacts and scrapes audible. After seeding the roll and wheel speeds the live simulation runs normally. In the baseline recording, the patter continued while new contact events were below the threshold for another hit. The hard scrape modulated bright noise with about 49 random spikes per second. Separate impact synthesis added two ringing partials and a delayed second attack.
