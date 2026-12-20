@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-20 · The rider experience · Local comparison
+
+Kept the original on `codex/rider-original-3fcef6a`. Tested the changes on `codex/rider-experience` at `bf48ba0` with source from `2a56999`. Local only. [Morning review, A/B measurements, footage and remaining limits](RIDER_EXPERIENCE_REVIEW.md) · [Tuning](RIDER_MOTION.md) · [Crash investigation](CRASH_PHYSICS_REVIEW.md).
+
+**Development failures and fixes.** The first collision replay ended before contact at 60 Hz and the test session bypassed interactive camera behavior. Exercised the live path and allowed five seconds for contact. The original film harness advanced after the camera tick. Discarded the partial sequence from evaluation, advanced before camera update and checked camera manager position against the helmet to within 1 mm per capture. Review also exposed a possible snap on drive inhibition and pause. Fresh inhibited coasting now retains pressure. Pause holds the eye and clears momentum. Added regression assertions and reran original and revised tests. No changes to the drive, crash or audio models.
+
+**Development Editor on Windows.** UE 5.9 Build.bat MotorcycleSimulatorEditor Win64 Development with the project argument, -WaitMutex and -MaxParallelActions=4 passed 17 actions on the corrected build. The full suite rebuilt three unity files and linked in six actions. The following commands ran serially from Tools. Logs are under Saved/RiderExperienceReview, including Aligned, Acceptance and Personal.
+
+- VerifyRider.ps1 and -Original passed 18 cases per mode at 30/60/120 Hz with pause, manual look, rear look, simulated lost input, recovery and travel checks. Synthetic RiderHapticsTest passed 3,171 checks. The final Editor traces New-20261220-004919-707 and Original-20261220-005050-283 agreed on the physical fields for 15,750 paired rows. The -Film runs with and without -Original produced 822 PNGs each. Inspected corrected paired frames, obtained independent review and decoded both full-size clips and the comparison end to end. VerifyRider.ps1 -Crash recorded 8,576 rows across 14 initial states.
+- VerifyLive.ps1 -Rate 60 -Shots passed 555 checks and the screenshot count check. VerifyWorks.ps1 -Rate 60 passed 5,430 checks.
+- VerifyRegression.ps1 -Tier Full passed 25/25 in 1,457.54 seconds at a clean revision. See Saved/Automation/Regression/20261220-065424-901-16808/results.json. VerifyCounty.ps1 -Profile -Quality Showcase ran before and after the change. The 1080p Showcase average moved from 72.45 to 73.26 FPS. Maximum revised p95 was 18.727 ms. See the comparison for individual passes, spikes and High results.
+
+**Standalone.** PackageDemo.ps1 -Verify reported zero additional Editor actions, six game build actions, successful cook, 4,567 archive entries checked and a rendered County pass. Inspected the packaged wheel-lift image. Against Packaged/20261220-012619-610/Windows, VerifyRider.ps1 -Rate 60 in both modes matched on 4,500 paired physical samples. VerifyLive.ps1 and VerifyWorks.ps1 at 60 Hz repeated the Editor counts. VerifyAtlas.ps1 -Travel passed both runs with 15 visits, seven exits and 23 resets each. VerifyExperience.ps1 -HD passed 30 and 1,392 checks.
+
+SetupLocalRide.ps1 -Verify passed the muted mixer replay with local recording=1, V2 enabled=1 and the recorded layer active. SetupRiderComparison.ps1 saved and read back both shortcuts. The same 1,105 files in the checked audio, County, controller and tuning folders retained their hashes before interactive launch. Launched the new shortcut's target with its exact options. The responding 1920 × 1080 client covered the monitor at (0,0), title ready, headphone output initialized and menu music loaded. Left it at the title. No live ignition or human listening check in this session.
+
+**Warnings and limits.** Fab dependency and nonpreferred compiler warnings, missing non-Windows SDK messages, editor widget registration, shader preload waits, deferred command time and startup catch-up warnings remain. No measured post-warmup catch-up increase in either revised long profile. Camera cadence tests are fixed-time replays. Physical motors, hot unplug, OS focus changes, comfort and final creative approval remain for hands-on testing. No tag or remote publication.
+
 ## 2026-12-19 · Fullscreen launch and Motor Works pause follow-up
 
 Approved for GitHub as `v0.4-fullscreen-and-pause`. Interactive FlintCounty.cmd and the two personal shortcuts request fullscreen. The two offscreen verification runs retain 1600 × 900. No engine or gameplay changes in the display update.
