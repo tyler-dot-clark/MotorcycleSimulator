@@ -5,12 +5,14 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "CountyDestinations.h"
+#include "CountyGraphics.h"
 #include "MotorWorks.h"
 #include "EngineBench.h"
 #include "EngineVoice.h"
 #include "FlintEnvironment.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "RiderController.h"
 #include "PlayerExperience.h"
 
@@ -55,6 +57,16 @@ void AMotorcyclePawn::BeginPlay()
 		Start = FFlintRoute::Get().Spawn(0.);
 		Ride->EnableGrades();
 		Ride->Reset(Start);
+	}
+#if WITH_DEV_AUTOMATION_TESTS
+	bForcePeriphery=FParse::Param(FCommandLine::Get(),TEXT("RiderPeriphery"));
+#endif
+	if (bCounty && Ride->UsesRevisedRider() && !IsRunningDedicatedServer())
+	{
+		if (auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RiderPeriphery.M_RiderPeriphery")))
+		{
+			PeripheralMaterial=UMaterialInstanceDynamic::Create(Material,this);
+		}
 	}
 #if WITH_DEV_AUTOMATION_TESTS
 	if (GetWorld()->WorldType == EWorldType::Game && FNeutralBench::Requested())
@@ -105,6 +117,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		(Rider->Experience && Rider->Experience->IsOpen())))
 	{
 		Ride->ApplyPendingKill(Rider->Events);
+		UpdatePeriphery(0.f);
 		LastActiveTick=0.;
 		Ride->Clock.Pause();
 		Ride->PauseRiderMotion();
@@ -356,6 +369,20 @@ void AMotorcyclePawn::CycleView()
 	UpdateView(0.f, 0.f);
 }
 
+void AMotorcyclePawn::UpdatePeriphery(float Amount)
+{
+	if (!PeripheralMaterial) return;
+	if (Amount<=0.f)
+	{
+		if (bPeripheryActive) Helmet->PostProcessSettings.RemoveBlendable(PeripheralMaterial);
+		bPeripheryActive=false;
+		return;
+	}
+	PeripheralMaterial->SetScalarParameterValue(TEXT("SpeedMix"),Amount);
+	if (!bPeripheryActive) Helmet->PostProcessSettings.AddBlendable(PeripheralMaterial,1.f);
+	bPeripheryActive=true;
+}
+
 void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 {
 	const auto& Controls = Ride->GetCommands();
@@ -412,6 +439,13 @@ void AMotorcyclePawn::UpdateView(float DeltaSeconds, float TravelCm)
 	}
 	HeadYaw = FMath::FInterpTo(HeadYaw, LookYawLimit * Controls.LookYaw, DeltaSeconds, LookResponse);
 	HeadPitch = FMath::FInterpTo(HeadPitch, LookPitchLimit * Controls.LookPitch, DeltaSeconds, LookResponse);
+	if (PeripheralMaterial)
+	{
+		const bool Forward=!bRigid && !ViewIndex && RearBlend<.001f && FMath::Abs(HeadYaw)<.5f &&
+			FMath::Abs(HeadPitch)<.5f && FMath::Abs(Controls.LookYaw)+FMath::Abs(Controls.LookPitch)<.01f;
+		const bool Enabled=bForcePeriphery || CountyGraphics::Current().Periphery;
+		UpdatePeriphery(Forward && Enabled ? FMath::SmoothStep(45.f,105.f,Ride->GetSpeedKmh()*.621371f) : 0.f);
+	}
 	if (bFollow)
 	{
 		FollowCrash(DeltaSeconds);

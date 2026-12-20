@@ -348,7 +348,11 @@ bool CountyGraphics::VerifyF5(ARiderController& PC)
 	Press(EKeys::F5);
 	if (PC.IsGraphicsOpen() || Current()!=Edited || !CheckState()) return false;
 	Panel=Open();
-	if (!Panel || Panel->PendingSettings()!=Edited) return false;
+	if (!Panel || Panel->PendingSettings()!=Edited || !Select(&FSettings::Periphery)) return false;
+	Press(EKeys::Gamepad_DPad_Right);
+	Edited.Periphery=1-Initial.Periphery;
+	if (Panel->PendingSettings()!=Edited || Current()==Edited) return false;
+	Press(EKeys::Enter);
 	Press(EKeys::F5);
 	return !PC.IsGraphicsOpen() && Current()==Edited && CheckState();
 }

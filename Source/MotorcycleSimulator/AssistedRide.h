@@ -49,6 +49,7 @@ public:
 	bool UsesRoadModel() const { return Manual.bRoadModel; }
 	bool UsesCoupled() const { return Manual.bCoupled; }
 	FRiderMotionPose RiderPose() const { return RiderMotion.Pose(); }
+	bool UsesRevisedRider() const { return bRevisedRider; }
 	void PauseRiderMotion() { RiderMotion.Pause(); }
 	bool IsFallen() const { return IsCrashed() || (UsesBalance() && Balance().bFallen); }
 	bool IsCrashed() const { return bDynamic && Crash.bCrashed; }
@@ -127,6 +128,7 @@ private:
 	FVector ViewAnchor=FVector::ZeroVector;
 	bool bHasViewAnchor=false;
 	bool bRiderMotion = true;
+	bool bRevisedRider = true;
 	void Transfer(const FTransform& Pose,bool Fallen,const TCHAR* Why);
 	void RunBody(double Dt);
 	void Strand(const TCHAR* Why);

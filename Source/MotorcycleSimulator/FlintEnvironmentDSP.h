@@ -20,9 +20,9 @@ namespace FlintEnvironment
 	{
 		FTread Tire[2];
 		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0, GrassDrag=0;
-		float Strike=0;
+		float Strike=0, Exposure=1, Turbulence=1;
 		std::uint32_t Hit=0, Reset=0;
-		bool Audible=false, HardMute=false, GrassHit=false;
+		bool Audible=false, HardMute=false, GrassHit=false, PreviousWind=false;
 		FlintMix::FLevels Levels=FlintMix::Defaults();
 		int PreviewRow=-1;
 	};
@@ -68,6 +68,65 @@ namespace FlintEnvironment
 		}
 	};
 
+	// One shared helmet cavity and a softer, decorrelated wash at each ear.
+	// No direct noise path. Two high-pass poles reject inaudible pressure
+	// drift. Two moving low-pass poles and a fixed lining rolloff tame hiss.
+	struct FHelmetAir
+	{
+		// Mix the sheltered roar back under the engine after removing hiss.
+		// Preserve quiet low-speed air and the user's downstream gain.
+		static constexpr float HighwayTrim=1.52f;
+		struct FFlow
+		{
+			float Inlet=0, Duct=0, Slow=0, Base=0, Lining=0;
+			float Next(float Noise,float Low,float High,float Ratio)
+			{
+				Inlet+=High*Ratio*(Noise-Inlet);
+				Duct+=High*Ratio*(Inlet-Duct);
+				Slow+=Low*Ratio*(Duct-Slow);
+				const float Ripple=Duct-Slow;
+				Base+=Low*Ratio*(Ripple-Base);
+				Lining+=.062f*Ratio*(Ripple-Base-Lining);
+				return Lining;
+			}
+		};
+
+		// A private stream keeps changes to wind independent of every other layer.
+		FRandom Random{0x739ad87u};
+		FFlow Pressure, Rush, Side[2];
+		FSwell Gust, Pulse, Wake, Flutter, Ear[2];
+
+		void Next(float Air,float Exposure,float Turbulence,float Dt,float Ratio,float (&Out)[2])
+		{
+			if (Air<=0.f) return;
+			// Slow gusts and smaller eddies moving more quickly past the helmet
+			// at speed. Vary both amplitude and spectral balance without a loop.
+			const float Step=Dt*(.63f+.57f*Air);
+			const float Broad=Gust.Next(Random,Step,1.4f)-.5f;
+			const float Wave=Pulse.Next(Random,Step,.36f)-.5f;
+			const float Eddy=Wake.Next(Random,Step,.11f)-.5f;
+			const float Fine=Flutter.Next(Random,Step,.046f)-.5f;
+			const float Depth=(.36f+.64f*Air)*(.15f+.8f*Turbulence);
+			const float Envelope=Air*(1.f+Air*(HighwayTrim-1.f))*
+				(1.f+Depth*(.46f*Broad+.52f*Wave+.34f*Eddy+.16f*Fine));
+
+			// Pole coefficients at 48 kHz. Pressure runs from about 60 to
+			// 150 Hz. Tucking attenuates the rush and lowers its upper cutoff,
+			// retaining most of the low, centered pressure at a given speed.
+			const float Cut=.057f+.012f*Air+Turbulence*(.034f*Broad+.028f*Wave+.018f*Eddy)-.027f*(1.f-Turbulence);
+			const float Deep=Pressure.Next(Random.Noise(),.008f,.017f+.003f*Air+.004f*Wave*Turbulence,Ratio);
+			const float Mid=Rush.Next(Random.Noise(),.023f,Cut,Ratio);
+			const float Center=.113f*(.80f+.20f*Exposure)*Deep+.033f*(.30f+.70f*Turbulence)*Mid;
+			for (int Ch=0;Ch<2;++Ch)
+			{
+				const float Local=Ear[Ch].Next(Random,Step,Ch ? .14f : .098f)-.5f;
+				const float Edge=.048f+.009f*Air+.026f*Local*Turbulence-.015f*(1.f-Turbulence);
+				const float Buffeting=Side[Ch].Next(Random.Noise(),.014f,Edge,Ratio);
+				Out[Ch]=Envelope*(Center+(.013f+.009f*Air)*Turbulence*(1.f+.87f*Depth*Local)*Buffeting);
+			}
+		}
+	};
+
 	struct FEar
 	{
 		FRandom Random;
@@ -75,12 +134,17 @@ namespace FlintEnvironment
 		FSwell Branches, Gust, Wash;
 		float Foam=0, Leaf=0, Shield=0;
 
-		float Bed(const FFrame& Gain,float Dt,float Ratio,float Breeze,float River,bool Recorded)
+		float Bed(const FFrame& Gain,float Dt,float Ratio,float Breeze,float River,bool Recorded,float Air)
 		{
-			// Broad, slow helmet pressure with a second high-frequency rolloff.
-			const float Pressure=Wind.Next(Random.Noise(),.006f*Ratio,(.024f+.009f*Gain.Air)*Ratio);
-			Shield+=.042f*Ratio*(Pressure-Shield);
-			const float Air=Shield*(.035f+.066f*Gust.Next(Random,Dt,.34f))*Gain.Air;
+			// Keep these draws in both modes. Leaves and water share this stream.
+			const float Noise=Random.Noise();
+			const float LegacyGust=Gust.Next(Random,Dt,.34f);
+			if (Gain.PreviousWind)
+			{
+				const float Pressure=Wind.Next(Noise,.006f*Ratio,(.024f+.009f*Gain.Air)*Ratio);
+				Shield+=.042f*Ratio*(Pressure-Shield);
+				Air=Shield*(.035f+.066f*LegacyGust)*Gain.Air;
+			}
 			const float Movement=Breeze*Branches.Next(Random,Dt,.88f);
 			Leaf*=1.f-67.f*Dt;
 			if (Random.Unit()<Dt*(3.f+Movement*37.f)) Leaf=Random.Unit();
@@ -226,6 +290,7 @@ namespace FlintEnvironment
 		FSwell Breeze, DragTexture;
 		FRandom Tufts{0x6a20013u};
 		FEar Ears[2]{{{3423u}},{{96283u}}};
+		FHelmetAir Helmet;
 		FPatch Patches[2]{{{925321u}},{{431913u}}};
 		FCall Call;
 		FStrike Strike;
@@ -296,6 +361,8 @@ namespace FlintEnvironment
 				Ease(G.Forest,T.Forest,5.f*Dt);
 				Ease(G.Water,T.Water,7.f*Dt);
 				Ease(G.Air,T.Air,32.f*Dt);
+				Ease(G.Exposure,T.Exposure,24.f*Dt);
+				Ease(G.Turbulence,T.Turbulence,24.f*Dt);
 				// Smooth brief gaps between contact probes without masking the onset.
 				Ease(G.Scrape,T.Scrape,(T.Scrape>G.Scrape ? 98.f : 32.f)*Dt);
 				Ease(G.GrassDrag,T.GrassDrag,42.f*Dt);
@@ -323,8 +390,10 @@ namespace FlintEnvironment
 				const float Body=Strike.Next(Random,Dt,Ratio,G.Scrape,G.GrassDrag,Movement,G.Levels);
 				const float Song=Call.Next(Random,Dt)*G.Forest*FlintMix::Level(G.Levels,ELayer::Birds);
 				if (PreviewBirds && Call.Wait>1.f) Call.Wait=.8f;
-				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded);
-				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded);
+				float Air[2]={};
+				if (!G.PreviousWind) Helmet.Next(G.Air,G.Exposure,G.Turbulence,Dt,Ratio,Air);
+				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded,Air[0]);
+				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded,Air[1]);
 				Out[I]=Left.Process(L+Front+.78f*Rear+Body+Song*(1.f-Call.Pan))*G.Volume;
 				Out[I+1]=Right.Process(R+.78f*Front+Rear+Body+Song*(1.f+Call.Pan))*G.Volume;
 				// Multiple 200% layers can coincide with a severe impact. Keep

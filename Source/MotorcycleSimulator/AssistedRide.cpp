@@ -15,6 +15,7 @@ UAssistedRide::UAssistedRide()
 	const bool Road18=Flag(TEXT("Road18"));
 #if WITH_DEV_AUTOMATION_TESTS
 	bRiderMotion=!Flag(TEXT("OriginalRiderExperience"));
+	bRevisedRider=bRiderMotion && !Flag(TEXT("PreviousRiderExperience"));
 #endif
 	bMT07=!Legacy;
 	bManual=bMT07 && Drive && !Bench;
@@ -151,7 +152,7 @@ float UAssistedRide::Advance(float DeltaSeconds, const FRiderCommands& Input, FR
 			if (bObserve)
 			{
 				if (IsCrashed() || IsStranded()) ResetRiderMotion();
-				else if (!bDynamic) RiderMotion.Step(Step,Speed,Wheels(),Balance());
+				else if (!bDynamic) RiderMotion.Step(Step,Speed,Wheels(),Balance(),bRevisedRider);
 				if (Index==Count-1)
 				{
 					ViewAnchor=Bike->GetActorLocation();

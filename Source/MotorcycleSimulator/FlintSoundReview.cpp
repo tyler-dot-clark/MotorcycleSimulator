@@ -6,39 +6,15 @@
 #include "CountyMap.h"
 #include "CountyDestinations.h"
 #include "Engine/World.h"
+#include "FlintEnvironment.h"
 #include "FlintMixMenu.h"
+#include "FlintTap.h"
 #include "InputKeyEventArgs.h"
-#include "ISubmixBufferListener.h"
 #include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
+#include "MT07Reference.h"
 #include "PlayerExperience.h"
 #include "RiderController.h"
-#include <atomic>
-
-// Capture the game only. The mixer owns the write head. The game thread reads
-// just the published prefix and never touches the remainder until teardown.
-class FFlintTap final : public ISubmixBufferListener
-{
-public:
-	TArray<float> Audio;
-	std::atomic<int32> Count{0},Rate{0};
-	FFlintTap() { Audio.SetNumUninitialized(2*96000*60); }
-	bool IsRenderingAudio() const override { return true; }
-	void OnNewSubmixBuffer(const USoundSubmix*,float* In,int32 N,int32 Channels,int32 Hz,double) override
-	{
-		if (Channels<2 || Hz<8000) return;
-		const int32 Start=Count.load(std::memory_order_relaxed);
-		if (Start && Hz!=Rate.load(std::memory_order_relaxed)) return;
-		Rate.store(Hz,std::memory_order_relaxed);
-		int32 End=Start;
-		for (int32 I=0;I+Channels<=N && End+2<=Audio.Num();I+=Channels)
-		{
-			Audio[End++]=In[I];
-			Audio[End++]=In[I+1];
-		}
-		Count.store(End,std::memory_order_release);
-	}
-};
 
 struct FFlintSoundReview
 {
@@ -47,6 +23,9 @@ struct FFlintSoundReview
 	const bool bMax=FParse::Param(FCommandLine::Get(),TEXT("SoundMax"));
 	const bool bMixer=FParse::Param(FCommandLine::Get(),TEXT("SoundMix"));
 	const bool bSlide=FParse::Param(FCommandLine::Get(),TEXT("SoundSlide"));
+	const bool bWind=FParse::Param(FCommandLine::Get(),TEXT("SoundWind"));
+	const bool bPrevious=FParse::Param(FCommandLine::Get(),TEXT("PreviousRiderExperience"));
+	double CruiseMps=0.,ReleaseMps=0.;
 	uint32 LastContact=0;
 	double PavementSeconds=0.;
 	int32 CheckFrom=0;
@@ -88,15 +67,39 @@ struct FFlintSoundReview
 			if (FMath::Abs(L)>=1. || FMath::Abs(R)>=1.) ++Clips;
 		}
 		Check(N>0 && Hz>0 && Peak>.001 && !Clips && FMath::IsFinite(Sum),TEXT("game output"));
-		const FString Root=FPaths::ProjectSavedDir()/TEXT("AudioReview");
-		IFileManager::Get().MakeDirectory(*Root,true);
-		const auto Bytes=MakeArrayView(reinterpret_cast<const uint8*>(Tap->Audio.GetData()),N*int32(sizeof(float)));
-		Check(FFileHelper::SaveArrayToFile(Bytes,*(Root/TEXT("Main.f32")), &IFileManager::Get(),FILEWRITE_NoReplaceExisting),TEXT("capture file"));
-		Check(FFileHelper::SaveStringToFile(FString::FromInt(Hz)+TEXT("\n")+Marks,*(Root/TEXT("Marks.txt")),
-			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_NoReplaceExisting),TEXT("markers"));
+		Check(Tap->Save(N,Hz,Marks),TEXT("capture and markers"));
 		UE_LOG(LogTemp,Display,TEXT("SoundReview %s Hz=%d samples=%d peak=%.6f rms=%.6f stereo=%.6f clips=%d"),
 			bFailed ? TEXT("FAILED") : TEXT("PASSED"),Hz,N,Peak,FMath::Sqrt(Sum/FMath::Max(1,N)),Side,Clips);
 		FPlatformMisc::RequestExit(false);
+	}
+	// Seed each pass on the straight used by RiderReview. Only feed throttle
+	// after that point. Normal pawn ticks publish speed, tuck and shaft load.
+	void SeedWind(AMotorcyclePawn& Bike,int32 Mph,int32 Gear)
+	{
+		const auto& County=FCounty::Get();
+		auto& R=Bike.TestRide();
+		R.Reset(County.Spawn(County.FindEdge(TEXT("KL")),48.));
+		R.Manual.Reset();
+		R.Manual.bParked=false;
+		CruiseMps=Mph*.44704;
+		R.Speed=float(CruiseMps);
+		R.Manual.Wheels.Front.Omega=CruiseMps/WheelDynamics::FrontRadiusM;
+		R.Manual.Wheels.Rear.Omega=CruiseMps/MT07::RadiusM;
+		auto& Shaft=R.Manual.State;
+		Shaft.Gear=Gear;
+		Shaft.Omega=MT07::RadPerMetre(Gear)*CruiseMps;
+		Shaft.Rpm=Shaft.Omega*30./UE_DOUBLE_PI;
+		HoldSpeed(Bike);
+	}
+	void HoldSpeed(AMotorcyclePawn& Bike)
+	{
+		const auto& R=Bike.TestRide();
+		if (R.GetGear()<1 || R.GetGear()>6) return;
+		const double Drag=FEngineParameters::DragNm(R.GetRpm());
+		const double Load=.5*1.225*MT07::CdAreaM2*CruiseMps*CruiseMps+265.*9.81*MT07::Rolling;
+		const double Hold=(Drag+Load/(MT07::RadPerMetre(R.GetGear())*MT07::Efficiency))/
+			(Drag+FEngineParameters{}.FullThrottleNm(R.GetRpm()));
+		Bike.RoadTestInput=FVector2D(FMath::Clamp(Hold+.17*(CruiseMps-R.Speed),0.,1.),0.);
 	}
 	void Tick(UWorld& World)
 	{
@@ -123,6 +126,7 @@ struct FFlintSoundReview
 		const int32 N=Tap->Count.load(std::memory_order_acquire), Hz=Tap->Rate.load();
 		if (!N || !Hz || (!Phase && !E.Ready())) return;
 		const double Time=.5*N/Hz;
+		if (bWind && CruiseMps>0.) HoldSpeed(*Bike);
 		if (Phase==29 && R.IsOffRoad()) bLoose=true;
 		if (bSlide && Phase==4)
 		{
@@ -155,6 +159,82 @@ struct FFlintSoundReview
 		};
 		auto Frozen=[&](){Check(R.Clock.Total.Executed==Freeze,TEXT("simulation frozen throughout menu"));};
 		const auto& County=FCounty::Get();
+		if (bWind && Phase>=3)
+		{
+			// Each mark is an audio frame index. The WAV exporter skips the
+			// seed, mixer ramps and posture acquisition on steady passes.
+			CheckWindow(N);
+			Check(R.Shaft().bRunning && !R.IsFallen() && E.WorldAudible(),TEXT("wind ride active"));
+			if (CruiseMps>0.)
+			{
+				Check(FMath::Abs(CruiseMps-R.Speed)<.44704,TEXT("wind cruise speed"));
+				if (CruiseMps>44. && !bPrevious)
+					Check(R.RiderPose().Tuck>.85,TEXT("wind cruise tuck"));
+			}
+			UE_LOG(LogTemp,Display,TEXT("SoundWind end=%d mph=%.2f rpm=%.0f tuck=%.3f"),
+				Phase-1,R.Speed/.44704,R.GetRpm(),R.RiderPose().Tuck);
+			auto Window=[&](const FString& Label,double Seconds,EListen Expected=EListen::Audible)
+			{
+				CheckFrom=N+2*FMath::RoundToInt(.7*Hz);
+				Listen=Expected;
+				Mark(*Label,Seconds);
+			};
+			auto Solo=[&](bool bIsolate)
+			{
+				E.Settings.Motor=bIsolate ? 0.f : 1.f;
+				E.Settings.EnvironmentMix.fill(bIsolate ? 0.f : 1.f);
+				E.Settings.EnvironmentMix[int32(FlintMix::ELayer::Wind)]=1.f;
+			};
+			if (Phase<11)
+			{
+				constexpr int32 Speeds[]={30,60,80,100};
+				constexpr int32 Gears[]={3,5,6,6};
+				const int32 Index=(Phase-3)%4;
+				const bool bIsolate=Phase<7;
+				Solo(bIsolate);
+				SeedWind(*Bike,Speeds[Index],Gears[Index]);
+				Window(FString::Printf(TEXT("%s-%03d"),bIsolate ? TEXT("Wind") : TEXT("Full"),Speeds[Index]),4.8);
+			}
+			else if (Phase==11)
+			{
+				SeedWind(*Bike,68,6);
+				CruiseMps=0.;
+				Bike->RoadTestInput=FVector2D(1.,0.);
+				Window(TEXT("Acceleration"),3.6);
+			}
+			else if (Phase==12)
+			{
+				ReleaseMps=R.Speed;
+				Check(ReleaseMps>73.*.44704,TEXT("wind acceleration"));
+				Bike->RoadTestInput=FVector2D::ZeroVector;
+				Window(TEXT("Release"),2.8);
+			}
+			else if (Phase==13)
+			{
+				Check(R.Speed<ReleaseMps-.5 && R.Speed>50.*.44704,TEXT("wind overrun"));
+				Solo(true);
+				SeedWind(*Bike,100,6);
+				FlintEnvironment::SetReviewTuck(0.f);
+				Window(TEXT("Upright-100"),2.9);
+			}
+			else if (Phase==14)
+			{
+				FlintEnvironment::SetReviewTuck(1.f);
+				Window(TEXT("Tucked-100"),2.9);
+			}
+			else if (Phase==15)
+			{
+				FlintEnvironment::SetReviewTuck(-1.f);
+				E.Settings.EnvironmentMix[int32(FlintMix::ELayer::Wind)]=0.f;
+				Window(TEXT("Muted-100"),1.1,EListen::Quiet);
+			}
+			else
+			{
+				Bike->RoadTestInput.Reset();
+				return Finish(World);
+			}
+			return;
+		}
 		// Isolate the hard-contact bus, then let the live solver own the entire fall.
 		if (bSlide && Phase>=2)
 		{
@@ -263,12 +343,12 @@ struct FFlintSoundReview
 		}
 		switch (Phase)
 		{
-		case 0: Mark(TEXT("Title"),3.3); break;
+		case 0: Mark(TEXT("Title"),bWind ? .95 : 3.3); break;
 		case 1:
 			Press(EKeys::Enter);
 			Check(E.WorldAudible(),TEXT("begin"));
 			R.Park(County.Spawn(0,45.));
-			Mark(TEXT("Quiet stop"),3.6); break;
+			Mark(TEXT("Quiet stop"),bWind ? 1.2 : 3.6); break;
 		case 2: Press(EKeys::I); Mark(TEXT("Starter"),2.45); break;
 		case 3: Check(R.Shaft().bRunning,TEXT("ignition")); Key(EKeys::C,true); Mark(TEXT("Clutch"),.28); break;
 		case 4: Press(EKeys::Q); Mark(TEXT("First gear"),.25); break;

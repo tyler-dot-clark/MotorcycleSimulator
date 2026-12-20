@@ -79,6 +79,13 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Helmet;
 
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> PeripheralMaterial;
+	bool bForcePeriphery=false;
+	bool bPeripheryActive=false;
+
+	void UpdatePeriphery(float Amount);
+
 	UPROPERTY(EditDefaultsOnly, Category="Helmet", meta=(ClampMin="115", ClampMax="185", Units="cm"))
 	float EyeHeight = 145.f;
 

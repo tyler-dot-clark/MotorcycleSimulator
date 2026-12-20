@@ -1,4 +1,5 @@
 #include "FlintEnvironment.h"
+#include "RiderAirflow.h"
 
 #include "AssistedRide.h"
 #include "Async/Async.h"
@@ -41,6 +42,15 @@ struct FFlintEnvironmentFeed
 namespace FlintEnvironment
 {
 	using FBus=TSharedPtr<FFlintEnvironmentFeed,ESPMode::ThreadSafe>;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	static float ReviewTuck=-1.f;
+	void SetReviewTuck(float Tuck)
+	{
+		check(IsInGameThread());
+		ReviewTuck=Tuck;
+	}
+#endif
 
 	// Optional private field recording. File I/O runs once, off both game
 	// and audio threads. Otherwise synthesize the wash from two noise bands.
@@ -194,7 +204,18 @@ struct FFlintEnvironmentSession
 		T.Strike=Strength;
 		T.GrassHit=Impact.bGrass;
 		const double Speed=Ride.GetSpeedKmh()/3.6;
-		T.Air=float(FMath::SmoothStep(.4,5.,Speed)*FMath::Pow(FMath::Min(Speed/44.,1.),1.26));
+		double Tuck=Ride.RiderPose().Tuck;
+#if WITH_DEV_AUTOMATION_TESTS
+		static const bool Previous=FParse::Param(FCommandLine::Get(),TEXT("PreviousRiderExperience")) ||
+			FParse::Param(FCommandLine::Get(),TEXT("OriginalRiderExperience"));
+		T.PreviousWind=Previous;
+		if (FlintEnvironment::ReviewTuck>=0.f) Tuck=FlintEnvironment::ReviewTuck;
+#endif
+		const auto Flow=FRiderAirflow::Sample(Speed,Tuck);
+		const double AirMps=T.PreviousWind ? Speed : Flow.Airspeed*FRiderAirflow::ReferenceMps;
+		T.Air=float(FMath::SmoothStep(.4,5.,AirMps)*FMath::Pow(FMath::Min(AirMps/44.,1.),1.26));
+		T.Exposure=float(Flow.Exposure);
+		T.Turbulence=float(Flow.Turbulence);
 		// Free-body motion owns a different contact model. Wheel telemetry
 		// may still describe the last upright step on the transfer frame.
 		if (Ride.UsesWheels() && !Ride.IsFallen() && !Ride.IsAirborne() && !Ride.IsStranded())

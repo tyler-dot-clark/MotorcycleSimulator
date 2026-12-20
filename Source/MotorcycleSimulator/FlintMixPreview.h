@@ -26,7 +26,10 @@ namespace FlintEnvironment
 			T.Levels[Active]=Current.Levels[Active];
 			switch (static_cast<ELayer>(Active))
 			{
-			case ELayer::Wind: T.Air=.85f; break;
+			case ELayer::Wind:
+				T.Air=.85f;
+				T.PreviousWind=Current.PreviousWind;
+				break;
 			case ELayer::Pavement: T.Tire[0].Pavement=T.Tire[1].Pavement=.87f; break;
 			case ELayer::Slip:
 				T.Tire[0].Pavement=.75f;

@@ -5,10 +5,10 @@ $shell=New-Object -ComObject WScript.Shell
 $source=$shell.CreateShortcut((Resolve-Path "$root\Flint County.lnk").Path)
 if ($source.Description -ne 'MotorcycleSimulator personal ride - Flint County' -or
     !(Test-Path -LiteralPath $source.TargetPath -PathType Leaf) -or
-    $source.Arguments -match '-OriginalRiderExperience|-unattended|-nosound|-muteaudio') {
+    $source.Arguments -match '-OriginalRiderExperience|-PreviousRiderExperience|-RiderPeriphery|-unattended|-nosound|-muteaudio') {
     throw 'Expected the verified personal standalone shortcut.'
 }
-foreach ($mode in 'Original','New') {
+foreach ($mode in 'Original','Previous','New') {
     $name="Flint County $([char]0x2014) $mode Rider Experience"
     $file=Join-Path $root "$name.lnk"
     $link=$shell.CreateShortcut($file)
@@ -18,6 +18,7 @@ foreach ($mode in 'Original','New') {
     }
     $options=$source.Arguments
     if ($mode -eq 'Original') { $options+=' -OriginalRiderExperience' }
+    if ($mode -eq 'Previous') { $options+=' -PreviousRiderExperience' }
     $link.TargetPath=$source.TargetPath
     $link.WorkingDirectory=$source.WorkingDirectory
     $link.Arguments=$options

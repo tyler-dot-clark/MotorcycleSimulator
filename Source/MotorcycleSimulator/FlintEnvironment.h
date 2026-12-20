@@ -7,6 +7,14 @@
 
 class AMotorcyclePawn;
 
+#if WITH_DEV_AUTOMATION_TESTS
+namespace FlintEnvironment
+{
+	// Game thread, sound review only. Negative clears the override.
+	void SetReviewTuck(float Tuck);
+}
+#endif
+
 UCLASS(Transient)
 class UFlintEnvironmentWave final : public USoundWaveProcedural
 {

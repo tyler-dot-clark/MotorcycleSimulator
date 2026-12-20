@@ -253,6 +253,7 @@ inline bool VerifyPolishSettings(ARiderController& PC,AMotorcyclePawn& Bike)
 	if (E.IsOpen() || CountyGraphics::Current()!=Expected || !CountyGraphics::CheckState()) return Fail(TEXT("Start and save"));
 	if (!CountyGraphics::VerifyF5(PC)) return Fail(TEXT("F5 override, cancel, reapply or edit"));
 	Expected.Sun+=5;
+	Expected.Periphery=1-Expected.Periphery;
 	if (!Pause() || !Select("Graphics") || Menu.GraphicsDraft()!=Expected || !Select("Rendering") || !Focus("preset"))
 		return Fail(TEXT("F5 to pause"));
 	Tap(Left); Tap(Right); Tap(A);

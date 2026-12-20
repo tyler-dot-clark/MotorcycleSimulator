@@ -134,6 +134,8 @@ namespace CountyGraphics
 			EGroup::LightAir,&FSettings::Wind,0,200,10},
 		{TEXT("exposure"),TEXT("Exposure"),TEXT("Brighten or darken the camera image in tenths of a stop."),
 			EGroup::LightAir,&FSettings::Exposure,-10,10,1},
+		{TEXT("periphery"),TEXT("Peripheral motion"),TEXT("Soften nearby scenery at the edges of the helmet view above 45 mph."),
+			EGroup::LightAir,&FSettings::Periphery,0,1,1,true},
 
 		{TEXT("preset"),TEXT("Quality preset"),TEXT("Set image quality and mirror refresh together. Light and headlight settings stay unchanged."),
 			EGroup::Rendering,&FSettings::Preset,0,Custom,1},
@@ -172,6 +174,7 @@ namespace CountyGraphics
 		const int32 Value=S.*Field;
 		static constexpr const TCHAR* Detail[]={TEXT("Low"),TEXT("High"),TEXT("Ultra"),TEXT("Max")};
 		if (Field==&FSettings::Light) return Value ? TEXT("Golden Hour") : TEXT("Daylight");
+		if (Field==&FSettings::Periphery) return Value ? TEXT("On") : TEXT("Off");
 		if (Field==&FSettings::Preset) return Presets[FMath::Clamp(Value,0,Custom)];
 		if (Field==&FSettings::AA) return Value ? TEXT("TSR") : TEXT("TAA");
 		if (Field==&FSettings::Exposure) return FString::Printf(TEXT("%+.1f EV"),Value*.1);
@@ -202,7 +205,7 @@ namespace CountyGraphics
 		if (!Direction || Unavailable(F,bTSR,bMirrors)) return false;
 		const int32 Value=Draft.*F.Member;
 		int32 Next=Value+(Direction>0 ? F.Step : -F.Step);
-		if (F.Member==&FSettings::Light || F.Member==&FSettings::AA) Next=1-Value;
+		if (F.Member==&FSettings::Light || F.Member==&FSettings::AA || F.Member==&FSettings::Periphery) Next=1-Value;
 		if (F.Member==&FSettings::Scale)
 		{
 			Next=(Direction<0 ? (Value-1)/F.Step : Value/F.Step+1)*F.Step;
@@ -468,7 +471,7 @@ namespace CountyGraphics
 			if (!Step(Draft,F,-1,true,true) || Draft.*F.Member>=F.High) return false;
 			if (!Step(Draft,F,1,true,true) || Draft.*F.Member!=(F.Member==&FSettings::Preset ? Cinematic : F.High)) return false;
 		}
-		return Counts[0]==6 && Counts[1]==7 && Counts[2]==3 && Counts[3]==3;
+		return Counts[0]==7 && Counts[1]==7 && Counts[2]==3 && Counts[3]==3;
 	}
 
 	bool CheckState()

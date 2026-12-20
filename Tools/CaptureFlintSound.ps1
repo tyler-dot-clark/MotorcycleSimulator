@@ -1,11 +1,14 @@
 # Private, isolated game submix. No microphone or system capture.
-param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
+param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
 try {
     if (Get-Process -Name MotorcycleSimulator,UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool -ErrorAction SilentlyContinue) {throw 'Close other instances before review.'}
-    $dir=Join-Path $root "Saved\AudioReview\$(Get-Date -Format yyyyMMdd-HHmmss-fff)-$Pass"
+    $wind=$Pass -in 'Wind','WindPrevious'
+    $film=$Pass -in 'Film','FilmPrevious'
+    $review=if ($wind -or $film) { 'RiderExperience2' } else { 'AudioReview' }
+    $dir=Join-Path $root "Saved\$review\$(Get-Date -Format yyyyMMdd-HHmmss-fff)-$Pass"
     $save=Join-Path $dir 'Saved'
     New-Item -ItemType Directory -Path $save | Out-Null
     $log="$dir\Review.log"
@@ -35,6 +38,14 @@ try {
     if ($Pass -eq 'Max') { $options+=' -SoundMax' }
     if ($Pass -eq 'Mix') { $options+=' -SoundMix' }
     if ($Pass -eq 'Slide') { $options+=' -SoundSlide' }
+    if ($wind -or $film) {
+        if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
+        $python=Join-Path $Engine 'Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe'
+        if (!(Test-Path -LiteralPath $python)) { throw 'Use -Engine to select the UE 5.9 installation for WAV export.' }
+        if ($wind) { $options+=' -SoundWind' }
+        if ($film) { $options=$options.Replace('-SoundReview','-RiderReview -SkipTitle -RiderSoundtrack -FPS=30') }
+        if ($Pass -in 'WindPrevious','FilmPrevious') { $options+=' -PreviousRiderExperience' }
+    }
     if ($Windows) {
         $cwd=(Resolve-Path -LiteralPath $Windows).Path
         $exe="$cwd\MotorcycleSimulator.exe"
@@ -47,11 +58,18 @@ try {
     $run=Start-Process -FilePath $exe -ArgumentList $options -WorkingDirectory $cwd -WindowStyle Hidden -PassThru -Wait
     $lines=Get-Content -LiteralPath $log
     $lines -match 'SoundReview (PASSED|FAILED|failure)|FlintEnvironment active|EngineVoice (V2|optional|local)|FlintMenuMusic loaded|: Error:'
-    if ($run.ExitCode -or !($lines -match 'SoundReview PASSED') -or ($lines -match ': Error:|Fatal error:|Ensure condition failed')) { throw "Failed review. See $log" }
+    $passed=if ($film) { 'RiderReview PASSED Hz=30' } else { 'SoundReview PASSED' }
+    if ($run.ExitCode -or !($lines -match $passed) -or ($lines -match ': Error:|Fatal error:|Ensure condition failed')) { throw "Failed review. See $log" }
     $markers=if ($Pass -eq 'Fallback') { 'EngineVoice local recording=0','FlintMenuMusic loaded=0','FlintEnvironment active=1 river=0' }
         elseif ($Pass -eq 'Before') { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active' }
         elseif ($Pass -eq 'Mix') { 'FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1','SoundMix window=34 muted=1' }
         elseif ($Pass -eq 'Slide') { 'FlintEnvironment active=1','SoundSlide pavement=','SoundMix window=5 muted=1' }
+        elseif ($film) { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintEnvironment active=1 river=1','RiderSoundtrack Hz=' }
         else { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
     foreach ($marker in $markers) { if (!($lines -match $marker)) { throw "Missing $marker" } }
+    if ($wind -or $film) {
+        $lines -match 'SoundWind|SoundMix window=16|RiderSoundtrack|RiderReview PASSED'
+        & $python "$PSScriptRoot\ExportRiderSound.py" "$dir"
+        if ($LASTEXITCODE) { throw "WAV export failed. See $log" }
+    }
 } finally { $lock.Dispose() }
