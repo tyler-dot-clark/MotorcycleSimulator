@@ -70,7 +70,7 @@ namespace Works
 		Guide(P(210.,606.95),-South,TEXT("RIVER"),TEXT("300 M STRAIGHT"),true);
 		Guide(P(143.,584.5),-South,TEXT("RIVER"),TEXT("NEXT LEFT"),false);
 		Guide(P(138.,585.),-East,TEXT("PAD"),TEXT("WORKSHOP"),false);
-		Board(P(187.,616.4),-South,TEXT("GRAVEL"));
+		Board(P(183.,616.4),-South,TEXT("GRAVEL"));
 		// Finish, datum and decametre ticks. Set the posts beyond the shoulder.
 		for(int32 I=0;I<=int32(ZeroY-FinishY);I+=10)
 		{

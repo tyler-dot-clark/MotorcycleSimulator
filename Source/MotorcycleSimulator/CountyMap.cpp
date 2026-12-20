@@ -195,7 +195,7 @@ namespace CountyCartography
 		Art.Label(Unit,B+V(14,0)*S,14,White);
 	}
 
-	void Chrome(FArt& Art,const FCountyMap& Atlas)
+	void Chrome(FArt& Art,const FCountyMap& Atlas,V RiderPos)
 	{
 		const double S=Art.S,W=Atlas.View.Size.X,H=Atlas.View.Size.Y;
 		const C Clear=Alpha(Ink,0.);
@@ -209,7 +209,10 @@ namespace CountyCartography
 		Art.Gradient({0,H-135*S},{W,85*S},Clear,Alpha(Ink,.79));
 		Art.Gradient({0,H-50*S},{W,50*S},Alpha(Ink,.79),Alpha(Ink,.97));
 		Art.Label(TEXT("FLINT COUNTY"),V(44,43)*S,40,White,0.,TEXT("BlackItalic"));
-		Art.Label(TEXT("F R E E   R I D E"),V(48,86)*S,11.5,Mint,0.,TEXT("Black"));
+		// Keep the rider visible as a destination pans beneath the title.
+		const double Clearance=FMath::Max(FMath::Abs(RiderPos.Y/S-86.),FMath::Abs(RiderPos.X/S-103.)-55.);
+		if (Clearance>30.)
+			Art.Label(TEXT("F R E E   R I D E"),V(48,86)*S,11.5,Alpha(Mint,FMath::SmoothStep(30.,46.,Clearance)),0.,TEXT("Black"));
 		Art.Label(TEXT("N"),V(W-48*S,28*S),16,White,.5,TEXT("BlackItalic"));
 		Rider(Art,{W-48*S,60*S},{0,-1},15*S,true);
 		ScaleBar(Art,H,Atlas.View.Scale);
@@ -355,6 +358,11 @@ namespace CountyCartography
 		Taken.Add(Footprint(RiderPos,24*S));
 		Taken.Emplace(V::ZeroVector,V(475,110)*S);
 		Taken.Emplace(V(Frame.X-88*S,0.),V(Frame.X,90*S));
+		if (!Atlas.Error.IsEmpty())
+		{
+			const V P(Frame.X*.5,Frame.Y-120*S),Half=Art.Measure(Atlas.Error,14)*.5+V(26,18)*S;
+			Taken.Emplace(P-Half,P+Half);
+		}
 		const auto Free=[&](const FBox2D& Rect)
 		{
 			return Rect.Min.X>=8*S && Rect.Min.Y>=8*S && Rect.Max.X<Frame.X-8*S && Rect.Max.Y<Frame.Y-80*S &&
@@ -533,7 +541,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	const V Arrow=Lens.Project(RiderMetres)+Origin;
 	if (bExpanded)
 	{
-		Chrome(Art,*this);
+		Chrome(Art,*this,Arrow);
 		Landmarks(Art,*this,Arrow,*Imagery);
 		Rider(Art,Arrow,Heading,19*S);
 		if (!Error.IsEmpty())

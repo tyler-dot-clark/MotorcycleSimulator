@@ -52,6 +52,9 @@ struct FAtlasSurvey
 		FVector Size=T.GetScale3D();
 		if(Size.GetMax()<.2 || (Size.X<.075 && Size.Y<.075)) return;
 		const FVector Mid=T.GetTranslation()*.01;
+		// The workshop's 47 mm standing seams would expand to six times
+		// their width and alias into bright bands. Retain the patinated roof.
+		if(Size.Y<.075 && Size.Z<.075 && Works::Clear(Mid,1.)) return;
 		// Preserve markings narrower than a texel at the finest scale.
 		const FVector X=T.GetUnitAxis(EAxis::X)*FMath::Max(.15,Size.X*.5);
 		const FVector Y=T.GetUnitAxis(EAxis::Y)*FMath::Max(.15,Size.Y*.5);
