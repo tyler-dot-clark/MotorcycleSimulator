@@ -1,6 +1,6 @@
 # Helmet response on the manual County bike
 
-The original camera followed the bike's seat, lean and wheel lift. On a smooth straight those cues approach the same pose at 20 and 100 mph. The new camera adds a rider's response to changing forces and steady airflow. These are provisional presentation estimates. They have no influence on tire load, control input, chassis motion or audio.
+The original camera followed the bike's seat, lean and wheel lift. On a smooth straight those cues approach the same pose at 20 and 100 mph. The v0.4 camera adds a rider's response to changing forces and steady airflow. [Rider Experience 2.0](RIDER_EXPERIENCE_2.md) builds on that response with posture, touchdown and shared wind presentation. These estimates have no influence on tire load, control input or chassis motion.
 
 ## Signal path
 
@@ -50,12 +50,13 @@ Build Win64 Development Editor. Run each command separately from the repository 
 
 ```powershell
 .\Tools\VerifyRider.ps1
+.\Tools\VerifyRider.ps1 -Previous
 .\Tools\VerifyRider.ps1 -Original
 .\Tools\VerifyRider.ps1 -Film
-.\Tools\VerifyRider.ps1 -Film -Original
+.\Tools\VerifyRider.ps1 -Film -Previous
 .\Tools\VerifyRider.ps1 -Crash
 ```
 
-Add `-Windows <packaged Windows folder>` for Development standalone. The disposable profiles, logs, traces and PNGs are under Saved/RiderExperienceReview. Trace time identifies the start of each control interval. Each row reports its end state. Compare original and new at each cadence for exact agreement in path, speed, RPM, gear, acceleration, bank, contact, gap, surface and crash fields at the recorded precision. The compact run batches advances. Film uses one per rendered frame at 30 Hz with the HUD hidden and checks the camera manager against the helmet. It records the straight, bridge, weave, braking, lift and road sequences plus spot views. These replays seed initial velocities, then use real contacts and drive commands. Sound is disabled in these runs.
+Add `-Windows <packaged Windows folder>` for Development standalone. The disposable profiles, logs, traces and PNGs are under Saved/RiderExperience2. Trace time identifies the start of each control interval. Each row reports its end state. Compare at each cadence for exact agreement in the recorded physical fields. The compact run batches advances. Film uses one per rendered frame at 30 Hz with the HUD hidden and checks the camera manager against the helmet. It records acceleration, high speed, two landings and overrun. These replays seed initial velocities, then use real contacts and drive commands. Capture the matching audio separately as described in the [review](RIDER_EXPERIENCE_2.md).
 
-After packaging and running SetupLocalRide.ps1 -Verify, run Tools/SetupRiderComparison.ps1. Both developer shortcuts share the same verified executable and personal profile. Close one ride before starting the other. Keep settings and time of day unchanged for comparison. The original switch only changes the two feedback paths. The default launcher uses the new response.
+After packaging and running SetupLocalRide.ps1 -Verify, run Tools/SetupRiderComparison.ps1. All three developer shortcuts share the same verified executable and personal profile. Close each ride before starting another. Keep settings and time of day unchanged. Original restores the pre-v0.4 presentation. Previous selects v0.4. New and the default launcher use 2.0.

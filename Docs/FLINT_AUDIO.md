@@ -1,5 +1,7 @@
 # Flint County sound · Sprint 23 follow-up
 
+The Wind channel now uses [Rider Experience 2.0](RIDER_EXPERIENCE_2.md). Its mixer key, range and saved level remain unchanged. The Previous comparison selects the v0.4 wind model. The procedural airflow needs no local media.
+
 ## Listen on the personal ride
 
 Use the [local setup and shortcut](WINDOWS_DEMO.md#personal-ride-with-recorded-sound). Wait for the title to finish loading. Listen for the stereo entrance of Ambient 1. Enter the ride and wait before starting the engine. A quiet forest and the water at Canoe Landing should sound different. Accelerate, open the full map, change destination, cancel and return. Compare the quick reversal with a longer visit through Pause → Controls → Pause. Travel to the river and kill the engine. Listen for road texture during an engine-off roll across the verge.

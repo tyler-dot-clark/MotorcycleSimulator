@@ -1,5 +1,7 @@
 # Product backlog
 
+**E13b · v0.4 extended comfort** · The director approved the [2.0 comparison ride](RIDER_EXPERIENCE_2.md). On a longer ride, check sustained highway wind fatigue, return to upright, clear sightlines and landing comfort before further tuning.
+
 Ordered within each version. **Selected** is scoped in the [current sprint](CURRENT_SPRINT.md). **Queued** awaits its dependency. **Open** carries evidence or risk forward. Later versions are planned and can move as evidence develops. Keep stable IDs when moving work. Close with a revision and a link to the [development log](DEVELOPMENT_LOG.md). Link defects to [known issues](KNOWN_ISSUES.md).
 
 ## v0.2 · Mechanical simulation

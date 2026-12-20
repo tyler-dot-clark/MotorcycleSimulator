@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### Rider Experience 2.0 · approved for public source release
+
+The director approved the [posture, wind, touchdown and optional edge pass](RIDER_EXPERIENCE_2.md) after riding the standalone. Full passed 25/25 on the local implementation recorded in ef0256a. The [development log](DEVELOPMENT_LOG.md) covers the comparisons with 697a2e6. Continue tracking long-session comfort separately.
+
 ### The rider experience · approved for public source release
 
 Compare the [new helmet response and two-motor feedback](RIDER_MOTION.md) with the fullscreen baseline on identical simulation inputs. Require quiet idle, precise low speed, a distinct loaded response at 30 mph, progressive high-speed cues, camera continuity through pause, clean recovery and matching bike traces. See the [comparison results](RIDER_EXPERIENCE_REVIEW.md) for the films, Full regression and personal Windows launch. Keep the [crash investigation](CRASH_PHYSICS_REVIEW.md) separate from behavior changes. The director owns comfort, physical feedback and creative approval.

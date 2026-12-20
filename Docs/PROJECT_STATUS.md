@@ -1,5 +1,7 @@
 # MotorcycleSimulator · project status
 
+**Approved source milestone** · [Rider Experience 2.0](RIDER_EXPERIENCE_2.md) · `v0.4-rider-experience-2`. Use Previous for the 697a2e6 comparison and New for the revised helmet, wind and touchdown cues. Peripheral motion is opt-in. The director approved the personal standalone after riding it. Recordings and builds stay local.
+
 **Approved source milestone** — `v0.4-rider-experience` adds [motion-driven helmet response and independent controller motor effects](RIDER_MOTION.md). Use either developer shortcut on the same personal standalone for comparison. Comfort and physical pad feedback remain for hands-on assessment. The [crash engineering review](CRASH_PHYSICS_REVIEW.md) records reproducible water, sliding and impact problems for R03b.
 
 [Morning ride and comparison results](RIDER_EXPERIENCE_REVIEW.md) cover Win64 Development 20261220-012619-610, the 25 passing regression checks and local HUD-hidden footage. The previous approved package remains available.

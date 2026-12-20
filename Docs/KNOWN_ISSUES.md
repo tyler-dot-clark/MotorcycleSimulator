@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+**E13b** · [Airflow and landing cues](RIDER_EXPERIENCE_2.md) are creative approximations. Review comfort on headphones and speakers, including at the existing saved Wind level. Peripheral motion estimates visual flow from speed and depth and is off by default.
+
 **Rider experience** · The head response is an estimate. Physical pad timing, unplug behavior and rider comfort need hands-on review. The [crash investigation](CRASH_PHYSICS_REVIEW.md) reproduced stale poses at water termination, downhill sliding with little spin and suppressed impact events. These remain open under R03b.
 
 **Motor Works** · Automated normalized bar requests and simulated gamepad events exercise the facility. Physical controls, comfort and subjective sound balance still need rider review. The straight has finite runout. The grass blends back into ordinary uneven countryside, and a high-speed departure can still cause a crash. The shelter, equipment and project motorcycle are scenery with simplified collision.

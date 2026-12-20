@@ -1,5 +1,7 @@
 # Product roadmap
 
+**Rider Experience 2.0** · [Review posture and wind together](RIDER_EXPERIENCE_2.md) before choosing any further v0.4 comfort tuning. Hardware and crash model work stay separate.
+
 **Sprint 23 rider follow-up** · Evaluate [E13](RIDER_MOTION.md) on the existing manual County ride. Preserve v0.5 input commissioning as a separate milestone. Carry the [measured crash findings](CRASH_PHYSICS_REVIEW.md) into R03b ahead of v0.7 visual consequences.
 
 **Sprint 23 facility follow-up** · [Flint River Motor Works](MOTOR_WORKS.md) establishes repeatable routes for v0.5 control calibration. Keep these available in free ride when structured v0.6 exercises arrive.
