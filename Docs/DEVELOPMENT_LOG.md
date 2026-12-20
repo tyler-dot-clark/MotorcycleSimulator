@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-19 · Motor Works · standard pause menu
+
+Local review b989eb8 removes Restart test, its submenu, prompts and remembered pose. No separate input binding existed. Standard recovery prefers the clear apron. The five marked starts remain available to the automated replay. The destination, site and riding model are unchanged.
+
+- Built MotorcycleSimulatorEditor Win64 Development with Build.bat (11 actions). Tools/VerifyWorks.ps1 passed at 30, 60 and 120 Hz with 5,431 / 5,430 / 5,431 checks. Verified nine identical pause rows and default focus inside and outside the yard, controller cancellation, held throttle gating, recovery after impact and from the pause menu, and keyboard Return to Start. Inspected WorksPause at 60 Hz in both builds.
+- Tools/VerifyRegression.ps1 -Only Input,County60,Experience,Atlas,Travel -Build passed the incremental build check and all five selected cases (265.53 s, report 20261220-043009-070-13356). Warnings included Fab dependencies, nonpreferred compiler, editor widget registration, plugin and TextureGraph messages, deferred graphics commands and ride catch-up caps. Full and physical controller checks were not rerun. Menu inputs were simulated.
+- Tools/PackageDemo.ps1 -Verify produced Win64 Development 20261219-223434-933 (editor up to date, game six actions). Archive review passed for 4,567 files and the rendered County replay passed. Against its Windows folder, VerifyWorks.ps1 -Rate 60 passed 5,430 checks. VerifyAtlas.ps1 -Travel passed both runs with 15 visits, seven exits and 23 resets each. SetupLocalRide.ps1 -Verify passed. All 1,105 surveyed local media and profile hashes matched before interactive launch.
+- Launched the personal standalone with the one-time -MotorWorksReview flag. Live log confirmed workshop arrival at (230, 621) m facing north, local recording=1 and V2 enabled=1. Normal launcher startup is unchanged.
+
 ## 2026-12-19 · Flint River Motor Works · source approval
 
 The director approved public source publication as `v0.4-flint-river-motor-works` after local review. The tested source and runtime atlas match f49fec9. Later changes only record verification and approval. The Windows package, personal recordings, profiles, launchers and review captures remain local. Physical controller testing is still open.
