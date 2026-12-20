@@ -1018,7 +1018,9 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const FString Slice=Buffer.Left(End).Right(CharsPerPage).Replace(TEXT("\r"),TEXT(" ")).Replace(TEXT("\n"),TEXT(" "));
 		Text(Slice.Left(30)+(Slice.Len()<=30 && !TextPage ? TEXT("|") : TEXT("")),418,294,15,Mint,false,false,747);
 		if(Slice.Len()>30) Text(Slice.Mid(30)+(TextPage ? TEXT("") : TEXT("|")),418,332,15,Mint,false,false,740);
-		Text(FString::Printf(TEXT("%d / %d"),End,Editing=="Save" ? 48 : Buffer.Len()),1126,333,11,Dim,true,true,102);
+		const FString Counter=TextPage ? FString::Printf(TEXT("%d - %d"),End-Slice.Len()+1,End) :
+			FString::Printf(TEXT("%d / %d"),Buffer.Len(),Editing=="Save" ? 48 : 4096);
+		Text(Counter,1126,333,11,Dim,true,true,102);
 		for(int32 I=0;I<45;++I)
 		{
 			const int32 Size=I>=40 ? 160 : 80;
