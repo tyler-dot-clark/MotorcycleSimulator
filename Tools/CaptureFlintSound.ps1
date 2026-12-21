@@ -31,7 +31,7 @@ try {
         }
         if ($Pass -ne 'Before') { $clips+='MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav' }
         if ($night) {
-            $options=$options.Replace('-seconds=95','-seconds=130')+' -SoundNight -AfterDarkHour=22'
+            $options=$options.Replace('-seconds=95','-seconds=210')+' -SoundNight -AfterDarkHour=22'
             $clips+='FlintEnvironment\Night\Crickets.wav','FlintEnvironment\Night\OwlDeep.wav','FlintEnvironment\Night\OwlFarA.wav'
             if ($Pass -eq 'NightMissing') { $options+=' -SoundNightMissing' }
             else { $clips+='FlintEnvironment\Night\OwlFarB.wav' }
@@ -50,7 +50,7 @@ try {
     if ($Pass -eq 'Max') { $options+=' -SoundMax' }
     if ($Pass -eq 'Mix') { $options+=' -SoundMix' }
     if ($Pass -eq 'Slide') { $options+=' -SoundSlide' }
-    if ($wind -or $film) {
+    if ($wind -or $film -or $Pass -eq 'Night') {
         if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
         $python=Join-Path $Engine 'Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe'
         if (!(Test-Path -LiteralPath $python)) { throw 'Use -Engine to select the UE 5.9 installation for WAV export.' }
@@ -83,12 +83,17 @@ try {
         else { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
     foreach ($marker in $markers) { if (!($lines -match $marker)) { throw "Missing $marker" } }
     if ($night) {
-        $lines -match 'FlintNight name=|SoundNight |SoundReview t='
+        $lines -match 'FlintNight name=|SoundNight |SoundReview t=|CricketSolo '
         foreach ($cue in 'Crickets','OwlDeep','OwlFarA','OwlFarB') {
             $state=if ($Pass -eq 'NightMissing' -and $cue -eq 'OwlFarB') { 'frames=0 status=missing' } else { 'frames=[1-9][0-9]* status=loaded' }
             if (!($lines -match "FlintNight name=$cue $state")) { throw "Unexpected $cue state. See $log" }
         }
-        if (!($lines -match 'SoundNight loops=')) { throw "No night review in this build. See $log" }
+        if (!($lines -match 'SoundNight fades=')) { throw "No night review in this build. See $log" }
+        if ($Pass -eq 'Night') {
+            if (!($lines -match 'CricketSolo seconds=90')) { throw "Missing cricket continuity test. See $log" }
+            & $python -B "$PSScriptRoot\ExportNightSound.py" "$dir"
+            if ($LASTEXITCODE) { throw "Night WAV export failed. See $log" }
+        }
     }
     if ($wind -or $film) {
         $lines -match 'SoundWind|SoundMix window=16|RiderSoundtrack|RiderReview PASSED'

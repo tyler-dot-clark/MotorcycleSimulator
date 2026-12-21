@@ -125,17 +125,17 @@ void FCountyImagery::Poll()
 
 UTexture2D* FCountyImagery::Photo(const FString& Id){return Need(Id);}
 
-void FCountyImagery::Draw(UCanvas& Canvas,FVector2D Origin,double Scale)
+void FCountyImagery::Draw(UCanvas& Canvas,FVector2D Origin,double Scale,FColor Tint)
 {
-	Paint(Canvas,Origin,Scale,FVector2D::ZeroVector,FVector2D(Canvas.SizeX,Canvas.SizeY),false);
+	Paint(Canvas,Origin,Scale,FVector2D::ZeroVector,FVector2D(Canvas.SizeX,Canvas.SizeY),false,Tint);
 }
 
-void FCountyImagery::DrawMini(UCanvas& Canvas,FVector2D Origin,double Scale,FVector2D Corner,FVector2D Extent)
+void FCountyImagery::DrawMini(UCanvas& Canvas,FVector2D Origin,double Scale,FVector2D Corner,FVector2D Extent,FColor Tint)
 {
-	Paint(Canvas,Origin,Scale,Corner,Extent,true);
+	Paint(Canvas,Origin,Scale,Corner,Extent,true,Tint);
 }
 
-void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector2D Corner,FVector2D Extent,bool Mini)
+void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector2D Corner,FVector2D Extent,bool Mini,FColor Tint)
 {
 	using namespace CountyImages;
 	Poll();
@@ -144,7 +144,7 @@ void FCountyImagery::Paint(UCanvas& Canvas,FVector2D Origin,double Scale,FVector
 	if(Scale<=0.) return;
 	const FVector2D Min=Origin+FVector2D(World*.5), Max=Min+Extent/Scale;
 	const FColor Before=Canvas.DrawColor;
-	Canvas.SetDrawColor(FColor::White);
+	Canvas.SetDrawColor(Tint);
 	auto DrawRegion=[&](UTexture2D* Image,double X,double Y,double Span,double GuardPx,double Core)
 	{
 		if(!Image || !Image->GetResource()) return;

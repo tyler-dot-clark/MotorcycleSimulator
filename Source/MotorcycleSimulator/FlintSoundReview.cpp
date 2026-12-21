@@ -31,7 +31,7 @@ struct FFlintSoundReview
 	const bool bPrevious=FParse::Param(FCommandLine::Get(),TEXT("PreviousRiderExperience"));
 	double CruiseMps=0.,ReleaseMps=0.;
 	uint32 LastContact=0;
-	double PavementSeconds=0.;
+	double PavementSeconds=0.,NightParkedAt=0.;
 	int32 CheckFrom=0;
 	enum class EListen { Skip, Audible, Quiet };
 	EListen Listen=EListen::Skip;
@@ -96,6 +96,8 @@ struct FFlintSoundReview
 		}
 		Check(N>0 && Hz>0 && Peak>.001 && !Clips && FMath::IsFinite(Sum),TEXT("game output"));
 		Check(Tap->Save(N,Hz,Marks),TEXT("capture and markers"));
+		if (bNight && !bMissing && !bFailed)
+			Check(FlintEnvironment::SaveCricketComparison(),TEXT("cricket stereo level, splice continuity and source-length recurrence"));
 		UE_LOG(LogTemp,Display,TEXT("SoundReview %s Hz=%d samples=%d peak=%.6f rms=%.6f stereo=%.6f clips=%d"),
 			bFailed ? TEXT("FAILED") : TEXT("PASSED"),Hz,N,Peak,FMath::Sqrt(Sum/FMath::Max(1,N)),Side,Clips);
 		FPlatformMisc::RequestExit(false);
@@ -132,7 +134,7 @@ struct FFlintSoundReview
 	void Tick(UWorld& World)
 	{
 		if (bDone) return;
-		if (FPlatformTime::Seconds()-Start>(bNight ? 125. : 72.)) { Check(false,TEXT("timeout")); return Finish(World); }
+		if (FPlatformTime::Seconds()-Start>(bNight ? 180. : 72.)) { Check(false,TEXT("timeout")); return Finish(World); }
 		auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
 		auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 		if (!Bike || !PC->Experience || !PC->GetCountyMap()) return;
@@ -143,7 +145,7 @@ struct FFlintSoundReview
 			auto Device=World.GetAudioDevice();
 			if (!Device) return;
 			PC->bReplayPadAxes=true;
-			if (bNight) Tap->Audio.SetNumUninitialized(2*96000*105);
+			if (bNight && !bMissing) Tap->Audio.SetNumUninitialized(2*96000*160);
 			if (bMax)
 			{
 				E.Settings.Master=E.Settings.Interface=E.Settings.Environment=E.Settings.Music=E.Settings.Motor=1.f;
@@ -155,6 +157,11 @@ struct FFlintSoundReview
 		const int32 N=Tap->Count.load(std::memory_order_acquire), Hz=Tap->Rate.load();
 		if (!N || !Hz || (!Phase && !E.Ready())) return;
 		const double Time=.5*N/Hz;
+		if (bNight && Phase>=3 && Phase<=5 && (R.Shaft().bRunning || R.GetDisplaySpeedMph()!=0))
+		{
+			Check(false,TEXT("Canoe Landing remained parked with engine off"));
+			return Finish(World);
+		}
 		if ((bWind || bNight) && CruiseMps>0.) HoldSpeed(*Bike);
 		if (Phase==29 && R.IsOffRoad()) bLoose=true;
 		if (bSlide && Phase==4)
@@ -220,6 +227,7 @@ struct FFlintSoundReview
 			}
 			case 2:
 				Check(!R.Shaft().bRunning && CountyClock::Hour(&World)>=22.,TEXT("engine off at night"));
+				NightParkedAt=Time;
 				FlintEnvironment::SetReviewCall(FlintWildlife::Deep);
 				Hear(TEXT("OwlDeep"),bMissing ? 4.2 : 9.);
 				break;
@@ -229,15 +237,17 @@ struct FFlintSoundReview
 				break;
 			case 4:
 				FlintEnvironment::SetReviewCall(FlintWildlife::FarB);
-				Hear(bMissing ? TEXT("Missing OwlFarB") : TEXT("OwlFarB"),bMissing ? 3.4 : 24.5);
+				Hear(bMissing ? TEXT("Missing OwlFarB") : TEXT("OwlFarB"),bMissing ? 3.4 : 71.);
 				break;
 			case 5:
 			{
-				uint32 Wraps=0, Finished=0;
-				FlintEnvironment::ReadNightReview(Wraps,Finished);
-				UE_LOG(LogTemp,Display,TEXT("SoundNight loops=%u completed=%u missing=%d"),Wraps,Finished,int32(bMissing));
+				uint32 Transitions=0, Finished=0;
+				FlintEnvironment::ReadNightReview(Transitions,Finished);
+				UE_LOG(LogTemp,Display,TEXT("SoundNight fades=%u completed=%u missing=%d parked=%.3f"),
+					Transitions,Finished,int32(bMissing),Time-NightParkedAt);
 				Check(Finished==(bMissing ? 6u : 14u),TEXT("completed owl phrases"));
-				Check(!R.Shaft().bRunning && (bMissing || Wraps>=2),TEXT("two cricket wraps at rest"));
+				Check(Transitions>=(bMissing ? 1u : 9u),TEXT("cricket crossfades at rest"));
+				Check(bMissing || Time-NightParkedAt>=90.,TEXT("uninterrupted night recording"));
 				FlintEnvironment::SetReviewCall(0);
 				if (bMissing) return Finish(World);
 				Freeze=R.Clock.Total.Executed;

@@ -37,11 +37,103 @@ namespace FlintWildlife
 		}
 	};
 
+	// Source positions and durations are all in 48 kHz frames. Keep one
+	// linked pair of read heads, including across pauses and habitat fades.
+	class FChorus
+	{
+		std::uint32_t Seed=0;
+		double Cursor=0., Incoming=0., Solo=0., Blend=0., Lull=0., LullLength=0.;
+		float Depth=0.f;
+		float Unit()
+		{
+			Seed=1664525u*Seed+1013904223u;
+			return float(Seed>>8)/16777216.f;
+		}
+		static double Wrap(double Frame,int Frames) { return Frame>=Frames ? Frame-Frames : Frame; }
+		void ScheduleLull()
+		{
+			Lull=-48000.*(10.+18.*Unit());
+			LullLength=48000.*(5.+3.*Unit());
+			Depth=.08f+.08f*Unit();
+		}
+		static void Mix(float* Stereo,const std::vector<std::int16_t>& Clip,int Frames,double Frame,float Gain)
+		{
+			const int A=int(Frame), B=A+1==Frames ? 0 : A+1;
+			const float T=float(Frame-A);
+			for (int I=0;I<2;++I)
+				Stereo[I]+=Gain*(Clip[2*A+I]+T*(Clip[2*B+I]-Clip[2*A+I]));
+		}
+	public:
+#if WITH_DEV_AUTOMATION_TESTS
+		unsigned Transitions=0;
+		bool Blending() const { return Solo<=0.; }
+#endif
+		void Start(std::uint32_t BankSeed,double StartFrame,int Frames)
+		{
+			Seed=BankSeed^0x6c914e31u;
+			Cursor=StartFrame;
+			Solo=Frames*(.14+.09*Unit());
+			ScheduleLull();
+		}
+		void Add(float* Stereo,const std::vector<std::int16_t>& Clip,float Step,float Gain)
+		{
+			const int Frames=int(Clip.size()/2);
+			if (!Frames) return;
+			// Occasional 5–8 s dips with a flat slope at both ends. Never boost
+			// the source, and keep this out of the shared owl scheduler.
+			if (Lull>=0.)
+			{
+				const float T=float(Lull/LullLength);
+				const float Curve=4.f*T*(1.f-T);
+				Gain*=1.f-Depth*Curve*Curve;
+			}
+			Lull+=Step;
+			if (Lull>=LullLength) ScheduleLull();
+
+			if (Solo>0.)
+			{
+				Mix(Stereo,Clip,Frames,Cursor,Gain);
+				Cursor=Wrap(Cursor+Step,Frames);
+				Solo-=Step;
+				if (Solo<=0.)
+				{
+					// Playback lasts .14–.23 of the clip plus two .075 fades.
+					// Jump .135–.25 ahead of the outgoing playhead. This leaves
+					// at least .06 of unused material on either side, even wrapping.
+					Incoming=Wrap(Cursor+int(Frames*(.135+.115*Unit())),Frames);
+					Blend=0.;
+				}
+				return;
+			}
+
+			// Constant power for unrelated parts of the stereo field. Easing
+			// before normalization keeps gain slopes zero at both boundaries.
+			const double Duration=Frames*.075;
+			const float T=float(Blend/Duration);
+			const float B=T*T*(3.f-2.f*T), A=1.f-B;
+			const float Scale=Gain/std::sqrt(A*A+B*B);
+			Mix(Stereo,Clip,Frames,Cursor,A*Scale);
+			Mix(Stereo,Clip,Frames,Incoming,B*Scale);
+			Cursor=Wrap(Cursor+Step,Frames);
+			Incoming=Wrap(Incoming+Step,Frames);
+			Blend+=Step;
+			if (Blend>=Duration)
+			{
+				Cursor=Incoming;
+				Solo=Frames*(.14+.09*Unit());
+#if WITH_DEV_AUTOMATION_TESTS
+				++Transitions;
+#endif
+			}
+		}
+	};
+
 	class FVoices
 	{
 		const FBank* Bank=nullptr;
 		std::uint32_t Seed=0;
-		double Cursor=0., CallFrame=0., Wait=0.;
+		FChorus Chorus;
+		double CallFrame=0., Wait=0.;
 		int Playing=0;
 		FPoint Perch;
 		float Gain[2]={}, Target[2]={};
@@ -58,14 +150,19 @@ namespace FlintWildlife
 		}
 	public:
 #if WITH_DEV_AUTOMATION_TESTS
-		unsigned Loops=0, Completed=0;
+		unsigned Transitions() const { return Chorus.Transitions; }
+		bool Blending() const { return Chorus.Blending(); }
+		unsigned Completed=0;
 		int LastReview=0;
 #endif
 		void Bind(const FBank& Loaded)
 		{
 			Bank=&Loaded;
 			Seed=Bank->Seed;
-			Cursor=Unit()*double(Bank->Clips[Crickets].size()/2);
+			// Retain the original random start and owl sequence. All subsequent
+			// chorus choices use their own stream.
+			const int Frames=int(Bank->Clips[Crickets].size()/2);
+			Chorus.Start(Bank->Seed,Unit()*double(Frames),Frames);
 			Wait=60.+120.*Unit();
 		}
 
@@ -108,22 +205,8 @@ namespace FlintWildlife
 		void Add(float* Stereo,float Step,float Insects,float Level)
 		{
 			if (!Bank) return;
-			const auto& Loop=Bank->Clips[Crickets];
-			const int Frames=int(Loop.size()/2);
-			if (Frames && Insects>0.f)
-			{
-				const int A=int(Cursor), B=A+1==Frames ? 0 : A+1;
-				for (int I=0;I<2;++I)
-					Stereo[I]+=Level*Insects*Sample(Loop,2*A+I,2*B+I,float(Cursor-A));
-				Cursor+=Step;
-				if (Cursor>=Frames)
-				{
-					Cursor-=Frames;
-#if WITH_DEV_AUTOMATION_TESTS
-					++Loops;
-#endif
-				}
-			}
+			if (Insects>0.f)
+				Chorus.Add(Stereo,Bank->Clips[Crickets],Step,.70f*Trim*Level*Insects);
 			if (!Playing) return;
 			const auto& Call=Bank->Clips[Playing];
 			const int A=int(CallFrame), B=A+1<int(Call.size()) ? A+1 : A;

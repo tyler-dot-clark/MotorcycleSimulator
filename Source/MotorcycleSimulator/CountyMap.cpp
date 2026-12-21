@@ -1,5 +1,6 @@
 #include "CountyMap.h"
 #include "County.h"
+#include "CountyClock.h"
 #include "CountyDestinations.h"
 #include "CountyImagery.h"
 #include "CountyArt.h"
@@ -9,6 +10,30 @@
 
 namespace CountyCartography
 {
+	// One grade for the whole photo, including any fallback tiles. Keep the
+	// original day colors and combine the inset's existing scrim with the
+	// shadow lift, so a dark road never gets two layers of attenuation.
+	struct FPhotoGrade
+	{
+		FColor Tint=FColor::White;
+		C Scrim=C::Transparent;
+	};
+	static FPhotoGrade PhotoGrade(const UWorld* World,bool Mini)
+	{
+		const float H=float(CountyClock::Hour(World));
+		const float Dark=CountyClock::Darkness(World);
+		const float Dawn=FMath::SmoothStep(4.6f,6.f,H)*(1.f-FMath::SmoothStep(6.f,9.f,H));
+		const float Evening=FMath::SmoothStep(15.f,18.f,H)*(1.f-FMath::SmoothStep(18.f,20.7f,H));
+		const float Night=Dark*(1.f-.78f*Dawn);
+		C Tint=FMath::Lerp(C::White,C(.74f,.91f,1.f),Dawn);
+		Tint=FMath::Lerp(Tint,C(1.f,.79f,.51f),Evening);
+		Tint=FMath::Lerp(Tint,C(.20f,.27f,.72f),Night);
+		C Scrim=Alpha(Ink,Mini ? .40 : 0.);
+		Scrim=FMath::Lerp(Scrim,C(.16f,.30f,.42f,Mini ? .12f : .09f),Dawn);
+		Scrim=FMath::Lerp(Scrim,C(.007f,.031f,.095f,Mini ? .22f : .17f),Night);
+		return {Tint.ToFColorSRGB(),Scrim};
+	}
+
 	// Keep the original junction points and resolve curvature to subpixel accuracy
 	// at each scale. Build once per rider, independently of the imagery pyramid.
 	constexpr double Tolerance[]={2.,1.,.5,.25,.1};
@@ -479,7 +504,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 	const double S=FMath::Min(Frame.X/1600.,Frame.Y/900.);
 	const V RiderMetres=View.ToMetres(Bike.GetActorLocation());
 	const V Heading=V(Bike.GetActorForwardVector()).GetSafeNormal();
-	const auto& Position=Bike.CountyPosition();
+	const auto Grade=bExpanded && !bOverlay ? FPhotoGrade{} : PhotoGrade(Bike.GetWorld(),!bExpanded);
 	FCountyProjection Lens=View;
 	V Origin=V::ZeroVector;
 	FArt Art(Canvas,S);
@@ -491,7 +516,7 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		// Hide the paused scene while imagery loads and beyond its extent on extra-wide displays.
 		Art.Box(Origin,Frame,Ink);
 		Art.Flush();
-		Imagery->Draw(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale);
+		Imagery->Draw(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale,Grade.Tint);
 		if (!bOverlay)
 		{
 			// Registration view is the unmarked photograph at exactly the
@@ -508,9 +533,9 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		Origin=V(Frame.X-304*S,24*S);
 		Art.Box(Origin-V(2,2)*S,Lens.Size+V(4,4)*S,Alpha(Ink,.94));
 		Art.Flush();
-		Imagery->DrawMini(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale,Origin,Lens.Size);
-		Art.Box(Origin,Lens.Size,Alpha(Ink,.40));
+		Imagery->DrawMini(Canvas,Lens.Unproject(V::ZeroVector),Lens.Scale,Origin,Lens.Size,Grade.Tint);
 	}
+	if (Grade.Scrim.A>0.f) Art.Box(Origin,Lens.Size,Grade.Scrim);
 
 	// Casing dissolves before it can obscure real paint or the bridge trusses.
 	// On the riding inset, always draw road curves above the muted overview.
@@ -520,15 +545,13 @@ void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool
 		const FBox2D Visible(Lens.Unproject(V::ZeroVector),Lens.Unproject(Lens.Size));
 		int32 Level=0;
 		while (Level<UE_ARRAY_COUNT(Tolerance) && Tolerance[Level]*Lens.Scale>.43*S) ++Level;
+		const double Width=S*(bExpanded ? 2.45 : 3.2);
+		const C Paint(.97f,.91f,.76f);
 		for (bool Casing:{true,false})
-			for (int32 I=0;I<Roads.Num();++I)
+			for (const auto& Road:Roads)
 			{
-				const auto& Road=Roads[I];
 				if (!Road.Range.Intersect(Visible)) continue;
 				const auto& Path=Level<UE_ARRAY_COUNT(Tolerance) ? Road.Lods[Level] : Road.Points;
-				const bool Current=Position.bValid && !Position.bWorks && I==Position.Edge;
-				const double Width=S*(bExpanded ? 2.45 : Current ? 4.25 : 3.2);
-				const C Paint=Current ? Mint : C(.97f,.91f,.76f);
 				const C Color=Casing ? Alpha(Ink,FadeRoads*.68) : Alpha(Paint,FadeRoads*(bExpanded ? .88 : 1.));
 				for (int32 K=1;K<Path.Num();++K)
 				{

@@ -27,8 +27,8 @@ public:
 	static constexpr int32 TileBudget=47;
 	static int32 TextureBudget();
 	FCountyImagery();
-	void Draw(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre);
-	void DrawMini(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre,FVector2D PanelTopLeftPx,FVector2D PanelSizePx);
+	void Draw(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre,FColor Tint);
+	void DrawMini(UCanvas& Canvas,FVector2D TopLeftMetres,double PixelsPerMetre,FVector2D PanelTopLeftPx,FVector2D PanelSizePx,FColor Tint);
 	UTexture2D* Photo(const FString& Id);
 	int32 Resident() const { return Cache.Num(); }
 	int32 Pending() const { return Loads.Num(); }
@@ -49,5 +49,5 @@ private:
 	TMap<FIntVector,FString> TileKeys;
 	void Poll();
 	UTexture2D* Need(const FString& Key);
-	void Paint(UCanvas&,FVector2D,double,FVector2D,FVector2D,bool);
+	void Paint(UCanvas&,FVector2D,double,FVector2D,FVector2D,bool,FColor);
 };

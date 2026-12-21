@@ -5,7 +5,8 @@ param(
     [switch]$Endurance,
     [switch]$Quick,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,47}\z')][string]$Name,
-    [string]$Engine=$env:UE59_ROOT
+    [string]$Engine=$env:UE59_ROOT,
+    [string]$Windows
 )
 $ErrorActionPreference='Stop'
 if ([bool]$Audit -eq [bool]$Endurance -or ($Quick -and !$Endurance)) {
@@ -16,13 +17,22 @@ if ($Name -match '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$') { throw 'Reserved Wind
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $exe=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+$work=$root
+$prefix='"'+$root+'\MotorcycleSimulator.uproject" -game '
+$platform='WindowsEditor'
+if ($Windows) {
+    $work=(Resolve-Path -LiteralPath $Windows).Path
+    $exe=Join-Path $work 'MotorcycleSimulator.exe'
+    $prefix=''
+    $platform='Windows'
+}
 $saved=Join-Path $root 'Saved'
 $dir=Join-Path $saved "Automation\QA221\$Name"
 $log=Join-Path $dir 'QA.log'
 if ($HD -or $Endurance) { $width=1920; $height=1080 } else { $width=1600; $height=900 }
 $limit=if ($Endurance -and !$Quick) { 2200 } else { 180 }
 $quality=if ($Audit) { 'Showcase' } else { 'High' }
-$flags='"'+$root+'\MotorcycleSimulator.uproject" /Game/Maps/FlintBend -game -ManualRide -WheelRide -BalanceRide -County -CountyTest -AtlasTest '
+$flags=$prefix+'/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyTest -AtlasTest '
 $flags+='-unattended -NoLiveCoding -nop4 -nosplash -RenderOffscreen -windowed -dx12 -noraytracing -muteaudio -AudioMixer '
 $flags+="-ResX=$width -ResY=$height -seconds=$limit "
 # CountyProfile selects native scale. Keep atlas anisotropy and sharpening.
@@ -44,7 +54,8 @@ try {
     # No -Force. Every run needs a fresh profile, log and screenshot directory.
     New-Item -ItemType Directory -Path $dir | Out-Null
     Write-Host "Running $quality ${width}x$height. See $log"
-    $run=Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $flags -WindowStyle Hidden -PassThru
+    # For packaged verification include child processes launched by the bootstrapper.
+    $run=Start-Process -FilePath $exe -WorkingDirectory $work -ArgumentList $flags -WindowStyle Hidden -PassThru -Wait:([bool]$Windows)
     try {
         $null=$run.Handle
         if (!$run.WaitForExit($limit*1000)) {
@@ -69,7 +80,7 @@ if ($Endurance) {
     $views=@(foreach ($line in $lines) {
         if ($line -match 'AtlasAudit ([A-Za-z0-9_-]+) ok=1\b') { $Matches[1] }
     })
-    $shots=Join-Path $dir 'Saved\Screenshots\WindowsEditor'
+    $shots=Join-Path $dir "Saved\Screenshots\$platform"
     $files=@(Get-ChildItem -LiteralPath $shots -Filter 'SurveyQA_*.png' -File)
     if (!($lines -match 'AtlasAudit views=27 converged=1\b') -or
         @($views | Sort-Object -Unique).Count -ne 27 -or $files.Count -ne 27) {

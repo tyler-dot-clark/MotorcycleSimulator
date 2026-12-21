@@ -1,7 +1,9 @@
 #include "PracticeGameMode.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "CountyClock.h"
 #include "CountyDestinations.h"
+#include "CountyGraphics.h"
 #include "CountyImagery.h"
 #include "CountyMap.h"
 #include "Engine/GameViewportClient.h"
@@ -39,6 +41,80 @@ struct FAtlasVerification
 	FAtlasReleaseTest ReleaseTest;
 	FAtlasRejectTest RejectTest,WorksReject;
 	const bool bAudit=FParse::Param(FCommandLine::Get(),TEXT("AtlasAudit"));
+	const bool bLightStudy=FParse::Param(FCommandLine::Get(),TEXT("AtlasAfterDark"));
+	int32 LightFrame=0;
+
+	// Isolated views for matching backgrounds while preserving all normal atlas
+	// tests, including genuine controller selection and travel on a separate run.
+	void LightStudy(ARiderController& PC,AMotorcyclePawn& Bike,FCountyMap& Atlas)
+	{
+		static constexpr int32 Looks[]={2,0,1,3};
+		static constexpr const TCHAR* Names[]={TEXT("Sunrise"),TEXT("Day"),TEXT("Golden"),TEXT("Night")};
+		static constexpr const TCHAR* Views[]={TEXT("Inset"),TEXT("Area"),TEXT("Overview"),TEXT("Raw"),
+			TEXT("Close"),TEXT("Works"),TEXT("TurnInset"),TEXT("TurnArea"),TEXT("Midnight")};
+		const int32 Shot=LightFrame/2;
+		if (Shot==21) return Finish();
+		const int32 Look=FMath::Min(Shot/4,3),View=Shot-Look*4;
+		const auto& Graph=FCounty::Get();
+		const int32 Edge=Graph.FindEdge(View>=6 ? TEXT("KL") : TEXT("BK"));
+		const bool Inset=View==0 || View==6;
+		const auto& Sites=CountyDestinations();
+		auto Tap=[&](FKey K)
+		{
+			PC.InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Pressed,1.f));
+			PC.InputKey(FInputKeyEventArgs::CreateSimulated(K,IE_Released,0.f));
+		};
+		if (!(LightFrame%2))
+		{
+			Atlas.bReduced=true;
+			if (Inset)
+			{
+				if (PC.IsMapOpen()) Tap(EKeys::M);
+				CountyGraphics::PreviewLight(Looks[Look]);
+				Bike.TestRide().Reset(Graph.Spawn(Edge,View==6 ? 45. : Graph.Edges[Edge].Length-45.));
+			}
+			else
+			{
+				if (!PC.IsMapOpen()) Tap(EKeys::Gamepad_Special_Left);
+				if (Atlas.bOverlay!=(View!=3)) Tap(EKeys::O);
+				if (View==1 || View==7) Atlas.SetTarget(V(320.,720.),Atlas.FitScale()*2.2);
+				if (View==2 || View==8) Tap(EKeys::Gamepad_FaceButton_Left);
+				if (View==4) Atlas.SetTarget(V(240.,658.),Atlas.MaxScale());
+				if (View==5)
+				{
+					Tap(EKeys::Gamepad_FaceButton_Left);
+					Tap(EKeys::Gamepad_LeftShoulder);
+				}
+				if (View==8) CountyClock::Seek(PC.GetWorld(),0.);
+			}
+			Wait=.95f;
+		}
+		else
+		{
+			Check(PC.IsMapOpen()!=Inset && Bike.CountyPosition().Edge==Edge,TEXT("KL junction and map state"));
+			Check(CountyClock::Hour(PC.GetWorld())==(View==8 ? 0. : CountyClock::StartHours[Looks[Look]]),TEXT("atlas hour"));
+			Check(Atlas.Imagery && Atlas.Imagery->Stats().bComplete,TEXT("all photographic tiles ready"));
+			if (Inset)
+				Check(Atlas.Imagery && Atlas.Imagery->MiniPixelsPerPixel()>=1.,TEXT("full detail inset"));
+			else if (View==3)
+				Check(!Atlas.bOverlay && Atlas.Pins.IsEmpty(),TEXT("raw registration lift"));
+			else
+			{
+				for (int32 I:{2,6})
+					Check(Atlas.Pins.IsValidIndex(I) && Atlas.Pins[I].X>0. && Atlas.Pick(Atlas.Pins[I])==I,TEXT("KL pin pick"));
+				if (View==5)
+					Check(Atlas.Card.bIsValid && Atlas.Selected==6 && Atlas.Imagery && Atlas.Imagery->Photo(Sites[6].Id),
+						TEXT("workshop photo and focus"));
+			}
+			const FString Name=FString::Printf(TEXT("AtlasLight_%s_%s_"),Names[Look],Views[View]);
+			UE_LOG(LogTemp,Display,TEXT("AtlasTest %s edge=%s hour=%.4f dark=%.3f"),
+				*Name,*Graph.Edges[Edge].Id,CountyClock::Hour(PC.GetWorld()),CountyClock::Darkness(PC.GetWorld()));
+			FScreenshotRequest::RequestScreenshot(Name,true,true);
+			Wait=.12f;
+		}
+		if (!bPassed) return Finish();
+		++LightFrame;
+	}
 
 	void Check(bool Passed,const TCHAR* Label)
 	{
@@ -195,6 +271,7 @@ struct FAtlasVerification
 			Wait=.5f;
 			break;
 		case 2:
+			if (bLightStudy) return LightStudy(*PC,*Bike,Atlas);
 			if (bEndurance)
 			{
 				Wait=0.f;

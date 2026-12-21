@@ -340,15 +340,16 @@ namespace FlintEnvironment
 #if WITH_DEV_AUTOMATION_TESTS
 	static float ReviewTuck=-1.f;
 	static int32 ReviewCall=0;
-	static std::atomic<uint32> ReviewLoops{0}, ReviewFinished{0};
+	static constexpr uint32 NightReviewSeed=2308;
+	static std::atomic<uint32> ReviewTransitions{0}, ReviewFinished{0};
 	void SetReviewCall(int32 Call)
 	{
 		check(IsInGameThread());
 		ReviewCall=Call;
 	}
-	void ReadNightReview(uint32& Wraps,uint32& Finished)
+	void ReadNightReview(uint32& Transitions,uint32& Finished)
 	{
-		Wraps=ReviewLoops.load(std::memory_order_relaxed);
+		Transitions=ReviewTransitions.load(std::memory_order_relaxed);
 		Finished=ReviewFinished.load(std::memory_order_relaxed);
 	}
 	void SetReviewTuck(float Tuck)
@@ -412,10 +413,86 @@ namespace FlintEnvironment
 		Clip.clear();
 		return TEXT("silent");
 	}
+#if WITH_DEV_AUTOMATION_TESTS
+	// After the real master capture has stopped, render the isolated voice
+	// against the previous looping reader. Identical file, offset and trim.
+	bool SaveCricketComparison()
+	{
+		FlintWildlife::FBank Bank;
+		Bank.Seed=NightReviewSeed;
+		auto& Clip=Bank.Clips[FlintWildlife::Crickets];
+		ReadWildlife(FPaths::ProjectSavedDir()/TEXT("FlintEnvironment/Night/Crickets.wav"),2,Clip);
+		if (Clip.empty()) return false;
+		const int32 Frames=int32(Clip.size()/2);
+		const uint32 Initial=(1664525u*Bank.Seed+1013904223u)>>8;
+		const double Offset=double(Initial)*Frames/16777216.;
+		const float Fraction=float(Offset-int32(Offset));
+		FlintWildlife::FVoices Voice;
+		Voice.Bind(Bank);
+		constexpr int32 Hz=48000, Excerpt=12*Hz;
+		TArray<float> Delay,Pair;
+		Delay.SetNumZeroed(2*Frames);
+		Pair.SetNumUninitialized(4*Excerpt);
+		double Original=0., Revised=0., Dot=0., Delayed=0., Current=0.;
+		float Previous[2]={}, Reference[2]={};
+		float EdgeStep=0.f, SourceStep=0.f, MatchError=0.f;
+		bool Blending=false;
+		for (int32 N=0;N<90*Hz;++N)
+		{
+			const bool Boundary=Blending!=Voice.Blending();
+			Blending=Voice.Blending();
+			float Stereo[2]={};
+			Voice.Add(Stereo,1.f,1.f,1.f);
+			const int32 A=(int32(Offset)+N)%Frames, B=(A+1)%Frames;
+			for (int32 I=0;I<2;++I)
+			{
+				const float Old=(Clip[2*A+I]+Fraction*(Clip[2*B+I]-Clip[2*A+I]))*(.16f/32768.f);
+				const float New=Stereo[I];
+				if (N<Excerpt)
+				{
+					Pair[2*N+I]=Old;
+					Pair[2*(N+Excerpt)+I]=New;
+				}
+				// No crossfade or lull during the first two seconds.
+				if (N<2*Hz)
+				{
+					Original+=Old*Old;
+					Revised+=New*New;
+					MatchError=FMath::Max(MatchError,FMath::Abs(New-.70f*Old));
+				}
+				if (N) SourceStep=FMath::Max(SourceStep,FMath::Abs(Old-Reference[I]));
+				if (Boundary) EdgeStep=FMath::Max(EdgeStep,FMath::Abs(New-Previous[I]));
+				Reference[I]=Old;
+				Previous[I]=New;
+				float& Lag=Delay[2*A+I];
+				if (N>=Frames)
+				{
+					Dot+=Lag*New;
+					Delayed+=Lag*Lag;
+					Current+=New*New;
+				}
+				Lag=New;
+			}
+		}
+		if (!(Original>0. && Revised>0. && Delayed>0. && Current>0.)) return false;
+		const double Correlation=Dot/std::sqrt(Delayed*Current);
+		UE_LOG(LogTemp,Display,TEXT("CricketSolo seconds=90 fades=%u trimDb=%.4f edgeStep=%.6f sourceStep=%.6f lag=%.3f correlation=%.6f"),
+			Voice.Transitions(),10.*std::log10(Revised/Original),EdgeStep,SourceStep,double(Frames)/Hz,Correlation);
+		if (Voice.Transitions()<9 || MatchError>1.e-6f || EdgeStep>.701f*SourceStep ||
+			!FMath::IsFinite(Correlation) || FMath::Abs(Correlation)>.25) return false;
+		const auto Bytes=MakeArrayView(reinterpret_cast<const uint8*>(Pair.GetData()),Pair.Num()*int32(sizeof(float)));
+		return FFileHelper::SaveArrayToFile(Bytes,*(FPaths::ProjectSavedDir()/TEXT("AudioReview/Crickets.f32")),
+			&IFileManager::Get(),FILEWRITE_NoReplaceExisting);
+	}
+#endif
+
 	static FBus Load(const FString& File,const FString& Directory,bool Body,bool Tire)
 	{
 		FBus Result=MakeShared<FFlintEnvironmentFeed,ESPMode::ThreadSafe>();
 		Result->Wildlife.Seed=FPlatformTime::Cycles();
+#if WITH_DEV_AUTOMATION_TESTS
+		if (FParse::Param(FCommandLine::Get(),TEXT("SoundNight"))) Result->Wildlife.Seed=NightReviewSeed;
+#endif
 		const FString Night=FPaths::GetPath(File)/TEXT("Night");
 		const TCHAR* NamesNight[]={TEXT("Crickets"),TEXT("OwlDeep"),TEXT("OwlFarA"),TEXT("OwlFarB")};
 		static_assert(UE_ARRAY_COUNT(NamesNight)==FlintWildlife::Count);
@@ -481,7 +558,7 @@ namespace FlintEnvironment
 #if WITH_DEV_AUTOMATION_TESTS
 			if (Frame.Habitat.ReviewCall)
 			{
-				ReviewLoops.store(Mix.Wildlife.Loops,std::memory_order_relaxed);
+				ReviewTransitions.store(Mix.Wildlife.Transitions(),std::memory_order_relaxed);
 				ReviewFinished.store(Mix.Wildlife.Completed,std::memory_order_relaxed);
 			}
 #endif
