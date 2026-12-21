@@ -1,6 +1,6 @@
 # Flint County After Dark
 
-Sprint 23 · E06 local atmosphere preview and E08 visibility checks
+Sprint 23 · E06 atmosphere preview and E08 visibility checks
 
 ## Take a ride
 

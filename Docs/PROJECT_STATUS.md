@@ -1,5 +1,7 @@
 # MotorcycleSimulator · project status
 
+**Sprint 23 · E06** · [Flint County After Dark](AFTER_DARK.md) is approved for publication as `v0.4-after-dark`. The personal standalone and all recordings remain local.
+
 **Sprint 23 · Impact audio** · The director approved the [impact and tire audio improvements](IMPACT_AUDITION.md) for publication after riding the rebound correction. The recordings remain private and opt-in. The [crash weight milestone](CRASH_WEIGHT.md) remains the comparison ride.
 
 **Sprint 23 R03b · approved source milestone** · [Crash motion, river entry, crank and shutdown](CRASH_R03B.md) · `v0.4-crash-physics`. Recovery after a fall needs a fresh engine start. The personal standalone passed rider review. Recordings and comparison footage stay local.

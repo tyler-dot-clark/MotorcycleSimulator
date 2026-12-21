@@ -1,8 +1,8 @@
 # Development log
 
-## Sprint 23 · E06 After Dark / E08 local preview
+## Sprint 23 · E06 After Dark / E08 visibility checks
 
-Local implementation 9ab5c00 on 79dc3ce. [Operating instructions and verification contract](AFTER_DARK.md). No dynamics, gameplay bindings, existing shortcuts or original recording edits. Source and private captures stay local pending review.
+Local implementation 9ab5c00 on 79dc3ce. [Operating instructions and verification contract](AFTER_DARK.md). No dynamics, gameplay bindings, existing shortcuts or original recording edits. The director approved publishing the tested source, materials, tools and documentation as `v0.4-after-dark`. All recordings, profiles and review media stay local. The approval checkpoint changes documentation only.
 
 - Generated M_CycleSky and the two rear materials using the Unreal Python commandlet with -AllowCommandletRendering -RenderOffscreen -dx12, CreateCycleSky.py and CreateMirrors.py -RearSurfacesOnly. The initial NullRHI attempt could not compile materials. Regenerated with the renderer, then revised the generator to suppress stars until late twilight. Both original fixed sky assets remain unchanged.
 - Built MotorcycleSimulatorEditor and MotorcycleSimulator Win64 Development via Build.bat -WaitMutex -MaxParallelActions=4 and Tools/PackageDemo.ps1 -Verify. Final increment had 6 Editor and 19 game actions. Cook succeeded with zero reported errors and warnings. The archive audit passed 4,571 entries. Packaged CountyTest passed release at 30.043 mph and landing with loaded front wheel. MSVC 14.52 is newer than preferred and Fab reports a ToolsetRegistry dependency warning. Startup also reported toolset registration, PSO misses and a deferred-command hitch.
