@@ -2,8 +2,8 @@
 // Station and heading come from minimap fits. They are not recorded inputs.
 const bool Weight=FParse::Param(FCommandLine::Get(),TEXT("CrashWeight"));
 FVector WitnessEye, WitnessAim;
-FString Loads=TEXT("case,tick,serial,part,kind,id,hit,closing,slip,ns,tangent,work,repair,time,x,y,z,nx,ny,nz,lx,ly,lz,vx,vy,vz,ax,ay,az,wx,wy,wz,ox,oy,oz,ix,iy,iz,fx,fy,fz\n");
-FString Budget=TEXT("case,tick,body,support,kinetic,height,gravity,drag,contact,repair,damping,buoyancy,caps,brush,ground,metal,grass,gravel,cues,seconds\n");
+FString Loads=TEXT("case,tick,serial,part,kind,id,hit,closing,slip,ns,tangent,work,repair,time,x,y,z,nx,ny,nz,lx,ly,lz,vx,vy,vz,ax,ay,az,wx,wy,wz,ox,oy,oz,ix,iy,iz,fx,fy,fz,trunk,yielded\n");
+FString Budget=TEXT("case,tick,body,support,kinetic,height,gravity,drag,contact,repair,damping,buoyancy,caps,brush,ground,metal,grass,gravel,cues,seconds,wood,stone,neutral\n");
 FString Voices=TEXT("case,tick,generation,serial,seconds,surface,strength,slip,part,id,ns,closing,loss\n");
 uint32 Seen=0, Heard=0;
 void WeightStart(AMotorcyclePawn& Bike,FVector& P,double& Yaw,double& Pitch,double& Speed,double& Roll)
@@ -74,7 +74,7 @@ void WeightStep(const UAssistedRide& R)
 			E.NormalNs,E.TangentNs,E.WorkJ,E.RepairM,E.Time);
 		for (const FVector& V:{E.PointM,E.Normal,E.ArmM,E.BeforeVelocity,E.AfterVelocity,E.BeforeSpin,E.AfterSpin,E.InstancePoint,E.InstanceNormal})
 			Loads.Appendf(TEXT(",%.6f,%.6f,%.6f"),V.X,V.Y,V.Z);
-		Loads+=TEXT("\n");
+		Loads.Appendf(TEXT(",%d,%d\n"),int32(E.bTrunk),int32(E.bYielded));
 	}
 	if (Heard>S.Hits.Total) Heard=0;
 	while (Heard<S.Hits.Total)
@@ -86,9 +86,9 @@ void WeightStep(const UAssistedRide& R)
 	const auto Pose=C.Root();
 	const auto O=Pose.GetRotation().UnrotateVector(C.Omega);
 	const double K=.5*C.MassKg*(C.Velocity.SizeSquared()+O.Dot(O*C.InertiaPerKg()))+C.WheelJ();
-	Budget.Appendf(TEXT("%s,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%u,%.5f,%.5f,%.5f,%.5f,%u,%.6f\n"),
+	Budget.Appendf(TEXT("%s,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%u,%.5f,%.5f,%.5f,%.5f,%u,%.6f,%.5f,%.5f,%.5f\n"),
 		Name,Steps,int32(R.bDynamic),int32(C.bSupported),K,(Pose.GetLocation().Z*.01-.39*Pose.GetRotation().GetAxisZ().Z),
-		C.GravityJ,C.DragJ,C.ContactJ,C.RepairJ,C.DampingJ,C.BuoyancyJ,C.Exhausted,C.BrushSerial,S.Scrape,S.MetalDrag,S.GrassDrag,S.GravelDrag,S.Hits.Total,S.Hits.Seconds);
+		C.GravityJ,C.DragJ,C.ContactJ,C.RepairJ,C.DampingJ,C.BuoyancyJ,C.Exhausted,C.BrushSerial,S.Scrape,S.MetalDrag,S.GrassDrag,S.GravelDrag,S.Hits.Total,S.Hits.Seconds,S.WoodDrag,S.StoneDrag,S.BarrierDrag);
 }
 
 void SaveWeight()

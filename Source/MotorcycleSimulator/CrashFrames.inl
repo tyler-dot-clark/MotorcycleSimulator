@@ -89,7 +89,7 @@ void FrameTick(UWorld& World)
 		FParse::Value(FCommandLine::Get(),TEXT("CrashHz="),Hz);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashFirst="),First);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashEnd="),Limit);
-		if (Weight) { First=13; Limit=SceneCount; }
+		if (Weight) { First=Bend; Limit=SceneCount; }
 		if ((Hz!=30 && Hz!=60 && Hz!=120) || Limit>SceneCount || First<0 || First>=Limit)
 		{ bComplete=true; FPlatformMisc::RequestExit(false); return; }
 		Scene=First;
@@ -135,11 +135,11 @@ void FrameTick(UWorld& World)
 	B->UpdateView(Dt,Cm);
 	if (R.Crash.bWet && R.Crash.bCrashed) bValid &= B->Helmet->GetComponentLocation().Z>100.*County::WaterZ;
 	if (Mix) B->UpdateEnvironment();
-	// Side-on witness views keep the water plane fixed during sinking.
+	// Fixed witnesses are independent of the bike and crash orbit.
 	if (Scene==BendSide || Scene==BushSide)
 	{
 		B->Helmet->SetWorldLocationAndRotation(WitnessEye*100.,(WitnessAim-WitnessEye).Rotation());
-		B->Helmet->SetFieldOfView(87.f);
+		B->Helmet->SetFieldOfView(68.f);
 	}
 	if (Scene==ShoreRide || Scene==BridgeRide)
 	{

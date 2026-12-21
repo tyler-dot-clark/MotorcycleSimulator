@@ -96,6 +96,7 @@ FCrashBody::FSnapshot FCrashBody::Current() const
 {
 	FSnapshot S;
 	S.VisualRoot=Root();
+	S.YieldedTrim=YieldedTrim;
 	S.FrontHub=FrontHub;
 	S.RearHub=RearHub;
 	S.SteeringRad=SteeringRad;
@@ -130,6 +131,7 @@ bool FCrashBody::Sweep(AActor& Bike,const FSnapshot& Start,const FSnapshot& End,
 	for (int32 I=0; I<Count; ++I)
 	{
 		const auto& P=First.Probes[I];
+		if (P.TrimBit & Start.YieldedTrim) continue;
 		const FVector X=From+A.RotateVector(P.Position);
 		const FVector Y=To+B.RotateVector(Last.Probes[I].Position);
 		FHitResult H;
@@ -174,7 +176,7 @@ void FCrashBody::Move(AActor& Bike,double Dt)
 		if (!Blocked) return;
 		const uint32 Serial=EventCount;
 		Strike(.01*Hit.ImpactPoint,Hit.Normal,Index,&Hit);
-		const double Correction=FMath::Min(.15,.01*Hit.PenetrationDepth)+Skin;
+		const double Correction=YieldedTrim!=Start.YieldedTrim ? 0. : FMath::Min(.15,.01*Hit.PenetrationDepth)+Skin;
 		Center+=Hit.Normal*Correction;
 		RepairJ+=G*MassKg*Hit.Normal.Z*Correction;
 		if (EventCount!=Serial) Events[(EventCount-1)%EventCapacity].RepairM=Correction;

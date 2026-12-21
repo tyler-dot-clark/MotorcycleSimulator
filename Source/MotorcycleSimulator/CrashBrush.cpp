@@ -3,7 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 
-void UCrashScenery::Register(UInstancedStaticMeshComponent& Group,int32 Index,ECountyLayer Kind)
+void UCrashScenery::Register(UInstancedStaticMeshComponent& Group,int32 Index,ECountyLayer Kind,bool bTrunk)
 {
 	UWorld* World=Group.GetOwner()->GetWorld();
 	if (!World || Index<0) return;
@@ -14,9 +14,9 @@ void UCrashScenery::Register(UInstancedStaticMeshComponent& Group,int32 Index,EC
 	Series[Index]={Kind==ECountyLayer::Metal ? ESurface::Steel :
 		Kind==ECountyLayer::Wood ? ESurface::Wood :
 		Kind==ECountyLayer::Concrete || Kind==ECountyLayer::Brick || Kind==ECountyLayer::Rock ?
-			ESurface::Stone : ESurface::Barrier,++Map->Next};
+			ESurface::Stone : ESurface::Barrier,++Map->Next,bTrunk};
 #if WITH_DEV_AUTOMATION_TESTS
-	if (Kind==ECountyLayer::Wood && FParse::Param(FCommandLine::Get(),TEXT("CrashFrames")))
+	if (bTrunk && FParse::Param(FCommandLine::Get(),TEXT("CrashFrames")))
 	{
 		FTransform T;
 		if (Group.GetInstanceTransform(Index,T) && T.GetScale3D().Z>2.5)

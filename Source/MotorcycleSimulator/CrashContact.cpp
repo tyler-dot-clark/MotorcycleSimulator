@@ -33,6 +33,34 @@ namespace CrashModel
 		FVector Tangent=FVector::ZeroVector, Axle=FVector::ZeroVector, SpinArm=FVector::ZeroVector;
 		double* Spin=nullptr;
 		double InvSpin=0., Depth=0., Mu=0., Target=0., Accum=0.;
+		// Provisional trim impulse budgets in N s, scaled to the
+		// solver's mass-normalized units. Limit accumulated normal load,
+		// never individual solver iterations. Friction uses the same load.
+		static constexpr double MirrorNs=30., BarNs=260.;
+		uint8 TrimBit=0;
+		double Limit=TNumericLimits<double>::Max();
+		void SetTrim(uint8 Bit,double Mass)
+		{
+			if (!Bit) return;
+#if WITH_DEV_AUTOMATION_TESTS
+			// Audio-only comparison against the saved, pre-yield film.
+			static const bool CompareRigid=FParse::Param(FCommandLine::Get(),TEXT("CrashWeight")) &&
+				FParse::Param(FCommandLine::Get(),TEXT("CrashFrames")) &&
+				FParse::Param(FCommandLine::Get(),TEXT("RigidTrim"));
+			if (CompareRigid) return;
+#endif
+			TrimBit=Bit;
+			Limit=(Bit<4 ? MirrorNs : BarNs)/Mass;
+		}
+		void CheckTrim(FCrashBody& B)
+		{
+			if (TrimBit && Accum>=Limit-1.e-8)
+			{
+				B.YieldedTrim|=TrimBit;
+				if (TrimBit>=4) B.YieldedTrim|=TrimBit>>2;
+				E.bYielded=true;
+			}
+		}
 
 		FVector Speed(const FCrashBody& B) const
 		{
@@ -94,7 +122,7 @@ namespace CrashModel
 		void Solve(FCrashBody& B,const FQuat& Q)
 		{
 			const double Closing=Target-Speed(B).Dot(E.Normal);
-			const double Delta=FMath::Max(-Accum,Closing/InverseMass(Q,E.Normal));
+			const double Delta=FMath::Clamp(Closing/InverseMass(Q,E.Normal),-Accum,Limit-Accum);
 			Accum+=Delta;
 			Apply(B,Q,E.Normal*Delta);
 
@@ -144,7 +172,7 @@ void FCrashBody::Record(FEvent Event)
 	Impact=FMath::Max(Impact,Event.NormalMps);
 	ContactJ+=Event.WorkJ;
 	if (Event.NormalNs<.02 && !Event.bWater) return;
-	#if WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS
 	Event.AfterVelocity=Velocity;
 	Event.AfterSpin=Omega;
 #endif
@@ -159,9 +187,6 @@ void FCrashBody::Record(FEvent Event)
 		Blend(GravelShare,Event.bGravel ? 1. : 0.);
 		using SurfaceType=FlintContact::ESurface;
 		Blend(MetalShare,Event.Material==SurfaceType::Steel ? 1. : 0.);
-		Blend(StoneShare,Event.Material==SurfaceType::Stone ? 1. : 0.);
-		Blend(WoodShare,Event.Material==SurfaceType::Wood ? 1. : 0.);
-		Blend(BarrierShare,Event.Material==SurfaceType::Barrier ? 1. : 0.);
 	}
 }
 
@@ -173,11 +198,13 @@ void FCrashBody::Strike(FVector PointM,FVector Normal,int32 ProbeIndex,const FHi
 	const Part Piece=ProbeIndex>=0 && ProbeIndex<Count ? FShape(Current()).Probes[ProbeIndex].Kind : Part::Frame;
 	FConstraint Wall;
 	Wall.Init(*this,Orientation,PointM,(PointM-Center).GetClampedToMaxSize(Radius),Normal,Piece,Material::None);
+	if (Piece==Part::Mirror || Piece==Part::Bar) Wall.SetTrim(FShape(Current()).Probes[ProbeIndex].TrimBit,MassKg);
 	if (Obstacle)
 	{
 		const auto Core=UCrashScenery::Resolve(*Obstacle);
 		Wall.E.Material=Core.Material;
 		Wall.E.ObjectId=Core.Id;
+		Wall.E.bTrunk=Core.bTrunk;
 #if WITH_DEV_AUTOMATION_TESTS
 		if (const auto* Mesh=Cast<UInstancedStaticMeshComponent>(Obstacle->GetComponent()))
 		{
@@ -192,6 +219,7 @@ void FCrashBody::Strike(FVector PointM,FVector Normal,int32 ProbeIndex,const FHi
 	}
 	if (Wall.E.NormalMps>2.4) bCrashed=true;
 	for (int32 I=0;I<6;++I) Wall.Solve(*this,Orientation);
+	Wall.CheckTrim(*this);
 	Record(Wall.Result(MassKg));
 	if (Omega.SizeSquared()>16.) bCrashed=true;
 }
@@ -205,6 +233,7 @@ double FCrashBody::Touchdown(double Dt,bool bGravity) const
 	const FShape Shape(Current());
 	for (const auto& P : Shape.Probes)
 	{
+		if (P.TrimBit & YieldedTrim) continue;
 		auto Contact=[&](double T)
 		{
 			const FQuat Q=Turn(Orientation,Omega,T);
@@ -255,12 +284,13 @@ void FCrashBody::Ground(double Dt)
 			Wet+=Weight*FMath::SmoothStep(0.,2.*R,Depth);
 			if (Depth>Deepest) { WetPoint=P; Deepest=Depth; }
 		}
-		if (!Hit.bValid) continue;
+		if (!Hit.bValid || (Probe.TrimBit & YieldedTrim)) continue;
 		const FVector N=Hit.Normal;
 		const double Depth=R-(P.Z-Hit.Z)*N.Z;
 		if (Depth<0.) continue;
 		auto& C=Contacts[Num++];
 		C.Init(*this,Orientation,P-R*N,Offset-R*N,N,Probe.Kind,Hit.Kind);
+		C.SetTrim(Probe.TrimBit,MassKg);
 		C.Depth=Depth;
 		Closing=FMath::Max(Closing,C.E.NormalMps);
 		Up+=N;
@@ -307,6 +337,32 @@ void FCrashBody::Ground(double Dt)
 	if (!Num) { QuietSeconds=0.; return; }
 	bSupported=true;
 	LastNormal=Up.GetSafeNormal();
+	const bool ReturnToRide=!bCrashed && TiresOnly && Closing<4.5 && Omega.SizeSquared()<16. &&
+		Orientation.GetAxisZ().Dot(LastNormal)>.84 && FMath::Abs(Forward.Dot(LastNormal))<.25;
+	if (!ReturnToRide)
+	{
+		bCrashed=true;
+		// Two grip probes on one side can touch in the same ground solve.
+		// Share one budget without changing the order of the rigid probes.
+		double BarLoad[2]={};
+		for (int32 Iter=0;Iter<8;++Iter)
+			for (int32 I=0;I<Num;++I)
+			{
+				auto& C=Contacts[I];
+				if (C.TrimBit<4) { C.Solve(*this,Orientation); continue; }
+				double& Used=BarLoad[C.TrimBit==4 ? 0 : 1];
+				Used-=C.Accum;
+				C.Limit=FMath::Max(0.,FConstraint::BarNs/MassKg-Used);
+				C.Solve(*this,Orientation);
+				Used+=C.Accum;
+			}
+		for (int32 I=0;I<Num;++I)
+		{
+			auto& C=Contacts[I];
+			if (C.TrimBit>=4) C.Limit=C.Accum+FConstraint::BarNs/MassKg-BarLoad[C.TrimBit==4 ? 0 : 1];
+			C.CheckTrim(*this);
+		}
+	}
 	// Split unilateral position repair from the velocity solve. On common
 	// ground, lift by the deepest penetration only and account for its work.
 	FVector Repair=FVector::ZeroVector;
@@ -314,14 +370,14 @@ void FCrashBody::Ground(double Dt)
 		for (int32 I=0;I<Num;++I)
 		{
 			const auto& C=Contacts[I];
+			if (C.TrimBit & YieldedTrim) continue;
 			Repair+=C.E.Normal*FMath::Max(0.,C.Depth-C.E.Normal.Dot(Repair));
 		}
 	Repair=Repair.GetClampedToMaxSize(.20);
 	Center+=Repair;
 	RepairJ+=G*MassKg*Repair.Z;
 
-	if (!bCrashed && TiresOnly && Closing<4.5 && Omega.SizeSquared()<16. &&
-		Orientation.GetAxisZ().Dot(LastNormal)>.84 && FMath::Abs(Forward.Dot(LastNormal))<.25)
+	if (ReturnToRide)
 	{
 		// Hand a shallow return back to the tire solver. Do not charge a
 		// slide, a second suspension impulse or a crash voice for this event.
@@ -331,9 +387,6 @@ void FCrashBody::Ground(double Dt)
 		bLanded=true;
 		return;
 	}
-	bCrashed=true;
-	for (int32 Iter=0;Iter<8;++Iter)
-		for (int32 I=0;I<Num;++I) Contacts[I].Solve(*this,Orientation);
 
 	double Carry=0., Budget=0.;
 	FVector Support=FVector::ZeroVector;
@@ -341,7 +394,7 @@ void FCrashBody::Ground(double Dt)
 	for (int32 I=0;I<Num;++I)
 	{
 		auto& C=Contacts[I];
-		C.E.RepairM=FMath::Max(0.,C.E.Normal.Dot(Repair));
+		C.E.RepairM=(C.TrimBit & YieldedTrim) ? 0. : FMath::Max(0.,C.E.Normal.Dot(Repair));
 		Record(C.Result(MassKg));
 		Support+=C.Accum*C.E.Normal;
 		Carry+=C.Accum;

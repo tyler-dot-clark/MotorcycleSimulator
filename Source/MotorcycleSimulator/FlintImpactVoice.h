@@ -94,8 +94,16 @@ namespace FlintEnvironment
 			default: Target.Set(172.f*Vary(),.012f,Dt); Skin.Set(537.f*Vary(),.009f,Dt); break;
 			}
 			Step=1.f-Dt*(Tire ? 78.f : TrimHit ? 206.f : 125.f);
-			Tail=1.f-Dt*(Surface==ESurface::Brush ? 15.f : 29.f-10.f*Strength);
+			Tail=1.f-Dt*(29.f-10.f*Strength);
 			Chip=1.f;
+			if (Surface==ESurface::Brush)
+			{
+				// Let the canopy rise into a rustle rather than repeating a
+				// hard transient on every new sample of the same shrub.
+				Step=1.f-Dt*(24.f+18.f*Unit());
+				Tail=1.f-Dt*(13.f+5.f*Unit());
+				Chip=.06f;
+			}
 			Dust=Strength;
 			LooseDecay=1.f-Dt*(12.f-5.f*Strength);
 			Collision=.58f+.42f*Loss;
@@ -127,7 +135,8 @@ namespace FlintEnvironment
 			const float Trail=Attack*Dust*Strength;
 			Dust*=LooseDecay;
 			if (Brush)
-				return (.48f*Crunch+.29f*Fibre+.35f*Slow)*(.17f+Chip)*Rub*FlintMix::Level(Levels,Layer::Foliage);
+				return (.48f*Crunch+.29f*Fibre+.35f*Slow)*(.22f+.67f*Chip)*Rub*
+					std::fmin(1.f,(1.f-Sharp/std::fmax(Strength,.00001f))*1.9f)*FlintMix::Level(Levels,Layer::Foliage);
 
 			const float Shake=ChipHit*Trail*(2.f*Unit()-1.f);
 			const float Tear=Trail*Chip;

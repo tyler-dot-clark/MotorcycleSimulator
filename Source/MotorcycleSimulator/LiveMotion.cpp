@@ -92,7 +92,7 @@ void UAssistedRide::RunBody(double Dt,bool bFullStep)
 	// Sample the rendered shrub/canopy volumes only for presentation.
 	// There is no blocking shape, resistance or change to the ride sweep.
 	if (Crash.bCrashed && !Crash.bSleeping && !Crash.bStranded && !Crash.bSubmerged &&
-		Crash.Elapsed-Crash.LastBrush>=.10 && Crash.Velocity.SizeSquared()>1.)
+		Crash.Elapsed-Crash.LastBrush>=.085+.055*double((Crash.BrushSerial*2654435761u)>>24)/255. && Crash.Velocity.SizeSquared()>1.)
 	{
 		const auto Root=Crash.Root();
 		const auto Q=Root.GetRotation();

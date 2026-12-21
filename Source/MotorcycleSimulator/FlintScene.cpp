@@ -400,7 +400,7 @@ void FFlintScene::Obstacle(FVector P,FVector Size,double Yaw,ECountyLayer Contac
 		Group->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
 	}
 	const int32 Index=Group->AddInstance(FTransform(FRotator(0.,Yaw,0.),100.*P,Size));
-	UCrashScenery::Register(*Group,Index,Contact);
+	UCrashScenery::Register(*Group,Index,Contact,Contact==ECountyLayer::Wood);
 }
 
 void FFlintScene::Box(FVector P,FVector Size,FLinearColor Color,double Yaw,bool bBlock,ECountyLayer Contact)

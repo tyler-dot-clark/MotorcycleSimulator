@@ -64,6 +64,13 @@ private:
 	void RememberRideView();
 	void FollowCrash(float DeltaSeconds);
 	void UpdateSplash(float DeltaSeconds);
+	void UpdateCrashMarks(float DeltaSeconds);
+	void ClearCrashMarks();
+	UPROPERTY(Transient)
+	TObjectPtr<class UProceduralMeshComponent> Debris;
+	TSharedPtr<struct FCrashMarks> Marks;
+	FVector PreviousFocus=FVector::ZeroVector, ViewTrail=FVector::ZeroVector;
+	double ViewWidth=0., ViewClearance=1., BrushHold=0.;
 	UPROPERTY(Transient)
 	TObjectPtr<class UProceduralMeshComponent> Spray;
 	int32 SplashSerial=0;

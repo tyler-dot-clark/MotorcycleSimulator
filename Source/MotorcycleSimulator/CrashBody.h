@@ -25,6 +25,7 @@ struct FCrashBody
 		FVector ArmM=FVector::ZeroVector, Normal=FVector::UpVector;
 		FlintContact::ESurface Material=FlintContact::ESurface::Barrier;
 		uint32 ObjectId=0;
+		bool bTrunk=false, bYielded=false;
 		FVector BeforeVelocity=FVector::ZeroVector;
 #if WITH_DEV_AUTOMATION_TESTS
 		FVector AfterVelocity=FVector::ZeroVector, BeforeSpin=FVector::ZeroVector, AfterSpin=FVector::ZeroVector;
@@ -42,6 +43,7 @@ struct FCrashBody
 		FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
 		FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
 		double ForkM=0., SwingRad=0., SteeringRad=0.;
+		uint8 YieldedTrim=0;
 	};
 	static FSnapshot Capture(const FTransform& Deck,const FWheelState& W,const FBalanceState& S,double SpeedMps);
 	static bool Sweep(AActor& Bike,const FSnapshot& Start,const FSnapshot& End,FHitResult& Hit,int32& ProbeIndex);
@@ -59,6 +61,7 @@ struct FCrashBody
 	FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
 	FVector LastNormal=FVector::UpVector;
 	FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
+	uint8 YieldedTrim=0;
 	double MassKg=265., FrontSpin=0., RearSpin=0.;
 	double FrontInertia=.55, RearInertia=.75, SteeringRad=0.;
 	double Distance=0., Impact=0., Elapsed=0., RemainingSeconds=0.;
@@ -76,7 +79,6 @@ struct FCrashBody
 	double GravityJ=0., BuoyancyJ=0., DragJ=0., DampingJ=0., ContactJ=0., RepairJ=0.;
 	int32 Exhausted=0;
 	float GrassShare=0.f, GravelShare=0.f, MetalShare=0.f, SlipMps=0.f;
-	float WoodShare=0.f, StoneShare=0.f, BarrierShare=0.f;
 	uint32 BrushSerial=0;
 	FVector BrushPointM=FVector::ZeroVector;
 	double BrushSpeedMps=0., LastBrush=-1.;

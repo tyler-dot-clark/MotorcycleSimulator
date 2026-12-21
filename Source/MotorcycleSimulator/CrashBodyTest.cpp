@@ -16,6 +16,24 @@ bool FCrashBody::Verify(AActor& Bike)
 	constexpr double Dt=1./120.;
 	bool Passed=CheckFriction();
 
+	// A stalk can carry a light touch but cannot stop a whole bike.
+	// The next contact on the same side must still have the full load path.
+	{
+		FCrashBody Test;
+		const FTransform Stand(FQuat::Identity,FVector(0.,0.,96.));
+		Test.Begin(Stand,{30.,0.,0.},FVector::ZeroVector,true);
+		Test.Strike({.46,-.39,1.34},-FVector::ForwardVector,Count-1);
+		Passed &= Test.YieldedTrim==2 && Test.Events[0].bYielded &&
+			FMath::IsNearlyEqual(Test.Events[0].NormalNs,30.,1.e-6) && Test.Velocity.X>29.;
+		Test.Strike({.28,-.37,1.11},-FVector::ForwardVector,Count-5);
+		Passed &= Test.YieldedTrim==10 && Test.Events[1].bYielded &&
+			FMath::IsNearlyEqual(Test.Events[1].NormalNs,260.,1.e-6);
+		Test.Strike({.38,0.,Height},-FVector::ForwardVector);
+		Passed &= Test.Events[2].NormalNs>4000. && Test.Events[2].WorkJ<0.;
+		Test.Begin(Stand,FVector::ZeroVector,FVector::ZeroVector,true);
+		Passed &= Test.YieldedTrim==0;
+	}
+
 	// Identical loaded, moving snapshot for old and new transfers. Choose a
 	// horizontal datum at the contact midpoint so orbital momentum is relevant
 	// without the very large world-space coordinates masking a spin error.

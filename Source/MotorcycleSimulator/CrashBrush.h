@@ -15,8 +15,8 @@ class UCrashScenery final : public UWorldSubsystem
 	GENERATED_BODY()
 public:
 	using ESurface=FlintContact::ESurface;
-	struct FCore { ESurface Material=ESurface::Barrier; uint32 Id=0; };
-	static void Register(UInstancedStaticMeshComponent& Group,int32 Index,ECountyLayer Kind);
+	struct FCore { ESurface Material=ESurface::Barrier; uint32 Id=0; bool bTrunk=false; };
+	static void Register(UInstancedStaticMeshComponent& Group,int32 Index,ECountyLayer Kind,bool bTrunk=false);
 	static FCore Resolve(const FHitResult& Hit);
 	void Plant(FName Model,const FTransform& Frame,const TArray<FVector>& Points);
 	bool Test(FVector P,double Radius,FVector& Center) const;

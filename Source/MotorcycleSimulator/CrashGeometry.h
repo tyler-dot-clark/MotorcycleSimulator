@@ -22,6 +22,7 @@ namespace CrashModel
 		FVector Position;
 		double Radius;
 		Part Kind;
+		uint8 TrimBit=0;
 	};
 	constexpr int32 Beads=12;
 	inline const FProbe Chassis[]={
@@ -51,6 +52,10 @@ namespace CrashModel
 			{
 				auto& P=Probes[I];
 				P=Chassis[I-2*Beads];
+				// Bits 0/1 are mirror stalks. Grip and control pod share one
+				// load path on each side, bits 2/3. Identity precedes steering.
+				if (P.Kind==Part::Mirror) P.TrimBit=P.Position.Y>0. ? 1 : 2;
+				if (P.Kind==Part::Bar) P.TrimBit=P.Position.Y>0. ? 4 : 8;
 				if (P.Kind!=Part::Frame) P.Position=Head+Bars.RotateVector(P.Position-Head);
 			}
 			for (auto& P : Probes) P.Position.Z-=Height;
