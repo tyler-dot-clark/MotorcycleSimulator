@@ -1,4 +1,5 @@
 #include "County.h"
+#include "CountyFixtures.h"
 #include "Templates/UnrealTemplate.h"
 
 namespace CountyDetails
@@ -165,13 +166,26 @@ namespace CountyDetails
 			V.Rod({X+.42,33.31,.84},{X+.42,33.31,1.13},.029,Slate);
 		}
 		// Lamp standards and conduit at the far end of the parking strip.
+		constexpr float LotThreshold=.15f;
+		TOptional<CountyFixtures::FCircuit> LotLights;
+		if (CountyFixtures::Enabled())
+			LotLights.Emplace(S,FLinearColor(2.65f,2.29f,1.75f),LotThreshold,FLinearColor(.22f,.21f,.18f));
 		for (double X : {-25.4,25.4})
 		{
 			V.Rod({X,34.2,-.52},{X,34.2,.68},.26,Steel);
 			V.Rod({X,34.2,.68},{X,34.2,7.51},.086,Slate);
 			V.Beam({X,34.2,7.22},{X,32.68,7.22},.11,.143,Slate);
 			V.Box({X,32.55,7.22},{.61,.94,.19},Slate);
-			V.Box({X,32.55,7.118},{.53,.84,.04},Cream);
+			const FVector Lens(X,32.55,7.118);
+			const FVector Size(.53,.84,.04);
+			if (LotLights.IsSet() && LotLights->Finish)
+			{
+				LotLights->Panel(V.At(Lens),Size,V.Yaw);
+				// Aim inwards over the parking stripes, clear of the roadside and fields.
+				CountyFixtures::Pool(S,V.At(Lens-Up*.06),V.At({X*.87,28.8,0.}),
+					{1.f,.87f,.7f},2.85f,16.f,29.f,61.f,LotThreshold,205.f);
+			}
+			else V.Box(Lens,Size,Cream);
 			V.Box({X,34.12,1.15},{.24,.195,.43},Steel);
 			V.Rod({X,34.09,.61},{X,34.09,1.09},.027,Slate);
 		}

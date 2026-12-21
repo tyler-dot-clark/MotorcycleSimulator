@@ -53,7 +53,11 @@ namespace BeamVerification
 		{TEXT("Ridge"),TEXT("NJ"),1350.,0,false,false,12.},
 		{TEXT("Yard"),TEXT("KL"),64.,0,false,false,22.,230.,620.,-90.},
 		{TEXT("Milltown"),TEXT("WH"),64.,0,false,false,22.},
-		{TEXT("Store"),TEXT("AB"),64.,0,false,false,22.}
+		{TEXT("Store"),TEXT("AB"),64.,0,false,false,22.},
+		// Both standards are outside the head-on store view. Look along the bays.
+		{TEXT("StoreWest"),TEXT("AB"),64.,0,false,false,22.,-1120.,19.,157.},
+		{TEXT("StoreEast"),TEXT("AB"),64.,0,false,false,22.,-1112.,19.,23.},
+		{TEXT("StoreEastDay"),TEXT("AB"),64.,0,false,false,12.,-1112.,19.,23.}
 	};
 
 	// Reproduce measured 60 Hz EveningRoutes checkpoints with matched lamps

@@ -63,7 +63,7 @@ if ($Soak) {
 }
 if ($AfterDark) {
     $lines -match 'BeamTest (profile|chevron|BeamMidnight)'
-    foreach ($name in 'YardLow','StoreLow','MilltownLow','EveningLow','MidnightOff','MidnightLow','MidnightHigh','BlueLow','DawnLow','PorchLow','RiverDuskLow','RiverDawnLow','RidgeLow','Drive','Brake') {
+    foreach ($name in 'YardLow','StoreLow','StoreWestLow','StoreEastLow','StoreEastDayLow','MilltownLow','EveningLow','MidnightOff','MidnightLow','MidnightHigh','BlueLow','DawnLow','PorchLow','RiverDuskLow','RiverDawnLow','RidgeLow','Drive','Brake') {
         if (!(Get-ChildItem -LiteralPath $images -Filter "Beam$name*.png" | Where-Object LastWriteTime -gt $start)) { throw "Missing fresh $name" }
     }
     Write-Output "Inspect $images"
