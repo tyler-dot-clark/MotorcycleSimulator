@@ -1,5 +1,13 @@
 # Development log
 
+## Sprint 23 · E06 · Valley Store lights and overnight approval
+
+The director approved the overnight ride and sound with two unlit standards at Valley Store. Both had cream mesh lenses without emitters in CountyDetails::ServiceYard. Revision `e43cb64` connects both to one dusk circuit and two inward-facing 16 m unshadowed pools. No movement, crash, sound or exposure changes.
+
+- Win64 Development Editor build passed in six actions. `Tools/PackageDemo.ps1 -Verify` rechecked Editor with zero actions and built Win64 Development in five. MSVC preference and Fab dependency warnings remain. Cook reported zero errors and warnings. Package `20261221-101728-922` passed the 4,571-file archive review and rendered CountyTest landing replay.
+- `Tools/VerifyHeadlights.ps1 -AfterDark -Windows <package-Windows>` passed on this revision. The prior head-on shot missed both poles. Inspected new helmet captures StoreWestLow and StoreEastLow at 10 PM. Both diffusers glow and light the parking stripes. StoreEastDayLow at noon shows an unlit lens. Logs and captures stay local. Retargeted the separate overnight shortcut after backup, preserving all arguments and the existing private profile.
+- The 17 overnight checks and real-hour run below cover the preceding build. No repeat of the full suite, clock soak, personal launch or hardware ride for this fixture correction. Approved for public source release as `v0.4-after-dark-overnight`. Private recordings, profiles and launchers excluded.
+
 ## Sprint 23 · E06 overnight review · local only
 
 Goal — preserve the Fire Tower sunset, let a day take one active hour, place the motorcycle and destinations in the same light, ease the night chorus, and make both county maps follow local time. Keep the two existing controls and all seven arrivals. No changes to rider dynamics, collision response, engine mix or user defaults.

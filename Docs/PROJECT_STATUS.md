@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Sprint 23 · E06 overnight follow-up** · [Local ride review](DEVELOPMENT_LOG.md) on top of `071ecea`. Open `Flint County - After Dark Overnight.lnk` in the project root. The separate personal shortcut inherits the previous After Dark settings. The 60-minute packaged run and all 25 clock samples passed. Hold publication until rider review.
+**Sprint 23 · E06 After Dark overnight** · The director approved the [hour-long cycle, night lighting, atlas and wildlife](AFTER_DARK.md) for publication. The follow-up connects both Valley Store parking lamps. Open `Flint County - After Dark Overnight.lnk` for the personal ride. [Verification and limits](DEVELOPMENT_LOG.md).
 
 **Previous approved build** · [Flint County After Dark](AFTER_DARK.md) was approved as `v0.4-after-dark`. The personal standalone and all recordings remain local.
 

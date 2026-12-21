@@ -2,7 +2,7 @@
 
 ### E06 · After Dark overnight follow-up
 
-Local playtest only. Check the hour-long [cycle](AFTER_DARK.md), dusk route timings, instruments, nighttime finishes and yard, cricket mix, and neutral atlas on the separate standalone. Preserve the approved build and its profile.
+The director approved the [overnight update](AFTER_DARK.md) with a correction to both Valley Store parking lamps. Check the lenses and parking stripes from both sides of the forecourt at night, then verify daytime shutoff. See [project status](PROJECT_STATUS.md).
 
 ### E06 · After Dark, approved for publication
 
