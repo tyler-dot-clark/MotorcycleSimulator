@@ -1,6 +1,6 @@
 # Known issues and verification gaps
 
-- **Impact sound** · The director hears a weak, hollow “empty tin can” quality across crash contacts. The packaged cue and clipping checks passed. Perceived weight and material contrast remain open.
+- **Impact sound** · The [audition](IMPACT_AUDITION.md) uses one edited source per layer. Repeated strikes may share a recognizable timbre. Brief slip may fall between published snapshots. Real speaker playback, subjective impact weight and blind recognition remain open.
 
 - **Sprint 23 crash weight** · [Recreations](CRASH_WEIGHT.md) use inferred poses. The exposed steel post boxes can snag a tire. Stalk and grip budgets, vegetation envelopes and sound are provisional. The visible bike remains intact after a probe yields. Intervening trunks and leaves can still obscure the camera. Check long rides through dense groves for virtual shadow map queue warnings. Late tumbles differed by up to 0.68 m between Editor and standalone in these short comparisons.
 

@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Sprint 23 · Crash weight** · [Evidence and listening route](CRASH_WEIGHT.md). The director authorized publication after playtesting. Impact sounds still feel weak and hollow across materials. Audio sign-off remains open.
+**Sprint 23 · Private listening follow-up** · [Recorded impacts and tire scrub](IMPACT_AUDITION.md) use a separate opt-in launch and profile. The [crash weight milestone](CRASH_WEIGHT.md) remains the comparison ride. Impact sound awaits personal review.
 
 **Sprint 23 R03b · approved source milestone** · [Crash motion, river entry, crank and shutdown](CRASH_R03B.md) · `v0.4-crash-physics`. Recovery after a fall needs a fresh engine start. The personal standalone passed rider review. Recordings and comparison footage stay local.
 

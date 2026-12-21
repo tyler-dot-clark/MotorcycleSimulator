@@ -1,6 +1,6 @@
 # Flint County crash sound
 
-This is a presentation model for contact, independent of the engine voice, rider haptics and vehicle dynamics. It follows the live solver. It has no recorded impact reference or measured acoustic calibration.
+This is a presentation model for contact, independent of the engine voice, rider haptics and vehicle dynamics. It follows the live solver. The base mix is synthesized. The [private audition](IMPACT_AUDITION.md) adds optional recorded layers and a slip-driven chirp. Neither has measured acoustic calibration.
 
 ## Contact and timing
 

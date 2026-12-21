@@ -2,7 +2,7 @@
 
 ### Crash weight and impact sound · listening follow-up
 
-The director authorized publication after the [crash weight review](CRASH_WEIGHT.md). The mechanical and cue delivery checks passed. The impact mix still sounds weak and tinny across materials. Revisit tone and weight with the project manager using the same equal-gain comparisons.
+The [private impact audition](IMPACT_AUDITION.md) revisits the hollow crash tone reported after the [crash weight review](CRASH_WEIGHT.md). Compare the original ride, contact layers alone and the added tire cue at equal gain. The director's listening decision remains open. Keep this pass local.
 
 ### R03b · approved for public source release
 

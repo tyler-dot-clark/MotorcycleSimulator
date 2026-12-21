@@ -1,6 +1,6 @@
 # Product backlog
 
-- **Impact tone, v0.4** · After the project manager and director review the mix, replay the [matched strikes and downhill landings](CRASH_WEIGHT.md) at equal gain. Require the director to hear a substantial chassis impact and distinguish wood, steel and ground without watching. Retain the quiet flight, post-cutoff cues and clipping checks.
+- **Impact tone, v0.4** · After the director rides the [private audition](IMPACT_AUDITION.md), require believable bike weight, blind wood, steel and turf recognition, quiet flight and recovery, and no chirp during ordinary rolling. If the chassis still sounds hollow, obtain additional close frame and fork takes at several loads before adding effects.
 
 - **Crash fidelity follow-up, v0.4** · After local [crash weight review](CRASH_WEIGHT.md), assess whether authored trim poses and refined post geometry are needed. Require obstacle dimensions and independent loading evidence before calibrating. Compare contact points, first structural load, impulse and visible clearances on both rail approaches without changing clean ride traces.
 
