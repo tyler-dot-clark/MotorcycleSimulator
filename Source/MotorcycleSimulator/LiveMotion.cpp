@@ -1,4 +1,6 @@
 #include "AssistedRide.h"
+#include "CrashBrush.h"
+#include "CrashGeometry.h"
 #include "Engine/World.h"
 
 namespace LiveCounty
@@ -237,7 +239,8 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 			Transfer(FTransform(AtHit,Target*100.),S.bFallen || W.bPitchFall || Ledge || !Free || Approach>2.25,TEXT("impact"));
 			if (!Crash.bStranded)
 			{
-				Crash.Strike(Hit.ImpactPoint*.01,N,Probe);
+				Crash.Strike(Hit.ImpactPoint*.01,N,Probe,&Hit);
+				if (Crash.EventCount) Crash.Events[0].RepairM=(Target-First).Size();
 				RunBody(Dt*(1.-Hit.Time),false);
 			}
 			return 0.f;
@@ -248,7 +251,8 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 		Speed=float(Along.Dot(Next.Vector()));
 		S.SideMps=Along.Dot(Next.Quaternion().GetAxisY());
 		RecordImpact(Closing,true);
-		CrashSound.Glance(Closing,Along.Size());
+		const auto Core=UCrashScenery::Resolve(Hit);
+		CrashSound.Glance(Closing,Along.Size(),Core.Material,CrashModel::FShape(Finish).Probes[Probe].Kind,Core.Id);
 		bBlocked=true;
 		Floor=CountySurface::Query(Target-Up*Origin,Next.Vector(),CountyPose);
 	}

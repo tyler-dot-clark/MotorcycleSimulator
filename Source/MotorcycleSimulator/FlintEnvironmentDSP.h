@@ -5,6 +5,9 @@
 #include "CrashCues.h"
 #include <cmath>
 #include <cstdint>
+#if WITH_DEV_AUTOMATION_TESTS
+#include <atomic>
+#endif
 
 // Portable stereo renderer. Inputs are bounded linear controls from the last
 // completed motion step. No device, game state or asset access on this path.
@@ -207,6 +210,31 @@ namespace FlintEnvironment
 		}
 	};
 
+#if WITH_DEV_AUTOMATION_TESTS
+	// One generator writes, game thread drains. Never log or wait on a mixer thread.
+	struct FCueAudit
+	{
+		struct FRow
+		{
+			std::uint64_t Sample=0;
+			std::uint32_t Reset=0, Serial=0;
+			double Time=0.;
+			float Gain=0, Impacts=0, Grass=0, Gravel=0, Peak=0;
+			int Delay=0;
+		};
+		static constexpr unsigned Capacity=256;
+		FRow Rows[Capacity];
+		std::atomic<unsigned> Head{0}, Tail{0}, Dropped{0};
+		void Push(FRow Row)
+		{
+			const unsigned Index=Head.load(std::memory_order_relaxed);
+			if (Index-Tail.load(std::memory_order_acquire)==Capacity) { ++Dropped; return; }
+			Rows[Index%Capacity]=Row;
+			Head.store(Index+1,std::memory_order_release);
+		}
+	};
+#endif
+
 	struct FStrike
 	{
 		using ESurface=FlintContact::ESurface;
@@ -215,6 +243,9 @@ namespace FlintEnvironment
 			ESurface Surface;
 			int Delay;
 			float Low, Sharp, Phase, Tone, Attack, Slip;
+#if WITH_DEV_AUTOMATION_TESTS
+			std::uint32_t Pending=0;
+#endif
 		};
 		FVoice Voices[10]{};
 		int Active=0, Elapsed=0;
@@ -222,14 +253,14 @@ namespace FlintEnvironment
 		FRandom Chips{0xff36c12u};
 		FBand Shell, Drag;
 		float Turf=0, GrassBlade=0, Friction=0, Grit=0, Stone=0;
-		void Trigger(const FlintContact::FCue& Cue,float Dt)
+		int Trigger(const FlintContact::FCue& Cue,float Dt)
 		{
 			int Slot=Active;
 			if (Active==int(sizeof(Voices)/sizeof(*Voices)))
 			{
 				Slot=0;
 				for (int I=1;I<Active;++I) if (Voices[I].Low<Voices[Slot].Low) Slot=I;
-				if (Voices[Slot].Low>Cue.Strength) return;
+				if (Voices[Slot].Low>Cue.Strength) return -1;
 			}
 			else ++Active;
 			// Preserve onset separation when two steps reach one audio block.
@@ -245,6 +276,7 @@ namespace FlintEnvironment
 			Previous=Cue.Seconds;
 			Elapsed=-Wait;
 			Voices[Slot]={Cue.Surface,Wait,Cue.Strength,Cue.Strength,0.f,68.f+36.f*Chips.Unit(),0.f,Cue.Slip};
+			return Slot;
 		}
 		float Next(FRandom& Random,float Dt,float Ratio,const FFrame& G,float Texture)
 		{
@@ -294,6 +326,7 @@ namespace FlintEnvironment
 					Y+=(Punch*(.32f*Turf+(.06f+.20f*Texture)*GrassBlade)
 						+Edge*(.48f*Grind+.18f*Rough))*FlintMix::Level(G.Levels,ELayer::Water);
 					break;
+				default:
 				case ESurface::Barrier:
 					Y+=(Punch*(.11f*Thud+.21f*Grind)+Edge*(.22f*Rough+.14f*Grit+.052f*std::sin(6.3f*V.Phase)))*Impacts;
 					break;
@@ -373,6 +406,10 @@ namespace FlintEnvironment
 			Ease(A.GravelScuff,B.GravelScuff,Rate*.32f);
 		}
 	public:
+#if WITH_DEV_AUTOMATION_TESTS
+		FCueAudit* Audit=nullptr;
+		std::uint64_t Rendered=0;
+#endif
 		FMix(int Rate,bool InitiallyAudible)
 			: Dt(1.f/Rate), Ratio(48000.f/Rate), Left(Rate,InitiallyAudible), Right(Rate,InitiallyAudible) {}
 
@@ -411,12 +448,25 @@ namespace FlintEnvironment
 				for (auto J=FirstNew;J<H.Total;++J)
 				{
 					const auto& Cue=H.Events[J%H.Capacity];
-					if (H.Seconds-Cue.Seconds<=.125) Strike.Trigger(Cue,Dt);
+					const int Slot=H.Seconds-Cue.Seconds<=.125 ? Strike.Trigger(Cue,Dt) : -2;
+#if WITH_DEV_AUTOMATION_TESTS
+					if (Audit)
+					{
+						if (Slot>=0) Strike.Voices[Slot].Pending=J+1;
+						Audit->Push({Rendered,T.Reset,J+1,Cue.Seconds,T.Volume,T.Levels[int(ELayer::Impacts)],
+							T.Levels[int(ELayer::Grass)],T.Levels[int(ELayer::Gravel)],0.f,Slot<0 ? Slot : Strike.Voices[Slot].Delay});
+					}
+#else
+					(void)Slot;
+#endif
 				}
 			}
 			G.Hits.Total=T.Hits.Total;
 			G.Audible=Wake;
 			const bool Recorded=River && RiverFrames>1;
+#if WITH_DEV_AUTOMATION_TESTS
+			float BodyPeak=0;
+#endif
 			int I=0;
 			for (; I+1<Count; I+=2)
 			{
@@ -462,7 +512,25 @@ namespace FlintEnvironment
 				const float Front=Patches[0].Roll(G.Tire[0],Dt,Ratio,G.Levels);
 				const float Rear=Patches[1].Roll(G.Tire[1],Dt,Ratio,G.Levels);
 				const float Movement=DragTexture.Next(Tufts,Dt,.082f);
+#if WITH_DEV_AUTOMATION_TESTS
+				if (Audit && Wake)
+				{
+					for (int J=0;J<Strike.Active;++J)
+					{
+						auto& V=Strike.Voices[J];
+						if (V.Pending && V.Delay==0)
+						{
+							Audit->Push({Rendered+I/2,T.Reset,V.Pending,T.Hits.Seconds,G.Volume,G.Levels[int(ELayer::Impacts)],
+								G.Levels[int(ELayer::Grass)],G.Levels[int(ELayer::Gravel)],0.f,-3});
+							V.Pending=0;
+						}
+					}
+				}
+#endif
 				const float Body=Strike.Next(Random,Dt,Ratio,G,Movement);
+#if WITH_DEV_AUTOMATION_TESTS
+				if (Audit) BodyPeak=std::fmax(BodyPeak,std::abs(Body*G.Volume));
+#endif
 				const float Song=Call.Next(Random,Dt)*G.Forest*FlintMix::Level(G.Levels,ELayer::Birds);
 				if (PreviewBirds && Call.Wait>1.f) Call.Wait=.8f;
 				float Air[2]={};
@@ -483,6 +551,12 @@ namespace FlintEnvironment
 				}
 			}
 			if (I<Count) Out[I]=0;
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Audit && BodyPeak>.00001f)
+				Audit->Push({Rendered,T.Reset,0,T.Hits.Seconds,G.Volume,G.Levels[int(ELayer::Impacts)],
+					G.Levels[int(ELayer::Grass)],G.Levels[int(ELayer::Gravel)],BodyPeak,-4});
+			Rendered+=Count/2;
+#endif
 		}
 	};
 }

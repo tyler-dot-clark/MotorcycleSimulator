@@ -167,11 +167,11 @@ namespace ValleyRoad
 		{
 			const double H=bTruss ? .309 : .583;
 			const FVector Rail=Center+FVector(0.,Side*4.62,0.);
-			S.Box(Rail+Up*(H*.5-.061),{108.,.41,H+.122},Cement,0.,true);
+			S.Box(Rail+Up*(H*.5-.061),{108.,.41,H+.122},Cement,0.,true,ECountyLayer::Concrete);
 			S.Box(Rail+Up*H,{108.,.438,.064},Lip);
-			S.Box(Rail+Up*.923,{108.,.16,.126},Zinc,0.,County::Enabled());
+			S.Box(Rail+Up*.923,{108.,.16,.126},Zinc,0.,County::Enabled(),ECountyLayer::Metal);
 			S.Box(Rail+Up*.996,{108.,.186,.04},Lip);
-			if (bTruss) S.Box(Rail+Up*.609,{108.,.137,.121},Zinc,0.,County::Enabled());
+			if (bTruss) S.Box(Rail+Up*.609,{108.,.137,.121},Zinc,0.,County::Enabled(),ECountyLayer::Metal);
 			for (int32 J=-21; J<=21; ++J)
 			{
 				const FVector Foot=Rail+FVector(J*2.5,0.,H);

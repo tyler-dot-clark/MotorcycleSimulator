@@ -14,6 +14,9 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/HUD.h"
 #include "RiderSoundtrack.h"
+#include "CrashBrush.h"
+#include "RiderController.h"
+#include "PlayerExperience.h"
 #include "UnrealClient.h"
 
 // -CountyTest -CrashReview only. Prescribe initial conditions, then advance the

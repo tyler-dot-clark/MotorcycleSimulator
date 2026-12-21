@@ -46,6 +46,7 @@ void FCrashBody::Step(AActor& Bike,double Dt,bool bGravity)
 	using namespace CrashModel;
 	SupportNs=0.;
 	GrassShare=GravelShare=MetalShare=SlipMps=0.f;
+	WoodShare=StoneShare=BarrierShare=0.f;
 	if (bLanded || (bStranded && !bSleeping)) return;
 	auto Safe=[&]()
 	{

@@ -33,9 +33,9 @@ struct FFlintScene
 	void Reserve(FVector P, double Radius); // marks building lot for tree exclusion
 	void GroundTile(FIntPoint Index, int32 Width, int32 Height, struct FProcMeshSection&& Section);
 	void Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors);
-	void Box(FVector P, FVector Size, FLinearColor Color, double Yaw = 0., bool bBlock = false);
-	void Obstacle(FVector P,FVector Size,double Yaw=0.);
-	void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color, bool bBlock = false); // local Y width, Z height
+	void Box(FVector P, FVector Size, FLinearColor Color, double Yaw = 0., bool bBlock = false,ECountyLayer Contact=ECountyLayer::Base);
+	void Obstacle(FVector P,FVector Size,double Yaw=0.,ECountyLayer Contact=ECountyLayer::Base);
+	void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color, bool bBlock = false,ECountyLayer Contact=ECountyLayer::Base); // local Y width, Z height
 	void Cylinder(FVector P, double Radius, double Height, FLinearColor Color, bool bBlock = false);
 	void Rod(FVector A, FVector B, double Radius, FLinearColor Color); // cylinder
 	void Tri(FVector A, FVector B, FVector C, FLinearColor Color); // two-sided, auto shade, grouped mesh

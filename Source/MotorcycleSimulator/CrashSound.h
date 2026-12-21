@@ -45,7 +45,7 @@ struct FCrashSound
 		Add(E.bObstacle ? ESurface::Barrier : E.bGrass ? ESurface::Turf :
 			E.bGravel ? ESurface::Gravel : ESurface::Pavement,Strength,E.SlipMps);
 	}
-	void Glance(double Closing,double SlipMps)
+	void Glance(double Closing,double SlipMps,ESurface=ESurface::Steel,FCrashBody::EPart=FCrashBody::EPart::Bar,uint32=0)
 	{
 		++Evidence;
 		PeakMps=FMath::Max(PeakMps,Closing);
@@ -71,7 +71,7 @@ struct FCrashSound
 		if (!B.bSupported) return;
 		GrassDrag=Gain*B.GrassShare;
 		GravelDrag=Gain*B.GravelShare;
-		MetalDrag=Gain*B.MetalShare;
+		MetalDrag=Gain*(B.MetalShare+B.BarrierShare+B.WoodShare+B.StoneShare);
 		Scrape=FMath::Max(0.f,Gain-GrassDrag-GravelDrag-MetalDrag);
 	}
 #if WITH_DEV_AUTOMATION_TESTS

@@ -1,5 +1,6 @@
 #include "FlintScene.h"
 #include "AtlasSurvey.h"
+#include "CrashBrush.h"
 #include "Valley.h"
 #include "County.h"
 #include "MotorWorks.h"
@@ -123,11 +124,12 @@ struct FFlintImpl
 		return Group;
 	}
 
-	void Add(const FTransform& Transform,FLinearColor Color,bool bRound,bool bBlock,ECountyLayer Layer)
+	void Add(const FTransform& Transform,FLinearColor Color,bool bRound,bool bBlock,ECountyLayer Layer,ECountyLayer Contact=ECountyLayer::Base)
 	{
 #if WITH_EDITOR
 		if(Survey) Survey->Shape(Transform,Color,bRound);
 #endif
+		if (Contact==ECountyLayer::Base) Contact=Layer;
 		if (!bArt || Layer<ECountyLayer::Wood) Layer=ECountyLayer::Base;
 		const uint64 Key=uint64(Color.ToFColor(true).ToPackedRGBA()) | (uint64(bRound)<<32) | (uint64(bBlock)<<33) | (uint64(Layer)<<34);
 		auto*& Group=Batches.FindOrAdd(Key);
@@ -140,7 +142,8 @@ struct FFlintImpl
 			Mat->SetScalarParameterValue(TEXT("Roughness"),.81f);
 			Group->SetMaterial(0,Mat);
 		}
-		Group->AddInstance(Transform);
+		const int32 Index=Group->AddInstance(Transform);
+		if (bBlock) UCrashScenery::Register(*Group,Index,Contact);
 		++Instances;
 	}
 
@@ -368,6 +371,8 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		else Group->SetCullDistances(0,bCanopy ? 180000 : Grass ? 8500 : bBrush ? 16000 :
 			County::Enabled() && !bFar ? 37500 : 75000);
 	}
+	if (const auto* World=Impl.Owner.GetWorld())
+		if (auto* Map=World->GetSubsystem<UCrashScenery>()) Map->Plant(Model,Transform,Vertices);
 	FTransform Frame=Transform;
 	if (const double* Radius=Impl.ShadeRadius.Find(Model))
 		Impl.StampCanopy(Transform.GetTranslation(),*Radius*Transform.GetScale3D().X,*Radius<4. ? .56 : .91);
@@ -378,7 +383,7 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 
 // Query-only cores for composite scenery. Do not draw these in the aerial
 // survey or let their tops catch the older downward Visibility support test.
-void FFlintScene::Obstacle(FVector P,FVector Size,double Yaw)
+void FFlintScene::Obstacle(FVector P,FVector Size,double Yaw,ECountyLayer Contact)
 {
 	auto*& Group=Impl.Obstacles;
 	if (!Group)
@@ -394,17 +399,18 @@ void FFlintScene::Obstacle(FVector P,FVector Size,double Yaw)
 		Group->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
 		Group->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
 	}
-	Group->AddInstance(FTransform(FRotator(0.,Yaw,0.),100.*P,Size));
+	const int32 Index=Group->AddInstance(FTransform(FRotator(0.,Yaw,0.),100.*P,Size));
+	UCrashScenery::Register(*Group,Index,Contact);
 }
 
-void FFlintScene::Box(FVector P,FVector Size,FLinearColor Color,double Yaw,bool bBlock)
+void FFlintScene::Box(FVector P,FVector Size,FLinearColor Color,double Yaw,bool bBlock,ECountyLayer Contact)
 {
-	Impl.Add(FTransform(FRotator(0,Yaw,0),100.*P,Size),Color,false,bBlock,Layer);
+	Impl.Add(FTransform(FRotator(0,Yaw,0),100.*P,Size),Color,false,bBlock,Layer,Contact);
 }
 
-void FFlintScene::Beam(FVector A,FVector B,double Width,double Height,FLinearColor Color,bool bBlock)
+void FFlintScene::Beam(FVector A,FVector B,double Width,double Height,FLinearColor Color,bool bBlock,ECountyLayer Contact)
 {
-	Impl.Add(FTransform((B-A).Rotation(),50.*(A+B),FVector((B-A).Size(),Width,Height)),Color,false,bBlock,Layer);
+	Impl.Add(FTransform((B-A).Rotation(),50.*(A+B),FVector((B-A).Size(),Width,Height)),Color,false,bBlock,Layer,Contact);
 }
 
 void FFlintScene::Cylinder(FVector P,double Radius,double Height,FLinearColor Color,bool bBlock)

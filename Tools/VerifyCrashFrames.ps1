@@ -1,7 +1,7 @@
 # Isolated crash observations. The audible replay is clocked by the game submix.
 param([ValidateSet('Film','Sound','Cadence')][string]$Pass='Cadence',
     [ValidateSet(30,60,120)][int]$Rate=30,[int]$First=0,[int]$End=13,
-    [string]$Windows,[string]$Engine=$env:UE59_ROOT)
+    [switch]$Weight,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
@@ -15,6 +15,7 @@ try {
     $log="$dir\Review.log"
     $opts="/Game/Maps/FlintBend -County -CountyShowcase -ManualRide -WheelRide -BalanceRide -CountyTest -SkipTitle -CrashReview -CrashFrames -CrashHz=$Rate -CrashFirst=$First -CrashEnd=$End -FPS=$Rate -seconds=105 -unattended -nop4 -NoLiveCoding -nosplash -windowed -dx12 -noraytracing -RenderOffscreen "
     $opts+='-UserDir="'+$dir+'" -abslog="'+$log+'" -ExecCmds="t.MaxFPS 0,r.VSync 0,au.DisableAppVolume 1" '
+    if ($Weight) { $opts+='-CrashWeight ' }
     if ($Pass -eq 'Sound') {
         $id=[IO.File]::ReadAllText("$root\LocalBuilds\FlintCounty\Saved\EngineAudio\AudioV2Session.txt").Trim()
         if ($id -cnotmatch '^[A-Za-z0-9_-]{1,64}$') { throw 'Invalid bank' }

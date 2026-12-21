@@ -1,5 +1,7 @@
 #include "CrashGeometry.h"
 #include "CountySurface.h"
+#include "CrashBrush.h"
+#include "Components/InstancedStaticMeshComponent.h"
 
 namespace CrashModel
 {
@@ -44,6 +46,13 @@ namespace CrashModel
 			E.Normal=Normal;
 			E.Time=B.Elapsed;
 			E.Part=Piece;
+			E.BeforeVelocity=B.Velocity;
+#if WITH_DEV_AUTOMATION_TESTS
+			E.BeforeSpin=B.Omega;
+#endif
+			using SurfaceType=FlintContact::ESurface;
+			E.Material=Ground==Material::Grass ? SurfaceType::Turf : Ground==Material::Gravel ? SurfaceType::Gravel :
+				Ground==Material::Water ? SurfaceType::Water : Ground==Material::Asphalt ? SurfaceType::Pavement : SurfaceType::Barrier;
 			E.bObstacle=Ground==Material::None;
 			E.bGrass=Ground==Material::Grass;
 			E.bGravel=Ground==Material::Gravel;
@@ -135,6 +144,10 @@ void FCrashBody::Record(FEvent Event)
 	Impact=FMath::Max(Impact,Event.NormalMps);
 	ContactJ+=Event.WorkJ;
 	if (Event.NormalNs<.02 && !Event.bWater) return;
+	#if WITH_DEV_AUTOMATION_TESTS
+	Event.AfterVelocity=Velocity;
+	Event.AfterSpin=Omega;
+#endif
 	Events[EventCount++%EventCapacity]=Event;
 	if (!Event.bWater)
 	{
@@ -144,11 +157,15 @@ void FCrashBody::Record(FEvent Event)
 		Blend(SlipMps,Event.SlipMps);
 		Blend(GrassShare,Event.bGrass ? 1. : 0.);
 		Blend(GravelShare,Event.bGravel ? 1. : 0.);
-		Blend(MetalShare,Event.bObstacle ? 1. : 0.);
+		using SurfaceType=FlintContact::ESurface;
+		Blend(MetalShare,Event.Material==SurfaceType::Steel ? 1. : 0.);
+		Blend(StoneShare,Event.Material==SurfaceType::Stone ? 1. : 0.);
+		Blend(WoodShare,Event.Material==SurfaceType::Wood ? 1. : 0.);
+		Blend(BarrierShare,Event.Material==SurfaceType::Barrier ? 1. : 0.);
 	}
 }
 
-void FCrashBody::Strike(FVector PointM,FVector Normal,int32 ProbeIndex)
+void FCrashBody::Strike(FVector PointM,FVector Normal,int32 ProbeIndex,const FHitResult* Obstacle)
 {
 	using namespace CrashModel;
 	Normal=Normal.GetSafeNormal();
@@ -156,6 +173,23 @@ void FCrashBody::Strike(FVector PointM,FVector Normal,int32 ProbeIndex)
 	const Part Piece=ProbeIndex>=0 && ProbeIndex<Count ? FShape(Current()).Probes[ProbeIndex].Kind : Part::Frame;
 	FConstraint Wall;
 	Wall.Init(*this,Orientation,PointM,(PointM-Center).GetClampedToMaxSize(Radius),Normal,Piece,Material::None);
+	if (Obstacle)
+	{
+		const auto Core=UCrashScenery::Resolve(*Obstacle);
+		Wall.E.Material=Core.Material;
+		Wall.E.ObjectId=Core.Id;
+#if WITH_DEV_AUTOMATION_TESTS
+		if (const auto* Mesh=Cast<UInstancedStaticMeshComponent>(Obstacle->GetComponent()))
+		{
+			FTransform Instance;
+			if (Mesh->GetInstanceTransform(Obstacle->Item,Instance,true))
+			{
+				Wall.E.InstancePoint=Instance.InverseTransformPosition(100.*PointM)*.01;
+				Wall.E.InstanceNormal=Instance.InverseTransformVectorNoScale(Normal);
+			}
+		}
+#endif
+	}
 	if (Wall.E.NormalMps>2.4) bCrashed=true;
 	for (int32 I=0;I<6;++I) Wall.Solve(*this,Orientation);
 	Record(Wall.Result(MassKg));
@@ -253,6 +287,7 @@ void FCrashBody::Ground(double Dt)
 			SplashPointM=FVector(WetPoint.X,WetPoint.Y,County::WaterZ);
 			SplashMps=FMath::Max(0.,-Velocity.Z)+.40*Velocity.Size2D();
 			FEvent Splash;
+			Splash.Material=FlintContact::ESurface::Water;
 			Splash.PointM=SplashPointM;
 			Splash.ArmM=SplashPointM-Center;
 			Splash.Time=Elapsed;

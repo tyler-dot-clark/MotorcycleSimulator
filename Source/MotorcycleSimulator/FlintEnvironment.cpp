@@ -143,6 +143,23 @@ bool FCrashSound::Verify()
 
 struct FFlintEnvironmentFeed
 {
+#if WITH_DEV_AUTOMATION_TESTS
+	FlintEnvironment::FCueAudit Audit;
+	void DrainAudit()
+	{
+		unsigned I=Audit.Tail.load(std::memory_order_relaxed);
+		const unsigned End=Audit.Head.load(std::memory_order_acquire);
+		for (;I!=End;++I)
+		{
+			const auto& A=Audit.Rows[I%Audit.Capacity];
+			UE_LOG(LogTemp,Display,TEXT("CrashMixAudit reset=%u serial=%u sample=%llu time=%.6f gain=%.4f impact=%.3f grass=%.3f gravel=%.3f bodyPeak=%.7f delay=%d"),
+				A.Reset,A.Serial,static_cast<unsigned long long>(A.Sample),A.Time,A.Gain,A.Impacts,A.Grass,A.Gravel,A.Peak,A.Delay);
+		}
+		Audit.Tail.store(I,std::memory_order_release);
+		if (const unsigned Lost=Audit.Dropped.exchange(0))
+			UE_LOG(LogTemp,Warning,TEXT("CrashMixAudit dropped=%u"),Lost);
+	}
+#endif
 	// Three slots, one producer and one generator. Each owns its current
 	// slot exclusively. Exchange the third slot, marking new data with bit 2.
 	FlintEnvironment::FFrame Slots[3];
@@ -202,7 +219,13 @@ namespace FlintEnvironment
 		FPreview Preview;
 		bool bActive=false;
 	public:
-		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false), Preview(Rate) {}
+		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false), Preview(Rate)
+		{
+#if WITH_DEV_AUTOMATION_TESTS
+			if (FParse::Param(FCommandLine::Get(),TEXT("CrashMix")) || FParse::Param(FCommandLine::Get(),TEXT("SoundSlide")))
+				Mix.Audit=&Bus->Audit;
+#endif
+		}
 		virtual int32 GetNumChannels() const override { return 2; }
 		virtual int32 OnGenerateAudio(float* Out,int32 Count) override
 		{
@@ -364,6 +387,9 @@ void FFlintEnvironment::Update(AMotorcyclePawn& Bike,float Volume,bool bAudible,
 	}
 	FlintEnvironment::FFrame T;
 	T.Volume=FMath::Clamp(Volume,0.f,1.f);
+#if WITH_DEV_AUTOMATION_TESTS
+	S.Bus->DrainAudit();
+#endif
 	T.Audible=bAudible && !bHardMute;
 	T.HardMute=bHardMute;
 	T.Levels=Levels;

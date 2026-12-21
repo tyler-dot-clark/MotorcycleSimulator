@@ -1,12 +1,15 @@
 // Development replay inside FCrashReview. One Advance per rendered frame,
 // with recorded post-solver samples on the actual 120 Hz clock.
 enum EScene { ShoreRide, BankRide, RailRide, ReturnRide, BridgeRide, TipRide,
-	Inverted, Glance, Wall, EarlyReset, AirKill, GravelRide, TurfRide, SceneCount };
+	Inverted, Glance, Wall, EarlyReset, AirKill, GravelRide, TurfRide, Bend, Downhill, Bush, BendSide, BushSide, Driveway, BrushRail, TreeStrike, SteelStrike, SceneCount };
 struct FShot { const TCHAR* Name; int32 Seconds; };
 static constexpr FShot Shots[]={
 	{TEXT("Shore"),5},{TEXT("Bank"),5},{TEXT("Rail"),4},{TEXT("Return"),3},{TEXT("Bridge"),4},
 	{TEXT("Tip"),3},{TEXT("Inverted"),3},{TEXT("Glance"),3},{TEXT("Wall"),5},
-	{TEXT("Recovery"),3},{TEXT("AirKill"),3},{TEXT("Gravel"),3},{TEXT("Turf"),3}};
+	{TEXT("Recovery"),3},{TEXT("AirKill"),3},{TEXT("Gravel"),3},{TEXT("Turf"),3},
+	{TEXT("Overlook"),5},{TEXT("Slope"),7},{TEXT("Bluff"),5},{TEXT("OverlookFixed"),4},{TEXT("BluffFixed"),4},
+	{TEXT("Driveway"),3},{TEXT("Brush"),3},{TEXT("Trunk"),3},{TEXT("Steel"),3}};
+#include "CrashWeight.inl"
 int32 Hz=30,Scene=0,Index=0,Steps=0,First=0,Limit=SceneCount;
 double LastTime=0.;
 TArray<double> Intervals;
@@ -21,31 +24,34 @@ void SeedShot(AMotorcyclePawn& B)
 	{
 	case ShoreRide: P=FVector(50.,60.,.143584); Yaw=180.; Speed=14.; break;
 	case BankRide: P=FVector(1455.,-1675.,117.623467); Yaw=FVector(-.584402,-4.965730,0.).Rotation().Yaw; Speed=13.; Roll=.1; Rate=.5; break;
-	case RailRide: case Glance: P=FVector(-32.,3.35,.96); Yaw=Scene==Glance ? 5. : 37.; Speed=14.; break;
+	case RailRide: case Glance: case BrushRail: P=FVector(-32.,3.35,.96); Yaw=Scene!=RailRide ? 5. : 37.; Speed=14.; break;
 	case ReturnRide: P.Z+=.64; Speed=10.; break;
 	case BridgeRide: P=FVector(0.,0.,-2.); Yaw=90.; Speed=16.; Roll=.4; Rate=.4; Vertical=-12.; break;
-	case TipRide: case EarlyReset: Roll=1.04; Rate=1.2; break;
+	case Driveway: case TipRide: case EarlyReset: Roll=1.04; Rate=1.2; break;
 	case Inverted: P.Z+=12.; Roll=3.14; break;
 	case AirKill: P.Z+=18.; Speed=5.; Roll=.2; break;
 	case Wall: P=Works::P(230.,616.,.96); Yaw=90.; Speed=9.; break;
 	case GravelRide: P=Works::P(185.,625.,.96); Yaw=180.; Speed=10.; Roll=1.04; Rate=1.2; break;
 	case TurfRide: P=Works::P(120.,560.,.96); Speed=10.; Roll=1.04; Rate=1.2; break;
 	}
-	R.Reset(FTransform(FRotator(0.,Yaw,0.),100.*P));
+	double Pitch=0.;
+	if (Weight) WeightStart(B,P,Yaw,Pitch,Speed,Roll);
+	R.Reset(FTransform(FRotator(Pitch,Yaw,0.),100.*P));
 	R.Manual.Reset();
 	R.Manual.bParked=false;
 	R.Speed=float(Speed);
 	auto& M=R.Manual;
-	M.State.Rpm=Scene==Wall ? 1700. : 4900.;
+	M.State.Rpm=Scene==Wall ? 1700. : Scene==Driveway ? 1350. : Speed>30. ? 9000. : 4900.;
 	M.State.Omega=M.State.Rpm*UE_DOUBLE_PI/30.;
 	M.Wheels.Front.Omega=Speed/.295;
 	M.Wheels.Rear.Omega=Speed/.31;
-	M.Wheels.HeaveRate=Vertical;
+	M.Wheels.HeaveRate=Vertical+FMath::Sin(FMath::DegreesToRadians(Pitch))*Speed;
+	if (Weight) M.Balance.State.SideMps=Scene==Downhill ? -1. : Speed>30. ? .8 : 0.;
 	M.Balance.State.RollRad=Roll;
 	M.Balance.State.RollRate=Rate;
 	if (Scene==Inverted || Scene==AirKill) R.Transfer(B.GetActorTransform(),true,TEXT("fixture"));
 	B.HeadYaw=B.HeadPitch=B.RearBlend=0.f;
-	B.ViewIndex=1;
+	B.ViewIndex=Weight ? 0 : 1;
 	++B.ResetCount;
 	Steps=0;
 	B.UpdateView(0.f,0.f);
@@ -60,6 +66,7 @@ void SeedShot(AMotorcyclePawn& B)
 			int32(C.bSleeping),C.EventCount,Ride.Shaft().Rpm,int32(Ride.Shaft().bRunning),Ride.Speed,Ride.Commands.Throttle,
 			int32(Ignition.Stop),Ignition.OverturnSeconds,Ride.Shaft().IntakeDistress,C.SplashCount,Ride.CrashSound.Evidence,
 			Ride.CrashSound.Hits.Total,C.FrontSpin,C.RearSpin);
+		if (Weight) WeightStep(Ride);
 		bValid &= !A.ContainsNaN() && !Q.ContainsNaN() && C.Stop!=FCrashBody::EStop::Invalid;
 		if (C.bCrashed) bValid &= Ignition.bCommitted && !Ride.Commands.Throttle && !Ride.Shaft().DriveNm && !Ride.Shaft().ClutchNm;
 		if (Scene==EarlyReset && Steps>24) bValid &= !Ride.Shaft().bRunning && !Ride.Shaft().CrankSteps && !Ride.CrashSound.Hits.Total;
@@ -82,6 +89,7 @@ void FrameTick(UWorld& World)
 		FParse::Value(FCommandLine::Get(),TEXT("CrashHz="),Hz);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashFirst="),First);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashEnd="),Limit);
+		if (Weight) { First=13; Limit=SceneCount; }
 		if ((Hz!=30 && Hz!=60 && Hz!=120) || Limit>SceneCount || First<0 || First>=Limit)
 		{ bComplete=true; FPlatformMisc::RequestExit(false); return; }
 		Scene=First;
@@ -94,6 +102,7 @@ void FrameTick(UWorld& World)
 		if (Mix && !Mix->Ready(World,0,TEXT("End"))) return;
 		if (Mix) bValid &= Mix->Finish(World);
 		R.ManualRecorder=nullptr;
+		if (Weight) SaveWeight();
 		bValid &= FFileHelper::SaveStringToFile(Trace,*(FPaths::ProjectSavedDir()/TEXT("CrashFrames.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		Intervals.Sort();
 		double Sum=0.;
@@ -127,6 +136,11 @@ void FrameTick(UWorld& World)
 	if (R.Crash.bWet && R.Crash.bCrashed) bValid &= B->Helmet->GetComponentLocation().Z>100.*County::WaterZ;
 	if (Mix) B->UpdateEnvironment();
 	// Side-on witness views keep the water plane fixed during sinking.
+	if (Scene==BendSide || Scene==BushSide)
+	{
+		B->Helmet->SetWorldLocationAndRotation(WitnessEye*100.,(WitnessAim-WitnessEye).Rotation());
+		B->Helmet->SetFieldOfView(87.f);
+	}
 	if (Scene==ShoreRide || Scene==BridgeRide)
 	{
 		const FVector Eye=Scene==ShoreRide ? FVector(35.,71.,-3.4) : FVector(-12.,8.,-3.);

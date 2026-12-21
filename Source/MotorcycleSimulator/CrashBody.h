@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CrashCues.h"
 
 class AActor;
 struct FBalanceState;
@@ -22,6 +23,13 @@ struct FCrashBody
 		EPart Part=EPart::Frame;
 		bool bWater=false, bGravel=false, bStrike=false, bBed=false;
 		FVector ArmM=FVector::ZeroVector, Normal=FVector::UpVector;
+		FlintContact::ESurface Material=FlintContact::ESurface::Barrier;
+		uint32 ObjectId=0;
+		FVector BeforeVelocity=FVector::ZeroVector;
+#if WITH_DEV_AUTOMATION_TESTS
+		FVector AfterVelocity=FVector::ZeroVector, BeforeSpin=FVector::ZeroVector, AfterSpin=FVector::ZeroVector;
+		FVector InstancePoint=FVector::ZeroVector, InstanceNormal=FVector::ZeroVector;
+#endif
 		double Time=0., NormalNs=0., TangentNs=0., RepairM=0., WorkJ=0.;
 	};
 
@@ -40,7 +48,7 @@ struct FCrashBody
 	static FVector InertiaPerKg() { return {.19,.25,.50}; }
 	void Begin(FTransform VisualRoot,FVector VelocityMps,FVector OmegaRad,bool bCommitted);
 	void Begin(const FSnapshot& Snapshot,const FWheelState& W,const FWheelSettings& Settings,double Mass,bool bCommitted);
-	void Strike(FVector PointM,FVector Normal,int32 ProbeIndex=INDEX_NONE);
+	void Strike(FVector PointM,FVector Normal,int32 ProbeIndex=INDEX_NONE,const FHitResult* Obstacle=nullptr);
 	void Step(AActor& Bike,double Dt,bool bGravity=true);
 	FTransform Root() const;
 	double WheelJ() const;
@@ -68,7 +76,11 @@ struct FCrashBody
 	double GravityJ=0., BuoyancyJ=0., DragJ=0., DampingJ=0., ContactJ=0., RepairJ=0.;
 	int32 Exhausted=0;
 	float GrassShare=0.f, GravelShare=0.f, MetalShare=0.f, SlipMps=0.f;
-	static constexpr int32 EventCapacity=32;
+	float WoodShare=0.f, StoneShare=0.f, BarrierShare=0.f;
+	uint32 BrushSerial=0;
+	FVector BrushPointM=FVector::ZeroVector;
+	double BrushSpeedMps=0., LastBrush=-1.;
+	static constexpr int32 EventCapacity=96;
 	FEvent Events[EventCapacity];
 	uint32 EventCount=0;
 

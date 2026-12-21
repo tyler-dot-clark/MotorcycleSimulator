@@ -69,7 +69,7 @@ namespace CountyRock
 			for (int32 I=0;I<Sides;++I) Previous[I]=Next[I];
 		};
 		if (Height>.31 && Radius>.44)
-			S.Obstacle(Centre+FVector(0.,0.,Height*.29),{Radius,Depth,Height*.92},T.Rotation().Yaw);
+			S.Obstacle(Centre+FVector(0.,0.,Height*.29),{Radius,Depth,Height*.92},T.Rotation().Yaw,ECountyLayer::Rock);
 		Course(.44,Detail.FRandRange(.58f,.87f),.079,Stone);
 		const FLinearColor Cap=FMath::Lerp(Stone,FLinearColor(.117f,.13f,.061f),float(R.FRandRange(.15,.74)));
 		Course(1.,R.FRandRange(.31f,.61f),.075,Cap);
@@ -173,7 +173,7 @@ namespace CountyRock
 			{
 				const FVector Core=Toe+L.Bank*1.82;
 				S.Obstacle({Core.X,Core.Y,.5*(Cap+Toe.Z)},
-					{FVector::Dist2D(L.V[0],H.V[0])+.12,2.85,Cap-Toe.Z},L.Along.Rotation().Yaw);
+					{FVector::Dist2D(L.V[0],H.V[0])+.12,2.85,Cap-Toe.Z},L.Along.Rotation().Yaw,ECountyLayer::Rock);
 			}
 			for (int32 K=0;K<Rows-1;++K)
 			{

@@ -891,7 +891,7 @@ void County::BuildForest(FFlintScene& S)
 		const auto& Model=H<4. ? Sapling : Plants.FarTrees[I%3];
 		const double Size=H/(H<4. ? 4.3 : 18.);
 		if (Works::Clear(Site.GetLocation(),5.)) continue;
-		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size);
+		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size,0.,ECountyLayer::Wood);
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
 	FRandomStream Stream(705377);
@@ -1345,7 +1345,7 @@ void County::BuildForest(FFlintScene& S)
 			{
 				// Only the lower trunk blocks. Keep leaf clusters, twigs and
 				// the background canopy layer out of motorcycle sweeps.
-				S.Obstacle(Site.Root+Up*(1.8*Site.Size),FVector(.49,.49,4.2)*Site.Size);
+				S.Obstacle(Site.Root+Up*(1.8*Site.Size),FVector(.49,.49,4.2)*Site.Size,0.,ECountyLayer::Wood);
 			}
 			FRotator Rotation(0.,Range(0.,360.),0.);
 			if (bEnhanced && (Band==&Grass || Band==&Extra || Site.Model==&Forest.Branch))

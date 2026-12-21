@@ -4,7 +4,7 @@
 
 namespace FlintContact
 {
-	enum class ESurface : std::uint8_t { Pavement, Barrier, Turf, Gravel, Water };
+	enum class ESurface : std::uint8_t { Pavement, Barrier, Turf, Gravel, Water, Steel, Wood, Stone, Brush };
 
 	// Portable snapshot. Re-publish a short history with every continuous mix
 	// frame so an intermediate triple-buffer exchange cannot erase a strike.

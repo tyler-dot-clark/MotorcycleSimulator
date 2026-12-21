@@ -173,7 +173,7 @@ void FCrashBody::Move(AActor& Bike,double Dt)
 		Dt-=Slice;
 		if (!Blocked) return;
 		const uint32 Serial=EventCount;
-		Strike(.01*Hit.ImpactPoint,Hit.Normal,Index);
+		Strike(.01*Hit.ImpactPoint,Hit.Normal,Index,&Hit);
 		const double Correction=FMath::Min(.15,.01*Hit.PenetrationDepth)+Skin;
 		Center+=Hit.Normal*Correction;
 		RepairJ+=G*MassKg*Hit.Normal.Z*Correction;

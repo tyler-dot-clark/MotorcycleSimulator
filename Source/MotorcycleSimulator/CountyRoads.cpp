@@ -226,7 +226,7 @@ namespace CountyRoads
 		const FVector Bar=Out.P+Up*.009;
 		S.Quad(Bar-R*3.77,Bar-R*3.77+T*.425,Bar-R*.21+T*.425,Bar-R*.21,White);
 		const FVector P=Out.P-R*5.92+Up*2.06;
-		S.Box(P-Up*1.03,{.078,.078,2.7},Zinc,0.,true);
+		S.Box(P-Up*1.03,{.078,.078,2.7},Zinc,0.,true,ECountyLayer::Metal);
 		const double Yaw=T.Rotation().Yaw;
 		for (int32 I=0;I<8;++I)
 		{
@@ -382,10 +382,10 @@ namespace CountyRoads
 		const FVector Center=P+Up*(1.76+Height*.5);
 		for (double Y : {-PostOffset,PostOffset})
 		{
-			S.Box(Center+R*Y-T*.155-Up*1.13,{.18,.17,Height+2.09},Zinc,Yaw,true);
-			S.Box(P+R*Y+Up*.059,{.36,.34,.54},Rim,Yaw,true);
+			S.Box(Center+R*Y-T*.155-Up*1.13,{.18,.17,Height+2.09},Zinc,Yaw,true,ECountyLayer::Metal);
+			S.Box(P+R*Y+Up*.059,{.36,.34,.54},Rim,Yaw,true,ECountyLayer::Metal);
 		}
-		S.Box(Center,{.145,PanelWidth+.19,Height+.19},White,Yaw,true);
+		S.Box(Center,{.145,PanelWidth+.19,Height+.19},White,Yaw,true,ECountyLayer::Metal);
 		if (County::Enhanced())
 		{
 			TGuardValue<ECountyLayer> Hardware(S.Layer,ECountyLayer::Metal);
@@ -474,8 +474,8 @@ namespace CountyRoads
 	{
 		const FVector P=Site.P+Site.R*(Side*5.91)+Up*1.82;
 		const double Yaw=Site.T.Rotation().Yaw;
-		S.Box(P-Up*1.07,{.072,.084,2.35},Zinc,Yaw,true);
-		S.Box(P,{.114,.782,.983},Black,Yaw,true);
+		S.Box(P-Up*1.07,{.072,.084,2.35},Zinc,Yaw,true,ECountyLayer::Metal);
+		S.Box(P,{.114,.782,.983},Black,Yaw,true,ECountyLayer::Metal);
 		const FVector Out=Site.R*(Side*.295);
 		for (double Face : {-1.,1.})
 		{
@@ -533,11 +533,11 @@ namespace CountyRoads
 				const auto B=Edge.At(D+4.);
 				const FVector P=A.P+A.R*(Side*5.08)+Up*.546;
 				const FVector Q=B.P+B.R*(Side*5.08)+Up*.546;
-				S.Beam(P,Q,.174,.284,Zinc,true);
+				S.Beam(P,Q,.174,.284,Zinc,true,ECountyLayer::Metal);
 				if (County::Showcase()) GuardFace(S,P,Q,A.R*Side,B.R*Side);
 				if (County::Enhanced() && FMath::Fmod(D,16.)==0.) County::Reflector(S,P,Q);
 				S.Beam(P+Up*.127,Q+Up*.127,.206,.054,Rim);
-				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw,true);
+				S.Box(P+A.R*(Side*.136)-Up*.286,{.152,.144,.882},Zinc,A.T.Rotation().Yaw,true,ECountyLayer::Metal);
 				if (Magnitude>.289 && D-LastChevron>=24.)
 				{
 					Chevron(S,A,Side);
