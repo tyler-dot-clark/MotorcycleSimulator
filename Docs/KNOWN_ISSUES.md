@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+- **Sprint 23 crash weight** · [Recreations](CRASH_WEIGHT.md) use inferred poses. The exposed steel post boxes can snag a tire. Stalk and grip budgets, vegetation envelopes and sound are provisional. The visible bike remains intact after a probe yields. Intervening trunks and leaves can still obscure the camera. Check long rides through dense groves for virtual shadow map queue warnings. Late tumbles differed by up to 0.68 m between Editor and standalone in these short comparisons.
+
 **E13b** · [Airflow and landing cues](RIDER_EXPERIENCE_2.md) are creative approximations. Review comfort on headphones and speakers, including at the existing saved Wind level. Peripheral motion estimates visual flow from speed and depth and is off by default.
 
 **Rider experience** · The head response is an estimate. Physical pad timing, unplug behavior and rider comfort need hands-on review. [R03b](CRASH_R03B.md) addresses the earlier water, sliding and strike failures. The rigid suspension, combined rider mass, estimated intake and uncalibrated turnover sensor remain approximations. Decorative foliage can obstruct the orbit. Review contact sounds and camera motion by riding. The 30/60/120 Hz replays agree within each executable. Prolonged bank tumbles can finish differently across Editor and standalone builds. See [the measured differences](DEVELOPMENT_LOG.md).

@@ -1,5 +1,7 @@
 # Crash body and water • R03b
 
+**Local revision** · The rigid load paths below now have [two exceptions](CRASH_WEIGHT.md). After hard contact, the affected mirror or outer bar can stop carrying load. The narrow phase then checks the remaining parts. Collision probes change only for that crash. Water volume samples remain intact.
+
 This is a provisional simulator model for the existing Flint County ride. Sensor tuning and crash observations have no real-world validation.
 
 ## Ownership and handoff

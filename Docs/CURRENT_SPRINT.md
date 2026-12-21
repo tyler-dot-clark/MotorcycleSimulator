@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### Crash weight and impact sound · local review
+
+[Compare](CRASH_WEIGHT.md) the three recreated approaches at equal gain, then judge the integrated follow and roadside footage. Acceptance requires verified steel and trunk contacts, yielding trim with subsequent structural loading, audible secondary strikes after shutdown, clean recovery, repeatability across render rates and unchanged ordinary ride traces. Keep this build local pending the director’s listening and riding review.
+
 ### R03b · approved for public source release
 
 The director approved `v0.4-crash-physics` after riding the standalone. Preserve the 120 Hz contact handoff, progressive water entry, propulsion isolation, delayed turnover shutdown, independent manual kill and deliberate restart. See the [evidence and five-minute test](CRASH_R03B.md).

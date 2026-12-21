@@ -1,5 +1,7 @@
 # Product roadmap
 
+- **Sprint 23, local review** · [Crash weight and impact sound](CRASH_WEIGHT.md) extends the R03b body and audio work within v0.4. Separate rider assessment from physical validation.
+
 **Rider Experience 2.0** · [Review posture and wind together](RIDER_EXPERIENCE_2.md) before choosing any further v0.4 comfort tuning. Hardware and crash model work stay separate.
 
 **Sprint 23** · The [R03b crash and shutdown pass](CRASH_R03B.md) is approved for publication. Keep v0.5 hardware commissioning separate. Defer physical damage effects until independent failure thresholds exist.

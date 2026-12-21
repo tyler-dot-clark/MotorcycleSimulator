@@ -1,5 +1,7 @@
 # Physics specification
 
+**Sprint 23 crash weight** · [Current local contact limits](CRASH_WEIGHT.md) apply only to the transferred body. The normal ride model, gravity, 183 kg motorcycle plus configured rider, step rate, chassis inertia, engine and friction tuning are unchanged.
+
 ## Rider perception
 
 The [helmet spring model](RIDER_MOTION.md) observes the completed coupled step. Its displacement, attitude, pressure and vibration are presentation estimates. None feeds back into the rider's mass distribution, grip, drivetrain, steering or suspension. The [crash study](CRASH_PHYSICS_REVIEW.md) describes the earlier baseline. See the [R03b review](CRASH_R03B.md) for the current implementation.
