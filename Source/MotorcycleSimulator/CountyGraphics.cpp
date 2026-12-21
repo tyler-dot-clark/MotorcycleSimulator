@@ -50,7 +50,21 @@ namespace CountyGraphics
 	{
 		FSettings Active;
 		CountyClock::FPhase Phase;
-		TWeakObjectPtr<UPointLightComponent> Porch;
+		struct FFixture
+		{
+			TWeakObjectPtr<ULocalLightComponent> Light;
+			float Peak, Threshold;
+		};
+		struct FWindow
+		{
+			TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+			FName Parameter;
+			FLinearColor Day, Night;
+			float Threshold;
+		};
+		TArray<FFixture> Fixtures;
+		TArray<FWindow> Windows;
+		float LastDark=-1.f;
 		bool bTitle=false;
 		TWeakObjectPtr<AActor> Owner;
 		TWeakObjectPtr<UStaticMeshComponent> Dome;
@@ -131,7 +145,7 @@ namespace CountyGraphics
 	static constexpr FField Registry[]={
 		{TEXT("light"),TEXT("Time of day"),TEXT("Choose the starting light for each ride. With the cycle off, it stays fixed."),
 			EGroup::LightAir,&FSettings::Light,0,3,1},
-		{TEXT("cycle"),TEXT("Day / Night Cycle"),TEXT("A full day takes 30 minutes of riding. Turn off to return to the selected time."),
+		{TEXT("cycle"),TEXT("Day / Night Cycle"),TEXT("A full day takes 60 minutes of riding. Turn off to return to the selected time."),
 			EGroup::LightAir,&FSettings::Cycle,0,1,1,true},
 		{TEXT("sun"),TEXT("Sun intensity"),TEXT("Adjust direct sunlight across the county."),
 			EGroup::LightAir,&FSettings::Sun,50,150,5},
@@ -329,6 +343,20 @@ namespace CountyGraphics
 		}
 	}
 
+	// Weak scene bindings are discarded by Begin. Skip constant day/night spans.
+	static void UpdateLamps(UWorld* World,bool Force)
+	{
+		const float Dark=CountyClock::Darkness(World);
+		if (!Force && (Dark==Scene.LastDark || (Dark>0.f && Dark<1.f && FMath::Abs(Dark-Scene.LastDark)<.001f))) return;
+		Scene.LastDark=Dark;
+		for (const auto& F : Scene.Fixtures)
+			if (auto* Lamp=F.Light.Get())
+				Lamp->SetIntensity(F.Peak*FMath::SmoothStep(F.Threshold,1.f,Dark));
+		for (const auto& F : Scene.Windows)
+			if (auto* Glass=F.Material.Get())
+				Glass->SetVectorParameterValue(F.Parameter,FMath::Lerp(F.Day,F.Night,FMath::SmoothStep(F.Threshold,1.f,Dark)));
+	}
+
 	static bool Lighting(const FSettings& S)
 	{
 		auto* Owner=Scene.Owner.Get();
@@ -336,7 +364,7 @@ namespace CountyGraphics
 		auto* Grade=Scene.Grade.Get();
 		if (!Owner || !Dome || !Grade) return false;
 		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S)) return false;
-		if (auto* Lamp=Scene.Porch.Get()) CountyClock::Porch(*Lamp);
+		UpdateLamps(Owner->GetWorld(),true);
 		return true;
 	}
 
@@ -444,7 +472,7 @@ namespace CountyGraphics
 		if (FParse::Value(FCommandLine::Get(),TEXT("AfterDarkHour="),SeekHour) && SeekHour>=0. && SeekHour<24.)
 		{
 			S.Cycle=1;
-			Scene.Phase.Seconds=SeekHour*75.;
+			Scene.Phase.SetHour(SeekHour);
 		}
 #endif
 		if (!Update(S,true)) UE_LOG(LogTemp,Error,TEXT("County lighting initialization failed"));
@@ -586,16 +614,24 @@ namespace CountyClock
 		return 1.f-FMath::SmoothStep(4.6f,7.7f,H)+FMath::SmoothStep(18.f,20.7f,H);
 	}
 
-	void Porch(UPointLightComponent& Light)
+	void Fixture(ULocalLightComponent& Light,float Threshold)
 	{
-		Scene.Porch=&Light;
-		Light.SetIntensity(3.4f*Darkness(Light.GetWorld()));
+		if (!Owns(Light.GetWorld())) return;
+		Scene.Fixtures.Add({&Light,Light.Intensity,Threshold});
+		Light.SetIntensity(Light.Intensity*FMath::SmoothStep(Threshold,1.f,Darkness(Light.GetWorld())));
+	}
+
+	void Window(UMaterialInstanceDynamic& Material,FName Parameter,FLinearColor Day,FLinearColor Night,float Threshold)
+	{
+		if (!Scene.Owner.IsValid() || Material.GetTypedOuter<AActor>()!=Scene.Owner.Get()) return;
+		Scene.Windows.Add({&Material,Parameter,Day,Night,Threshold});
+		Material.SetVectorParameterValue(Parameter,FMath::Lerp(Day,Night,FMath::SmoothStep(Threshold,1.f,Darkness(Scene.Owner->GetWorld()))));
 	}
 
 	static void Refresh(UWorld* World)
 	{
 		CountySky::Tick(World);
-		if (auto* Light=Scene.Porch.Get()) Porch(*Light);
+		CountyGraphics::UpdateLamps(World,false);
 	}
 
 	void Advance(UWorld* World,float DeltaSeconds)
@@ -618,7 +654,7 @@ namespace CountyClock
 	void Seek(UWorld* World,double H)
 	{
 		if (!Owns(World) || H<0. || H>=24.) return;
-		Scene.Phase.Seconds=H*75.;
+		Scene.Phase.SetHour(H);
 		if (!Scene.bTitle) Refresh(World);
 	}
 #endif

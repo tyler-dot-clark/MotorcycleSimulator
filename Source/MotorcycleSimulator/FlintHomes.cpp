@@ -1,5 +1,6 @@
 #include "FlintScene.h"
 #include "Valley.h"
+#include "CountyFixtures.h"
 
 namespace FlintHomes
 {
@@ -198,7 +199,32 @@ namespace FlintHomes
 	{
 		const FParcel Lot{S,P,Side};
 		if (Style<0) Lot.Farm();
-		else Lot.Home(Style,19.+(Style*7)%9);
+		else
+		{
+			const double Front=19.+(Style*7)%9;
+			Lot.Home(Style,Front);
+			// Lay out rooms once from the parcel coordinates. No independent
+			// nighttime dice rolls, wildlife RNG changes or moving light actors.
+			const int32 House=FMath::Abs(FMath::RoundToInt32(P.P.X*.33+P.P.Y*.12)+Style);
+			if (CountyFixtures::Enabled() && House%7<3)
+			{
+				const double Yaw=P.T.Rotation().Yaw;
+				const double OpenSide=Style%2 ? -1. : 1.; // opposite garage
+				const float Threshold=.075f+.044f*float(House%6);
+				const FLinearColor Tone=House%2 ? FLinearColor(.173f,.082f,.029f) : FLinearColor(.125f,.079f,.036f);
+				const CountyFixtures::FCircuit Rooms(S,Tone,Threshold);
+				Rooms.Panel(Lot.At(OpenSide*4.6,Front-.129,2.05),{1.22,.013,1.39},Yaw);
+				Rooms.Panel(Lot.At(OpenSide*6.138,Front+2.,2.05),{.014,1.399,1.35},Yaw);
+				if (Style%5==1)
+					Rooms.Panel(Lot.At(-OpenSide*2.1,Front-.129,4.85),{1.22,.013,1.39},Yaw);
+				if (House%7==0)
+				{
+					Rooms.Panel(Lot.At(0.,Front-.296,1.98),{.705,.015,.62},Yaw);
+					CountyFixtures::Pool(S,Lot.At(0.,Front-1.47,2.868),Lot.At(0.,Front-1.2,.43),
+						{1.f,.535f,.27f},1.47f,5.2f,34.f,68.f,Threshold,134.f);
+				}
+			}
+		}
 		// A closed farm gate distinguishes private driveways from the six public lots.
 		const double X=Style<0 ? 0. : Style%2 ? 8.75 : -8.75;
 		for (double Sign : {-1.,1.})

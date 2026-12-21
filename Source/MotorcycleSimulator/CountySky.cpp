@@ -85,7 +85,7 @@ namespace CountySky
 
 		// Fog setters rebuild a render proxy. Throttle these gradual changes to
 		// about 7 Hz at normal clock speed. A look change resets this throttle.
-		if (FMath::Abs(Hour-Rig.LastAirHour)<.002) return;
+		if (FMath::Abs(Hour-Rig.LastAirHour)<(.15/CountyClock::HourSeconds)) return;
 		Rig.LastAirHour=Hour;
 		const float Mist=Dawn*(1.f-Day);
 		const float Warm=(1.f-Day)*(1.f-Dawn);

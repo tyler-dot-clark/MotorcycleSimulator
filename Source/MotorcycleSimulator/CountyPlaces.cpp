@@ -1,5 +1,6 @@
 #include "County.h"
 #include "CountyClock.h"
+#include "CountyFixtures.h"
 #include "Components/PointLightComponent.h"
 #include "GameFramework/Actor.h"
 #include "CountyDestinations.h"
@@ -241,11 +242,12 @@ namespace CountyPlaces
 			Lamp->SetUseInverseSquaredFalloff(false);
 			Lamp->SetLightFalloffExponent(2.5f);
 			Lamp->SetLightColor({1.f,.49f,.18f});
+			Lamp->SetIntensity(3.4f);
 			Lamp->SetAttenuationRadius(690.f);
 			Lamp->SetMaxDrawDistance(24000.f);
 			Lamp->SetMaxDistanceFadeRange(6500.f);
 			Lamp->RegisterComponent();
-			CountyClock::Porch(*Lamp);
+			CountyClock::Fixture(*Lamp);
 		}
 		for (double Side : {-1.,1.})
 		{
@@ -450,6 +452,49 @@ namespace CountyPlaces
 		Shop(Opposite,-14.,21.9,6.7,Brick,Red,TEXT("FEED   &   SEED"));
 		Shop(Opposite,6.,17.8,8.97,Stone,Blue,TEXT("RIVER   BANK"));
 		FlintHomes::WaterTank(Lot.S,Opposite.At({32.,39.,0.}),TEXT("MILLTOWN"),30.);
+		if (!CountyFixtures::Enabled()) return;
+
+		const double Yaw=Lot.Frame.T.Rotation().Yaw;
+		const CountyFixtures::FCircuit Lamps(Lot.S,{3.25f,1.958f,.95f},.13f,{.21f,.195f,.156f});
+		const FLinearColor Sodium(1.f,.638f,.34f);
+		for (double X : {-22.,-9.,9.,22.})
+		{
+			Lamps.Panel(Lot.At({X,32.12,5.156}),{.42,.646,.055},Yaw);
+			const auto Lens=Lot.At({X,32.12,5.1});
+			CountyFixtures::Pool(Lot.S,Lens,Lot.At({X,29.4,0.}),Sodium,2.95f,13.f,39.f,68.f,.13f,185.f);
+			// The two central lanterns also throw a softer lobe out to
+			// the road across the broad forecourt. Leave the far verge dark.
+			if (FMath::Abs(X)<10.)
+				CountyFixtures::Pool(Lot.S,Lens,Lot.At({X,9.,0.}),Sodium,1.37f,39.f,12.f,27.f,.13f,194.f);
+		}
+
+		// The diner is open. Only the stock room above Goods and two
+		// upper rooms across the street are still occupied.
+		const CountyFixtures::FCircuit Diner(Lot.S,{.218f,.097f,.031f},.052f);
+		const CountyFixtures::FCircuit Booths(Lot.S,{.077f,.035f,.017f},.052f);
+		const CountyFixtures::FCircuit Rooms(Lot.S,{.171f,.096f,.046f},.248f);
+		for (double Side : {-1.,1.})
+		{
+			const double Mid=-18.+Side*4.975;
+			Diner.Panel(Lot.At({Mid,34.238,2.047}),{7.19,.018,.914},Yaw);
+			Booths.Panel(Lot.At({Mid,34.238,1.35}),{7.19,.018,.48},Yaw);
+			CountyFixtures::Pool(Lot.S,Lot.At({Mid,33.12,2.95}),Lot.At({Mid,33.95,1.9}),
+				{1.f,.47f,.22f},.96f,5.26f,37.f,73.f,.052f,142.f);
+			Rooms.Panel(Opposite.At({6.+Side*3.204,34.071,7.72}),{1.60,.012,2.19},Yaw);
+			// Switch on the six gooseneck shades above each painted sign.
+			// The closed garage keeps its fascia dark.
+			for (double X : {-18.,0.})
+			{
+				const double Span=X<0. ? 8.95 : 8.9;
+				for (int32 I=0;I<3;++I)
+				{
+					const double L=X+Side*Span*(.18+.32*I);
+					CountyFixtures::Pool(Lot.S,Lot.At({L,33.38,5.642}),Lot.At({L,34.,4.97}),
+						Sodium,X<0. ? 1.04f : .82f,3.65f,51.f,78.f,X<0. ? .052f : .13f,162.f);
+				}
+			}
+		}
+		Rooms.Panel(Lot.At({6.408,34.071,7.72}),{1.60,.012,2.19},Yaw);
 	}
 
 	void Dam(const FFrontage& Lot)

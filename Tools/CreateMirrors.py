@@ -97,9 +97,10 @@ stain *= saturate(1.-.35*max(length(ddx(uv)),length(ddy(uv))));
 float horizon = exp2(-abs(Bounce.z-.11)*7.);
 float glint = (.28+.72*saturate(Bounce.z*1.8)+.74*horizon);
 float coating = lerp(.055,.004,smoothstep(.15,.75,Matte));
-return float3(.67,.82,1.) * coating * glint * (.17+.72*Metal+Edge);
+return Daylight * float3(.67,.82,1.) * coating * glint * (.17+.72*Metal+Edge);
 """
-    write(bike, formula(bike, polish, {"Edge": edge, "Bounce": sky, "Metal": metal, "Matte": rough},
+    write(bike, formula(bike, polish, {"Edge": edge, "Bounce": sky, "Metal": metal, "Matte": rough,
+                                      "Daylight": scalar(bike,"SkyGlint",1.,950)},
                         u.CustomMaterialOutputType.CMOT_FLOAT3, 465),
           u.MaterialProperty.MP_EMISSIVE_COLOR)
     save(bike)
@@ -159,11 +160,13 @@ return max(Lit.rgb, floorLight);
     save(mat)
 
 
-if "-RearSurfacesOnly" in u.SystemLibrary.get_command_line():
-    rear_surface()
-elif "-RearFillOnly" not in u.SystemLibrary.get_command_line():
+if "-BikeFinishOnly" in u.SystemLibrary.get_command_line():
     bike_finish()
-    instrument_lens()
-    rear_surface()
-rear_fill()
-u.log("County motorcycle finishes ready")
+else:
+    if "-RearSurfacesOnly" in u.SystemLibrary.get_command_line():
+        rear_surface()
+    elif "-RearFillOnly" not in u.SystemLibrary.get_command_line():
+        bike_finish()
+        instrument_lens()
+        rear_surface()
+    rear_fill()

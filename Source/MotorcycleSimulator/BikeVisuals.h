@@ -33,6 +33,8 @@ public:
 #if WITH_DEV_AUTOMATION_TESTS
 	bool CheckLighting(bool bHigh, int32 Signal, bool bBraking) const;
 	double ScheduledMirrorInterval=0.;
+	int32 TestClock() const { return DisplayedClock; }
+	void TestOriginalFinish() { SetSkyGlint(1.f); }
 #endif
 
 protected:
@@ -133,6 +135,11 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> RearGlass;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RearFill;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyFinishes;
+	float LastGlint=-1.f;
+	void SetSkyGlint(float Amount);
 
 	double NextRearFrame = 0.;
 	FVector LastRearLocation = FVector::ZeroVector;

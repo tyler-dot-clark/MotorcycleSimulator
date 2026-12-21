@@ -1,5 +1,6 @@
 #include "WorksArt.h"
 #include "MotorWorks.h"
+#include "CountyFixtures.h"
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/Actor.h"
 
@@ -72,6 +73,7 @@ namespace WorksYard
 	// local Y pointing away from them. All fasteners sit outside the copy area.
 	void TurnBoard(const FKit& K,bool TurnRight)
 	{
+		Works::SignLight(K.S,K.Origin,K.Vector(-X),true);
 		K.Box({0,0,0},{3.99,.109,.98},Steel);
 		K.Box({0,-.057,0},{3.92,.025,.91},Enamel);
 		K.Box({0,-.073,-.392},{3.92,.014,.091},Orange);
@@ -104,6 +106,7 @@ namespace WorksYard
 		// Arrow on the bait-shop side of the bench. The central brass rivet
 		// doubles as the dot in “Motor Works • Rear Entrance”.
 		const FKit Post=Road.Move({16.15,-34.2,1.88},180.);
+		Works::SignLight(Post.S,Post.Origin,Post.Vector(-X),true);
 		Post.Box({0,.13,-.8},{.162,.162,2.92},Pine);
 		Post.Block({0,.13,-.8},{.162,.162,2.92});
 		Post.Box({0,0,0},{4.7,.15,.698},Green);
@@ -749,6 +752,72 @@ namespace WorksYard
 		K.Box({0.,.082,1.637},{.213,.192,.386},Tin);
 	}
 
+	// Clamp lights and die-cast shades on the existing building and gate.
+	// Keep the two original short-range bench lights on their daytime settings.
+	void ServiceLights(const FKit& K)
+	{
+		using namespace CountyFixtures;
+		const FLinearColor Warm(1.f,.58f,.29f), Neutral(1.f,.867f,.735f);
+		const FCircuit Strip(K.S,{2.6f,2.22f,1.76f},.055f,{.21f,.21f,.19f});
+		const FCircuit Shade(K.S,{3.1f,1.59f,.69f},.1f,{.16f,.15f,.12f});
+		for (double D : {6.19,11.68})
+		{
+			for (double Side : {-1.,1.})
+				Strip.Panel(K.At({Side*5.73,D,5.39}),{3.02,.205,.022},K.Yaw);
+			const FVector Place=K.At({5.73,D,5.31});
+			CountyFixtures::Pool(K.S,Place,Place-Z,Neutral,3.65f,9.5f,38.f,69.f,.055f,118.f);
+		}
+		for (int32 I=-2;I<=2;++I)
+		{
+			const double U=I*5.26;
+			Shade.Panel(K.At({U,-1.594,6.192}),{.251,.251,.04},K.Yaw);
+			CountyFixtures::Pool(K.S,K.At({U,-1.594,6.152}),K.At({U,-.28,5.28}),Warm,1.52f,5.45f,49.f,78.f,.1f,170.f);
+		}
+		// Bay thresholds and the open apron, with no projected light through the rear wall.
+		for (double U : {-6.737,5.328})
+		{
+			Strip.Panel(K.At({U,-.57,5.933}),{1.59,.212,.065},K.Yaw);
+			CountyFixtures::Pool(K.S,K.At({U,-.57,5.86}),K.At({U,-5.,0.}),Neutral,1.9f,16.f,33.f,61.f,.055f,175.f);
+			// Angled inward below the overhead door, above the clear opening.
+			// Front light on the project bike and the front of the rolling chest.
+			Strip.Panel(K.At({U,1.27,4.61}),{2.06,.128,.057},K.Yaw);
+			CountyFixtures::Pool(K.S,K.At({U,1.27,4.567}),K.At({U,6.,1.37}),Neutral,U<0. ? 2.12f : .93f,
+				12.5f,32.f,65.f,.055f,130.f);
+		}
+		// Rake the bench and enamel wall sign from the second strip.
+		CountyFixtures::Pool(K.S,K.At({-5.73,11.68,5.28}),K.At({-6.19,15.65,2.93}),Warm,1.78f,8.f,31.f,66.f,.09f,136.f);
+	}
+
+	// Slender portable work lamps in grass only. The open mast, brackets and
+	// emitter strips are trim below the aerial survey's minimum cross section.
+	// No new ground pads, collision proxies or tree clearances.
+	void FieldLamp(const FKit& K,const CountyFixtures::FCircuit& LEDs,bool bFlood)
+	{
+		constexpr double H=13.2;
+		for (double Side : {-1.,1.})
+		{
+			K.Rod({0.,Side*.114,-.38},{0.,Side*.044,H},.036,Steel);
+			K.Rod({-.34,Side*.52,-.14},{0.,Side*.112,1.47},.032,Tin);
+			K.Rod({.34,Side*.52,-.14},{0.,Side*.112,1.47},.032,Tin);
+			K.Rod({0.,Side*.044,H-.34},{0.,Side*.51,H},.026,Steel);
+		}
+		for (int32 I=0;I<6;++I)
+		{
+			const double Span=.114-I*.0133;
+			K.Rod({0.,-Span,I*2.5+.31},{0.,Span,I*2.5+.31},.03,Tin);
+		}
+		for (double U : {-.12,0.,.12})
+		{
+			K.Rod({U,-.62,H},{U,.62,H},.0365,Steel);
+			LEDs.Panel(K.At({U,0.,H-.058}),{.102,1.15,.044},K.Yaw);
+		}
+		const FVector Lens=K.At({0.,0.,H-.1});
+		if (bFlood)
+			CountyFixtures::Pool(K.S,Lens,K.At({10.,0.,0.}),{1.f,.82f,.66f},3.4f,60.f,33.f,65.f,.115f,253.f);
+		else
+			CountyFixtures::Pool(K.S,Lens,Lens-Z,{1.f,.772f,.55f},2.85f,41.f,55.f,78.f,.185f,330.f);
+	}
+
 	void ServiceDrive(const FKit& K)
 	{
 		// The last short stretch before the shop still has worn trailer
@@ -774,6 +843,21 @@ namespace WorksYard
 			}
 		}
 	}
+}
+
+// Small hooded task lights on selected wayfinding panels. Leave the
+// distance markers to the field lamps. No light reaches the public lane.
+void Works::SignLight(FFlintScene& S,FVector Center,FVector Right,bool bWide)
+{
+	if (!CountyFixtures::Enabled()) return;
+	const FVector Up=FVector::UpVector;
+	const FVector Out=Up.Cross(Right);
+	const FVector Mount=Center+Up*(bWide ? .67 : .52);
+	const FVector Arm=Mount+Out*(bWide ? 1.14 : .53);
+	S.Rod(Center,Mount,.023,WorksYard::Steel.Ink);
+	S.Rod(Mount,Arm,.023,WorksYard::Steel.Ink);
+	S.Rod(Arm-Right*.18,Arm+Right*.18,.036,WorksYard::Green.Ink);
+	CountyFixtures::Pool(S,Arm-Up*.055,Center,{1.f,.781f,.48f},1.54f,bWide ? 3.65f : 2.1f,50.f,77.f,.094f,120.f);
 }
 
 void Works::BuildArt(FFlintScene& S,const FFlintPoint& Frontage)
@@ -802,6 +886,46 @@ void Works::BuildArt(FFlintScene& S,const FFlintPoint& Frontage)
 	Pole(OnLand(DriveX-BendRadius+2.,DriveY-7.3,90.));
 	Pole(OnLand(ShopW-2.,DriveY-3.));
 	Pole(OnLand(DriveX+6.14,GateY+12.1,180.));
+	if (CountyFixtures::Enabled())
+	{
+		ServiceLights(Shop);
+		const CountyFixtures::FCircuit Lenses(S,{3.65f,2.85f,2.13f},.115f,{.21f,.20f,.18f});
+		const CountyFixtures::FCircuit GateCaps(S,{2.43f,1.03f,.38f},.065f,{.14f,.135f,.12f});
+		auto Shoebox=[&](const FKit& Post)
+		{
+			Lenses.Panel(Post.At({.891,0.,7.572}),{.538,.301,.025},Post.Yaw);
+			CountyFixtures::Pool(S,Post.At({.891,0.,7.53}),Post.At({7.6,0.,0.}),{1.f,.717f,.48f},3.1f,26.f,43.f,73.f,.115f,180.f);
+		};
+		Shoebox(OnLand(DriveX-BendRadius+2.,DriveY-7.3,90.));
+		Shoebox(OnLand(ShopW-2.,DriveY-3.));
+		Shoebox(OnLand(DriveX+6.14,GateY+12.1,180.));
+		for (double Side : {-1.,1.})
+		{
+			const auto Post=OnLand(DriveX,GateY).Move({5.*Side,0.,2.34});
+			GateCaps.Panel(Post.At({0.,0.,.076}),{.133,.133,.166},Heading);
+			Post.Rod({0.,0.,.147},{0.,0.,.179},.087,Green);
+			CountyFixtures::Pool(S,Post.At({0.,.54,.023}),Post.At({.68*Side,0.,-1.21}),{1.f,.55f,.235f},1.52f,4.f,38.f,66.f,.065f,118.f);
+		}
+		// Keep the approaches legible all the way to the outside of the curve.
+		FieldLamp(OnLand(DriveX+5.8,BendY-10.),Lenses,false);
+		for (double U : {171.,210.,246.})
+			FieldLamp(OnLand(U,PadN-4.,90.),Lenses,true);
+		for (double U : {171.,246.})
+			FieldLamp(OnLand(U,PadS+4.,-90.),Lenses,true);
+		FieldLamp(OnLand(ShopW-2.,DriveY+2.,-90.),Lenses,true);
+		FieldLamp(OnLand(PadE+4.,RingY,180.),Lenses,true);
+		FieldLamp(OnLand(PadW-4.,RingY),Lenses,true);
+		// Inside the oval, just south of the braking boards so the numbers
+		// face the light. The western edge stays well short of the river.
+		const double Infield=(StraightX+ReturnX)*.5;
+		for (double V=ZeroY+10.;V>NorthY;V-=50.)
+			FieldLamp(OnLand(Infield,V),Lenses,false);
+		FieldLamp(OnLand(Infield,NorthY),Lenses,false);
+		FieldLamp(OnLand(142.,611.),Lenses,false);
+		FieldLamp(OnLand(171.,GravelS+4.),Lenses,false);
+		for (double V : {CrestY,CrestY+37.,CrestY+73.,ToeY-7.})
+			FieldLamp(OnLand((UphillX+DownhillX)*.5,V),Lenses,false);
+	}
 
 	// Keep the entry framed by trees while leaving a clean line of sight
 	// through the opening. Reuse species already growing at the landing.

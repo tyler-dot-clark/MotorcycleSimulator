@@ -171,7 +171,7 @@ struct FAfterDarkSettingsTest
 			++Phase;
 			return false;
 		}
-		if (Bike.GetResetCount()!=Resets+2 || !FMath::IsNearlyEqual(Hour(),PausedHour+World->GetDeltaSeconds()/75.,1.e-6))
+		if (Bike.GetResetCount()!=Resets+2 || !FMath::IsNearlyEqual(Hour(),PausedHour+World->GetDeltaSeconds()/CountyClock::HourSeconds,1.e-6))
 			return Fail(TEXT("recovery reset or skipped clock"));
 		UE_LOG(LogTemp,Display,TEXT("AfterDarkSettings map and travel held %.5f, recovered at %.5f"),PausedHour,Hour());
 		UE_LOG(LogTemp,Display,TEXT("AfterDarkSettings live hour=%.4f saved preset=%d cycle=%d"),Hour(),Current().Light,Current().Cycle);

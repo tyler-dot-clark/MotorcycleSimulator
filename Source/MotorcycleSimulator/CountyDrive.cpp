@@ -1,6 +1,7 @@
 #include "County.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "CountyClock.h"
 #include "MotorcyclePawn.h"
 
 namespace CountyDrive
@@ -17,7 +18,7 @@ namespace CountyDrive
 		double Worst=0., Seconds=0., Distance=0., Braking=0., Peak=0.;
 		FRiderBuffer Events;
 
-		void Build(const TArray<int32>& Route, bool Short)
+		void Build(const TArray<int32>& Route, bool Short, bool Evening=false)
 		{
 			const auto& Map=FCounty::Get();
 			for (int32 I=1;I<Route.Num();++I)
@@ -26,8 +27,10 @@ namespace CountyDrive
 				const int32 Id=*Map.Nodes[From].Edges.FindByPredicate([&](int32 N){return Map.Edges[N].Other(From)==To;});
 				const auto& E=Map.Edges[Id];
 				Edges.Add(Id);
-				const double Begin=I==1 ? (Short ? E.Length-72. : 28.) : County::Cut;
-				const double End=I==Route.Num()-1 ? (Short ? 72. : E.Length-26.) : E.Length-County::Cut;
+				const double Begin=I==1 ? (Short ? E.Length-72. : Evening ? 25. : 28.) : County::Cut;
+				// JD station 73 faces the Fire Tower bay. Keep three metres
+				// of path for the steering controller's final preview.
+				const double End=I==Route.Num()-1 ? (Short ? 72. : Evening ? 76. : E.Length-26.) : E.Length-County::Cut;
 				if (I==1) Start=Map.Spawn(Id,E.A==From ? Begin : E.Length-Begin,E.A==From ? 1 : -1);
 				else
 				{
@@ -83,7 +86,7 @@ namespace CountyDrive
 			}
 		}
 
-		bool Drive(AMotorcyclePawn& Bike, int32 Rate)
+		bool Drive(AMotorcyclePawn& Bike, int32 Rate, TFunctionRef<void(const FCountyPosition&)> Observe=[](const FCountyPosition&){})
 		{
 			auto& Ride=Bike.TestRide();
 			const float Dt=1.f/Rate;
@@ -136,10 +139,61 @@ namespace CountyDrive
 						int32(Ride.Wheels().Front.bContact),int32(Ride.Wheels().Rear.bContact));
 					return false;
 				}
+				Observe(Now);
 			}
 			return true;
 		}
 		bool Done() const {return Index>=Line.Num()-6 && Road==Edges.Num()-1;}
+	};
+
+	// Real pawn dynamics, batched at 60 Hz. Map the measured ride times back
+	// to the same 18:00 start for station captures. Do not drive the live sky
+	// from a batch or change the ordinary rider's clock.
+	struct FEvening
+	{
+		FPath Path;
+		int32 Trip=0;
+		FCountyPosition Previous;
+
+		int32 Step(AMotorcyclePawn& Bike)
+		{
+			const auto& Map=FCounty::Get();
+			const TCHAR* Route=Trip ? TEXT("ABNJD") : TEXT("ABCJD");
+			if (Path.Line.IsEmpty())
+			{
+				TArray<int32> Nodes;
+				for (TCHAR Id:FString(Route)) Nodes.Add(Map.FindNode(*FString::Chr(Id)));
+				Path.Build(Nodes,false,true);
+				Bike.TestRide().Park(Path.Start);
+				Previous={};
+			}
+			auto Report=[&](const FCountyPosition& P,const TCHAR* Mark)
+			{
+				const double Hour=FMath::Fmod(18.+Path.Seconds/CountyClock::HourSeconds,24.);
+				UE_LOG(LogTemp,Display,TEXT("EveningRoute %s %s edge=%s D=%.2f t=%.3f hour=%.5f metres=%.1f maxError=%.2f"),
+					Route,Mark,*Map.Edges[P.Edge].Id,P.D,Path.Seconds,Hour,Path.Distance,Path.Worst);
+			};
+			auto Sample=[&](const FCountyPosition& P)
+			{
+				const auto& E=Map.Edges[P.Edge];
+				if (!Previous.bValid || Previous.Edge!=P.Edge) Report(P,TEXT("enter"));
+				else if (P.Node!=INDEX_NONE && Previous.Node==INDEX_NONE) Report(P,TEXT("junction"));
+				else if (P.Node==INDEX_NONE)
+				{
+					if (int32(P.D/300.)>int32(Previous.D/300.)) Report(P,TEXT("station"));
+					if (E.bBridge && E.At(Previous.D).P.X<0. && E.At(P.D).P.X>=0.) Report(P,TEXT("bridge"));
+					if (E.Id==TEXT("CJ") && Previous.D<556. && P.D>=556.) Report(P,TEXT("chevrons"));
+				}
+				Previous=P;
+			};
+			if (!Path.Drive(Bike,60,Sample)) return -1;
+			if (!Path.Done()) return 0;
+			if (Map.Edges[Previous.Edge].Id!=TEXT("JD") || FMath::Abs(Previous.D-73.)>2.) return -1;
+			Report(Previous,TEXT("arrival"));
+			if (++Trip==2) return 1;
+			Path=FPath{};
+			return 0;
+		}
 	};
 
 	// The first straight on Hurricane Creek is long enough to launch on
@@ -239,6 +293,8 @@ namespace CountyDrive
 
 TFunction<int32(AMotorcyclePawn&)> MakeCountyDrive()
 {
+	if (FParse::Param(FCommandLine::Get(),TEXT("EveningRoutes")))
+		return [Test=MakeShared<CountyDrive::FEvening>()](AMotorcyclePawn& Bike){return Test->Step(Bike);};
 	return [Test=MakeShared<CountyDrive::FTest>()](AMotorcyclePawn& Bike){return Test->Step(Bike);};
 }
 #endif

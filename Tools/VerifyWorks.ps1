@@ -1,6 +1,6 @@
 # Run one instrumented manual motorcycle at a time with disposable settings.
 param([ValidateSet(30,60,120)][int[]]$Rate=@(30,60,120),
-    [switch]$Views,[switch]$GoldenHour,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
+    [switch]$Views,[switch]$Night,[switch]$GoldenHour,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
@@ -30,6 +30,7 @@ try {
         $flags+='-UserDir="'+$dir+'" -abslog="'+$log+'"'
         if ($Views) { $flags+=' -WorksViews' }
         if ($GoldenHour) { $flags+=' -GoldenHour' }
+        if ($Night) { $flags+=' -AfterDarkHour=22' }
         $run=Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $flags -WindowStyle Hidden -Wait -PassThru
         $lines=[IO.File]::ReadAllLines($log)
         $lines -match 'Display: WorksTest|: Error:' | Select-Object -Last 38

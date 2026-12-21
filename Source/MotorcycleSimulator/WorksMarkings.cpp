@@ -24,7 +24,7 @@ namespace Works
 			Line(A+Forward*.24-R*.49,A+Forward*1.38,.2,Ivory);
 			Line(A+Forward*1.38,A+Forward*.24+R*.49,.2,Ivory);
 		};
-		auto Board=[&](FVector Center,FVector Right,const FString& Legend,bool bGrade=false)
+		auto Board=[&](FVector Center,FVector Right,const FString& Legend,bool bGrade=false,bool bDistance=false)
 		{
 			const FVector Out=Up.Cross(Right);
 			const double Yaw=Right.Rotation().Yaw;
@@ -35,6 +35,7 @@ namespace Works
 			S.Box(C+Out*.034,{1.414,.022,.643},Green,Yaw);
 			S.Box(C+Out*.048-Up*.258,{1.406,.013,.08},Ochre,Yaw);
 			const auto Face=C+Out*.064+Up*.036;
+			if (!bDistance) SignLight(S,C,Right,false);
 			CountyRoads::Label(S,Right,Face-(bGrade ? Right*.25 : FVector::ZeroVector),Legend,.39,1.25,Ivory);
 			if (bGrade)
 			{
@@ -60,6 +61,7 @@ namespace Works
 			S.Box(C,{3.12,.11,1.08},Ivory,Yaw,true);
 			S.Box(C+Out*.055,{3.04,.04,1.00},Green,Yaw);
 			const FVector Face=C+Out*.084;
+			SignLight(S,C,Right,true);
 			const FVector To=Right*(TurnRight?1.:-1.);
 			CountyRoads::Label(S,Right,Face-To*.39+Up*.154,Top,.319,2.02,Ivory);
 			CountyRoads::Label(S,Right,Face-To*.39-Up*.23,Bottom,.19,1.97,Ochre);
@@ -80,7 +82,7 @@ namespace Works
 				const double X=StraightX+K*(StraightWidth*.5-.33);
 				Line(P(X,Y),P(X-K*(I%50 ? .58 : 1.32),Y),.134,Ivory);
 			}
-			if(I%50==0) Board(P(StraightX+StraightWidth*.5+1.26,Y),East,FString::FromInt(I)+TEXT(" M"));
+			if(I%50==0) Board(P(StraightX+StraightWidth*.5+1.26,Y),East,FString::FromInt(I)+TEXT(" M"),false,true);
 		}
 		for(double Y : {ZeroY,FinishY})
 			Line(P(StraightX-3.34,Y),P(StraightX+3.34,Y),.22,Ochre);

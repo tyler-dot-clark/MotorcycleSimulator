@@ -1,5 +1,6 @@
 #include "Valley.h"
 #include "County.h"
+#include "CountyFixtures.h"
 
 namespace FlintHomes { void WesternLots(FFlintScene& S); }
 
@@ -146,6 +147,43 @@ namespace ValleyFarms
 		}
 	}
 
+	void ForecourtLights(FFlintScene& S,FVector Origin,double Island)
+	{
+		const CountyFixtures::FCircuit Porch(S,{2.65f,1.34f,.56f},.065f,{.18f,.173f,.141f});
+		const CountyFixtures::FCircuit Counter(S,{.262f,.127f,.048f},.087f);
+		const CountyFixtures::FCircuit Pumps(S,{2.21f,2.f,1.53f},.164f,{.214f,.209f,.18f});
+		const FLinearColor Amber(1.f,.57f,.269f);
+		for (double X : {-6.54,0.,6.54})
+		{
+			Porch.Panel(Origin+FVector(X,15.51,3.225),{1.59,.167,.073});
+			CountyFixtures::Pool(S,Origin+FVector(X,15.51,3.149),Origin+FVector(X,15.95,.32),
+				Amber,2.32f,7.84f,38.f,70.f,.065f,169.f);
+			const FVector Fascia=Origin+FVector(X*.755,16.705,4.36);
+			const FVector Arm=Fascia+FVector(0.,-1.21,1.045);
+			S.Rod(Fascia+FVector(0.,.182,.637),Arm,.025,Steel);
+			S.Rod(Arm-FVector(.21,0,0),Arm+FVector(.21,0,0),.036,Aqua);
+			CountyFixtures::Pool(S,Arm-FVector(0.,0.,.059),Fascia,Amber,1.14f,4.65f,53.f,78.f,.065f,156.f);
+		}
+		for (double Side : {-1.,1.})
+		{
+			// Tuck warm panes behind the zinc trim and blinds. The end
+			// windows stay dark so the doorway reads across the islands.
+			for (int32 Pane=1;Pane<=3;++Pane)
+				Counter.Panel(Origin+FVector(Side*1.87*(Pane+.5),16.634,1.796),{1.751,.014,1.302});
+			if (County::Showcase())
+				Counter.Panel(Origin+FVector(Side*.45,16.275,1.61),{.691,.016,1.4});
+			const FVector Center=Origin+FVector(5.25*Side,Island,0.);
+			Pumps.Panel(Center+FVector(0.,-1.871,5.056),{.32,1.47,.067});
+			CountyFixtures::Pool(S,Center+FVector(0.,-1.871,4.98),Center+FVector(0.,-.45,.45),
+				{1.f,.893f,.753f},2.87f,11.52f,38.f,70.f,.164f,183.f);
+
+			// A small grazing light on each side of the roadside pylon.
+			const FVector Sign=Origin+FVector(-31.,-8.,0.);
+			CountyFixtures::Pool(S,Sign+FVector(Side*.92,0.,7.35),Sign+FVector(Side*.22,0.,5.67),
+				Amber,2.53f,5.7f,39.f,69.f,.168f,208.f);
+		}
+	}
+
 	void TradingPost(FFlintScene& S, FVector Origin, bool bCounty)
 	{
 		// The opening straight runs due east. Ground and deck are level here.
@@ -201,6 +239,7 @@ namespace ValleyFarms
 		// An upswept canopy over the two islands.
 		const double Island=bCounty ? 9.91 : 5.91;
 		if (bCounty && County::Showcase()) PostFinishes(S,Origin,Island);
+		if (bCounty && CountyFixtures::Enabled()) ForecourtLights(S,Origin,Island);
 		for (double Side : {-1.,1.})
 		{
 			const FVector Root=Origin+FVector(5.25*Side,Island,0);

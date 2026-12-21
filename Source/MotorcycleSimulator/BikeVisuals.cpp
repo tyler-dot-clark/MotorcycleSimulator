@@ -1245,10 +1245,26 @@ void UBikeVisuals::BeginPlay()
 	CreateLighting(Parts.Lens);
 	Parts.Wheel(FrontWheel, true);
 	Parts.Wheel(RearWheel, false);
+	if (Parts.bEnhanced)
+	{
+		for (const auto& Pair : Parts.Finishes) BodyFinishes.Add(Pair.Value);
+		SetSkyGlint(1.f-.985f*CountyClock::Darkness(GetWorld()));
+	}
 	for (UInstancedStaticMeshComponent* Batch : Parts.Batches)
 	{
 		Batch->RegisterComponent();
 	}
+}
+
+// The fake off-screen sky reflection is independent of the real lights,
+// instrument lens, and mirror capture. Endpoints always apply exactly.
+void UBikeVisuals::SetSkyGlint(float Amount)
+{
+	if (Amount==LastGlint || (Amount>0.f && Amount<1.f && FMath::Abs(Amount-LastGlint)<.001f)) return;
+	LastGlint=Amount;
+	static const FName Glint(TEXT("SkyGlint"));
+	for (auto& Finish : BodyFinishes)
+		if (Finish) Finish->SetScalarParameterValue(Glint,Amount);
 }
 
 void UBikeVisuals::CreateLighting(UMaterialInterface* Lens)
@@ -1550,6 +1566,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 
 	TripCm += FMath::Abs(DistanceCm);
 	UpdateDisplay(Mph,Rpm,Gear);
+	if (!BodyFinishes.IsEmpty()) SetSkyGlint(1.f-.985f*CountyClock::Darkness(GetWorld()));
 	if (RearView)
 	{
 		const double Now=FPlatformTime::Seconds();

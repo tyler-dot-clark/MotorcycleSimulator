@@ -2,13 +2,16 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$Windows,
-    [Parameter(Mandatory)][string]$Bank,
+    [string]$Bank,
+    [switch]$Overnight,
     [switch]$AfterDark
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $Windows=(Resolve-Path -LiteralPath $Windows).Path
-$Bank=(Resolve-Path -LiteralPath $Bank).Path
+if ($Overnight) { $AfterDark=$true }
+elseif (!$Bank) { throw 'Supply the existing private impact bank.' }
+else { $Bank=(Resolve-Path -LiteralPath $Bank).Path }
 $exe=(Resolve-Path -LiteralPath "$Windows\MotorcycleSimulator.exe").Path
 $personal=Join-Path $root 'LocalBuilds\FlintCounty'
 $source=Join-Path $personal 'Saved'
@@ -19,6 +22,18 @@ $description='MotorcycleSimulator private impact audition'
 if ($AfterDark) {
     $shortcut=Join-Path $root 'Flint County - After Dark.lnk'
     $description='MotorcycleSimulator private After Dark preview'
+}
+if ($Overnight) {
+    $original=$shell.CreateShortcut((Resolve-Path -LiteralPath $shortcut).Path)
+    if ($original.Description -ne $description -or $original.Arguments -notmatch '-UserDir="([^"]+)"') {
+        throw 'Expected the current After Dark shortcut and profile.'
+    }
+    $personal=(Resolve-Path -LiteralPath $Matches[1]).Path
+    if ((Split-Path -Parent $personal) -ne (Join-Path $root 'LocalBuilds\AfterDark')) { throw 'Unexpected profile location.' }
+    $source=Join-Path $personal 'Saved'
+    $Bank=Join-Path $source 'ImpactAudio'
+    $shortcut=Join-Path $root 'Flint County - After Dark Overnight.lnk'
+    $description='MotorcycleSimulator private After Dark overnight'
 }
 if ((Test-Path -LiteralPath $shortcut) -and $shell.CreateShortcut($shortcut).Description -ne $description) {
     throw "Unmanaged shortcut already exists at $shortcut"
@@ -33,9 +48,11 @@ if (@($line).Count -ne 1 -or $line -notmatch '^"%~dp0MotorcycleSimulator.exe" (/
 }
 $ride=$Matches[1]+' -fullscreen'
 $audio=" -MT07AudioV2 -MT07Session=$id"
-if ($original.Description -ne 'MotorcycleSimulator personal ride - Flint County' -or
+$expectedDescription=if ($Overnight) { 'MotorcycleSimulator private After Dark preview' } else { 'MotorcycleSimulator personal ride - Flint County' }
+$suffix=if ($Overnight) { ' -ImpactAudition' } else { '' }
+if ($original.Description -ne $expectedDescription -or
     !(Test-Path -LiteralPath $original.TargetPath -PathType Leaf) -or $original.TargetPath -eq $exe -or
-    $original.Arguments -cne ($ride+' -UserDir="'+$personal+'"'+$audio)) {
+    $original.Arguments -cne ($ride+' -UserDir="'+$personal+'"'+$audio+$suffix)) {
     throw 'Expected a separate package matching the current personal standalone launch settings.'
 }
 
@@ -68,7 +85,8 @@ foreach ($name in 'Chassis','ForkLoad','Trunk','SteelLoad','Soil','RubberChirp')
 }
 if ($AfterDark) {
     foreach ($cue in 'Crickets','OwlDeep','OwlFarA','OwlFarB') {
-        $copies["FlintEnvironment\Night\$cue.wav"]="$root\Saved\FlintEnvironment\Night\$cue.wav"
+        $night=if ($Overnight) { $source } else { "$root\Saved" }
+        $copies["FlintEnvironment\Night\$cue.wav"]="$night\FlintEnvironment\Night\$cue.wav"
     }
 }
 foreach ($file in $copies.Values) {
@@ -76,7 +94,7 @@ foreach ($file in $copies.Values) {
 }
 
 # A repeat gets its own save directory, even if testing the same package again.
-$group=if ($AfterDark) { 'AfterDark' } else { 'ImpactAudition' }
+$group=if ($Overnight) { 'Overnight' } elseif ($AfterDark) { 'AfterDark' } else { 'ImpactAudition' }
 $profile=Join-Path "$root\LocalBuilds\$group" (Get-Date -Format yyyyMMdd-HHmmss-fff)
 if (!$PSCmdlet.ShouldProcess($profile, "Stage $($copies.Count) private files and create $shortcut")) { return }
 New-Item -ItemType Directory -Path $profile | Out-Null

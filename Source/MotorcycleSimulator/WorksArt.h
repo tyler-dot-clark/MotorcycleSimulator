@@ -11,5 +11,6 @@ namespace CountyRoads
 
 namespace Works
 {
+	void SignLight(FFlintScene& S,FVector Center,FVector Right,bool bWide);
 	void BuildArt(FFlintScene& S,const FFlintPoint& Frontage);
 }
