@@ -89,6 +89,27 @@ void UAssistedRide::RunBody(double Dt,bool bFullStep)
 	}
 	HeardContacts=Crash.EventCount;
 	if (Strongest) RecordImpact(Strongest->NormalMps,Strongest->bObstacle && Strongest->NormalMps<2.,Strongest->bGrass);
+	// Sample the rendered shrub/canopy volumes only for presentation.
+	// There is no blocking shape, resistance or change to the ride sweep.
+	if (Crash.bCrashed && !Crash.bSleeping && !Crash.bStranded && !Crash.bSubmerged &&
+		Crash.Elapsed-Crash.LastBrush>=.10 && Crash.Velocity.SizeSquared()>1.)
+	{
+		const auto Root=Crash.Root();
+		const auto Q=Root.GetRotation();
+		const FVector Center=Root.GetLocation()*.01-CrashModel::RootOffset*Q.GetAxisZ();
+		for (double Offset:{.65,0.,-.65})
+		{
+			const FVector Probe=Center+Offset*Q.GetAxisX();
+			FVector Plant;
+			if (!CrashBrush::Overlap(*GetWorld(),Probe,.35,Plant)) continue;
+			Crash.BrushPointM=Probe+(Plant-Probe).GetClampedToMaxSize(.35);
+			Crash.LastBrush=Crash.Elapsed;
+			Crash.BrushSpeedMps=Crash.Velocity.Size();
+			++Crash.BrushSerial;
+			CrashSound.Brush(Crash.BrushSpeedMps);
+			break;
+		}
+	}
 	CrashSound.Surface(Crash,Dt);
 	if (Crash.bStranded && Crash.Stop!=FCrashBody::EStop::DeepWater)
 	{

@@ -4,7 +4,7 @@ const bool Weight=FParse::Param(FCommandLine::Get(),TEXT("CrashWeight"));
 FVector WitnessEye, WitnessAim;
 FString Loads=TEXT("case,tick,serial,part,kind,id,hit,closing,slip,ns,tangent,work,repair,time,x,y,z,nx,ny,nz,lx,ly,lz,vx,vy,vz,ax,ay,az,wx,wy,wz,ox,oy,oz,ix,iy,iz,fx,fy,fz\n");
 FString Budget=TEXT("case,tick,body,support,kinetic,height,gravity,drag,contact,repair,damping,buoyancy,caps,brush,ground,metal,grass,gravel,cues,seconds\n");
-FString Voices=TEXT("case,tick,generation,serial,seconds,surface,strength,slip\n");
+FString Voices=TEXT("case,tick,generation,serial,seconds,surface,strength,slip,part,id,ns,closing,loss\n");
 uint32 Seen=0, Heard=0;
 void WeightStart(AMotorcyclePawn& Bike,FVector& P,double& Yaw,double& Pitch,double& Speed,double& Roll)
 {
@@ -80,7 +80,8 @@ void WeightStep(const UAssistedRide& R)
 	while (Heard<S.Hits.Total)
 	{
 		const auto& H=S.Hits.Events[Heard++%S.Hits.Capacity];
-		Voices.Appendf(TEXT("%s,%d,%u,%u,%.6f,%d,%.5f,%.4f\n"),Name,Steps,S.Generation,Heard,H.Seconds,int32(H.Surface),H.Strength,H.Slip);
+		Voices.Appendf(TEXT("%s,%d,%u,%u,%.6f,%d,%.5f,%.4f,%d,%u,%.5f,%.5f,%.4f\n"),Name,Steps,S.Generation,Heard,H.Seconds,int32(H.Surface),H.Strength,H.Slip,
+			int32(H.Part),H.ObjectId,H.ImpulseNs,H.ClosingMps,H.LossJ);
 	}
 	const auto Pose=C.Root();
 	const auto O=Pose.GetRotation().UnrotateVector(C.Omega);

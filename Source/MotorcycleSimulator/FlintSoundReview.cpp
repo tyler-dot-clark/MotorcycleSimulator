@@ -309,6 +309,24 @@ struct FFlintSoundReview
 				Listen=EListen::Quiet;
 				Mark(TEXT("Clear crash transients"),1.);
 			}
+			else if (Phase>=7 && Phase<=11)
+			{
+				// Controlled device observations. Only material and active gain
+				// change. These do not replace the real County impact replays.
+				using FlintContact::ESurface;
+				using FlintMix::ELayer;
+				const ESurface Kind=Phase==7 ? ESurface::Steel : Phase==8 ? ESurface::Wood : ESurface::Turf;
+				E.Settings.EnvironmentMix.fill(0.f);
+				if (Phase<11)
+					E.Settings.EnvironmentMix[int32(Phase==10 ? ELayer::Grass : ELayer::Impacts)]=1.f;
+				R.CrashSound.Reset();
+				R.CrashSound.Hits.Add({0.,.80f,.70f,Kind,uint8(FCrashBody::EPart::Fork),750.f,11.f,3800.f});
+				CheckFrom=N;
+				Listen=Phase==11 ? EListen::Quiet : EListen::Audible;
+				const TCHAR* Labels[]={TEXT("Steel fork"),TEXT("Trunk fork"),TEXT("Turf chassis solo"),
+					TEXT("Soil solo"),TEXT("Turf fully muted")};
+				Mark(Labels[Phase-7],.86);
+			}
 			else return Finish(World);
 			return;
 		}

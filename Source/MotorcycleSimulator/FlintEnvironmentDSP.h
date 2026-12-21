@@ -3,6 +3,7 @@
 #include "FlintMix.h"
 #include "FlintWorldFade.h"
 #include "CrashCues.h"
+#include "FlintImpactVoice.h"
 #include <cmath>
 #include <cstdint>
 #if WITH_DEV_AUTOMATION_TESTS
@@ -25,6 +26,7 @@ namespace FlintEnvironment
 		FTread Tire[2];
 		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0, GrassDrag=0;
 		float MetalDrag=0, GravelDrag=0, Exposure=1, Turbulence=1;
+		float WoodDrag=0, StoneDrag=0, BarrierDrag=0;
 		FlintContact::FHistory Hits;
 		std::uint32_t SkipHits=0, Reset=0;
 		bool Audible=false, HardMute=false, PreviousWind=false;
@@ -238,21 +240,13 @@ namespace FlintEnvironment
 	struct FStrike
 	{
 		using ESurface=FlintContact::ESurface;
-		struct FVoice
-		{
-			ESurface Surface;
-			int Delay;
-			float Low, Sharp, Phase, Tone, Attack, Slip;
-#if WITH_DEV_AUTOMATION_TESTS
-			std::uint32_t Pending=0;
-#endif
-		};
-		FVoice Voices[10]{};
+		FImpactVoice Voices[12]{};
 		int Active=0, Elapsed=0;
 		double Previous=-1.;
 		FRandom Chips{0xff36c12u};
+		std::uint32_t Scatter=0xc095163au;
 		FBand Shell, Drag;
-		float Turf=0, GrassBlade=0, Friction=0, Grit=0, Stone=0;
+		float Turf=0, GrassBlade=0, Friction=0, Grit=0, Stone=0, Clod=0, Stalk=0;
 		int Trigger(const FlintContact::FCue& Cue,float Dt)
 		{
 			int Slot=Active;
@@ -275,7 +269,8 @@ namespace FlintEnvironment
 			}
 			Previous=Cue.Seconds;
 			Elapsed=-Wait;
-			Voices[Slot]={Cue.Surface,Wait,Cue.Strength,Cue.Strength,0.f,68.f+36.f*Chips.Unit(),0.f,Cue.Slip};
+			Scatter=1664525u*Scatter+1013904223u;
+			Voices[Slot].Start(Cue,Dt,Wait,Scatter);
 			return Slot;
 		}
 		float Next(FRandom& Random,float Dt,float Ratio,const FFrame& G,float Texture)
@@ -289,14 +284,23 @@ namespace FlintEnvironment
 			// abrasive edge. Vary pressure smoothly instead of firing random ticks.
 			Friction+=.068f*Ratio*(Grind-Friction);
 			Grit+=(.062f+.065f*G.Scrape)*Ratio*(Rough-Grit);
-			const float DragSound=(.070f+.035f*Texture)*Friction+(.016f+.036f*G.Scrape)*Grit;
+			const float DragSound=(.126f+.066f*Texture)*Friction+(.040f+.073f*G.Scrape)*Grit;
 			const float Impacts=FlintMix::Level(G.Levels,ELayer::Impacts), Grass=FlintMix::Level(G.Levels,ELayer::Grass);
 			const float Gravel=FlintMix::Level(G.Levels,ELayer::Gravel);
+			// Irregular clumps of packed soil break away at speed. Keep the
+			// soft layer distinct from both the tire bed and gravel chatter.
+			Clod*=1.f-78.f*Dt;
+			if (G.GrassDrag>0 && Chips.Unit()<Dt*(7.f+31.f*G.GrassDrag)) Clod=Chips.Unit();
+			Stalk+=.033f*Ratio*(Turf-Stalk);
 			Stone*=1.f-160.f*Dt;
 			if (G.GravelDrag>0 && Chips.Unit()<Dt*(13.f+75.f*G.GravelDrag)) Stone=Chips.Unit();
-			float Y=(G.Scrape*DragSound+G.MetalDrag*(.063f*Grind+.055f*Grit+.015f*Rough))*Impacts
-				+G.GrassDrag*(.086f*Turf+(.009f+.100f*Texture*Texture)*GrassBlade)*Grass
-				+G.GravelDrag*(.104f*Friction+.035f*Grit+(.006f+.117f*Stone)*Rough)*Gravel;
+			float Y=(G.Scrape*DragSound+G.MetalDrag*(.19f*Grind+.17f*Grit+.066f*Rough)
+				+G.WoodDrag*((.16f+.14f*Texture)*Friction+.078f*GrassBlade)
+				+G.StoneDrag*(.166f*Grind+.123f*Grit+.025f*Rough)
+				+G.BarrierDrag*(.127f*Friction+.071f*Grit))*Impacts
+				+G.GrassDrag*((.075f+.15f*Texture)*Stalk+(.034f+.18f*Clod)*Turf
+					+(.023f+.085f*Texture*Texture)*GrassBlade+.047f*Clod*Rough)*Grass
+				+G.GravelDrag*(.11f*Friction+.047f*Grit+(.013f+.094f*Stone)*Rough)*Gravel;
 			for (int I=0;I<Active;)
 			{
 				auto& V=Voices[I];
@@ -307,35 +311,18 @@ namespace FlintEnvironment
 					++I;
 					continue;
 				}
-				const bool Splash=V.Surface==ESurface::Water;
-				V.Attack+=(1.f-V.Attack)*(Splash ? 210.f : 1200.f)*Dt;
-				V.Phase+=Dt*6.2831853f*V.Tone*(1.f+.63f*V.Sharp);
-				const float Punch=V.Low*V.Attack;
-				const float Edge=V.Sharp*V.Attack*(.8f+.4f*V.Slip);
-				const float Thud=Splash ? 0.f : std::sin(V.Phase);
-				switch (V.Surface)
+				if (V.Surface==ESurface::Water)
 				{
-				case ESurface::Turf:
-					Y+=Punch*(.061f*Thud+.12f*Turf)*Grass;
-					break;
-				case ESurface::Gravel:
-					Y+=(Punch*(.076f*Thud+.24f*Friction)+Edge*(.15f*Rough+.11f*Grit))*Gravel;
-					break;
-				case ESurface::Water:
-					// A heavy displaced wash followed by a slower tail at the surface.
+					// Preserve the existing splash and independent water gain.
+					V.Attack+=(1.f-V.Attack)*210.f*Dt;
+					const float Punch=V.Low*V.Attack;
+					const float Edge=V.Sharp*V.Attack*(.8f+.4f*V.Slip);
 					Y+=(Punch*(.32f*Turf+(.06f+.20f*Texture)*GrassBlade)
 						+Edge*(.48f*Grind+.18f*Rough))*FlintMix::Level(G.Levels,ELayer::Water);
-					break;
-				default:
-				case ESurface::Barrier:
-					Y+=(Punch*(.11f*Thud+.21f*Grind)+Edge*(.22f*Rough+.14f*Grit+.052f*std::sin(6.3f*V.Phase)))*Impacts;
-					break;
-				case ESurface::Pavement:
-					Y+=(Punch*(.103f*Thud+.21f*Grind)+Edge*(.17f*Grit+.045f*Rough))*Impacts;
-					break;
+					V.Low*=1.f-5.1f*Dt;
+					V.Sharp*=1.f-16.f*Dt;
 				}
-				V.Low*=1.f-(Splash ? 5.1f : 21.f)*Dt;
-				V.Sharp*=1.f-(Splash ? 16.f : 76.f)*Dt;
+				else Y+=V.Next(Dt,Ratio,G.Levels);
 				if (V.Low<.0001f) Voices[I]=Voices[--Active];
 				else ++I;
 			}
@@ -490,6 +477,9 @@ namespace FlintEnvironment
 				Ease(G.Scrape,T.Scrape,(T.Scrape>G.Scrape ? 98.f : 32.f)*Dt);
 				Ease(G.GrassDrag,T.GrassDrag,42.f*Dt);
 				Ease(G.MetalDrag,T.MetalDrag,48.f*Dt);
+				Ease(G.WoodDrag,T.WoodDrag,46.f*Dt);
+				Ease(G.StoneDrag,T.StoneDrag,46.f*Dt);
+				Ease(G.BarrierDrag,T.BarrierDrag,46.f*Dt);
 				Ease(G.GravelDrag,T.GravelDrag,38.f*Dt);
 				Ease(G.Tire[0],T.Tire[0],100.f*Dt);
 				Ease(G.Tire[1],T.Tire[1],100.f*Dt);

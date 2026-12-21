@@ -65,11 +65,21 @@ bool FCrashSound::Verify()
 	E.Part=FCrashBody::EPart::Frame;
 	E.NormalNs=450.;
 	S.Advance(.2);
-	for (double V : {9.,14.,8.}) { E.NormalMps=V; S.Contact(E); }
+	for (double V : {9.,14.,8.})
+	{
+		E.NormalMps=V;
+		E.WorkJ=V==9. ? -4100. : V==14. ? -3750. : 800.;
+		S.Contact(E);
+	}
+	S.FinishSolids();
+	const auto& Grouped=S.Hits.Events[2];
+	if (Grouped.LossJ!=7050.f || Grouped.ImpulseNs!=1350.f || Grouped.ClosingMps!=14.f) return false;
 	if (S.Hits.Total!=3 || S.Hits.Events[2].Strength<S.Level(12.)*.95f) return false;
 	S.Advance(1./30.);
 	E.bGrass=true;
+	E.WorkJ=-1080.;
 	S.Contact(E);
+	S.FinishSolids();
 	E.bWater=true;
 	S.Contact(E);
 	if (S.Hits.Total!=5 || S.Splashes!=1) return false;
@@ -83,17 +93,52 @@ bool FCrashSound::Verify()
 	Body.SlipMps=12.f;
 	Body.GrassShare=.5f;
 	Body.GravelShare=.25f;
+	E.bBed=E.bStrike=false;
+	const auto SharedLoad=[&](double SlipMps)
+	{
+		E.SlipMps=SlipMps;
+		E.NormalNs=10.;
+		E.bGrass=true;
+		S.Contact(E);
+		E.bGrass=false;
+		E.bGravel=true;
+		E.NormalNs=5.;
+		S.Contact(E);
+		E.bGravel=false;
+		S.Contact(E);
+	};
+	SharedLoad(12.);
 	S.Surface(Body,.01);
 	if (S.Scrape<=0.f || S.GravelDrag<=0.f || S.GrassDrag!=2.f*S.GravelDrag) return false;
 	const float Loaded=S.Scrape;
 	Body.SlipMps=0.f;
 	S.Advance(.008);
+	SharedLoad(0.);
 	S.Surface(Body,.008);
 	if (S.Scrape<Loaded*.85f || S.Scrape>=Loaded) return false;
 	Body.bSubmerged=true;
 	S.Advance(.01);
 	S.Surface(Body,.01);
 	if (S.Scrape+S.GravelDrag+S.GrassDrag+S.MetalDrag!=0.f) return false;
+	// An obstacle can carry the load without a wheel touching the ground.
+	Body.bSupported=Body.bSubmerged=false;
+	Body.SlipMps=15.f;
+	E.SlipMps=15.;
+	E.NormalNs=20.;
+	Body.GravelShare=Body.GrassShare=0.f;
+	// Initial obstacle impulse before terrain support on a truncated step.
+	Body.MetalShare=0.f;
+	Body.GravelShare=1.f;
+	S.Advance(.008);
+	E.bGrass=false;
+	E.bObstacle=true;
+	E.Material=ESurface::Steel;
+	S.Contact(E);
+	S.Surface(Body,.008);
+	if (S.MetalDrag<=0.f || S.GravelDrag>0.f) return false;
+	S.Advance(.008);
+	S.Surface(Body,.008);
+	if (S.MetalDrag>0.f) return false;
 	T.Hits=S.Hits;
 	T.Audible=false;
 	Peak(900);
@@ -103,28 +148,70 @@ bool FCrashSound::Verify()
 	T.Hits=S.Hits;
 	++T.Reset;
 	if (Peak(80)!=0.f) return false;
-	// Route each sound only through its own control, including water.
+	// Independent surface and chassis solos, followed by both buses muted.
 	struct FRoute { ESurface Surface; ELayer Layer; };
 	const FRoute Routes[]={
 		{ESurface::Barrier,ELayer::Impacts},{ESurface::Pavement,ELayer::Impacts},
-		{ESurface::Gravel,ELayer::Gravel},{ESurface::Turf,ELayer::Grass},{ESurface::Water,ELayer::Water}
+		{ESurface::Steel,ELayer::Impacts},{ESurface::Wood,ELayer::Impacts},{ESurface::Stone,ELayer::Impacts},
+		{ESurface::Gravel,ELayer::Gravel},{ESurface::Turf,ELayer::Grass},{ESurface::Water,ELayer::Water},
+		{ESurface::Brush,ELayer::Foliage}
 	};
 	for (const auto& Route:Routes)
 	{
-		auto Audition=[&](bool Solo)
+		const bool Split=Route.Surface==ESurface::Turf || Route.Surface==ESurface::Gravel;
+		auto Audition=[&](ELayer Solo)
 		{
 			++T.Reset;
-			T.Levels.fill(Solo ? 0.f : 1.f);
-			T.Levels[int32(Route.Layer)]=Solo ? 1.f : 0.f;
+			T.Levels.fill(Solo==ELayer::Count ? 1.f : 0.f);
+			if (Solo==ELayer::Count)
+			{
+				T.Levels[int32(Route.Layer)]=0.f;
+				if (Split) T.Levels[int32(ELayer::Impacts)]=0.f;
+			}
+			else T.Levels[int32(Solo)]=1.f;
 			T.Hits={};
 			T.Hits.Add({0.,.8f,.7f,Route.Surface});
 			return Peak(80);
 		};
-		const float Solo=Audition(true);
-		const float Muted=Audition(false);
+		const float Solo=Audition(Route.Layer);
+		if (Split && Audition(ELayer::Impacts)<.001f) return false;
+		const float Muted=Audition(ELayer::Count);
 		UE_LOG(LogTemp,Display,TEXT("CrashSound surface=%d soloPeak=%.5f mutedPeak=%.5f"),int32(Route.Surface),Solo,Muted);
 		if (Solo<.001f || Solo>.95f || Muted!=0.f) return false;
 	}
+	// Same incident and random seed. Only the contacted object differs.
+	const auto RenderPair=[&](ESurface Kind,float* Audio)
+	{
+		FlintEnvironment::FMix Test(48000,true);
+		FlintEnvironment::FFrame Frame;
+		Frame.Audible=true;
+		Frame.Volume=1.f;
+		Frame.Hits.Add({0.,.8f,.7f,Kind,uint8(EPart::Fork),750.f,11.f,3800.f});
+		Test.Render(Frame,Audio,4096);
+	};
+	float Steel[4096], Wood[4096];
+	RenderPair(ESurface::Steel,Steel);
+	RenderPair(ESurface::Wood,Wood);
+	double Delta=0.;
+	for (int32 I=0;I<4096;++I) Delta+=FMath::Square(Steel[I]-Wood[I]);
+	UE_LOG(LogTemp,Display,TEXT("CrashSound matched fork steel vs wood RMS difference=%.5f"),FMath::Sqrt(Delta/4096.));
+	if (Delta<=.01 || !FMath::IsFinite(Delta)) return false;
+
+	// Unsupported flight must become silent before the next landing.
+	T.Levels=FlintMix::Defaults();
+	T.Hits={};
+	++T.Reset;
+	T.Hits.Add({0.,.8f,.2f,ESurface::Turf});
+	if (Peak(30)<.01f) return false;
+	Peak(590);
+	if (Peak(120)!=0.f) return false;
+	T.Hits.Seconds=.74;
+	T.Hits.Add({.74,.89f,.72f,ESurface::Turf});
+	if (Peak(20)<.01f) return false;
+	++T.Reset;
+	T.Hits={};
+	if (Peak(40)!=0.f) return false;
+	T.Hits.Add({0.,.8f,.7f,ESurface::Steel});
 	// Simulate a device skipping an intermediate silent menu publication.
 	++T.Reset;
 	T.Levels=FlintMix::Defaults();
@@ -344,6 +431,9 @@ struct FFlintEnvironmentSession
 		T.GrassDrag=Contact.GrassDrag;
 		T.MetalDrag=Contact.MetalDrag;
 		T.GravelDrag=Contact.GravelDrag;
+		T.WoodDrag=Contact.WoodDrag;
+		T.StoneDrag=Contact.StoneDrag;
+		T.BarrierDrag=Contact.BarrierDrag;
 		const double Speed=Ride.GetSpeedKmh()/3.6;
 		double Tuck=Ride.RiderPose().Tuck;
 #if WITH_DEV_AUTOMATION_TESTS

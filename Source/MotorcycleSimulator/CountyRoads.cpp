@@ -579,8 +579,8 @@ namespace CountyRoads
 					const FVector A=Rail+FVector(I*5.,0.,1.01);
 					const FVector B=A+FVector(5.,0.,0.);
 					const FVector Crown=(A+B)*.5+Up*1.84;
-					S.Beam(A,Crown,.216,.166,Iron,true);
-					S.Beam(Crown,B,.216,.166,Iron,true);
+					S.Beam(A,Crown,.216,.166,Iron,true,ECountyLayer::Metal);
+					S.Beam(Crown,B,.216,.166,Iron,true,ECountyLayer::Metal);
 					S.Beam(A+Up*1.84,B+Up*1.84,.254,.217,Iron);
 					S.Box(Crown,{.468,.286,.264},Iron);
 				}
