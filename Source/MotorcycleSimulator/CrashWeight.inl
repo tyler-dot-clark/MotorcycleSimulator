@@ -22,7 +22,7 @@ void WeightStart(AMotorcyclePawn& Bike,FVector& P,double& Yaw,double& Pitch,doub
 	const auto Ahead=E.At(D+(Bluff ? 34. : 42.));
 	WitnessEye=Ahead.P-Ahead.R*3.8+FVector(0.,0.,8.);
 	WitnessAim=E.At(D+(Bluff ? 19. : 26.)).P+FVector(0.,0.,.4);
-	if (Scene==Driveway || Scene==BrushRail) return;
+	if (Scene==Driveway || Scene==BrushRail || Scene==Scrub || Scene==WheelPair) return;
 	if (Scene==TreeStrike || Scene==SteelStrike)
 	{
 		// Head-on, equal release speed and upright posture against existing

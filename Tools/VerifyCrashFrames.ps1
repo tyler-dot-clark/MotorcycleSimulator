@@ -1,7 +1,8 @@
 # Isolated crash observations. The audible replay is clocked by the game submix.
 param([ValidateSet('Film','Sound','Cadence')][string]$Pass='Cadence',
     [ValidateSet(30,60,120)][int]$Rate=30,[int]$First=0,[int]$End=13,
-    [switch]$Weight,[switch]$RigidTrim,[switch]$Settle,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
+    [switch]$Weight,[switch]$RigidTrim,[switch]$Settle,[string]$Windows,[string]$Engine=$env:UE59_ROOT,
+    [switch]$ListenRoute,[string]$Bank,[ValidateSet('Reference','Body','Tire','All','MissingSteel','Missing')][string]$Mix)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
@@ -16,7 +17,8 @@ try {
     $opts="/Game/Maps/FlintBend -County -CountyShowcase -ManualRide -WheelRide -BalanceRide -CountyTest -SkipTitle -CrashReview -CrashFrames -CrashHz=$Rate -CrashFirst=$First -CrashEnd=$End -FPS=$Rate -seconds=105 -unattended -nop4 -NoLiveCoding -nosplash -windowed -dx12 -noraytracing -RenderOffscreen "
     $opts+='-UserDir="'+$dir+'" -abslog="'+$log+'" -ExecCmds="t.MaxFPS 0,r.VSync 0,au.DisableAppVolume 1" '
     if ($Settle) {
-        if (!$Weight -or $Pass -ne 'Cadence' -or $Rate -ne 30) { throw 'Use -Weight -Settle at 30 Hz' }
+        if (!$Weight -or $Pass -eq 'Film' -or $Rate -ne 30) { throw 'Use -Weight -Settle at 30 Hz' }
+        $opts=$opts.Replace('-seconds=105','-seconds=155')
         $opts+='-CrashSettle '
     }
     if ($RigidTrim) {
@@ -24,15 +26,28 @@ try {
         $opts+='-RigidTrim '
     }
     if ($Weight) { $opts+='-CrashWeight ' }
+    if ($ListenRoute) {
+        if (!$Weight -or $Settle) { throw 'Use -Weight -ListenRoute alone' }
+        $opts+='-ImpactRoute '
+    }
     if ($Pass -eq 'Sound') {
+        if ($Mix) {
+            . "$PSScriptRoot\StageImpactReview.ps1"
+            $opts+=Get-ImpactReviewOptions $saved.FullName $Bank $Mix
+            # Enable the interactive profile loader on the baseline executable too.
+            # CountyTest dispatches CrashReview first and returns before LiveTest.
+            $opts+=' -LiveTest'
+            New-Item -ItemType Directory "$saved\County"|Out-Null
+            [IO.File]::Copy("$root\LocalBuilds\FlintCounty\Saved\County\Player.json","$saved\County\Player.json",$false)
+        }
         $id=[IO.File]::ReadAllText("$root\LocalBuilds\FlintCounty\Saved\EngineAudio\AudioV2Session.txt").Trim()
         if ($id -cnotmatch '^[A-Za-z0-9_-]{1,64}$') { throw 'Invalid bank' }
-        $bank="EngineAudio\Review\$id\Bank"
-        $clips=@('EngineAudio\MT07-v1.wav',"$bank\v2.csv","$bank\Lever.wav","$bank\Shift.wav",'MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav')
-        foreach ($line in Get-Content "$root\Saved\$bank\v2.csv") {
+        $engineBank="EngineAudio\Review\$id\Bank"
+        $clips=@('EngineAudio\MT07-v1.wav',"$engineBank\v2.csv","$engineBank\Lever.wav","$engineBank\Shift.wav",'MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav')
+        foreach ($line in Get-Content "$root\Saved\$engineBank\v2.csv") {
             $slot=$line.Split(',')[0]
             if ($slot -notmatch '^([1-9]|1[0-9]|2[0-4])$') {throw 'Invalid slot'}
-            $clips+="$bank\$slot.wav"
+            $clips+="$engineBank\$slot.wav"
         }
         foreach ($clip in $clips) {
             New-Item -ItemType Directory -Path (Split-Path -Parent "$saved\$clip") -Force | Out-Null

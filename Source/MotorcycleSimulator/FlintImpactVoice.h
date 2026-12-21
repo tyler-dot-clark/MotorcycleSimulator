@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CrashCues.h"
+#include "FlintImpactBank.h"
 #include "FlintMix.h"
 #include <cmath>
 
@@ -35,6 +36,10 @@ namespace FlintEnvironment
 		};
 
 		FMode Mass, Cradle, Bracket, Trim, Target, Skin, Panel, Rim;
+		FlintMix::FRecordedHit Recorded;
+#if WITH_DEV_AUTOMATION_TESTS
+		float BikeSample=0, SurfaceSample=0;
+#endif
 		ESurface Surface=ESurface::Barrier;
 		std::uint32_t Seed=0;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -182,7 +187,13 @@ namespace FlintEnvironment
 			}
 			// Fade the very last displaced particles before freeing the voice.
 			const float TailGain=Low<.0015f ? Low/.0015f : 1.f;
-			return (Impacts*Chassis+Bus*Bite*Detail)*TailGain;
+			const float Bike=Impacts*Recorded.Bike.Read();
+			const float Material=Bus*Recorded.Surface.Read();
+#if WITH_DEV_AUTOMATION_TESTS
+			BikeSample=Bike;
+			SurfaceSample=Material;
+#endif
+			return (Impacts*Chassis*Recorded.ShellMix+Bus*Bite*Detail*Recorded.DetailMix)*TailGain+Bike+Material;
 		}
 	};
 }

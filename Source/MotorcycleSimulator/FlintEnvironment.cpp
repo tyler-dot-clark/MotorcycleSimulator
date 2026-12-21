@@ -21,6 +21,48 @@
 #if WITH_DEV_AUTOMATION_TESTS
 bool FCrashSound::Verify()
 {
+	if (!FlintMix::FChirpVoice::Verify()) return false;
+	{
+		using BankType=FlintMix::FImpactBank;
+		BankType TestBank;
+		for (auto& Clip:TestBank.Clips) Clip.assign(24000,.25f);
+		FlintEnvironment::FStrike Check;
+		FCue Bump{0.,.28f,0.f,ESurface::Steel,uint8(EPart::FrontWheel),68.f,1.8f,56.f};
+		constexpr float Dt=1.f/44100.f;
+		Check.Trigger(Bump,Dt,&TestBank);
+		if (Check.Voices[0].Recorded.Bike.Data || Check.Voices[0].Recorded.Surface.Data) return false;
+		const FCue Catch{.2,.755f,.06f,ESurface::Steel,uint8(EPart::FrontWheel),6361.f,24.16f,68850.f};
+		Check.Trigger(Catch,Dt,&TestBank);
+		const auto& Hit=Check.Voices[1].Recorded;
+		if (Hit.Bike.Layer!=BankType::ForkLoad || Hit.Surface.Layer!=BankType::SteelLoad) return false;
+		FlintEnvironment::FMix Renderer(44100,true);
+		Renderer.Bank=&TestBank;
+		FlintEnvironment::FFrame Frame;
+		Frame.Volume=1.f;
+		Frame.Audible=true;
+		float Audio[256];
+		// Let the normal world gain settle before measuring the strike.
+		for (int I=0;I<32;++I) Renderer.Render(Frame,Audio,256);
+		Frame.Hits.Seconds=.2;
+		Frame.Hits.Add(Catch);
+		Renderer.Render(Frame,Audio,256);
+		float Maximum=0.f;
+		for (float X:Audio) Maximum=FMath::Max(Maximum,FMath::Abs(X));
+		if (Maximum<.1f) return false;
+		Frame.Hits={};
+		++Frame.Reset;
+		Renderer.Render(Frame,Audio,256);
+		for (float X:Audio) if (X!=0.f) return false;
+		Frame.Chirp={2.f,1.f};
+		Frame.Levels[int32(FlintMix::ELayer::Slip)]=0.f;
+		++Frame.Reset;
+		for (int I=0;I<25;++I)
+		{
+			Renderer.Render(Frame,Audio,256);
+			for (float X:Audio) if (X!=0.f) return false;
+		}
+		UE_LOG(LogTemp,Display,TEXT("ImpactAudio self-check passed bump, fork transfer, reset, tire eligibility and mute at 44100 Hz"));
+	}
 	using FlintMix::ELayer;
 	FCrashSound S;
 	S.SeedPair();
@@ -239,6 +281,12 @@ struct FFlintEnvironmentFeed
 		for (;I!=End;++I)
 		{
 			const auto& A=Audit.Rows[I%Audit.Capacity];
+			if (A.Delay<=-10)
+			{
+				UE_LOG(LogTemp,Display,TEXT("ImpactLayer reset=%u id=%u sample=%llu time=%.6f code=%d peak=%.8f value=%.6f step=%.6f"),
+					A.Reset,A.Serial,static_cast<unsigned long long>(A.Sample),A.Time,-A.Delay,A.Peak,A.Impacts,A.Grass);
+				continue;
+			}
 			UE_LOG(LogTemp,Display,TEXT("CrashMixAudit reset=%u serial=%u sample=%llu time=%.6f gain=%.4f impact=%.3f grass=%.3f gravel=%.3f bodyPeak=%.7f delay=%d"),
 				A.Reset,A.Serial,static_cast<unsigned long long>(A.Sample),A.Time,A.Gain,A.Impacts,A.Grass,A.Gravel,A.Peak,A.Delay);
 		}
@@ -254,6 +302,7 @@ struct FFlintEnvironmentFeed
 	std::atomic<int32> Middle{2};
 	std::atomic<bool> Active{false};
 	TArray<int16> River;
+	TUniquePtr<const FlintMix::FImpactBank> Bank;
 	void Send(const FlintEnvironment::FFrame& Target)
 	{
 		Slots[Writer]=Target;
@@ -282,9 +331,53 @@ namespace FlintEnvironment
 
 	// Optional private field recording. File I/O runs once, off both game
 	// and audio threads. Otherwise synthesize the wash from two noise bands.
-	static FBus Load(const FString& File)
+	// Private audition accepts only the canonical 48 kHz mono PCM16
+	// layout. Bound allocations before reading. A bad file fails alone.
+	static const TCHAR* Decode(const FString& Path,std::vector<float>& Clip)
+	{
+		const int64 Size=IFileManager::Get().FileSize(*Path);
+		if (Size<0) return TEXT("missing");
+		if (Size<44+9600 || Size>44+96000 || Size%2) return TEXT("length");
+		TArray<uint8> Raw;
+		if (!FFileHelper::LoadFileToArray(Raw,*Path) || Raw.Num()!=Size) return TEXT("read");
+		const uint8* P=Raw.GetData();
+		const auto U32=[P](int32 Offset) { uint32 V; FMemory::Memcpy(&V,P+Offset,4); return V; };
+		const uint32 Bytes=uint32(Size)-44;
+		if (FMemory::Memcmp(P,"RIFF",4) || U32(4)!=Bytes+36 || FMemory::Memcmp(P+8,"WAVEfmt ",8) ||
+			U32(16)!=16 || U32(20)!=0x00010001 || U32(24)!=48000 || U32(28)!=96000 ||
+			U32(32)!=0x00100002 || FMemory::Memcmp(P+36,"data",4) || U32(40)!=Bytes) return TEXT("format");
+		Clip.resize(Bytes/2);
+		float Peak=0;
+		for (uint32 I=0;I<Bytes/2;++I)
+		{
+			int16 Value;
+			FMemory::Memcpy(&Value,P+44+I*2,2);
+			Clip[I]=float(Value)/32768.f;
+			Peak=FMath::Max(Peak,FMath::Abs(Clip[I]));
+		}
+		if (Peak<.001f) { Clip.clear(); return TEXT("silent"); }
+		return TEXT("none");
+	}
+	static FBus Load(const FString& File,const FString& Directory,bool Body,bool Tire)
 	{
 		FBus Result=MakeShared<FFlintEnvironmentFeed,ESPMode::ThreadSafe>();
+		if (!Directory.IsEmpty())
+		{
+			auto Bank=MakeUnique<FlintMix::FImpactBank>();
+			Bank->Body=Body;
+			Bank->Tire=Tire;
+			const TCHAR* Names[]={TEXT("Chassis"),TEXT("ForkLoad"),TEXT("SteelLoad"),
+				TEXT("Trunk"),TEXT("Soil"),TEXT("RubberChirp")};
+			static_assert(UE_ARRAY_COUNT(Names)==FlintMix::FImpactBank::Count);
+			for (int32 I=0;I<FlintMix::FImpactBank::Count;++I)
+			{
+				const FString Path=Directory/(FString(Names[I])+TEXT(".wav"));
+				const TCHAR* Status=Decode(Path,Bank->Clips[I]);
+				UE_LOG(LogTemp,Display,TEXT("ImpactAudio layer=%d name=%s frames=%d enabled=%d fallback=%s"),
+					I,Names[I],int32(Bank->Clips[I].size()),int32(I==FlintMix::FImpactBank::RubberChirp ? Tire : Body),Status);
+			}
+			Result->Bank=MoveTemp(Bank);
+		}
 		constexpr int32 Bytes=183*4800*4;
 		TArray<uint8> Data;
 		if (IFileManager::Get().FileSize(*File)!=Bytes+44 ||
@@ -308,6 +401,7 @@ namespace FlintEnvironment
 	public:
 		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false), Preview(Rate)
 		{
+			Mix.Bank=Bus->Bank.Get();
 #if WITH_DEV_AUTOMATION_TESTS
 			if (FParse::Param(FCommandLine::Get(),TEXT("CrashMix")) || FParse::Param(FCommandLine::Get(),TEXT("SoundSlide")))
 				Mix.Audit=&Bus->Audit;
@@ -405,7 +499,11 @@ struct FFlintEnvironmentSession
 	FFlintEnvironmentSession()
 	{
 		const FString File=FPaths::ProjectSavedDir()/TEXT("FlintEnvironment/River.wav");
-		Pending=Async(EAsyncExecution::ThreadPool,[File]{return FlintEnvironment::Load(File);});
+		const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("ImpactAudition"));
+		const FString Directory=Enabled ? FPaths::ProjectSavedDir()/TEXT("ImpactAudio") : FString();
+		const bool Body=!FParse::Param(FCommandLine::Get(),TEXT("NoRecordedBody"));
+		const bool Tire=!FParse::Param(FCommandLine::Get(),TEXT("NoRubberChirp"));
+		Pending=Async(EAsyncExecution::ThreadPool,[File,Directory,Body,Tire]{return FlintEnvironment::Load(File,Directory,Body,Tire);});
 	}
 	~FFlintEnvironmentSession()
 	{
@@ -455,6 +553,11 @@ struct FFlintEnvironmentSession
 			const auto& S=Ride.Balance();
 			T.Tire[0]=FlintEnvironment::Contact(Wheels.Front,WheelDynamics::FrontRadiusM,Speed,S.FrontSlipRad);
 			T.Tire[1]=FlintEnvironment::Contact(Wheels.Rear,MT07::RadiusM,Speed,S.RearSlipRad);
+			if (Bus->Bank && Bus->Bank->Tire && !Ride.IsCrashed())
+			{
+				T.Chirp.Observe(Wheels.Front,WheelDynamics::FrontRadiusM,Speed,S.FrontSlipRad);
+				T.Chirp.Observe(Wheels.Rear,MT07::RadiusM,Speed,S.RearSlipRad);
+			}
 		}
 		Bus->Send(T);
 	}

@@ -327,6 +327,36 @@ struct FFlintSoundReview
 					TEXT("Soil solo"),TEXT("Turf fully muted")};
 				Mark(Labels[Phase-7],.86);
 			}
+			else if (Phase>=12 && Phase<=16 && FParse::Param(FCommandLine::Get(),TEXT("ImpactAudit")))
+			{
+				// Same event, pose and gains across the material controls.
+				// The last two controls isolate the load path through rubber.
+				using FlintContact::ESurface;
+				using FlintMix::ELayer;
+				const ESurface Kind=Phase==13 ? ESurface::Wood : Phase==14 ? ESurface::Turf : ESurface::Steel;
+				E.Settings.EnvironmentMix.fill(0.f);
+				E.Settings.EnvironmentMix[int32(ELayer::Grass)]=E.Settings.EnvironmentMix[int32(ELayer::Impacts)]=1.f;
+				R.CrashSound.Reset();
+				if (Phase>=15) R.CrashSound.ReviewWheel(Phase==16);
+				else
+				{
+					FCrashBody::FEvent Hit;
+					Hit.bStrike=true;
+					Hit.bGrass=Kind==ESurface::Turf;
+					Hit.bObstacle=!Hit.bGrass;
+					Hit.Material=Kind;
+					Hit.Part=FCrashBody::EPart::Frame;
+					Hit.NormalNs=2300.;
+					Hit.NormalMps=16.;
+					Hit.WorkJ=-17600.;
+					Hit.SlipMps=5.;
+					R.CrashSound.ReviewStrike(Hit);
+				}
+				CheckFrom=N;
+				Listen=EListen::Audible;
+				const TCHAR* Labels[]={TEXT("Frame steel"),TEXT("Frame wood"),TEXT("Frame soil"),TEXT("Bump"),TEXT("Post")};
+				Mark(Labels[Phase-12],1.15);
+			}
 			else return Finish(World);
 			return;
 		}

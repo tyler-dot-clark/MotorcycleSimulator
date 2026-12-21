@@ -1,16 +1,18 @@
 // Development replay inside FCrashReview. One Advance per rendered frame,
 // with recorded post-solver samples on the actual 120 Hz clock.
 enum EScene { ShoreRide, BankRide, RailRide, ReturnRide, BridgeRide, TipRide,
-	Inverted, Glance, Wall, EarlyReset, AirKill, GravelRide, TurfRide, Bend, Downhill, Bush, BendSide, BushSide, Driveway, BrushRail, TreeStrike, SteelStrike, SceneCount };
+	Inverted, Glance, Wall, EarlyReset, AirKill, GravelRide, TurfRide, Bend, Downhill, Bush, BendSide, BushSide, Driveway, BrushRail, TreeStrike, SteelStrike, Scrub, WheelPair, SceneCount };
 struct FShot { const TCHAR* Name; int32 Seconds; };
 static constexpr FShot Shots[]={
 	{TEXT("Shore"),5},{TEXT("Bank"),5},{TEXT("Rail"),4},{TEXT("Return"),3},{TEXT("Bridge"),4},
 	{TEXT("Tip"),3},{TEXT("Inverted"),3},{TEXT("Glance"),3},{TEXT("Wall"),5},
 	{TEXT("Recovery"),3},{TEXT("AirKill"),3},{TEXT("Gravel"),3},{TEXT("Turf"),3},
 	{TEXT("Overlook"),5},{TEXT("Slope"),7},{TEXT("Bluff"),5},{TEXT("OverlookFixed"),4},{TEXT("BluffFixed"),4},
-	{TEXT("Driveway"),3},{TEXT("Brush"),3},{TEXT("Trunk"),3},{TEXT("Steel"),3}};
+	{TEXT("Driveway"),3},{TEXT("Brush"),3},{TEXT("Trunk"),3},{TEXT("Steel"),3},{TEXT("Scrub"),5},{TEXT("WheelPair"),5}};
 #include "CrashWeight.inl"
-int32 Hz=30,Scene=0,Index=0,Steps=0,First=0,Limit=SceneCount;
+int32 Hz=30,Scene=0,Index=0,Steps=0,First=0,Limit=Scrub;
+const bool ListenRoute=Weight && FParse::Param(FCommandLine::Get(),TEXT("ImpactRoute"));
+bool SawSkid=false;
 double LastTime=0.;
 TArray<double> Intervals;
 TUniquePtr<FRiderSoundtrack> Mix;
@@ -23,6 +25,7 @@ void SeedShot(AMotorcyclePawn& B)
 	double Yaw=-90.,Speed=0.,Roll=0.,Rate=0.,Vertical=0.;
 	switch (Scene)
 	{
+	case WheelPair: case Scrub: Speed=21.; break;
 	case ShoreRide: P=FVector(50.,60.,.143584); Yaw=180.; Speed=14.; break;
 	case BankRide: P=FVector(1455.,-1675.,117.623467); Yaw=FVector(-.584402,-4.965730,0.).Rotation().Yaw; Speed=13.; Roll=.1; Rate=.5; break;
 	case RailRide: case Glance: case BrushRail: P=FVector(-32.,3.35,.96); Yaw=Scene!=RailRide ? 5. : 37.; Speed=14.; break;
@@ -68,6 +71,14 @@ void SeedShot(AMotorcyclePawn& B)
 			int32(Ignition.Stop),Ignition.OverturnSeconds,Ride.Shaft().IntakeDistress,C.SplashCount,Ride.CrashSound.Evidence,
 			Ride.CrashSound.Hits.Total,C.FrontSpin,C.RearSpin);
 		if (Weight) WeightStep(Ride);
+		if (Scene==Scrub)
+		{
+			const auto& Rear=Ride.Wheels().Rear;
+			const bool Locked=Rear.bContact && Rear.LoadN>120. && Rear.Surface==EWheelSurface::Asphalt && Rear.bLocked;
+			SawSkid|=Locked;
+			if (Steps%12==0) UE_LOG(LogTemp,Display,TEXT("ImpactScrub tick=%d speed=%.2f rearN=%.1f slip=%.3f patch=%.3f lock=%d"),
+				Steps,Ride.Speed,Rear.LoadN,Rear.Slip,Rear.PatchSlip,int32(Locked));
+		}
 		bValid &= !A.ContainsNaN() && !Q.ContainsNaN() && C.Stop!=FCrashBody::EStop::Invalid;
 		if (C.bCrashed) bValid &= Ignition.bCommitted && !Ride.Commands.Throttle && !Ride.Shaft().DriveNm && !Ride.Shaft().ClutchNm;
 		if (Scene==EarlyReset && Steps>24) bValid &= !Ride.Shaft().bRunning && !Ride.Shaft().CrankSteps && !Ride.CrashSound.Hits.Total;
@@ -90,7 +101,7 @@ void FrameTick(UWorld& World)
 		FParse::Value(FCommandLine::Get(),TEXT("CrashHz="),Hz);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashFirst="),First);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashEnd="),Limit);
-		if (Weight) { First=Bend; Limit=FollowToRest ? BendSide : SceneCount; }
+		if (Weight) { First=Bend; Limit=FollowToRest ? BendSide : ListenRoute ? SceneCount : Scrub; }
 		if ((Hz!=30 && Hz!=60 && Hz!=120) || Limit>SceneCount || First<0 || First>=Limit)
 		{ bComplete=true; FPlatformMisc::RequestExit(false); return; }
 		Scene=First;
@@ -131,6 +142,13 @@ void FrameTick(UWorld& World)
 		U.bValid=U.bSteeringValid=true;
 		if (Scene==AirKill && Index==Hz) R.Manual.Kill();
 		if (Scene==TipRide || Scene==EarlyReset) U.Throttle=1.f;
+		if (Scene==Scrub && Steps>=120 && Steps<204)
+		{
+			U.FrontBrake=.55f;
+			U.RearBrake=1.f;
+		}
+		// Audio controls only. Neither diagnostic load is sent to the solver.
+		if (Scene==WheelPair && (Steps==120 || Steps==360)) R.CrashSound.ReviewWheel(Steps==360);
 		Cm=R.Advance(Dt,U,nullptr);
 	}
 	B->UpdateView(Dt,Cm);
@@ -151,7 +169,7 @@ void FrameTick(UWorld& World)
 	}
 	bValid &= !B->Helmet->GetComponentTransform().ContainsNaN();
 	if (Film) FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Crash-%s-%04d"),Shot.Name,Index),false,false);
-	const int32 Duration=FollowToRest ? 30 : Shot.Seconds;
+	const int32 Duration=FollowToRest ? 30 : ListenRoute && Scene==Bend ? 24 : Shot.Seconds;
 	if (++Index==Duration*Hz)
 	{
 		bValid &= Steps==(Duration*2-1)*60;
@@ -166,9 +184,12 @@ void FrameTick(UWorld& World)
 		if (Scene==Glance || Scene==ReturnRide) bValid &= !R.IsCrashed() && R.Shaft().bRunning;
 		if (Scene==Glance) bValid &= R.CrashSound.Evidence>0;
 		if (Scene==ReturnRide) bValid &= !R.CrashSound.Hits.Total && !R.bDynamic;
+		if (Scene==WheelPair) bValid &= R.CrashSound.Hits.Total==2 && !R.IsFallen();
+		if (Scene==Scrub) bValid &= SawSkid && !R.IsFallen() && !R.Wheels().Rear.bLocked &&
+			R.Wheels().Rear.bContact && FMath::Abs(R.Wheels().Rear.Slip)<.1 && !R.CrashSound.Hits.Total;
 		UE_LOG(LogTemp,Display,TEXT("CrashShot %s steps=%d hits=%u crash=%d stop=%d rpm=%.1f ok=%d"),Shot.Name,Steps,
 			R.Crash.EventCount,int32(R.IsCrashed()),int32(R.Crash.Stop),R.Shaft().Rpm,int32(bValid));
 		Index=0;
-		++Scene;
+		Scene=ListenRoute && Scene==Bend ? Scrub : Scene+1;
 	}
 }

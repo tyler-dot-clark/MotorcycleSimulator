@@ -1,5 +1,6 @@
 # Private, isolated game submix. No microphone or system capture.
-param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT)
+param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT,
+    [string]$Bank,[ValidateSet('Body','Tire','All','MissingSteel','Missing')][string]$Impact)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
@@ -20,12 +21,12 @@ try {
     if ($Pass -ne 'Fallback') {
         $id=[IO.File]::ReadAllText("$root\LocalBuilds\FlintCounty\Saved\EngineAudio\AudioV2Session.txt").Trim()
         if ($id -cnotmatch '^[A-Za-z0-9_-]{1,64}$') {throw 'Invalid bank'}
-        $bank="EngineAudio\Review\$id\Bank"
-        $clips=@('EngineAudio\MT07-v1.wav',"$bank\v2.csv","$bank\Lever.wav","$bank\Shift.wav")
-        foreach ($row in Get-Content "$root\Saved\$bank\v2.csv") {
+        $engineBank="EngineAudio\Review\$id\Bank"
+        $clips=@('EngineAudio\MT07-v1.wav',"$engineBank\v2.csv","$engineBank\Lever.wav","$engineBank\Shift.wav")
+        foreach ($row in Get-Content "$root\Saved\$engineBank\v2.csv") {
             $slot=$row.Split(',')[0]
             if ($slot -notmatch '^([1-9]|1[0-9]|2[0-4])$') {throw 'Unexpected slot'}
-            $clips+="$bank\$slot.wav"
+            $clips+="$engineBank\$slot.wav"
         }
         if ($Pass -ne 'Before') { $clips+='MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav' }
         foreach ($clip in $clips) {
@@ -33,6 +34,10 @@ try {
             [IO.File]::Copy("$root\Saved\$clip","$save\$clip",$false)
         }
         $options+=" -MT07AudioV2 -MT07Session=$id"
+    }
+    if ($Impact) {
+        . "$PSScriptRoot\StageImpactReview.ps1"
+        $options+=Get-ImpactReviewOptions $save $Bank $Impact
     }
     if ($Pass -eq 'Before') { $options+=' -SoundBefore -NoMenuMusic' }
     if ($Pass -eq 'Max') { $options+=' -SoundMax' }

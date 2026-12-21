@@ -142,6 +142,23 @@ struct FCrashSound
 	}
 #if WITH_DEV_AUTOMATION_TESTS
 	static bool Verify();
+	void ReviewStrike(const FCrashBody::FEvent& E)
+	{
+		Contact(E);
+		FinishSolids();
+	}
+	void ReviewWheel(bool Severe)
+	{
+		FCrashBody::FEvent Hit;
+		Hit.bStrike=Hit.bObstacle=true;
+		Hit.Part=EPart::FrontWheel;
+		Hit.Material=ESurface::Steel;
+		Hit.NormalNs=Severe ? 6361. : 68.;
+		Hit.NormalMps=Severe ? 24.16 : 1.8;
+		Hit.WorkJ=Severe ? -68850. : -56.;
+		Hit.SlipMps=Severe ? 5. : 0.;
+		ReviewStrike(Hit);
+	}
 	void SeedPair()
 	{
 		Glance(.45,8.);
