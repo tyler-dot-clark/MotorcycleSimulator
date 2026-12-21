@@ -14,6 +14,7 @@ int32 Hz=30,Scene=0,Index=0,Steps=0,First=0,Limit=SceneCount;
 double LastTime=0.;
 TArray<double> Intervals;
 TUniquePtr<FRiderSoundtrack> Mix;
+const bool FollowToRest=Weight && FParse::Param(FCommandLine::Get(),TEXT("CrashSettle"));
 const bool Film=FParse::Param(FCommandLine::Get(),TEXT("CrashFilm"));
 void SeedShot(AMotorcyclePawn& B)
 {
@@ -89,7 +90,7 @@ void FrameTick(UWorld& World)
 		FParse::Value(FCommandLine::Get(),TEXT("CrashHz="),Hz);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashFirst="),First);
 		FParse::Value(FCommandLine::Get(),TEXT("CrashEnd="),Limit);
-		if (Weight) { First=Bend; Limit=SceneCount; }
+		if (Weight) { First=Bend; Limit=FollowToRest ? BendSide : SceneCount; }
 		if ((Hz!=30 && Hz!=60 && Hz!=120) || Limit>SceneCount || First<0 || First>=Limit)
 		{ bComplete=true; FPlatformMisc::RequestExit(false); return; }
 		Scene=First;
@@ -150,9 +151,13 @@ void FrameTick(UWorld& World)
 	}
 	bValid &= !B->Helmet->GetComponentTransform().ContainsNaN();
 	if (Film) FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Crash-%s-%04d"),Shot.Name,Index),false,false);
-	if (++Index==Shot.Seconds*Hz)
+	const int32 Duration=FollowToRest ? 30 : Shot.Seconds;
+	if (++Index==Duration*Hz)
 	{
-		bValid &= Steps==(Shot.Seconds*2-1)*60;
+		bValid &= Steps==(Duration*2-1)*60;
+		if (FollowToRest)
+			UE_LOG(LogTemp,Display,TEXT("Settle %s sleeping=%d speed=%.4f caps=%d"),
+				Shot.Name,int32(R.Crash.bSleeping),R.Crash.Velocity.Size(),R.Crash.Exhausted);
 		const auto Cause=R.Manual.CrashEngine.Stop;
 		if (Scene==TipRide || Scene==Inverted || Scene==TurfRide || Scene==GravelRide) bValid &= Cause==FCrashEngine::EStop::Turnover;
 		if (Scene==AirKill) bValid &= Cause==FCrashEngine::EStop::Manual;

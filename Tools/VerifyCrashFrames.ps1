@@ -1,7 +1,7 @@
 # Isolated crash observations. The audible replay is clocked by the game submix.
 param([ValidateSet('Film','Sound','Cadence')][string]$Pass='Cadence',
     [ValidateSet(30,60,120)][int]$Rate=30,[int]$First=0,[int]$End=13,
-    [switch]$Weight,[switch]$RigidTrim,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
+    [switch]$Weight,[switch]$RigidTrim,[switch]$Settle,[string]$Windows,[string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
@@ -15,6 +15,10 @@ try {
     $log="$dir\Review.log"
     $opts="/Game/Maps/FlintBend -County -CountyShowcase -ManualRide -WheelRide -BalanceRide -CountyTest -SkipTitle -CrashReview -CrashFrames -CrashHz=$Rate -CrashFirst=$First -CrashEnd=$End -FPS=$Rate -seconds=105 -unattended -nop4 -NoLiveCoding -nosplash -windowed -dx12 -noraytracing -RenderOffscreen "
     $opts+='-UserDir="'+$dir+'" -abslog="'+$log+'" -ExecCmds="t.MaxFPS 0,r.VSync 0,au.DisableAppVolume 1" '
+    if ($Settle) {
+        if (!$Weight -or $Pass -ne 'Cadence' -or $Rate -ne 30) { throw 'Use -Weight -Settle at 30 Hz' }
+        $opts+='-CrashSettle '
+    }
     if ($RigidTrim) {
         if (!$Weight -or $Pass -ne 'Sound') { throw 'RigidTrim is only for replaying the reference film soundtrack' }
         $opts+='-RigidTrim '
@@ -50,7 +54,7 @@ try {
     }
     $run=Start-Process -FilePath $exe -WorkingDirectory $cwd -ArgumentList $opts -Wait -PassThru -WindowStyle Hidden
     $lines=Get-Content $log
-    $lines -match 'Display: (CrashShot|CrashFrames|RiderSoundtrack Hz|EngineVoice V2 recorded)|: Error:'
+    $lines -match 'Display: (Settle|CrashShot|CrashFrames|RiderSoundtrack Hz|EngineVoice V2 recorded)|: Error:'
     if ($run.ExitCode -or !($lines -match 'CrashFrames PASSED') -or ($lines -match ': Error:|Fatal error:|Ensure condition failed')) {throw "Review failed. See $log"}
     if ($Pass -eq 'Sound' -and (!($lines -match 'EngineVoice V2 recorded layer active') -or !($lines -match 'RiderSoundtrack Hz='))) {throw 'Missing local soundtrack'}
     if ($Pass -eq 'Film' -and !(Get-ChildItem "$saved\Screenshots" -Recurse -Filter 'Crash-*.png')) { throw 'No captures' }
