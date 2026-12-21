@@ -244,7 +244,7 @@ namespace FlintEnvironment
 		using ESurface=FlintContact::ESurface;
 		FImpactVoice Voices[12]{};
 		bool Settled=false;
-		double LastHard=-1.;
+		double LastHard=-1., LastLoad=-1.;
 		int Active=0, Elapsed=0;
 		double Previous=-1.;
 		FRandom Chips{0xff36c12u};
@@ -274,7 +274,19 @@ namespace FlintEnvironment
 			Previous=Cue.Seconds;
 			Elapsed=-Wait;
 			Scatter=1664525u*Scatter+1013904223u;
-			Voices[Slot].Start(Cue,Dt,Wait,Scatter);
+			// Group repeated loading by audio energy only. Keep every solver
+			// timestamp, but don't re-strike the bike on each small rebound.
+			auto Sound=Cue;
+			if (Cue.ImpulseNs>0.f && Cue.Surface!=ESurface::Brush && Cue.Surface!=ESurface::Water)
+			{
+				if (LastLoad>=0. && Cue.Seconds-LastLoad<.85 && Cue.LossJ<3800.f)
+				{
+					const float Rise=FlintMix::FRecordedHit::Ramp(650.f,3800.f,Cue.LossJ);
+					Sound.Strength*=.025f+.975f*Rise;
+				}
+				LastLoad=Cue.Seconds;
+			}
+			Voices[Slot].Start(Sound,Dt,Wait,Scatter);
 			if (Bank && Bank->Body)
 			{
 				if (Cue.LossJ>=1500.f) LastHard=Cue.Seconds;
@@ -282,7 +294,7 @@ namespace FlintEnvironment
 					Cue.LossJ>40.f && Cue.LossJ<200.f && Cue.ClosingMps<1.35f && Cue.Slip<.08f &&
 					Cue.Part==std::uint8_t(FlintContact::EPart::Frame);
 				auto& Hit=Voices[Slot].Recorded;
-				Hit.Start(*Bank,Cue,Dt,Scatter,Primary,Closing);
+				if (Closing || Sound.Strength>=.04f) Hit.Start(*Bank,Sound,Dt,Scatter,Primary,Closing);
 				if (Closing && Hit.Bike.Data) Settled=true;
 			}
 			return Slot;

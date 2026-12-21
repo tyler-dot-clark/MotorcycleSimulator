@@ -1,6 +1,6 @@
 # Known issues and verification gaps
 
-- **Impact sound** · The [audition](IMPACT_AUDITION.md) uses one edited source per layer. Repeated strikes may share a recognizable timbre. Brief slip may fall between published snapshots. Real speaker playback, subjective impact weight and blind recognition remain open.
+- **Impact sound** · The director still heard metallic patter in the first [audition](IMPACT_AUDITION.md). The follow-up removes synthetic hardware ringing and reduces small repeat attacks. Verify by ear that soft landings still carry enough weight. Each layer has only one recorded take.
 
 - **Sprint 23 crash weight** · [Recreations](CRASH_WEIGHT.md) use inferred poses. The exposed steel post boxes can snag a tire. Stalk and grip budgets, vegetation envelopes and sound are provisional. The visible bike remains intact after a probe yields. Intervening trunks and leaves can still obscure the camera. Check long rides through dense groves for virtual shadow map queue warnings. Late tumbles differed by up to 0.68 m between Editor and standalone in these short comparisons.
 

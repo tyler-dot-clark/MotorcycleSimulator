@@ -11,7 +11,9 @@ This is a presentation model for contact, independent of the engine voice, rider
 
 ## Sound design and controls
 
-Use square-root saturation on normal impulse (240 N·s knee), net dissipated work (1,100 J) and closing speed (8 m/s), weighted 44/31/25%. Cap the work term at normal impulse times closing speed to keep sliding energy out of the attack. Scale by struck part and fade tiny impulses between 3 and 32 N·s. Slip controls fracture detail and loaded drag. Each contact drives short, detuned damped modes for chassis, bracket, hardware and the target, plus filtered abrasion and irregular debris. Brush has a softer attack and its own envelope. See CrashSound.h, FlintImpactVoice.h and FlintEnvironmentDSP.h.
+Use square-root saturation on normal impulse (240 N·s knee), net dissipated work (1,100 J) and closing speed (8 m/s), weighted 44/31/25%. Cap the work term at normal impulse times closing speed to keep sliding energy out of the attack. Scale by struck part and fade tiny impulses between 3 and 32 N·s. Slip controls fracture detail and loaded drag. The dry response combines a short, low, damped thump with a filtered noise burst. No synthetic rim, panel or repeated debris ticks. Brush and water keep their own envelopes. See CrashSound.h, FlintImpactVoice.h and FlintEnvironmentDSP.h.
+
+To keep a sliding bike from sounding like a stream of individual hits, the audio renderer groups positive-impulse dry loads less than 0.85 s apart. The first retains its isolated weight. Within that group, multiply the next attack by 0.025 through 650 J loss and smoothly restore full strength at 3,800 J. Each load extends the group. This is a listening heuristic. The measured cue stream and continuous surface drag remain unchanged.
 
 | Pause audio channel | Response |
 | --- | --- |

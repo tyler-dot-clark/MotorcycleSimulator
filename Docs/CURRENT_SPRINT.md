@@ -2,7 +2,7 @@
 
 ### Crash weight and impact sound · listening follow-up
 
-The [private impact audition](IMPACT_AUDITION.md) revisits the hollow crash tone reported after the [crash weight review](CRASH_WEIGHT.md). Compare the original ride, contact layers alone and the added tire cue at equal gain. The director's listening decision remains open. Keep this pass local.
+The [private impact audition](IMPACT_AUDITION.md) improved primary hits. The director still heard repeated tinny taps during tumbles. Evaluate the new damping on Overlook and the downhill slide, then check a light tip and a second heavy catch. Keep local pending listening approval.
 
 ### R03b · approved for public source release
 

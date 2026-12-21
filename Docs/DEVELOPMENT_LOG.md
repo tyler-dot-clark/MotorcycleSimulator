@@ -1,5 +1,13 @@
 # Development log
 
+## Sprint 23 · Rebound sound correction
+
+The director heard rain-like metallic taps throughout the first impact audition. Removed the synthetic bracket, trim, panel, rim and surface resonators plus random dry debris impulses in FlintImpactVoice.h. Keep a short low thump, filtered noise, selected recordings and existing loaded drag. FlintEnvironmentDSP.h reduces small repeat attacks only, with full weight above 3.8 kJ. See [crash sound](CRASH_SOUND.md) for the listening thresholds. No changes to the solver, engine, tire chirp or controls.
+
+Tools/PackageDemo.ps1 -Verify produced a fresh Win64 Development standalone. First VerifyRider.ps1 -Crash failed a new exact-strength check. Reproduced an optimized float difference of about 0.00000012 in an isolated renderer probe. Bypassed scaling altogether at full transfer, kept the strict check and verified exact equality. Final Editor and Game builds ran 4 and 3 actions. Cook, inventory, CountyTest and packaged CrashReview passed, including the five-rebound sequence and subsequent hard catch. Nonpreferred MSVC warning remains.
+
+Packaged VerifyCrashFrames -Weight -Pass Sound -Mix All and CompareCrashRuns --weight matched the first audition on all 3,900 steps, loads and cue histories. 159/159 cues rendered with zero soft trims or drops and 0.408949 main peak. In the Slope window 3.73–5.80 s recorded layer starts fell from 12 to 2 and stereo RMS from −41.3 to −58.9 dBFS. Full Slope RMS changed only 0.21 dB. Overlook 2.31–4.95 s had 14 starts before and 2 after. Packaged CaptureFlintSound -Pass Slide -Impact All passed at 48 kHz, peak 0.223705, no clips and 50.062 ms pair separation. Listened to the slide and equal-gain stereo comparisons. Remaining soft scuffs and secondary landings are intentional. Human listening pending. Updated only the private audition shortcut, preserving its profile. No new film or full ride sweep in this audio-only pass.
+
 ## Sprint 23 · Local impact audition
 
 [Design, controls and reproduction](IMPACT_AUDITION.md) · Tested source 8f4a3d3 against the existing 53737c0 checkout. The original private shortcut used the manual County Development package and active recorded V2 engine. Its contact voice was synthesized. No previous impact bank was active. Preserved both old launch files and their hashes. Compared 1,105 private and settings files with their original hashes, zero differences. The normal package contains no loose WAVs. The optional post-package script checked 39 local copies and created a separate direct fullscreen shortcut. No reference movie, reference mix or audio assets entered source control.

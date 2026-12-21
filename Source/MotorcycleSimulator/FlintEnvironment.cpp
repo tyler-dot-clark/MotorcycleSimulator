@@ -35,6 +35,20 @@ bool FCrashSound::Verify()
 		Check.Trigger(Catch,Dt,&TestBank);
 		const auto& Hit=Check.Voices[1].Recorded;
 		if (Hit.Bike.Layer!=BankType::ForkLoad || Hit.Surface.Layer!=BankType::SteelLoad) return false;
+		// Small rebounds stay below the recorded attack threshold, even
+		// after a long chain. A second major catch still breaks through.
+		FCue Tap{.4,.42f,.2f,ESurface::Turf,uint8(EPart::Bar),220.f,2.1f,430.f};
+		for (int I=0;I<5;++I)
+		{
+			Tap.Seconds+=.2;
+			const int Slot=Check.Trigger(Tap,Dt,&TestBank);
+			if (Slot<0 || Check.Voices[Slot].Strength>.012f ||
+				Check.Voices[Slot].Recorded.Bike.Data || Check.Voices[Slot].Recorded.Surface.Data) return false;
+		}
+		auto Landing=Catch;
+		Landing.Seconds=Tap.Seconds+.05;
+		const int Next=Check.Trigger(Landing,Dt,&TestBank);
+		if (Next<0 || Check.Voices[Next].Strength!=Catch.Strength || !Check.Voices[Next].Recorded.Bike.Data) return false;
 		FlintEnvironment::FMix Renderer(44100,true);
 		Renderer.Bank=&TestBank;
 		FlintEnvironment::FFrame Frame;
