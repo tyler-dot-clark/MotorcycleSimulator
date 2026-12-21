@@ -122,7 +122,7 @@ namespace BeamVerification
 		double Bend=0.;
 		int32 Index=0, Stage=0, Frames=0;
 		double Age=0.;
-		FTransform Eye, Body;
+		FTransform Eye, Body, PoseForCapture;
 		float Bias=0.f;
 		bool bDone=false;
 		double PeakLean=0., PeakPitch=0., PeakBar=0., PeakBrake=0.;
@@ -261,7 +261,7 @@ namespace BeamVerification
 					{
 						if (!CountyGraphics::Current().Cycle || !CheckClock()) return Finish(TEXT("clock"));
 						CountyClock::Seek(&World,Site.Hour);
-						if (!Index)
+						if (!Index && !bRoute)
 						{
 							const auto& E=Map.Edges[Edge];
 							// Match the chevron placement rule in CountyRoads, on a rising wooded road.
@@ -288,6 +288,7 @@ namespace BeamVerification
 					if (Site.X) Pose=FTransform(FRotator(0.,Site.Yaw,0.),FVector(100.*Site.X,100.*Site.Y,96.));
 					if (bRoute && FCString::Strcmp(Site.Edge,TEXT("JD"))==0)
 						Pose.SetRotation(FRotator(0.,1.3,0.).Quaternion());
+					PoseForCapture=Pose;
 					Ride.Reset(Pose);
 					Times.Reset();
 					Last=FPlatformTime::Seconds();
@@ -305,6 +306,13 @@ namespace BeamVerification
 					if (bCycle)
 					{
 						const double Now=FPlatformTime::Seconds();
+						// Hold this diagnostic mount on grades after the view settles.
+						// Paired images must use the same station, even with gravity.
+						if (bRoute && Bike->IsActorTickEnabled() && Age>.4)
+						{
+							Bike->SetActorTickEnabled(false);
+							Ride.Park(PoseForCapture);
+						}
 						if (Age>.75) Times.Add(1000.*(Now-Last));
 						Last=Now;
 						if (Age<(bRoute ? 1.25 : 3.75)) return;
@@ -353,6 +361,7 @@ namespace BeamVerification
 				return;
 			}
 
+			if (bRoute) return Finish();
 			// Live keyboard ride in the reduced light. Inspect movement using actual
 			// displayed fork and lamp frames, including pitch under throttle and braking.
 			const auto& Cmd=Ride.GetCommands();
