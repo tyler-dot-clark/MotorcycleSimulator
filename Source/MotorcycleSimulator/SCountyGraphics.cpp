@@ -129,7 +129,10 @@ void SCountyGraphics::Construct(const FArguments& Args)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,14)
 					[
 						SNew(STextBlock).Text_Lambda([this]{
-							const auto Why=CountyGraphics::DisabledReason(CountyGraphics::Fields()[Selected]);
+							const auto& Field=CountyGraphics::Fields()[Selected];
+							if (!BenchmarkDelay && Field.Member==&CountyGraphics::FSettings::Cycle)
+								return FText::FromString(Message.ToString()+TEXT("\n")+Field.Help);
+							const auto Why=CountyGraphics::DisabledReason(Field);
 							return Why.IsEmpty() || BenchmarkDelay ? Message : FText::FromString(Message.ToString()+TEXT("\n")+Why);
 						}).Font(Type(11)).ColorAndOpacity(Gold).WrapTextAt(760)
 					]

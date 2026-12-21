@@ -1,6 +1,7 @@
 #include "PracticeGameMode.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ExperienceLampTest.h"
+#include "AfterDarkSettingsTest.h"
 #include "PolishCockpitTest.h"
 #include "PolishSettingsTest.h"
 #include "ExperienceMenuTest.h"
@@ -14,6 +15,7 @@ namespace ExperienceVerification
 		FExperienceLampTest Lamps;
 		FExperienceMenuTest Menu;
 		FPolishCockpitTest Cockpit;
+		FAfterDarkSettingsTest AfterDark;
 		bool bPassed=true,bDone=false;
 		int32 Phase=0,Checks=0,Shift=0,StartIndex=0;
 		uint64 Steps=0;
@@ -37,6 +39,15 @@ namespace ExperienceVerification
 			auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 			if (bDone || !Bike || !PC->Experience || (Wait-=FMath::Min(Dt,.065f))>0.) return;
 			auto& E=*PC->Experience;
+			if (AfterDark.Enabled())
+			{
+				if (AfterDark.Tick(*PC,*Bike))
+				{
+					Check(AfterDark.bPassed,TEXT("After Dark settings"));
+					Finish();
+				}
+				return;
+			}
 			const auto& Ride=Bike->GetRide();
 			const auto& S=Ride.Shaft();
 			const auto& C=Ride.GetCommands();

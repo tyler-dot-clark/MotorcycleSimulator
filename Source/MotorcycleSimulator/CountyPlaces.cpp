@@ -1,4 +1,7 @@
 #include "County.h"
+#include "CountyClock.h"
+#include "Components/PointLightComponent.h"
+#include "GameFramework/Actor.h"
 #include "CountyDestinations.h"
 #include "WorksArt.h"
 #include "WorksMarkings.h"
@@ -224,6 +227,26 @@ namespace CountyPlaces
 		Lot.Box({-7.,35.48,1.18},{9.4,.79,.16},Chalk);
 		Lot.Box({-7.,33.98,3.21},{11.7,.39,1.12},Blue);
 		Lot.Name({-7.,33.74,3.21},.85,TEXT("PADDLES   &   BAIT"),Chalk);
+		if (County::Enhanced() && FApp::CanEverRender())
+		{
+			// Enamel shade and a small pool of tungsten light under the sign.
+			Lot.Box({-7.,33.93,2.61},{.37,.39,.08},Iron);
+			Lot.Box({-7.,33.93,2.53},{.23,.24,.11},Chalk);
+			auto& Owner=Lot.S.Owner();
+			auto* Lamp=NewObject<UPointLightComponent>(&Owner);
+			Lamp->SetupAttachment(Owner.GetRootComponent());
+			Lamp->SetMobility(EComponentMobility::Movable);
+			Lamp->SetRelativeLocation(Lot.At({-7.,33.42,2.44})*100.);
+			Lamp->SetCastShadows(false);
+			Lamp->SetUseInverseSquaredFalloff(false);
+			Lamp->SetLightFalloffExponent(2.5f);
+			Lamp->SetLightColor({1.f,.49f,.18f});
+			Lamp->SetAttenuationRadius(690.f);
+			Lamp->SetMaxDrawDistance(24000.f);
+			Lamp->SetMaxDistanceFadeRange(6500.f);
+			Lamp->RegisterComponent();
+			CountyClock::Porch(*Lamp);
+		}
 		for (double Side : {-1.,1.})
 		{
 			Lot.Box({-7.+Side*5.37,34.,1.24},{.19,.19,3.25},Timber);

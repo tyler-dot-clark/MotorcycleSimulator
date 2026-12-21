@@ -1,5 +1,5 @@
 # Private, isolated game submix. No microphone or system capture.
-param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT,
+param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious','Night','NightMissing')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT,
     [string]$Bank,[ValidateSet('Body','Tire','All','MissingSteel','Missing')][string]$Impact)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -8,6 +8,7 @@ try {
     if (Get-Process -Name MotorcycleSimulator,UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool -ErrorAction SilentlyContinue) {throw 'Close other instances before review.'}
     $wind=$Pass -in 'Wind','WindPrevious'
     $film=$Pass -in 'Film','FilmPrevious'
+    $night=$Pass -in 'Night','NightMissing'
     $review=if ($wind -or $film) { 'RiderExperience2' } else { 'AudioReview' }
     $dir=Join-Path $root "Saved\$review\$(Get-Date -Format yyyyMMdd-HHmmss-fff)-$Pass"
     $save=Join-Path $dir 'Saved'
@@ -29,6 +30,12 @@ try {
             $clips+="$engineBank\$slot.wav"
         }
         if ($Pass -ne 'Before') { $clips+='MenuMusic\FlintCounty-Menu.wav','FlintEnvironment\River.wav' }
+        if ($night) {
+            $options=$options.Replace('-seconds=95','-seconds=130')+' -SoundNight -AfterDarkHour=22'
+            $clips+='FlintEnvironment\Night\Crickets.wav','FlintEnvironment\Night\OwlDeep.wav','FlintEnvironment\Night\OwlFarA.wav'
+            if ($Pass -eq 'NightMissing') { $options+=' -SoundNightMissing' }
+            else { $clips+='FlintEnvironment\Night\OwlFarB.wav' }
+        }
         foreach ($clip in $clips) {
             New-Item -ItemType Directory -Path (Split-Path -Parent "$save\$clip") -Force | Out-Null
             [IO.File]::Copy("$root\Saved\$clip","$save\$clip",$false)
@@ -66,12 +73,23 @@ try {
     $passed=if ($film) { 'RiderReview PASSED Hz=30' } else { 'SoundReview PASSED' }
     if ($run.ExitCode -or !($lines -match $passed) -or ($lines -match ': Error:|Fatal error:|Ensure condition failed')) { throw "Failed review. See $log" }
     $markers=if ($Pass -eq 'Fallback') { 'EngineVoice local recording=0','FlintMenuMusic loaded=0','FlintEnvironment active=1 river=0' }
+        # Missing-file isolation ends parked with ignition off. Verify bank
+        # readiness here. Only the complete Night pass includes the 80 mph run.
+        elseif ($Pass -eq 'NightMissing') { 'EngineVoice local recording=1','EngineVoice V2 enabled=1','EngineVoice optional preview=1','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
         elseif ($Pass -eq 'Before') { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active' }
         elseif ($Pass -eq 'Mix') { 'FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1','SoundMix window=34 muted=1' }
         elseif ($Pass -eq 'Slide') { 'FlintEnvironment active=1','SoundSlide pavement=','SoundMix window=5 muted=1' }
         elseif ($film) { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintEnvironment active=1 river=1','RiderSoundtrack Hz=' }
         else { 'EngineVoice local recording=1','EngineVoice V2 recorded layer active','FlintMenuMusic loaded=1','FlintEnvironment active=1 river=1' }
     foreach ($marker in $markers) { if (!($lines -match $marker)) { throw "Missing $marker" } }
+    if ($night) {
+        $lines -match 'FlintNight name=|SoundNight |SoundReview t='
+        foreach ($cue in 'Crickets','OwlDeep','OwlFarA','OwlFarB') {
+            $state=if ($Pass -eq 'NightMissing' -and $cue -eq 'OwlFarB') { 'frames=0 status=missing' } else { 'frames=[1-9][0-9]* status=loaded' }
+            if (!($lines -match "FlintNight name=$cue $state")) { throw "Unexpected $cue state. See $log" }
+        }
+        if (!($lines -match 'SoundNight loops=')) { throw "No night review in this build. See $log" }
+    }
     if ($wind -or $film) {
         $lines -match 'SoundWind|SoundMix window=16|RiderSoundtrack|RiderReview PASSED'
         & $python "$PSScriptRoot\ExportRiderSound.py" "$dir"

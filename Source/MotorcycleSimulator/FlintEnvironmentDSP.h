@@ -2,6 +2,7 @@
 
 #include "FlintMix.h"
 #include "FlintWorldFade.h"
+#include "FlintWildlife.h"
 #include "CrashCues.h"
 #include "FlintImpactVoice.h"
 #include "FlintChirp.h"
@@ -25,6 +26,7 @@ namespace FlintEnvironment
 	struct FFrame
 	{
 		FTread Tire[2];
+		FlintWildlife::FHabitat Habitat;
 		FlintMix::FChirpInput Chirp;
 		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0, GrassDrag=0;
 		float MetalDrag=0, GravelDrag=0, Exposure=1, Turbulence=1;
@@ -422,6 +424,7 @@ namespace FlintEnvironment
 		}
 	public:
 		const FlintMix::FImpactBank* Bank=nullptr;
+		FlintWildlife::FVoices Wildlife;
 #if WITH_DEV_AUTOMATION_TESTS
 		FCueAudit* Audit=nullptr;
 		std::uint32_t ReportedChirps=0;
@@ -487,6 +490,8 @@ namespace FlintEnvironment
 			}
 			G.Hits.Total=T.Hits.Total;
 			G.Audible=Wake;
+			const bool Listen=Wake && T.Volume>0.f && FlintMix::Level(T.Levels,ELayer::Birds)>0.f;
+			Wildlife.Block(T.Habitat,Listen ? .5*Count*Dt : 0.);
 			const bool Recorded=River && RiverFrames>1;
 #if WITH_DEV_AUTOMATION_TESTS
 			float BodyPeak=0, LayerPeak[FlintMix::FImpactBank::Count]={};
@@ -508,6 +513,8 @@ namespace FlintEnvironment
 				for (int N=0;N<static_cast<int>(ELayer::Count);++N)
 					Ease(G.Levels[N],T.Levels[N],180.f*Dt);
 				Ease(G.Forest,T.Forest,5.f*Dt);
+				Ease(G.Habitat.Birds,T.Habitat.Birds,8.f*Dt);
+				Ease(G.Habitat.Insects,T.Habitat.Insects,8.f*Dt);
 				Ease(G.Water,T.Water,7.f*Dt);
 				Ease(G.Air,T.Air,32.f*Dt);
 				Ease(G.Exposure,T.Exposure,24.f*Dt);
@@ -582,14 +589,18 @@ namespace FlintEnvironment
 					}
 				}
 #endif
-				const float Song=Call.Next(Random,Dt)*G.Forest*FlintMix::Level(G.Levels,ELayer::Birds);
+				const float Birds=FlintMix::Level(G.Levels,ELayer::Birds);
+				const float Song=Call.Next(Random,Dt)*G.Forest*Birds*G.Habitat.Birds;
+				float Night[2]={};
+				const float Cover=.3f+.7f*G.Forest+.31f*G.Water;
+				Wildlife.Add(Night,Ratio,G.Habitat.Insects*Cover,Birds*(1.f-.8f*G.Air));
 				if (PreviewBirds && Call.Wait>1.f) Call.Wait=.8f;
 				float Air[2]={};
 				if (!G.PreviousWind) Helmet.Next(G.Air,G.Exposure,G.Turbulence,Dt,Ratio,Air);
 				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded,Air[0]);
 				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded,Air[1]);
-				Out[I]=Left.Process(L+Front+.78f*Rear+Body+Tire+Song*(1.f-Call.Pan))*G.Volume;
-				Out[I+1]=Right.Process(R+.78f*Front+Rear+Body+Tire+Song*(1.f+Call.Pan))*G.Volume;
+				Out[I]=Left.Process(L+Front+.78f*Rear+Body+Tire+Song*(1.f-Call.Pan)+Night[0])*G.Volume;
+				Out[I+1]=Right.Process(R+.78f*Front+Rear+Body+Tire+Song*(1.f+Call.Pan)+Night[1])*G.Volume;
 				// Multiple 200% layers can coincide with a severe impact. Keep
 				// quieter samples exact and preserve the stereo image on peaks.
 				const float Peak=std::fmax(std::abs(Out[I]),std::abs(Out[I+1]));

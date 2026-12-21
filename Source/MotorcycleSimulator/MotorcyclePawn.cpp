@@ -1,4 +1,5 @@
 #include "MotorcyclePawn.h"
+#include "CountyClock.h"
 
 #include "AssistedRide.h"
 #include "BikeVisuals.h"
@@ -154,6 +155,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	}
 #endif
 	const bool bTravel=HasPendingTravel();
+	if (bCounty && Rider && !bTravel) CountyClock::Advance(GetWorld(),DeltaSeconds);
 	if (Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE || bTravel))
 	{
 		bRecover=false;

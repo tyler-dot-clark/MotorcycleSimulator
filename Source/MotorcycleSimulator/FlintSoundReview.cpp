@@ -3,12 +3,14 @@
 #include "AssistedRide.h"
 #include "AudioDevice.h"
 #include "AudioDeviceManager.h"
+#include "CountyClock.h"
 #include "CountyMap.h"
 #include "CountyDestinations.h"
 #include "Engine/World.h"
 #include "FlintEnvironment.h"
 #include "FlintMixMenu.h"
 #include "FlintTap.h"
+#include "FlintWildlife.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
@@ -24,6 +26,8 @@ struct FFlintSoundReview
 	const bool bMixer=FParse::Param(FCommandLine::Get(),TEXT("SoundMix"));
 	const bool bSlide=FParse::Param(FCommandLine::Get(),TEXT("SoundSlide"));
 	const bool bWind=FParse::Param(FCommandLine::Get(),TEXT("SoundWind"));
+	const bool bNight=FParse::Param(FCommandLine::Get(),TEXT("SoundNight"));
+	const bool bMissing=FParse::Param(FCommandLine::Get(),TEXT("SoundNightMissing"));
 	const bool bPrevious=FParse::Param(FCommandLine::Get(),TEXT("PreviousRiderExperience"));
 	double CruiseMps=0.,ReleaseMps=0.;
 	uint32 LastContact=0;
@@ -128,7 +132,7 @@ struct FFlintSoundReview
 	void Tick(UWorld& World)
 	{
 		if (bDone) return;
-		if (FPlatformTime::Seconds()-Start>72.) { Check(false,TEXT("timeout")); return Finish(World); }
+		if (FPlatformTime::Seconds()-Start>(bNight ? 125. : 72.)) { Check(false,TEXT("timeout")); return Finish(World); }
 		auto* PC=Cast<ARiderController>(World.GetFirstPlayerController());
 		auto* Bike=PC ? Cast<AMotorcyclePawn>(PC->GetPawn()) : nullptr;
 		if (!Bike || !PC->Experience || !PC->GetCountyMap()) return;
@@ -139,6 +143,7 @@ struct FFlintSoundReview
 			auto Device=World.GetAudioDevice();
 			if (!Device) return;
 			PC->bReplayPadAxes=true;
+			if (bNight) Tap->Audio.SetNumUninitialized(2*96000*105);
 			if (bMax)
 			{
 				E.Settings.Master=E.Settings.Interface=E.Settings.Environment=E.Settings.Music=E.Settings.Motor=1.f;
@@ -150,7 +155,7 @@ struct FFlintSoundReview
 		const int32 N=Tap->Count.load(std::memory_order_acquire), Hz=Tap->Rate.load();
 		if (!N || !Hz || (!Phase && !E.Ready())) return;
 		const double Time=.5*N/Hz;
-		if (bWind && CruiseMps>0.) HoldSpeed(*Bike);
+		if ((bWind || bNight) && CruiseMps>0.) HoldSpeed(*Bike);
 		if (Phase==29 && R.IsOffRoad()) bLoose=true;
 		if (bSlide && Phase==4)
 		{
@@ -183,6 +188,87 @@ struct FFlintSoundReview
 		};
 		auto Frozen=[&](){Check(R.Clock.Total.Executed==Freeze,TEXT("simulation frozen throughout menu"));};
 		const auto& County=FCounty::Get();
+		if (bNight)
+		{
+			// Record the actual submix, including the water, menu fades and
+			// engine. Only owl scheduling is forced for this isolated review.
+			CheckWindow(N);
+			auto Hear=[&](const TCHAR* Label,double Seconds)
+			{
+				CheckFrom=N+Hz;
+				Listen=EListen::Audible;
+				Mark(Label,Seconds);
+			};
+			switch (Phase)
+			{
+			case 0: Mark(TEXT("Title"),1.); break;
+			case 1:
+			{
+				Press(EKeys::Enter);
+				Check(E.WorldAudible(),TEXT("night ride"));
+				FTransform Bay;
+				int32 Link=INDEX_NONE;
+				if (!ResolveCountyTravel(*Bike,TEXT("canoe-landing"),Bay,Link))
+				{
+					Check(false,TEXT("Canoe Landing bay"));
+					return Finish(World);
+				}
+				R.Park(Bay);
+				CountyClock::Seek(&World,22.);
+				Hear(TEXT("Canoe Landing - engine off"),2.);
+				break;
+			}
+			case 2:
+				Check(!R.Shaft().bRunning && CountyClock::Hour(&World)>=22.,TEXT("engine off at night"));
+				FlintEnvironment::SetReviewCall(FlintWildlife::Deep);
+				Hear(TEXT("OwlDeep"),bMissing ? 4.2 : 9.);
+				break;
+			case 3:
+				FlintEnvironment::SetReviewCall(FlintWildlife::FarA);
+				Hear(TEXT("OwlFarA"),bMissing ? 2.5 : 13.);
+				break;
+			case 4:
+				FlintEnvironment::SetReviewCall(FlintWildlife::FarB);
+				Hear(bMissing ? TEXT("Missing OwlFarB") : TEXT("OwlFarB"),bMissing ? 3.4 : 24.5);
+				break;
+			case 5:
+			{
+				uint32 Wraps=0, Finished=0;
+				FlintEnvironment::ReadNightReview(Wraps,Finished);
+				UE_LOG(LogTemp,Display,TEXT("SoundNight loops=%u completed=%u missing=%d"),Wraps,Finished,int32(bMissing));
+				Check(Finished==(bMissing ? 6u : 14u),TEXT("completed owl phrases"));
+				Check(!R.Shaft().bRunning && (bMissing || Wraps>=2),TEXT("two cricket wraps at rest"));
+				FlintEnvironment::SetReviewCall(0);
+				if (bMissing) return Finish(World);
+				Freeze=R.Clock.Total.Executed;
+				Press(EKeys::Escape);
+				Mark(TEXT("Pause"),1.7);
+				break;
+			}
+			case 6: Frozen(); Press(EKeys::Escape); Hear(TEXT("Resume"),1.5); break;
+			case 7:
+				Freeze=R.Clock.Total.Executed;
+				Press(EKeys::M);
+				Check(PC->IsMapOpen(),TEXT("night map"));
+				Mark(TEXT("Map"),1.7);
+				break;
+			case 8: Frozen(); Press(EKeys::M); Hear(TEXT("Return"),1.5); break;
+			// Include a natural bird interval without forcing its scheduler.
+			case 9: CountyClock::Seek(&World,5.47); Hear(TEXT("Dawn"),28.5); break;
+			case 10: CountyClock::Seek(&World,12.); Hear(TEXT("Midday"),3.2); break;
+			case 11: CountyClock::Seek(&World,20.); Hear(TEXT("Dusk"),3.2); break;
+			case 12:
+				CountyClock::Seek(&World,22.);
+				SeedWind(*Bike,80,5);
+				Hear(TEXT("Night 80 mph"),3.6);
+				break;
+			default:
+				Check(R.Shaft().bRunning && R.GetDisplaySpeedMph()>75 && !R.IsFallen(),TEXT("night cruise"));
+				Bike->RoadTestInput.Reset();
+				return Finish(World);
+			}
+			return;
+		}
 		if (bWind && Phase>=3)
 		{
 			// Each mark is an audio frame index. The WAV exporter skips the

@@ -2,7 +2,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$Windows,
-    [Parameter(Mandatory)][string]$Bank
+    [Parameter(Mandatory)][string]$Bank,
+    [switch]$AfterDark
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -15,6 +16,10 @@ $shell=New-Object -ComObject WScript.Shell
 $original=$shell.CreateShortcut((Resolve-Path -LiteralPath "$root\Flint County.lnk").Path)
 $shortcut=Join-Path $root 'Flint County - Impact Audition.lnk'
 $description='MotorcycleSimulator private impact audition'
+if ($AfterDark) {
+    $shortcut=Join-Path $root 'Flint County - After Dark.lnk'
+    $description='MotorcycleSimulator private After Dark preview'
+}
 if ((Test-Path -LiteralPath $shortcut) -and $shell.CreateShortcut($shortcut).Description -ne $description) {
     throw "Unmanaged shortcut already exists at $shortcut"
 }
@@ -61,12 +66,18 @@ foreach ($relative in $files) { $copies[$relative]="$source\$relative" }
 foreach ($name in 'Chassis','ForkLoad','Trunk','SteelLoad','Soil','RubberChirp') {
     $copies["ImpactAudio\$name.wav"]="$Bank\$name.wav"
 }
+if ($AfterDark) {
+    foreach ($cue in 'Crickets','OwlDeep','OwlFarA','OwlFarB') {
+        $copies["FlintEnvironment\Night\$cue.wav"]="$root\Saved\FlintEnvironment\Night\$cue.wav"
+    }
+}
 foreach ($file in $copies.Values) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
 }
 
 # A repeat gets its own save directory, even if testing the same package again.
-$profile=Join-Path "$root\LocalBuilds\ImpactAudition" (Get-Date -Format yyyyMMdd-HHmmss-fff)
+$group=if ($AfterDark) { 'AfterDark' } else { 'ImpactAudition' }
+$profile=Join-Path "$root\LocalBuilds\$group" (Get-Date -Format yyyyMMdd-HHmmss-fff)
 if (!$PSCmdlet.ShouldProcess($profile, "Stage $($copies.Count) private files and create $shortcut")) { return }
 New-Item -ItemType Directory -Path $profile | Out-Null
 foreach ($relative in $copies.Keys) {

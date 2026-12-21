@@ -5,8 +5,10 @@
 #include "CrashSound.h"
 #include "Async/Async.h"
 #include "Components/AudioComponent.h"
+#include "CountyClock.h"
 #include "CountyDestinations.h"
 #include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
 #include "FlintMixPreview.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -316,6 +318,7 @@ struct FFlintEnvironmentFeed
 	std::atomic<int32> Middle{2};
 	std::atomic<bool> Active{false};
 	TArray<int16> River;
+	FlintWildlife::FBank Wildlife;
 	TUniquePtr<const FlintMix::FImpactBank> Bank;
 	void Send(const FlintEnvironment::FFrame& Target)
 	{
@@ -336,6 +339,18 @@ namespace FlintEnvironment
 
 #if WITH_DEV_AUTOMATION_TESTS
 	static float ReviewTuck=-1.f;
+	static int32 ReviewCall=0;
+	static std::atomic<uint32> ReviewLoops{0}, ReviewFinished{0};
+	void SetReviewCall(int32 Call)
+	{
+		check(IsInGameThread());
+		ReviewCall=Call;
+	}
+	void ReadNightReview(uint32& Wraps,uint32& Finished)
+	{
+		Wraps=ReviewLoops.load(std::memory_order_relaxed);
+		Finished=ReviewFinished.load(std::memory_order_relaxed);
+	}
 	void SetReviewTuck(float Tuck)
 	{
 		check(IsInGameThread());
@@ -372,9 +387,45 @@ namespace FlintEnvironment
 		if (Peak<.001f) { Clip.clear(); return TEXT("silent"); }
 		return TEXT("none");
 	}
+	// Only the prepared, canonical PCM16 assets. Reject bad lengths before
+	// allocating, then verify frame layout independently for each voice.
+	static const TCHAR* ReadWildlife(const FString& Path,int32 Channels,std::vector<int16>& Clip)
+	{
+		const int64 Size=IFileManager::Get().FileSize(*Path);
+		if (Size<0) return TEXT("missing");
+		const int32 Stride=Channels*2;
+		const int32 FramesPerSecond=48000;
+		const int32 ByteRate=Stride*FramesPerSecond;
+		const int32 MinSeconds=Channels==2 ? 15 : 1, MaxSeconds=Channels==2 ? 30 : 6;
+		if (Size<44+MinSeconds*ByteRate || Size>44+MaxSeconds*ByteRate || (Size-44)%Stride) return TEXT("length");
+		TArray<uint8> Data;
+		if (!FFileHelper::LoadFileToArray(Data,*Path) || Data.Num()!=Size) return TEXT("read");
+		const uint8* P=Data.GetData();
+		const auto Word=[P](int32 Offset) { uint32 V; FMemory::Memcpy(&V,P+Offset,4); return V; };
+		const uint32 Bytes=uint32(Size)-44;
+		if (FMemory::Memcmp(P,"RIFF",4) || Word(4)!=Bytes+36 || FMemory::Memcmp(P+8,"WAVEfmt ",8) ||
+			Word(16)!=16 || Word(20)!=uint32((Channels<<16)|1) || Word(24)!=48000 || Word(28)!=uint32(ByteRate) ||
+			Word(32)!=uint32((16<<16)|Stride) || FMemory::Memcmp(P+36,"data",4) || Word(40)!=Bytes) return TEXT("format");
+		Clip.resize(Bytes/2);
+		FMemory::Memcpy(Clip.data(),P+44,Bytes);
+		for (int16 Sample:Clip) if (Sample>32 || Sample< -32) return TEXT("loaded");
+		Clip.clear();
+		return TEXT("silent");
+	}
 	static FBus Load(const FString& File,const FString& Directory,bool Body,bool Tire)
 	{
 		FBus Result=MakeShared<FFlintEnvironmentFeed,ESPMode::ThreadSafe>();
+		Result->Wildlife.Seed=FPlatformTime::Cycles();
+		const FString Night=FPaths::GetPath(File)/TEXT("Night");
+		const TCHAR* NamesNight[]={TEXT("Crickets"),TEXT("OwlDeep"),TEXT("OwlFarA"),TEXT("OwlFarB")};
+		static_assert(UE_ARRAY_COUNT(NamesNight)==FlintWildlife::Count);
+		for (int32 I=0;I<FlintWildlife::Count;++I)
+		{
+			const int32 Channels=I==FlintWildlife::Crickets ? 2 : 1;
+			auto& Clip=Result->Wildlife.Clips[I];
+			const TCHAR* Status=ReadWildlife(Night/(FString(NamesNight[I])+TEXT(".wav")),Channels,Clip);
+			UE_LOG(LogTemp,Display,TEXT("FlintNight name=%s frames=%d status=%s"),NamesNight[I],int32(Clip.size())/Channels,Status);
+		}
 		if (!Directory.IsEmpty())
 		{
 			auto Bank=MakeUnique<FlintMix::FImpactBank>();
@@ -416,6 +467,7 @@ namespace FlintEnvironment
 		FGenerator(FBus InBus,int Rate) : Bus(MoveTemp(InBus)), Mix(Rate,false), Preview(Rate)
 		{
 			Mix.Bank=Bus->Bank.Get();
+			Mix.Wildlife.Bind(Bus->Wildlife);
 #if WITH_DEV_AUTOMATION_TESTS
 			if (FParse::Param(FCommandLine::Get(),TEXT("CrashMix")) || FParse::Param(FCommandLine::Get(),TEXT("SoundSlide")))
 				Mix.Audit=&Bus->Audit;
@@ -426,6 +478,13 @@ namespace FlintEnvironment
 		{
 			const auto& Frame=Bus->Receive();
 			Mix.Render(Frame,Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Frame.Habitat.ReviewCall)
+			{
+				ReviewLoops.store(Mix.Wildlife.Loops,std::memory_order_relaxed);
+				ReviewFinished.store(Mix.Wildlife.Completed,std::memory_order_relaxed);
+			}
+#endif
 			Preview.Add(Frame,Out,Count,Bus->River.GetData(),Bus->River.Num()/2);
 			if (!bActive)
 			{
@@ -509,6 +568,48 @@ struct FFlintEnvironmentSession
 	uint32 Revision=0, SkipHits=0, Generation=0;
 	int32 Restarts=INDEX_NONE;
 	bool bReported=false, bDisabled=false;
+	FVector SurveyAt=FVector::ZeroVector;
+	FlintWildlife::FHabitat Perches;
+	bool bSurveyed=false;
+
+	void PublishWildlife(AMotorcyclePawn& Bike,FlintWildlife::FHabitat& Habitat)
+	{
+		const FVector P=Bike.GetActorLocation()*.01;
+		const double Hour=CountyClock::Hour(Bike.GetWorld());
+		// Cache a ring of wooded, dry sites beside the county roads. Survey
+		// only on approach, never on the audio thread or in the test lot.
+		if (County::Enabled() && (Hour>19. || Hour<6.5) && (!bSurveyed || FVector::DistSquared2D(P,SurveyAt)>400.))
+		{
+			bSurveyed=true;
+			SurveyAt=P;
+			Perches.Sites=0;
+			const auto& Map=FCounty::Get();
+			for (int32 I=0;I<8;++I)
+			{
+				const double Angle=.23+I*UE_DOUBLE_PI/4.;
+				const FVector Direction(FMath::Cos(Angle),FMath::Sin(Angle),0.);
+				for (double Radius : {64.,121.,178.})
+				{
+					FVector Site=P+Direction*Radius;
+					Site.Z=Map.Ground(Site);
+					if (Site.Z<County::WaterZ+.4 || County::ForestCover(Site)<.23 || Map.Clearance(Site)<16.) continue;
+					Perches.Perches[Perches.Sites++]={float(Site.X),float(Site.Y)};
+					break;
+				}
+			}
+		}
+		Habitat=Perches;
+		Habitat.SetHour(Hour);
+		FVector Listener=Bike.GetActorLocation();
+		FRotator Facing=Bike.GetActorRotation();
+		if (const auto* PC=Cast<APlayerController>(Bike.GetController())) PC->GetPlayerViewPoint(Listener,Facing);
+		const FVector Right=Facing.Quaternion().GetRightVector();
+		Habitat.Listener={float(Listener.X*.01),float(Listener.Y*.01)};
+		Habitat.Right={float(Right.X),float(Right.Y)};
+#if WITH_DEV_AUTOMATION_TESTS
+		Habitat.ReviewCall=FlintEnvironment::ReviewCall;
+#endif
+	}
 
 	FFlintEnvironmentSession()
 	{
@@ -526,6 +627,7 @@ struct FFlintEnvironmentSession
 
 	void Publish(AMotorcyclePawn& Bike,const UAssistedRide& Ride,FlintEnvironment::FFrame& T)
 	{
+		PublishWildlife(Bike,T.Habitat);
 		const auto& Contact=Ride.CrashSound;
 		if (Restarts!=Bike.GetResetCount() || Revision!=Contact.Generation)
 		{

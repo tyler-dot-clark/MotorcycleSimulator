@@ -4,6 +4,7 @@
 #include "CountyMap.h"
 #include "CountyDestinations.h"
 #include "CountyGraphics.h"
+#include "CountyClock.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
@@ -108,7 +109,7 @@ void FPlayerExperience::Open(EScreen Next)
 	}
 	if (Previous==EScreen::Title && Next==EScreen::Ride)
 	{
-		CountyGraphics::PreviewLight(OldLight);
+		CountyClock::Title(false);
 		PC->ResetRideButtons();
 		Bike->Park(false);
 		Transition=.38f;
@@ -361,8 +362,7 @@ void FPlayerExperience::Title(AMotorcyclePawn& Bike,float Dt)
 	{
 		bSetup=true;
 		PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
-		OldLight=CountyGraphics::Current().Light;
-		CountyGraphics::PreviewLight(1);
+		CountyClock::Title(true);
 		Bike.Park(true);
 	}
 	Bike.Dolly(Age);

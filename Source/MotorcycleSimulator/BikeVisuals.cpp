@@ -1,4 +1,5 @@
 #include "BikeVisuals.h"
+#include "CountyClock.h"
 #include "County.h"
 #include "CountyGraphics.h"
 #include "WheelDynamics.h"
@@ -66,7 +67,7 @@ namespace BikeArt
 	// A single rear camera serves both cropped mirror panes. The chassis supplies
 	// lean and suspension pitch. This is a convex-mirror approximation with no eye
 	// parallax. Never draw the bike, instruments or mirrors back into this view.
-	USceneCaptureComponent2D* RearCamera(USceneComponent* Chassis)
+	USceneCaptureComponent2D* RearCamera(USceneComponent* Chassis,TObjectPtr<UMaterialInstanceDynamic>& FillMID)
 	{
 		auto* Capture = NewObject<USceneCaptureComponent2D>(Chassis->GetOwner());
 		Capture->SetupAttachment(Chassis);
@@ -89,7 +90,8 @@ namespace BikeArt
 			Capture->bAlwaysPersistRenderingState=true;
 			Capture->PostProcessBlendWeight=1.f;
 			auto& Settings=Capture->PostProcessSettings;
-			Settings.AddBlendable(Fill,1.f);
+			FillMID=UMaterialInstanceDynamic::Create(Fill,Capture);
+			Settings.AddBlendable(FillMID.Get(),1.f);
 			Settings.bOverride_AutoExposureBias=true;
 			Settings.AutoExposureBias=0.f;
 			Settings.bOverride_BloomIntensity=true;
@@ -1221,8 +1223,9 @@ void UBikeVisuals::BeginPlay()
 		{
 			if (auto* Rear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyRear.M_CountyRear")))
 			{
-				RearView=RearCamera(this);
+				RearView=RearCamera(this,RearFill);
 				auto* Reflection=UMaterialInstanceDynamic::Create(Rear,this);
+				RearGlass=Reflection;
 				Reflection->SetTextureParameterValue(TEXT("RearCamera"),RearView->TextureTarget.Get());
 				Parts.RearImage=Reflection;
 			}
@@ -1554,6 +1557,9 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		// One deferred view at most per frame. Refresh immediately after station jumps.
 		if (Now>=NextRearFrame || FVector::DistSquared(P,LastRearLocation)>FMath::Square(1200.))
 		{
+			const float Fill=1.f-.985f*CountyClock::Darkness(GetWorld());
+			RearGlass->SetScalarParameterValue(TEXT("Daylight"),Fill);
+			if (RearFill) RearFill->SetScalarParameterValue(TEXT("Daylight"),Fill);
 			RearView->SetRelativeRotation(FRotator(-3.,180.+BarDegrees*1.5,0.));
 			RearView->CaptureSceneDeferred();
 			NextRearFrame=Now+CountyGraphics::MirrorInterval();
@@ -1570,14 +1576,7 @@ void UBikeVisuals::UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear)
 	// Trip counts actual distance, excluding wheelspin, resets and station jumps.
 	const int32 Trip = int32(TripCm / 16093.44) % 10000;
 	const int32 Bars = FMath::Clamp(Rpm/250,0,48);
-	int32 Clock = DisplayedClock;
-	const double Seconds = FPlatformTime::Seconds();
-	if (Seconds >= NextClockPoll)
-	{
-		NextClockPoll = Seconds + 1.;
-		const FDateTime LocalTime = FDateTime::Now();
-		Clock = LocalTime.GetHour12()*100 + LocalTime.GetMinute();
-	}
+	const int32 Clock=CountyClock::Display(CountyClock::Hour(GetWorld()));
 	const bool bStopped = Rpm == 0 && Gear >= 0;
 	if (Display->IsMeshSectionVisible(3) != bStopped) Display->SetMeshSectionVisible(3,bStopped);
 	if (DisplayedGear == Gear && DisplayedMph == Mph && DisplayedBars == Bars &&

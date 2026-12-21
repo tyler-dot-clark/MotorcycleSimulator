@@ -1,4 +1,4 @@
-param([string]$Engine=$env:UE59_ROOT,[string]$Windows)
+param([string]$Engine=$env:UE59_ROOT,[string]$Windows,[switch]$AfterDark,[switch]$Soak)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
@@ -16,6 +16,13 @@ if ($Windows) {
 }
 $log=Join-Path $root 'Saved\Logs\BeamTest.log'
 $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -CountyTest -BeamTest -unattended -NoLiveCoding -nop4 -nosplash -RenderOffscreen -windowed -dx12 -nosound -seconds=120 -noraytracing -ResX=1920 -ResY=1080 -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0"'
+if ($Soak) {
+    $flags=$flags.Replace('-seconds=120','-seconds=1950').Replace('t.MaxFPS 0','t.MaxFPS 30')+' -AfterDarkSoak -AfterDarkHour=18'
+    $log=Join-Path $root 'Saved\Logs\AfterDarkSoak.log'
+} elseif ($AfterDark) {
+    $flags+=' -AfterDarkBeams -AfterDarkHour=18'
+    $log=Join-Path $root 'Saved\Logs\AfterDarkBeam.log'
+}
 $options=$prefix+$flags+$user+' -abslog="'+$log+'"'
 $start=Get-Date
 $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
@@ -26,6 +33,19 @@ $lines=Get-Content -LiteralPath $log
 $lines -match 'BeamTest (DayOff|ShadeOff|braking|peaks|PASSED|FAILED)|: Error:'
 if ($run.ExitCode -or !($lines -match 'BeamTest PASSED') -or $lines -match ': Error:|Fatal error:|Ensure condition failed|Failed to compile Material') {
     throw "Beam test failed. See $log"
+}
+if ($Soak) {
+    $lines -match 'BeamTest parked'
+    if (@($lines -match 'BeamTest parked').Count -ne 25) { throw 'Missing hourly samples' }
+    return
+}
+if ($AfterDark) {
+    $lines -match 'BeamTest (profile|chevron|BeamMidnight)'
+    foreach ($name in 'EveningLow','MidnightOff','MidnightLow','MidnightHigh','BlueLow','DawnLow','PorchLow','RiverDuskLow','RiverDawnLow','RidgeLow','Drive','Brake') {
+        if (!(Get-ChildItem -LiteralPath $images -Filter "Beam$name*.png" | Where-Object LastWriteTime -gt $start)) { throw "Missing fresh $name" }
+    }
+    Write-Output "Inspect $images"
+    return
 }
 foreach ($name in @('Day','Shade','Golden','Dark','Left','Right') | ForEach-Object { "$($_)Off","$($_)Low","$($_)High" }) {
     if (!(Get-ChildItem -LiteralPath $images -Filter "Beam$name*.png" | Where-Object LastWriteTime -gt $start)) { throw "Missing fresh $name" }

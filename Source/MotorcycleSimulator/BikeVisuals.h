@@ -129,6 +129,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USceneCaptureComponent2D> RearView;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RearGlass;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RearFill;
+
 	double NextRearFrame = 0.;
 	FVector LastRearLocation = FVector::ZeroVector;
 
@@ -144,5 +149,4 @@ private:
 	int32 DisplayedBars = INDEX_NONE;
 	int32 DisplayedTrip = INDEX_NONE;
 	int32 DisplayedClock = INDEX_NONE;
-	double NextClockPoll = 0.;
 };

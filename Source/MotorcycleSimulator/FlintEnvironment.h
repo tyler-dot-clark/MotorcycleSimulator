@@ -12,6 +12,8 @@ namespace FlintEnvironment
 {
 	// Game thread, sound review only. Negative clears the override.
 	void SetReviewTuck(float Tuck);
+	void SetReviewCall(int32 Call);
+	void ReadNightReview(uint32& Wraps,uint32& Finished);
 }
 #endif
 

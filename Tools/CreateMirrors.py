@@ -127,17 +127,15 @@ return saturate(.026 + .08*Edge + .053*band + .09*rim);
     save(glass)
 
 def rear_surface():
-    if assets.does_asset_exist(root + "M_CountyRear"):
-        return
-    rear = create("M_CountyRear")
+    rear = new_graph("M_CountyRear")
     rear.set_editor_property("shading_model", u.MaterialShadingModel.MSM_UNLIT)
     rear.set_editor_property("two_sided", True)
     feed = m.create_material_expression(rear, u.MaterialExpressionTextureSampleParameter2D, -800, 0)
     feed.set_editor_property("parameter_name", "RearCamera")
     feed.set_editor_property("texture", assets.load_asset("/Game/County/Scans/asphalt_02_rough_1k"))
     feed.set_editor_property("sampler_type", u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    write(rear, formula(rear, "return Rear.rgb * float3(.56,.635,.71) + float3(.012,.02,.029);",
-                        {"Rear": feed}, u.CustomMaterialOutputType.CMOT_FLOAT3, 0),
+    write(rear, formula(rear, "return Rear.rgb * float3(.56,.635,.71) + Tint * float3(.012,.02,.029);",
+                        {"Rear": feed, "Tint": scalar(rear,"Daylight",1.,300)}, u.CustomMaterialOutputType.CMOT_FLOAT3, 0),
           u.MaterialProperty.MP_EMISSIVE_COLOR)
     save(rear)
 
@@ -153,15 +151,17 @@ def rear_fill():
     base = m.create_material_expression(mat, u.MaterialExpressionSceneTexture, -800, 90)
     base.set_editor_property("scene_texture_id", u.SceneTextureId.PPI_BASE_COLOR)
     code = """
-float3 floorLight = Albedo.rgb * float3(.38,.43,.51);
+float3 floorLight = Amount * Albedo.rgb * float3(.38,.43,.51);
 return max(Lit.rgb, floorLight);
 """
-    write(mat, formula(mat, code, {"Lit": color, "Albedo": base}, u.CustomMaterialOutputType.CMOT_FLOAT3, 0),
+    write(mat, formula(mat, code, {"Lit": color, "Albedo": base, "Amount":scalar(mat,"Daylight",1.,380)}, u.CustomMaterialOutputType.CMOT_FLOAT3, 0),
           u.MaterialProperty.MP_EMISSIVE_COLOR)
     save(mat)
 
 
-if "-RearFillOnly" not in u.SystemLibrary.get_command_line():
+if "-RearSurfacesOnly" in u.SystemLibrary.get_command_line():
+    rear_surface()
+elif "-RearFillOnly" not in u.SystemLibrary.get_command_line():
     bike_finish()
     instrument_lens()
     rear_surface()

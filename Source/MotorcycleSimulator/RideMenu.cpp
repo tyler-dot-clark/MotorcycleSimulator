@@ -816,7 +816,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			{
 				Box(1060,725,470,127,Panel,12);
 				Box(1060,743,5,91,Amber);
-				Text(G.Light ? TEXT("GOLDEN HOUR") : TEXT("DAYLIGHT"),1096,761,13,Amber,true);
+				Text(G.Cycle ? FString(TEXT("DAY / NIGHT CYCLE")) : FString(CountyGraphics::LightName(G.Light)).ToUpper(),1096,761,13,Amber,true);
 				Text(Bike->AtMotorWorks() ? FString(TEXT("Flint River Motor Works")) : Edges[Index].Name,1096,807,21,Ice,true);
 			}
 		}

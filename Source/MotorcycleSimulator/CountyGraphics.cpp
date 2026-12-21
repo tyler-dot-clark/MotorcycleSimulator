@@ -1,4 +1,7 @@
 #include "CountyGraphics.h"
+#include "CountyClock.h"
+#include "CountySky.h"
+#include "Components/PointLightComponent.h"
 #include "County.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -17,6 +20,7 @@
 #include "Misc/ScopeExit.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "BikeVisuals.h"
+#include "Materials/Material.h"
 #include "MotorcyclePawn.h"
 #endif
 #if PLATFORM_WINDOWS
@@ -45,6 +49,9 @@ namespace CountyGraphics
 	struct FRuntime
 	{
 		FSettings Active;
+		CountyClock::FPhase Phase;
+		TWeakObjectPtr<UPointLightComponent> Porch;
+		bool bTitle=false;
 		TWeakObjectPtr<AActor> Owner;
 		TWeakObjectPtr<UStaticMeshComponent> Dome;
 		TWeakObjectPtr<UPostProcessComponent> Grade;
@@ -122,8 +129,10 @@ namespace CountyGraphics
 
 	// One ordered registry supplies both menus and the persistence contract.
 	static constexpr FField Registry[]={
-		{TEXT("light"),TEXT("Time of day"),TEXT("Switch between clear daylight and the warm light of golden hour."),
-			EGroup::LightAir,&FSettings::Light,0,1,1},
+		{TEXT("light"),TEXT("Time of day"),TEXT("Choose the starting light for each ride. With the cycle off, it stays fixed."),
+			EGroup::LightAir,&FSettings::Light,0,3,1},
+		{TEXT("cycle"),TEXT("Day / Night Cycle"),TEXT("A full day takes 30 minutes of riding. Turn off to return to the selected time."),
+			EGroup::LightAir,&FSettings::Cycle,0,1,1,true},
 		{TEXT("sun"),TEXT("Sun intensity"),TEXT("Adjust direct sunlight across the county."),
 			EGroup::LightAir,&FSettings::Sun,50,150,5},
 		{TEXT("haze"),TEXT("Valley haze"),TEXT("Change how quickly distant hills fade into the air."),
@@ -168,13 +177,19 @@ namespace CountyGraphics
 	};
 	TConstArrayView<FField> Fields() { return MakeArrayView(Registry); }
 
+	const TCHAR* LightName(int32 Light)
+	{
+		static constexpr const TCHAR* Names[]={TEXT("Day"),TEXT("Golden Hour"),TEXT("Sunrise"),TEXT("Night")};
+		return Names[FMath::Clamp(Light,0,3)];
+	}
+
 	FString Readout(const FSettings& S,const FField& F)
 	{
 		const auto Field=F.Member;
 		const int32 Value=S.*Field;
 		static constexpr const TCHAR* Detail[]={TEXT("Low"),TEXT("High"),TEXT("Ultra"),TEXT("Max")};
-		if (Field==&FSettings::Light) return Value ? TEXT("Golden Hour") : TEXT("Daylight");
-		if (Field==&FSettings::Periphery) return Value ? TEXT("On") : TEXT("Off");
+		if (Field==&FSettings::Light) return LightName(Value);
+		if (Field==&FSettings::Cycle || Field==&FSettings::Periphery) return Value ? TEXT("On") : TEXT("Off");
 		if (Field==&FSettings::Preset) return Presets[FMath::Clamp(Value,0,Custom)];
 		if (Field==&FSettings::AA) return Value ? TEXT("TSR") : TEXT("TAA");
 		if (Field==&FSettings::Exposure) return FString::Printf(TEXT("%+.1f EV"),Value*.1);
@@ -205,7 +220,15 @@ namespace CountyGraphics
 		if (!Direction || Unavailable(F,bTSR,bMirrors)) return false;
 		const int32 Value=Draft.*F.Member;
 		int32 Next=Value+(Direction>0 ? F.Step : -F.Step);
-		if (F.Member==&FSettings::Light || F.Member==&FSettings::AA || F.Member==&FSettings::Periphery) Next=1-Value;
+		if (F.Member==&FSettings::Light)
+		{
+			// Chronological navigation without renumbering the saved choices.
+			static constexpr int32 Order[]={2,0,1,3};
+			const auto Choices=MakeArrayView(Order);
+			const int32 Index=Choices.IndexOfByKey(Value);
+			Next=Choices[(Index+Choices.Num()+(Direction>0 ? 1 : -1))%Choices.Num()];
+		}
+		if (F.Member==&FSettings::Cycle || F.Member==&FSettings::AA || F.Member==&FSettings::Periphery) Next=1-Value;
 		if (F.Member==&FSettings::Scale)
 		{
 			Next=(Direction<0 ? (Value-1)/F.Step : Value/F.Step+1)*F.Step;
@@ -249,11 +272,8 @@ namespace CountyGraphics
 			UE_LOG(LogTemp,Display,TEXT("County graphics fallback to TAA"));
 		}
 	}
-	static bool ReadSettings(FSettings& S)
+	static bool DecodeSettings(const FString& Text,FSettings& S)
 	{
-		FString Text;
-		const int64 Size=IFileManager::Get().FileSize(*File());
-		if (Size<=0 || Size>8192 || !FFileHelper::LoadFileToString(Text,*File())) return false;
 		TSharedPtr<FJsonObject> Data;
 		int32 Version=0;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Data) || !Data ||
@@ -268,6 +288,12 @@ namespace CountyGraphics
 		}
 		S=Loaded;
 		return true;
+	}
+	static bool ReadSettings(FSettings& S)
+	{
+		FString Text;
+		const int64 Size=IFileManager::Get().FileSize(*File());
+		return Size>0 && Size<=8192 && FFileHelper::LoadFileToString(Text,*File()) && DecodeSettings(Text,S);
 	}
 
 	static void SetOption(const TCHAR* Key,int32 Value)
@@ -284,46 +310,46 @@ namespace CountyGraphics
 		constexpr int32 Samples[]={1,2,4,6};
 		SetOption(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),Samples[S.Shadows]);
 		SetOption(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),S.Shadows<2 ? 1 : 0);
+		// Use the moving-light budget only while the sun is in motion. Preserve
+		// the installed scalability value when going back to fixed skies.
+		if (auto* Moving=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving")))
+		{
+			static TOptional<float> Original;
+			if (S.Cycle)
+			{
+				if (!Original) Original=Moving->GetFloat();
+				constexpr float Bias[]={3.f,2.65f,2.25f,1.f};
+				Moving->Set(Bias[S.Shadows],ECVF_SetByConsole);
+			}
+			else if (Original)
+			{
+				Moving->Set(Original.GetValue(),ECVF_SetByConsole);
+				Original.Reset();
+			}
+		}
 	}
 
-	static bool Update(const FSettings& S)
+	static bool Lighting(const FSettings& S)
 	{
 		auto* Owner=Scene.Owner.Get();
 		auto* Dome=Scene.Dome.Get();
 		auto* Grade=Scene.Grade.Get();
 		if (!Owner || !Dome || !Grade) return false;
-		auto* Sun=Owner->FindComponentByClass<UDirectionalLightComponent>();
-		auto* Sky=Owner->FindComponentByClass<USkyLightComponent>();
-		auto* Fog=Owner->FindComponentByClass<UExponentialHeightFogComponent>();
-		const bool Late=S.Light!=0;
-		auto* Panorama=LoadObject<UMaterialInterface>(nullptr,Late ? TEXT("/Game/County/M_GoldenSky.M_GoldenSky") : TEXT("/Game/County/M_CountySky.M_CountySky"));
-		if (!Sun || !Sky || !Fog || !Panorama) return false;
-		Dome->SetMaterial(0,Panorama);
-		Sun->SetRelativeRotation(Late ? FRotator(-9.4,161.,0.) : FRotator(-27.,51.,0.));
-		Sun->SetLightColor(Late ? FLinearColor(1.f,.633f,.362f) : FLinearColor(1.f,.883f,.751f));
-		Sun->SetLightSourceAngle(Late ? 1.22f : .92f);
-		Sun->SetSpecularScale(Late ? .49f : .73f);
-		Sun->SetIntensity((Late ? 9.25f : 6.4f)*S.Sun*.01f);
-		if (auto* Shade=Scene.Clouds.Get())
+		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S)) return false;
+		if (auto* Lamp=Scene.Porch.Get()) CountyClock::Porch(*Lamp);
+		return true;
+	}
+
+	static bool Update(const FSettings& S,bool bKeepPhase=false)
+	{
+		const auto Before=Scene.Phase;
+		if (!bKeepPhase && (S.Light!=Scene.Active.Light || S.Cycle!=Scene.Active.Cycle))
+			Scene.Phase.Start(S.Light);
+		if (!Lighting(S))
 		{
-			Shade->SetScalarParameterValue(TEXT("CloudStrength"),.01f*S.Clouds);
-			UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),Late ? TEXT("golden") : TEXT("day"));
+			Scene.Phase=Before;
+			return false;
 		}
-		Sky->SetLightColor(Late ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
-		Sky->SetIntensity(Late ? .59f : .39f);
-		Fog->SetStartDistance(Late ? 11500.f : 4800.f);
-		Fog->SetFogDensity((Late ? .00285f : .0055f)*.01f*S.Haze);
-		Fog->SetFogHeightFalloff(Late ? .115f : .19f);
-		Fog->SetFogInscatteringColor(Late ? FLinearColor(.38f,.444f,.543f) : FLinearColor(.38f,.55f,.71f));
-		Fog->SetDirectionalInscatteringExponent(Late ? 21.f : 4.f);
-		Fog->SetDirectionalInscatteringStartDistance(Late ? 14500.f : 0.f);
-		Fog->SetDirectionalInscatteringColor(Late ? FLinearColor(.64f,.314f,.142f) : FLinearColor::Black);
-		auto& Post=Grade->Settings;
-		Post.ColorSaturation=FVector4(1.,.92,.97,Late ? .91 : .86);
-		Post.BloomIntensity=Late ? .176f : .235f;
-		Post.AutoExposureBias=(Late ? .53f : .74f)+.1f*S.Exposure;
-		Grade->MarkRenderStateDirty();
-		Sky->RecaptureSky();
 		for (const auto& Material : Scene.Leaves)
 			if (Material.IsValid()) Material->SetScalarParameterValue(TEXT("Breeze"),.01f*S.Wind);
 		for (const auto& Band : Scene.Bands)
@@ -332,14 +358,16 @@ namespace CountyGraphics
 		Scene.Active=S;
 		++DisplayRevision;
 		UE_LOG(LogTemp,Display,TEXT("County display light=%s AA=%s scale=%d grass=%d trees=%d shadows=%d mirrors=%.0f Hz"),
-			Late ? TEXT("golden") : TEXT("day"),S.AA ? TEXT("TSR") : TEXT("TAA"),S.Scale,S.Grass,S.Trees,S.Shadows,1./MirrorInterval());
+			S.Cycle ? TEXT("cycle") : S.Light==1 ? TEXT("golden") : S.Light==0 ? TEXT("day") : LightName(S.Light),
+			S.AA ? TEXT("TSR") : TEXT("TAA"),S.Scale,S.Grass,S.Trees,S.Shadows,1./MirrorInterval());
 		return true;
 	}
 
 	void PreviewLight(int32 Light)
 	{
 		auto Preview=Current();
-		if (Light==Preview.Light) return;
+		if (Light==Preview.Light && !Preview.Cycle) return;
+		Preview.Cycle=0;
 		Preview.Light=Light;
 		Update(Preview);
 	}
@@ -367,6 +395,7 @@ namespace CountyGraphics
 			!FFileHelper::SaveStringToFile(Text,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&Files,FILEWRITE_NoReplaceExisting)) return false;
 		ON_SCOPE_EXIT { if (Files.FileExists(*Temp)) Files.Delete(*Temp); };
 		const FSettings Old=Scene.Active;
+		const auto PreviousPhase=Scene.Phase;
 		if (!Update(S)) return false;
 #if PLATFORM_WINDOWS
 		// Keep the existing settings intact if replacement fails.
@@ -376,7 +405,8 @@ namespace CountyGraphics
 #else
 		if (Files.Move(*Path,*Temp,bReplace)) return true;
 #endif
-		Update(Old);
+		Scene.Phase=PreviousPhase;
+		Update(Old,true);
 		return false;
 	}
 
@@ -402,13 +432,23 @@ namespace CountyGraphics
 		{
 			if (ReadSettings(S)) UE_LOG(LogTemp,Display,TEXT("County graphics loaded local profile"));
 		}
-		if (Flag(TEXT("CountyDaylight"))) S.Light=0;
-		if (Flag(TEXT("GoldenHour"))) S.Light=1;
+		if (Flag(TEXT("CountyDaylight"))) { S.Light=0; S.Cycle=0; }
+		if (Flag(TEXT("GoldenHour"))) { S.Light=1; S.Cycle=0; }
 		if (Flag(TEXT("CountyTSR"))) { S.AA=1; S.Scale=85; S.Preset=4; }
 		if (Flag(TEXT("CountyProfile")) && !Flag(TEXT("CountyShort"))) S.Scale=100;
 		Validate(S);
 		UE_LOG(LogTemp,Display,TEXT("County adapter %s TSR=%d"),*Adapter(),SupportsTSR());
-		if (!Update(S)) UE_LOG(LogTemp,Error,TEXT("County lighting initialization failed"));
+		Scene.Phase.Start(S.Light);
+#if WITH_DEV_AUTOMATION_TESTS
+		double SeekHour;
+		if (FParse::Value(FCommandLine::Get(),TEXT("AfterDarkHour="),SeekHour) && SeekHour>=0. && SeekHour<24.)
+		{
+			S.Cycle=1;
+			Scene.Phase.Seconds=SeekHour*75.;
+		}
+#endif
+		if (!Update(S,true)) UE_LOG(LogTemp,Error,TEXT("County lighting initialization failed"));
+		UE_LOG(LogTemp,Display,TEXT("County clock preset=%d cycle=%d hour=%.4f"),S.Light,S.Cycle,Scene.Phase.Hour());
 	}
 
 	void AddPlants(UInstancedStaticMeshComponent* Group,bool bGrass,int32 StartCm,int32 EndCm)
@@ -427,8 +467,43 @@ namespace CountyGraphics
 	}
 
 #if WITH_DEV_AUTOMATION_TESTS
+	bool VerifyTimeProfiles()
+	{
+		const auto& Time=Fields()[0];
+		const auto& Cycle=Fields()[1];
+		if (Time.Member!=&FSettings::Light || Cycle.Member!=&FSettings::Cycle ||
+			FCString::Strcmp(Time.Label,TEXT("Time of day")) || FCString::Strcmp(Cycle.Label,TEXT("Day / Night Cycle"))) return false;
+
+		FSettings Test;
+		for (const auto* Name : {TEXT("Golden Hour"),TEXT("Night"),TEXT("Sunrise"),TEXT("Day")})
+			if (!Adjust(Test,Time,1) || Readout(Test,Time)!=Name) return false;
+		if (!Adjust(Test,Time,-1) || Test.Light!=2 || Readout(Test,Cycle)!=TEXT("Off") ||
+			!Adjust(Test,Cycle,-1) || Readout(Test,Cycle)!=TEXT("On")) return false;
+
+		// Decode actual v1 shapes, including profiles saved before the optional beam controls.
+		for (int32 Id : {0,1})
+		{
+			FSettings Legacy;
+			Legacy.Light=Id;
+			Legacy.Haze=65;
+			auto Json=MakeShared<FJsonObject>();
+			Json->SetNumberField(TEXT("version"),1);
+			for (const auto& F : Fields())
+				if (!F.bOptional) Json->SetNumberField(F.Key,Legacy.*F.Member);
+			FString Text;
+			if (!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Text)) ||
+				!DecodeSettings(Text,Test) || Test!=Legacy) return false;
+			Json->SetNumberField(TEXT("cycle"),2);
+			Text.Reset();
+			if (!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Text)) ||
+				DecodeSettings(Text,Test) || Test!=Legacy) return false;
+		}
+		return true;
+	}
+
 	bool VerifyFields(AMotorcyclePawn& Bike)
 	{
+		if (!VerifyTimeProfiles()) return false;
 		const FSettings Fresh;
 		auto Reset=Defaults();
 		if (Fresh.Mirrors!=3 || (County::Showcase() && (Reset.Preset!=Ultra || Reset.Mirrors!=3))) return false;
@@ -471,7 +546,7 @@ namespace CountyGraphics
 			if (!Step(Draft,F,-1,true,true) || Draft.*F.Member>=F.High) return false;
 			if (!Step(Draft,F,1,true,true) || Draft.*F.Member!=(F.Member==&FSettings::Preset ? Cinematic : F.High)) return false;
 		}
-		return Counts[0]==7 && Counts[1]==7 && Counts[2]==3 && Counts[3]==3;
+		return Counts[0]==8 && Counts[1]==7 && Counts[2]==3 && Counts[3]==3;
 	}
 
 	bool CheckState()
@@ -480,9 +555,71 @@ namespace CountyGraphics
 		const auto& S=Scene.Active;
 		auto* Dome=Scene.Dome.Get();
 		if (!ReadSettings(Saved) || !(Saved==S) || !Dome || !Dome->GetMaterial(0) || Scene.Bands.IsEmpty()) return false;
-		return Dome->GetMaterial(0)->GetName()==(S.Light ? TEXT("M_GoldenSky") : TEXT("M_CountySky")) &&
+		const auto* SkyMaterial=Dome->GetMaterial(0)->GetMaterial();
+		const TCHAR* Expected=S.Cycle || S.Light>=2 ? TEXT("M_CycleSky") : S.Light==1 ? TEXT("M_GoldenSky") : TEXT("M_CountySky");
+		return SkyMaterial && SkyMaterial->GetName()==Expected &&
 			IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt()==(S.AA ? 4 : 2) &&
 			IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetInt()==S.Scale;
+	}
+#endif
+}
+
+namespace CountyClock
+{
+	using CountyGraphics::Scene;
+	static bool Owns(const UWorld* World)
+	{
+		return Scene.Owner.IsValid() && Scene.Owner->GetWorld()==World;
+	}
+
+	double Hour(const UWorld* World)
+	{
+		if (Owns(World)) return Scene.Phase.Hour();
+		// Retain local time outside Flint County.
+		return FDateTime::Now().GetTimeOfDay().GetTotalHours();
+	}
+
+	float Darkness(const UWorld* World)
+	{
+		if (!Owns(World) || Scene.bTitle) return 0.f;
+		const float H=float(Scene.Phase.Hour());
+		return 1.f-FMath::SmoothStep(4.6f,7.7f,H)+FMath::SmoothStep(18.f,20.7f,H);
+	}
+
+	void Porch(UPointLightComponent& Light)
+	{
+		Scene.Porch=&Light;
+		Light.SetIntensity(3.4f*Darkness(Light.GetWorld()));
+	}
+
+	static void Refresh(UWorld* World)
+	{
+		CountySky::Tick(World);
+		if (auto* Light=Scene.Porch.Get()) Porch(*Light);
+	}
+
+	void Advance(UWorld* World,float DeltaSeconds)
+	{
+		if (!Scene.Active.Cycle || Scene.bTitle || !Owns(World) || DeltaSeconds<=0.f) return;
+		Scene.Phase.Advance(DeltaSeconds);
+		Refresh(World);
+	}
+
+	void Title(bool bPreview)
+	{
+		if (!Scene.Owner.IsValid() || Scene.bTitle==bPreview) return;
+		Scene.bTitle=bPreview;
+		auto Look=Scene.Active;
+		if (bPreview) { Look.Light=1; Look.Cycle=0; }
+		CountyGraphics::Lighting(Look);
+	}
+
+#if WITH_DEV_AUTOMATION_TESTS
+	void Seek(UWorld* World,double H)
+	{
+		if (!Owns(World) || H<0. || H>=24.) return;
+		Scene.Phase.Seconds=H*75.;
+		if (!Scene.bTitle) Refresh(World);
 	}
 #endif
 }
