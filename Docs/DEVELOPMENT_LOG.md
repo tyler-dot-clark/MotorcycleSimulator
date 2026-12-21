@@ -1,5 +1,9 @@
 # Development log
 
+## Sprint 23 · Impact audio playtest
+
+The director reported improved sound after riding the rebound correction at 6056372 and authorized publication of the impact audio code, tools and documentation. The verified package and test evidence are recorded below. Recordings, profiles, launchers and review media remain local. This documentation checkpoint changes no runtime behavior. Blind material recognition and physical acoustic calibration remain unverified.
+
 ## Sprint 23 · Rebound sound correction
 
 The director heard rain-like metallic taps throughout the first impact audition. Removed the synthetic bracket, trim, panel, rim and surface resonators plus random dry debris impulses in FlintImpactVoice.h. Keep a short low thump, filtered noise, selected recordings and existing loaded drag. FlintEnvironmentDSP.h reduces small repeat attacks only, with full weight above 3.8 kJ. See [crash sound](CRASH_SOUND.md) for the listening thresholds. No changes to the solver, engine, tire chirp or controls.

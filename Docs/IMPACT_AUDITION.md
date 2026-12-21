@@ -1,6 +1,6 @@
 # Sprint 23 · Private impact audition
 
-**Listening decision pending.** The target is believable physical timing with a little extra dramatic weight. The director's 80/20 description sets the artistic direction. It does not prescribe a gain ratio. The edited sources mix recorded and designed sounds. They have no acoustic calibration.
+**Approved for source publication after the rebound correction.** The target is believable physical timing with a little extra dramatic weight. The director's 80/20 description sets the artistic direction. It does not prescribe a gain ratio. The edited sources mix recorded and designed sounds. They have no acoustic calibration.
 
 ## Local launch and rollback
 

@@ -2,7 +2,7 @@
 
 ### Crash weight and impact sound · listening follow-up
 
-The [private impact audition](IMPACT_AUDITION.md) improved primary hits. The director still heard repeated tinny taps during tumbles. Evaluate the new damping on Overlook and the downhill slide, then check a light tip and a second heavy catch. Keep local pending listening approval.
+The director playtested the [impact audio](IMPACT_AUDITION.md) rebound correction and approved publishing the code. The recordings, profiles and comparison media stay local. The separate audition launcher remains available.
 
 ### R03b · approved for public source release
 
