@@ -8,9 +8,11 @@ if ($source.Description -ne 'MotorcycleSimulator personal ride - Flint County' -
     $source.Arguments -match '-OriginalRiderExperience|-PreviousRiderExperience|-RiderPeriphery|-unattended|-nosound|-muteaudio') {
     throw 'Expected the verified personal standalone shortcut.'
 }
+$folder=Join-Path $root 'LocalBuilds\Shortcuts'
+New-Item -ItemType Directory -Path $folder -Force | Out-Null
 foreach ($mode in 'Original','Previous','New') {
     $name="Flint County $([char]0x2014) $mode Rider Experience"
-    $file=Join-Path $root "$name.lnk"
+    $file=Join-Path $folder "$name.lnk"
     $link=$shell.CreateShortcut($file)
     $description="MotorcycleSimulator developer comparison - $mode"
     if ((Test-Path -LiteralPath $file) -and $link.Description -ne $description) {

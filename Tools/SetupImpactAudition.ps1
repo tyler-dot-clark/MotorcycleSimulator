@@ -13,14 +13,16 @@ if ($Overnight) { $AfterDark=$true }
 elseif (!$Bank) { throw 'Supply the existing private impact bank.' }
 else { $Bank=(Resolve-Path -LiteralPath $Bank).Path }
 $exe=(Resolve-Path -LiteralPath "$Windows\MotorcycleSimulator.exe").Path
-$personal=Join-Path $root 'LocalBuilds\FlintCounty'
+$active=& "$PSScriptRoot\Get-RideProfile.ps1"
+$personal=$active.Directory
 $source=Join-Path $personal 'Saved'
 $shell=New-Object -ComObject WScript.Shell
 $original=$shell.CreateShortcut((Resolve-Path -LiteralPath "$root\Flint County.lnk").Path)
-$shortcut=Join-Path $root 'Flint County - Impact Audition.lnk'
+$folder=Join-Path $root 'LocalBuilds\Shortcuts'
+$shortcut=Join-Path $folder 'Flint County - Impact Audition.lnk'
 $description='MotorcycleSimulator private impact audition'
 if ($AfterDark) {
-    $shortcut=Join-Path $root 'Flint County - After Dark.lnk'
+    $shortcut=Join-Path $folder 'Flint County - After Dark.lnk'
     $description='MotorcycleSimulator private After Dark preview'
 }
 if ($Overnight) {
@@ -32,7 +34,7 @@ if ($Overnight) {
     if ((Split-Path -Parent $personal) -ne (Join-Path $root 'LocalBuilds\AfterDark')) { throw 'Unexpected profile location.' }
     $source=Join-Path $personal 'Saved'
     $Bank=Join-Path $source 'ImpactAudio'
-    $shortcut=Join-Path $root 'Flint County - After Dark Overnight.lnk'
+    $shortcut=Join-Path $folder 'Flint County - After Dark Overnight.lnk'
     $description='MotorcycleSimulator private After Dark overnight'
 }
 if ((Test-Path -LiteralPath $shortcut) -and $shell.CreateShortcut($shortcut).Description -ne $description) {
@@ -49,7 +51,7 @@ if (@($line).Count -ne 1 -or $line -notmatch '^"%~dp0MotorcycleSimulator.exe" (/
 $ride=$Matches[1]+' -fullscreen'
 $audio=" -MT07AudioV2 -MT07Session=$id"
 $expectedDescription=if ($Overnight) { 'MotorcycleSimulator private After Dark preview' } else { 'MotorcycleSimulator personal ride - Flint County' }
-$suffix=if ($Overnight) { ' -ImpactAudition' } else { '' }
+$suffix=if ($Overnight) { ' -ImpactAudition' } else { $active.Impact }
 if ($original.Description -ne $expectedDescription -or
     !(Test-Path -LiteralPath $original.TargetPath -PathType Leaf) -or $original.TargetPath -eq $exe -or
     $original.Arguments -cne ($ride+' -UserDir="'+$personal+'"'+$audio+$suffix)) {
@@ -106,6 +108,7 @@ foreach ($relative in $copies.Keys) {
     if (!$hash -or (Get-FileHash -LiteralPath $dest).Hash -ne $hash) { throw "Copy mismatch for $relative" }
 }
 $options=$ride+' -UserDir="'+$profile+'"'+$audio+' -ImpactAudition'
+New-Item -ItemType Directory -Path $folder -Force | Out-Null
 $link=$shell.CreateShortcut($shortcut)
 $link.TargetPath=$exe
 $link.WorkingDirectory=$Windows

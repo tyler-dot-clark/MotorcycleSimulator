@@ -1,5 +1,11 @@
 # Development log
 
+## Sprint 23 · Single personal launcher
+
+Consolidated eight project-root links into **Flint County.lnk** for the verified Valley Store build. Preserved the prior links under ignored `LocalBuilds/Shortcuts`. SetupLocalRide reuses the active managed profile and impact option. Development and preview tools write secondary links in that subfolder.
+
+Ran `Tools/SetupLocalRide.ps1` and verified one root link, matching executable, arguments and working directory, and 45 unchanged profile and audio file hashes. A fresh-profile lookup and an isolated SetupRiderComparison run passed. SetupImpactAudition with AfterDark and Overnight used WhatIf only. No game changes, Unreal build or interactive relaunch for this shortcut cleanup.
+
 ## Sprint 23 · E06 · Valley Store lights and overnight approval
 
 The director approved the overnight ride and sound with two unlit standards at Valley Store. Both had cream mesh lenses without emitters in CountyDetails::ServiceYard. Revision `e43cb64` connects both to one dusk circuit and two inward-facing 16 m unshadowed pools. No movement, crash, sound or exposure changes.

@@ -21,7 +21,8 @@ if (!$Windows) {
 }
 $Windows=(Resolve-Path -LiteralPath $Windows).Path
 $exe=Join-Path $Windows 'MotorcycleSimulator.exe'
-$local=Join-Path $root 'LocalBuilds\FlintCounty'
+$active=& "$PSScriptRoot\Get-RideProfile.ps1"
+$local=$active.Directory
 $wav=Join-Path $root 'Saved\EngineAudio\MT07-v1.wav'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
 if ((Get-Item -LiteralPath $wav).Length -ne 384044) { throw 'Expected the original four-second mono PCM recording.' }
@@ -35,7 +36,12 @@ $ride=($Matches[1] -replace ' -windowed -ResX=1600 -ResY=900\b','')+' -fullscree
 $privateRide=$ride+' -UserDir="'+$local+'"'
 $shell=New-Object -ComObject WScript.Shell
 function Set-RideShortcut([string]$Name,[string]$Target,[string]$Options,[string]$Working) {
-    $path=Join-Path $root "$Name.lnk"
+    $folder=$root
+    if ($Name -ne 'Flint County') {
+        $folder=Join-Path $root 'LocalBuilds\Shortcuts'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    }
+    $path=Join-Path $folder "$Name.lnk"
     $link=$shell.CreateShortcut($path)
     $label='MotorcycleSimulator personal ride - '+$Name
     if ((Test-Path -LiteralPath $path) -and $link.Description -ne $label) { throw "Existing shortcut is not managed by this script: $path" }
@@ -118,6 +124,7 @@ if ($AudioV2Session) {
     Copy-PrivateAudio $manifest (Join-Path $privateBank 'v2.csv')
     $privateRide+=" -MT07AudioV2 -MT07Session=$AudioV2Session"
 }
+$privateRide+=$active.Impact
 if ($Verify) {
     $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
     try {

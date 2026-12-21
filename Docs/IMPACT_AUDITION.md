@@ -4,7 +4,7 @@
 
 ## Local launch and rollback
 
-Use **Flint County - Impact Audition.lnk** for this mix and **Flint County.lnk** for the approved ride. Each shortcut starts the package executable directly in fullscreen. Changes made in either profile stay there.
+Use **LocalBuilds/Shortcuts/Flint County - Impact Audition.lnk** for this mix and **Flint County.lnk** for the approved ride. Each shortcut starts the package executable directly in fullscreen. Changes made in either profile stay there.
 
 To rebuild, run `Tools/PackageDemo.ps1 -Verify` first. From a checkout with the approved personal ride installed, run the following with a **new** package and the assignment's extracted Private directory under ignored Saved.
 
