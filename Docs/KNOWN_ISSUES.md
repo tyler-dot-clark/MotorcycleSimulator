@@ -1,6 +1,6 @@
 # Known issues and verification gaps
 
-- **E06 / E08 · After Dark** · The wooded dawn capture averaged 16.95 ms at 1080p on the RTX 3070. Dawn and evening have frames over the 16.67 ms budget. The orbit, dusk timing, mirror compensation and sky reflections are visual approximations. The E08 test measures one bend with provisional optics. Beam reach, owl localization and the balance of dark detail still need rider review. The private WAVs are absent on a fresh checkout.
+- **E06 / E08 · After Dark** · Overnight review measured 17.17 ms mean and 22.54 ms p95 at wooded dawn. Repeat the uncapped 1080p cockpit profile at the same mirror settings before adding weather. Dawn and evening still exceed the 16.67 ms frame budget on some frames. The orbit and beam reach are visual approximations. Check the far arc of the practice circle, lamp fades while moving, owl localization and night detail on the rider’s display and speakers. The fallen comparison uses a staged pose. The personal WAVs are absent on a fresh checkout.
 
 - **Impact sound** · The director still heard metallic patter in the first [audition](IMPACT_AUDITION.md). The follow-up removes synthetic hardware ringing and reduces small repeat attacks. Verify by ear that soft landings still carry enough weight. Each layer has only one recorded take.
 

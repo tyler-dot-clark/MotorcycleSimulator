@@ -1,6 +1,6 @@
 # Product roadmap
 
-- **Sprint 23 · E06** · [After Dark](AFTER_DARK.md) previews time, lighting and wildlife in the existing county. E08 optical calibration and weather remain open.
+- **Sprint 23 · E06** · [After Dark](AFTER_DARK.md) previews time, lighting and wildlife in the existing county. The local follow-up adds a 60-minute cycle, lit destinations and a graded atlas. E08 optical calibration and weather remain open.
 
 - **Sprint 23** · [Crash weight and impact sound](CRASH_WEIGHT.md) extends the R03b body and audio work within v0.4. Evaluate the [recorded contact and tire audition](IMPACT_AUDITION.md) before choosing a default mix.
 

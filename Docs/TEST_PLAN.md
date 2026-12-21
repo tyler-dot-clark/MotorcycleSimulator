@@ -1,6 +1,6 @@
 # Test plan
 
-See [After Dark](AFTER_DARK.md) for the E06 settings matrix, natural-speed soak, audio review and E08 matched beams.
+See [After Dark](AFTER_DARK.md) for the E06 settings matrix, natural-speed soak, audio review and E08 matched beams. Use both fixed and cycling light, both atlas views, the 90-second parked comparison and the one-hour packaged run for the overnight pass.
 
 ## The rider experience
 

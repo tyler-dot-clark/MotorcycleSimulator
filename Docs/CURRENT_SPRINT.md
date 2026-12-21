@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### E06 · After Dark overnight follow-up
+
+Local playtest only. Check the hour-long [cycle](AFTER_DARK.md), dusk route timings, instruments, nighttime finishes and yard, cricket mix, and neutral atlas on the separate standalone. Preserve the approved build and its profile.
+
 ### E06 · After Dark, approved for publication
 
 The director approved the [atmosphere preview](AFTER_DARK.md) for publication. Keep recordings and listening captures private. E08 optical calibration and dawn frame times remain open.

@@ -1,5 +1,56 @@
 # Development log
 
+## Sprint 23 · E06 overnight review · local only
+
+Goal — preserve the Fire Tower sunset, let a day take one active hour, place the motorcycle and destinations in the same light, ease the night chorus, and make both county maps follow local time. Keep the two existing controls and all seven arrivals. No changes to rider dynamics, collision response, engine mix or user defaults.
+
+Started clean at `071ecea`. Local work in `2a481c8` (wildlife and atlas), `8e1453e` (clock, finishes, lights and verification), `9134820` (expanded night views), `15210d5` (station capture repair). See [After Dark](AFTER_DARK.md) for the contract. Review evidence is private in `Saved/NightPolish`. The relative file names below refer to logs there.
+
+### Build and isolation
+
+- UE 5.9 on Windows. Regenerated only M_CountyBike with the `Tools/CreateMirrors.py -BikeFinishOnly` commandlet path. An early compile overlapped a reflected header edit. Repeated after source settled. Build.bat MotorcycleSimulatorEditor Win64 Development and MotorcycleSimulator Win64 Development succeeded. Final incremental editor run 5 actions, game 4. The toolchain reported a newer than preferred MSVC and the Fab / ToolsetRegistry dependency warning.
+- `Tools/PackageDemo.ps1 -Verify` produced `Packaged/20261221-005002-147/Windows` (FinalPackage). Cook reported zero errors and warnings. Audit passed for 4,571 files. Rendered replay passed with second gear release at 30.043 mph and front load on landing. First candidate superseded after the diagnostic route correction. All final PowerShell game checks used `-Windows` and separate test saves, one instance at a time.
+- `Tools/SetupImpactAudition.ps1 -Overnight` staged a new private profile from the active After Dark ride and checked 43 file hashes, including 20 engine loops and six impact layers. The original launcher, profile and private samples remain separate from this build and Git.
+
+### Canoe Landing
+
+- `CaptureFlintSound.ps1 -Pass Night` and `-Pass NightMissing` passed (Audio, NoOwl). 48 kHz master, 93.035 s uninterrupted parked, peak 0.11684 over the full review with zero clips. Three review cues tested owl playback, then pause and map held the step count, dawn, noon, dusk and the 80 mph pass. Missing OwlFarB exercised silence for the absent cue. Normal call scheduling is unchanged.
+- Isolated 90 s, 15 linked fades. Matched gain −3.098 dB. Largest fade edge step 0.008129 against a source step of 0.033377. At the old 22.5 s period, isolated correlation −0.00102 and master left/right −0.00344 / −0.00278. Listened to old and revised sections and all 90 s in overlapping mono excerpts with listening gain. The high chirps recede against the steady water, with small lulls and no obvious looping seam or clicks. Stereo localization and the final balance still need rider review. Local stereo files at original gain in `Review`.
+
+### Light, places and riding
+
+- `VerifyAfterDarkSettings.ps1` (EdSettings, Settings) exercised 16 preset/cycle combinations through menus and F5, title, cancellation, migration, unrelated changes, travel, recovery, map, save/restart and both fixed overrides. Live hour 15.25085 held through map and travel and 15.25113 after recovery. Saved start remained independent.
+- `VerifyWorks.ps1` passed 5,431 / 5,430 / 5,431 checks at 30 / 60 / 120 Hz. `-Views` produced 21 daytime frames and `-Views -Night` produced 31. Reviewed approaches, illuminated apron and bays, practice markings, stops, turns and incline from the helmet, and the dark river. The far side of the circle is faint under low beam. The lamps have finite ranges, no shadow maps and a 35% distance fade. No abrupt lamp loss stood out across the sampled approaches. Continuous motion and glare need a rider.
+- `VerifyHeadlights.ps1` daylight and `-AfterDark` passed (DayBeam, Perf), including live braking to 17.96° peak lean in the night test. Matched `-NightBike` with and without `-OriginalFinish` (FinalBike, Original) isolated artificial sky reflection on the tank, metal and rims. Dark upright and 78° staged bike now lose the blue fill while lens and instrument lights remain. The lamp still picks out the paint and rims. Noon and early evening agree visually. EdBench covered disabled mirrors in Editor. The fallen pose isolates lighting without a physical crash.
+- Uncapped 1920 × 1080, RTX 3070, DX12, TAA 100%, grass/trees/shadows 2 and 30 Hz live mirrors. Perf measures elapsed frame intervals in short stationary windows before screenshots. Mean and p95 in ms, respectively.
+
+| Scene | Frames | Mean | p95 |
+| --- | ---: | ---: | ---: |
+| Wooded 6 AM | 175 | 17.17 | 22.54 |
+| Wooded 6 PM | 184 | 16.42 | 21.54 |
+| Wooded midnight | 255 | 11.82 | 15.34 |
+| Motor Works | 305 | 9.88 | 12.80 |
+| Milltown | 382 | 7.88 | 9.77 |
+| Valley Store | 368 | 8.19 | 9.86 |
+
+Dawn was 0.22 / 0.29 ms above the supplied baseline. The first package also showed 17.16 / 22.36. These differences do not isolate a cause. Dawn is over the 60 FPS budget. Night locations have headroom in these samples. No settings reduction.
+
+### Roads and atlas
+
+- `VerifyEveningRoutes.ps1` completed both scripted 60 Hz manual pawn rides in Editor and standalone (Trip). Batched simulation elapsed from 6 PM, aiming for 13 m/s on open road with slower junctions. Both crossed the red bridge at 96 s (6:38 PM). Hurricane Creek and Rattlesnake Cut reached JD 73 m after 6,594.6 m at 553.30 s (9:41 PM). Copper Gap and Skyline Drive reached it after 9,894.9 m at 813.33 s (11:25 PM). Both missed the sunset. The unchanged orbit crosses 0° at 252.85 s and −7° at 461.68 s. Local terrain and canopy can hide it earlier.
+- First packaged `VerifyHeadlights.ps1 -Route` failed when it looked for mountain chevrons on the opening straight. Restricted that check to the original beam test, held the diagnostic pose on grades, then repeated in Editor and the final package. RouteFinal captured 30 off/low pairs at fixed pose and exposure including the earlier tower reference. Low beam adds modest pavement detail at 25.8 s, most clearly useful on the bridge rails and deck at 96 s. Central 112 × 100 px road patch at the bridge went from 58.2 to 84.1 in sampled 8-bit luma. By 3:32 on BC and 3:55 on BN the bend and edge are much easier to trace. These are visual judgments from sampled stations, without photometric calibration.
+- `VerifyAtlas.ps1 -HD` passed 369 checks. `-Travel` twice logged 15 visits, 7 exits and 23 resets with the legacy files unchanged. `-HD -AfterDark` passed 100 checks, 21 captures and matching raw hashes across four presets. `VerifyAtlasQuality.ps1 -Audit -HD` passed with 27 frames. Checked night overview, intermediate and close coverage, neighboring pins, neutral roads before and after the BK / KL turn, inset, original postcards and crossings. No obvious tile seam in inspected views.
+
+### Personal launch
+
+The separate fullscreen `Flint County - After Dark Overnight.lnk` points directly to the packaged executable. Launch.log shows Sunrise with cycle enabled, a responsive manual MT-07 title, running audio mixer and stereo music. Closed cleanly after the check. A separate offscreen ride with a copy of that profile, title skipped and output muted, verified local engine recording=1, V2 enabled=1, all six impact clips without fallback, stereo river and all four night clips. Audible mix checks used the separate Night capture. Hardware and the personal listening test are pending.
+
+### Last run · parked clock
+
+`VerifyHeadlights.ps1 -Soak` on the final package, DX12 offscreen at 1080p, engine off, no audio, 30 FPS cap, no fixed time step. Independent 216,000-step test and all 25 hourly samples passed. The real elapsed readings from 6 PM were 900.029 s at midnight, 1,800.023 s at sunrise, 2,700.031 s at noon and 3,600.016 s at the return to 6 PM. Simulated elapsed at return was 3,600.017 s. No live display mismatch, speed drift or ignition detected. Verified all 25 rendered dash times after waiting 0.35 s for temporal settling. Opening and closing bridge views agree visually. No evidence of a live minute lag, so the dash calculation is unchanged. See Soak.log and the private `Review/index.html` with 98 images and two WAV files.
+
+The 17 checks in FinalTests, personal startup and the final soak passed. Checked that no Unreal game, Editor or build test was still running. No publication or release tag.
+
 ## Sprint 23 · E06 After Dark / E08 visibility checks
 
 Local implementation 9ab5c00 on 79dc3ce. [Operating instructions and verification contract](AFTER_DARK.md). No dynamics, gameplay bindings, existing shortcuts or original recording edits. The director approved publishing the tested source, materials, tools and documentation as `v0.4-after-dark`. All recordings, profiles and review media stay local. The approval checkpoint changes documentation only.

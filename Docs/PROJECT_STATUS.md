@@ -1,6 +1,8 @@
 # MotorcycleSimulator · project status
 
-**Sprint 23 · E06** · [Flint County After Dark](AFTER_DARK.md) is approved for publication as `v0.4-after-dark`. The personal standalone and all recordings remain local.
+**Sprint 23 · E06 overnight follow-up** · [Local ride review](DEVELOPMENT_LOG.md) on top of `071ecea`. Open `Flint County - After Dark Overnight.lnk` in the project root. The separate personal shortcut inherits the previous After Dark settings. The 60-minute packaged run and all 25 clock samples passed. Hold publication until rider review.
+
+**Previous approved build** · [Flint County After Dark](AFTER_DARK.md) was approved as `v0.4-after-dark`. The personal standalone and all recordings remain local.
 
 **Sprint 23 · Impact audio** · The director approved the [impact and tire audio improvements](IMPACT_AUDITION.md) for publication after riding the rebound correction. The recordings remain private and opt-in. The [crash weight milestone](CRASH_WEIGHT.md) remains the comparison ride.
 
