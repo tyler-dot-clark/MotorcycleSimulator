@@ -168,7 +168,20 @@ void AMotorcyclePawn::FollowCrash(float DeltaSeconds)
 
 	const FVector Gaze=(.62*Trail).GetClampedToMaxSize(.18*Eye.Size())-Eye;
 	ViewLens = FMath::Lerp(ViewLens, float(62.+10.*ViewWidth), float(Alpha));
-	ViewGaze = FQuat::Slerp(ViewGaze, Gaze.Rotation().Quaternion(), 1. - FMath::Exp(-11. * DeltaSeconds));
+	// Translating the eye out of a trunk can change the bearing faster
+	// than the ordinary gaze spring. Bound the angular error after entry.
+	// Carry the orbit's right vector through overhead moves so vertical
+	// pitch never causes a sudden 180-degree yaw reversal.
+	FQuat Aim=Gaze.Rotation().Quaternion();
+	if (!Body.bWet && Eye.Z>0. && Eye.SizeSquared2D()<.25*Eye.Z*Eye.Z)
+		Aim=FRotationMatrix::MakeFromXY(-Eye,Radial.Cross(FVector::UpVector)).ToQuat();
+	double Turn=1.-FMath::Exp(-11.*Dt);
+	if (Dt>0. && !Body.bWet && Body.Elapsed>.24 && !Eye.IsNearlyZero())
+	{
+		const double Angle=ViewGaze.AngularDistance(Aim);
+		if (Angle>.10) Turn=FMath::Max(Turn,1.-.10/Angle);
+	}
+	ViewGaze=FQuat::Slerp(ViewGaze,Aim,Turn);
 	Helmet->SetFieldOfView(ViewLens);
 	Helmet->SetWorldLocationAndRotation(Focus + Eye, ViewGaze);
 }
