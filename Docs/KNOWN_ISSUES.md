@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+- **E06 / E08 · After Dark** · The wooded dawn capture averaged 16.95 ms at 1080p on the RTX 3070. Dawn and evening have frames over the 16.67 ms budget. The orbit, dusk timing, mirror compensation and sky reflections are visual approximations. The E08 test measures one bend with provisional optics. Beam reach, owl localization and the balance of dark detail still need rider review. The private WAVs are absent on a fresh checkout.
+
 - **Impact sound** · The director still heard metallic patter in the first [audition](IMPACT_AUDITION.md). The follow-up removes synthetic hardware ringing and reduces small repeat attacks. Verify by ear that soft landings still carry enough weight. Each layer has only one recorded take.
 
 - **Sprint 23 crash weight** · [Recreations](CRASH_WEIGHT.md) use inferred poses. The exposed steel post boxes can snag a tire. Stalk and grip budgets, vegetation envelopes and sound are provisional. The visible bike remains intact after a probe yields. Intervening trunks and leaves can still obscure the camera. Check long rides through dense groves for virtual shadow map queue warnings. Late tumbles differed by up to 0.68 m between Editor and standalone in these short comparisons.

@@ -1,5 +1,9 @@
 # Sprint 23 · Keep the ride alive
 
+### E06 · After Dark, local review
+
+Keep this [atmosphere preview](AFTER_DARK.md) local. Verify saved starts, pause, map, recovery, wildlife, water, mirror brightness, E08 headlight reach and real elapsed frame times. Retain both fixed panoramas, handling and the approved private audio.
+
 ### Crash weight and impact sound · listening follow-up
 
 The director playtested the [impact audio](IMPACT_AUDITION.md) rebound correction and approved publishing the code. The recordings, profiles and comparison media stay local. The separate audition launcher remains available.

@@ -1,5 +1,7 @@
 # Test plan
 
+See [After Dark](AFTER_DARK.md) for the E06 settings matrix, natural-speed soak, audio review and E08 matched beams.
+
 ## The rider experience
 
 Follow the [2.0 comparison protocol](RIDER_EXPERIENCE_2.md). Require matched physics fields at 30/60/120 Hz, delayed tuck, no low-speed tuck, retained manual controls, graceful recovery and no secondary impacts. Measure post-contact displacement, pitch, latency and residual separately. Audition real isolated and combined mixes, check mute, preview, transitions, clipping and compare posture at fixed speed. Check peripheral masks in motion and time alternating passes.

@@ -1,5 +1,7 @@
 # Product roadmap
 
+- **Sprint 23 · E06** · [After Dark](AFTER_DARK.md) previews time, lighting and wildlife in the existing county. E08 optical calibration and weather remain open.
+
 - **Sprint 23** · [Crash weight and impact sound](CRASH_WEIGHT.md) extends the R03b body and audio work within v0.4. Evaluate the [recorded contact and tire audition](IMPACT_AUDITION.md) before choosing a default mix.
 
 **Rider Experience 2.0** · [Review posture and wind together](RIDER_EXPERIENCE_2.md) before choosing any further v0.4 comfort tuning. Hardware and crash model work stay separate.
