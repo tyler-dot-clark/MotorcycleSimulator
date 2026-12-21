@@ -300,8 +300,17 @@ struct FWorksVerification
 			{TEXT("Directions"),227,612,-159},{TEXT("Picnic"),196,639,104},
 			{TEXT("Circle"),208,590,-135},{TEXT("Lane"),247,598,-90},{TEXT("Straight"),110,590,-90},
 			{TEXT("Return"),131,130,90},{TEXT("Grade"),158,518,-90},{TEXT("Gravel"),196,625,180},
+			{TEXT("Stop"),247,551,-90},{TEXT("Cones"),259,596,-80},
+			{TEXT("Brakes"),110,330,-90},{TEXT("Runout"),110,266,-90},
+			{TEXT("Turn"),110,132,-72},{TEXT("SouthTurn"),131,585,106},
+			{TEXT("DriveBay"),221,616,90},{TEXT("Bend"),279,643,-109},
+			{TEXT("Distant"),110,520,-90},{TEXT("Approach"),110,460,-90},
 			{TEXT("Overhead"),195,590,-90},{TEXT("River"),119,340,-90}};
-		const int32 Index=Frame/45,Step=Frame++%45;
+		const bool Extra=FParse::Param(FCommandLine::Get(),TEXT("WorksNight"));
+		int32 Index=Frame/45;
+		const int32 Step=Frame++%45;
+		// Keep the original 21-view daylight sequence and final two aerials.
+		if (!Extra && Index>=19) Index+=10;
 		if(Index>=UE_ARRAY_COUNT(Views)) { Check(true,TEXT("render sequence")); return Finish(); }
 		const auto& V=Views[Index];
 		if(!Step)

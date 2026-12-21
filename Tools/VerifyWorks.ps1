@@ -30,7 +30,7 @@ try {
         $flags+='-UserDir="'+$dir+'" -abslog="'+$log+'"'
         if ($Views) { $flags+=' -WorksViews' }
         if ($GoldenHour) { $flags+=' -GoldenHour' }
-        if ($Night) { $flags+=' -AfterDarkHour=22' }
+        if ($Night) { $flags+=' -WorksNight -AfterDarkHour=22' }
         $run=Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $flags -WindowStyle Hidden -Wait -PassThru
         $lines=[IO.File]::ReadAllLines($log)
         $lines -match 'Display: WorksTest|: Error:' | Select-Object -Last 38
@@ -38,7 +38,8 @@ try {
             ($lines -match 'Fatal error|: Error:|Ensure condition failed|WorksTest FAILED')) {
             throw "Motor Works ride failed at $hz Hz. See $log"
         }
-        if ($Views -and @(Get-ChildItem $dir -Recurse -Filter 'Works-*.png').Count -ne 21) {
+        $expected=if ($Night) { 31 } else { 21 }
+        if ($Views -and @(Get-ChildItem $dir -Recurse -Filter 'Works-*.png').Count -ne $expected) {
             throw 'Incomplete helmet or overhead shots'
         }
     }

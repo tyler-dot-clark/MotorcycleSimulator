@@ -287,7 +287,7 @@ namespace BeamVerification
 					}
 					if (Site.X) Pose=FTransform(FRotator(0.,Site.Yaw,0.),FVector(100.*Site.X,100.*Site.Y,96.));
 					if (bRoute && FCString::Strcmp(Site.Edge,TEXT("JD"))==0)
-						Pose.SetRotation(FRotator(0.,-37.,0.).Quaternion());
+						Pose.SetRotation(FRotator(0.,1.3,0.).Quaternion());
 					Ride.Reset(Pose);
 					Times.Reset();
 					Last=FPlatformTime::Seconds();
