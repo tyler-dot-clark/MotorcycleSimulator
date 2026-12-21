@@ -2,7 +2,7 @@
 
 **E13b** · [Airflow and landing cues](RIDER_EXPERIENCE_2.md) are creative approximations. Review comfort on headphones and speakers, including at the existing saved Wind level. Peripheral motion estimates visual flow from speed and depth and is off by default.
 
-**Rider experience** · The head response is an estimate. Physical pad timing, unplug behavior and rider comfort need hands-on review. [R03b](CRASH_R03B.md) addresses the earlier water, sliding and strike failures. The rigid suspension, combined rider mass, estimated intake and uncalibrated turnover sensor remain approximations. Decorative foliage can obstruct the orbit. Review contact sounds and camera motion by riding.
+**Rider experience** · The head response is an estimate. Physical pad timing, unplug behavior and rider comfort need hands-on review. [R03b](CRASH_R03B.md) addresses the earlier water, sliding and strike failures. The rigid suspension, combined rider mass, estimated intake and uncalibrated turnover sensor remain approximations. Decorative foliage can obstruct the orbit. Review contact sounds and camera motion by riding. The 30/60/120 Hz replays agree within each executable. Prolonged bank tumbles can finish differently across Editor and standalone builds. See [the measured differences](DEVELOPMENT_LOG.md).
 
 **Motor Works** · Automated normalized bar requests and simulated gamepad events exercise the facility. Physical controls, comfort and subjective sound balance still need rider review. The straight has finite runout. The grass blends back into ordinary uneven countryside, and a high-speed departure can still cause a crash. The shelter, equipment and project motorcycle are scenery with simplified collision.
 

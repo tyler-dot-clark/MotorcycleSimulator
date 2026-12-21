@@ -1,8 +1,8 @@
 # Sprint 23 · Keep the ride alive
 
-### R03b · local ride review
+### R03b · approved for public source release
 
-Keep the 120 Hz contact handoff and the approved riding response. Require repeatable impacts, visible water entry and sinking, propulsion isolation, delayed turnover shutdown, independent manual kill and deliberate restart. See the [evidence and five-minute test](CRASH_R03B.md). The director still owns feel and listening approval.
+The director approved `v0.4-crash-physics` after riding the standalone. Preserve the 120 Hz contact handoff, progressive water entry, propulsion isolation, delayed turnover shutdown, independent manual kill and deliberate restart. See the [evidence and five-minute test](CRASH_R03B.md).
 
 ### Rider Experience 2.0 · approved for public source release
 

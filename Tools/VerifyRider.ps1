@@ -39,7 +39,9 @@ try {
         if($Edges){$flags+='-RiderPeriphery '}
         if($EdgeProfile){$flags+='-RiderEdgeProfile '}
         if($Film){$flags+='-RiderFilm '}
-        if($Crash){$flags+='-nullrhi'}
+        # Cooked County builds initialize static mesh render resources during
+        # world setup. Keep the synchronous test, with a real offscreen RHI.
+        if($Crash -and !$Windows){$flags+='-nullrhi'}
         else {
             $flags+='-RenderOffscreen -windowed -dx12 -noraytracing -ResX=1920 -ResY=1080 '
             $flags+='-ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0"'

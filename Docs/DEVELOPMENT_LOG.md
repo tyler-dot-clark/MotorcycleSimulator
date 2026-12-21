@@ -1,5 +1,37 @@
 # Development log
 
+## 2026-12-20 · R03b source approval
+
+The director rode the standalone and approved publication as `v0.4-crash-physics`. The full regression suite passed 25/25 on `e48b05e`. Only the packaged test runner and documentation changed afterward. The offscreen rerun and the packaged live checks passed as recorded below. Recordings, profiles, comparison footage, launchers and builds stay local.
+
+## 2026-12-20 · Sprint 23 R03b local ride candidate
+
+See [the private film index, results and five-minute route](CRASH_R03B.md). Local review only. Reference source `1a1b64d`, prior standalone `20261220-153819-508`. Its executable hash and working shortcut remain under ignored `Saved/R03b/ref.txt` and `Approved.lnk`. The labels below refer to logs there. Each harness log points to its isolated run. No new player bindings or UI.
+
+* Reproduced with UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=… -WaitMutex -MaxParallelActions=4` (reference up to date), `Tools/VerifyRider.ps1 -Crash` and the ordinary three-rate rider pass (Baseline-0 through 2). Retained all 14 original cases. The appendix checker failed all four water endings by 67.490–219.016 mm. Added frame and stereo capture before changing the solver (Fixture-0, Before-0/1). Corrected a local FFrame naming collision and a failed loaded-height test which had the wrong spring datum. Smoothed transient slide gain after listening to Inspect-0.
+* Final-0/1 rebuilt the Development Editor in seven actions and passed all 15 crash cases, including turf. All 23 crash engine checks passed. Three loaded poses peaked at 0.000001 mm visual hub mismatch. A sleeping tipped bike still cut on tick 60. The appendix check passed on both binaries with at most 0.001 mm error including 60 post-stop ticks. See Final-1-water and PersonalB-0-water. The synchronous numerical check uses the generated voice. Sound-enabled checks below cover the real V2 bank.
+* `Tools/CompareCrashRuns.py --rides` matched all fields of 19,320 samples across 22 unaffected scenarios against the approved ride (River-5, Matches.txt). Only the deliberate Impact scenario was excluded. `Tools/VerifyLive.ps1` passed 310, 586 and 1,138 checks at 30, 60 and 120 Hz with zero delta at 62 common samples (Proof-3). Inspected the 60 Hz shots. `Tools/VerifyWorks.ps1 -Rate 60` passed 5,430 checks.
+* Final-2 ran `Tools/VerifyRegression.ps1 -Tier Full -Build` on e48b05e, incremental build up to date, 25/25 passed in 1,516.3 s. See `Saved/Automation/Regression/20261220-234824-843-28444/results.json`. The 1080p RTX 3070 profile recorded 10,233 frames in 120.003 s, 85.27 fps, p95 13.053 ms, maximum 33.008 ms and four cumulative caps. Nonfatal warnings included toolchain preference (MSVC 14.52), Fab, editor UI, TextureGraph and deferred console variables.
+* Final-3 ran `Tools/PackageDemo.ps1 -Verify` for Win64 Development. Audit and rendered County replay passed in `Packaged/20261220-181341-716`. Inspected the pitch image. Personal-0 stopped before gameplay on an Unreal cooked static mesh assertion with NullRHI. Switched only the packaged numerical runner to offscreen DX12. PersonalB-0 passed, as did the packaged live ride at 60 Hz with 586 checks (PersonalB-3). Inspected rail, bank, return and recovery views. No game code changed after packaging.
+
+### Cadence, contact and ignition
+
+`Tools/VerifyCrashFrames.ps1 -Rate` and `Tools/CompareCrashRuns.py --frames` matched 4,860 ticks across 13 scenes at 30, 60 and 120 Hz within each executable, including event order, RPM and shutdown. The 30 Hz audio replays and Editor film also matched the respective physics rows. The rates are fixed game clocks, not real-time frame rate claims. Offscreen DX12 1080p RTX 3070 frame times in ms follow. The standalone had occasional long frames.
+
+| Clock | Editor mean / p95 / max | Standalone mean / p95 / max |
+| --- | --- | --- |
+| 30 | 12.603 / 16.383 / 30.092 | 13.841 / 18.236 / 76.899 |
+| 60 | 13.126 / 17.069 / 24.508 | 13.366 / 17.003 / 86.537 |
+| 120 | 13.442 / 17.594 / 32.437 | 13.245 / 17.183 / 76.710 |
+
+Compared 60 Hz Editor and packaged frames in ShotGap.txt. All event counts and crash, sleep, stop and ignition states agreed. The largest positional difference was 0.1061 mm. Extended numerical runs (BodyGap.txt) kept crash, stop and shutdown timing but diverged during repeated contacts. NJ first exceeded 1 mm at step 349 on turf after 347 contacts. Closing speeds differed by 0.00467 m/s. Raised bank first exceeded 1 mm at 618 with 275 vs 277 contacts. Maximum separation was 1.068 m and 0.1024 m respectively. Grounded path and rest were 24.47 m / 11.55 s and 31.90 m / 8.72 s in standalone. The extreme symmetric drop reached a 1.41 mm gap and a different final contact count. No exhausted budget. This is consistent with sensitivity to small numeric differences through repeated contact. Exact cross-build reproduction remains unresolved.
+
+### Local listening and launch
+
+* `Tools/CaptureFlintSound.ps1` Slide, Mix and Max passed at 48 kHz with peaks 0.104622, 0.083140 and 0.153436 and zero clips. Two injected events in one publication produced peaks 0.008288 and 0.104622, 50.292 ms apart. Packaged Slide passed at 0.080716, zero clips. Very quiet residual rustle during rocking was audible in amplified isolation. Reviewed the actual sound-enabled packaged rail replay with V2 active (PersonalB-2, mix peak 0.107709, maximum reported lateness 62.67 ms).
+* Private `Saved/R03b/Before.mp4` (21 s) and `After.mp4` (47 s) use matched 720p30 pictures and a separate synchronized 48 kHz stereo game capture. Captions use trace data. Inspected rendered scenes and listened to selected original, revised and encoded passages. Estimated first strike timing was within a frame in the reviewed samples, not sample-locked. Revised film decoded to 1,410 frames with AAC peak 0.123840 and zero-lag source correlations 0.99894–0.99994 near checkpoints. See After.mp4.log. No recordings or footage added to source control.
+* `Tools/SetupLocalRide.ps1 -Verify` passed on the new Windows package. The local recording, V2 layer, score and river were present. The earlier ride refreshed its session snapshot on exit. Named presets, wind preference and recordings were unchanged. Launched the console-free personal Flint County shortcut in fullscreen. The window responded and the title and stereo music loaded. No physical validation. Impact damage cutoff remains disabled pending reliable failure criteria.
+
 ## 2026-12-20 · Rider Experience 2.0 source approval
 
 The director rode the personal standalone and approved public source publication as `v0.4-rider-experience-2`. Commit `ef0256a` records the implementation tested in the working tree on `697a2e6`. Full passed 25/25 before the commit. Only documentation changed after that test. The source milestone includes the original peripheral material and local reproduction tools. Recordings, preferences, shortcuts, captures and packaged builds stay local.

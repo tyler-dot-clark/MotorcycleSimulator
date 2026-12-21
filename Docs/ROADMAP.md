@@ -2,7 +2,7 @@
 
 **Rider Experience 2.0** · [Review posture and wind together](RIDER_EXPERIENCE_2.md) before choosing any further v0.4 comfort tuning. Hardware and crash model work stay separate.
 
-**Sprint 23** · Review the [R03b crash and shutdown pass](CRASH_R03B.md) on the manual County ride. Keep v0.5 hardware commissioning separate. Defer physical damage effects until independent failure thresholds exist.
+**Sprint 23** · The [R03b crash and shutdown pass](CRASH_R03B.md) is approved for publication. Keep v0.5 hardware commissioning separate. Defer physical damage effects until independent failure thresholds exist.
 
 **Sprint 23 facility follow-up** · [Flint River Motor Works](MOTOR_WORKS.md) establishes repeatable routes for v0.5 control calibration. Keep these available in free ride when structured v0.6 exercises arrive.
 

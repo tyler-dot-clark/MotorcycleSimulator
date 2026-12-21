@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Sprint 23 R03b · local review** · [Crash motion, river entry, crank and shutdown](CRASH_R03B.md) on top of 1a1b64d. Launch the personal shortcut. Recovery after a fall needs a fresh engine start. No public milestone.
+**Sprint 23 R03b · approved source milestone** · [Crash motion, river entry, crank and shutdown](CRASH_R03B.md) · `v0.4-crash-physics`. Recovery after a fall needs a fresh engine start. The personal standalone passed rider review. Recordings and comparison footage stay local.
 
 **Approved source milestone** · [Rider Experience 2.0](RIDER_EXPERIENCE_2.md) · `v0.4-rider-experience-2`. Use Previous for the 697a2e6 comparison and New for the revised helmet, wind and touchdown cues. Peripheral motion is opt-in. The director approved the personal standalone after riding it. Recordings and builds stay local.
 
