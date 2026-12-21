@@ -1,8 +1,8 @@
 # Sprint 23 · Keep the ride alive
 
-### Crash weight and impact sound · local review
+### Crash weight and impact sound · listening follow-up
 
-[Compare](CRASH_WEIGHT.md) the three recreated approaches at equal gain, then judge the integrated follow and roadside footage. Acceptance requires verified steel and trunk contacts, yielding trim with subsequent structural loading, audible secondary strikes after shutdown, clean recovery, repeatability across render rates and unchanged ordinary ride traces. Keep this build local pending the director’s listening and riding review.
+The director authorized publication after the [crash weight review](CRASH_WEIGHT.md). The mechanical and cue delivery checks passed. The impact mix still sounds weak and tinny across materials. Revisit tone and weight with the project manager using the same equal-gain comparisons.
 
 ### R03b · approved for public source release
 

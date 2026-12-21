@@ -1,6 +1,6 @@
 # Product roadmap
 
-- **Sprint 23, local review** · [Crash weight and impact sound](CRASH_WEIGHT.md) extends the R03b body and audio work within v0.4. Separate rider assessment from physical validation.
+- **Sprint 23** · [Crash weight and impact sound](CRASH_WEIGHT.md) extends the R03b body and audio work within v0.4. Impact tone remains open after rider review.
 
 **Rider Experience 2.0** · [Review posture and wind together](RIDER_EXPERIENCE_2.md) before choosing any further v0.4 comfort tuning. Hardware and crash model work stay separate.
 

@@ -1,6 +1,6 @@
 # MotorcycleSimulator · project status
 
-**Sprint 23 · Local crash weight review** · [Evidence and listening route](CRASH_WEIGHT.md). Material-specific impacts, load-limited outer parts and crash framing are awaiting rider review. The prior approved package remains separate.
+**Sprint 23 · Crash weight** · [Evidence and listening route](CRASH_WEIGHT.md). The director authorized publication after playtesting. Impact sounds still feel weak and hollow across materials. Audio sign-off remains open.
 
 **Sprint 23 R03b · approved source milestone** · [Crash motion, river entry, crank and shutdown](CRASH_R03B.md) · `v0.4-crash-physics`. Recovery after a fall needs a fresh engine start. The personal standalone passed rider review. Recordings and comparison footage stay local.
 

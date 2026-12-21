@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+- **Impact sound** · The director hears a weak, hollow “empty tin can” quality across crash contacts. The packaged cue and clipping checks passed. Perceived weight and material contrast remain open.
+
 - **Sprint 23 crash weight** · [Recreations](CRASH_WEIGHT.md) use inferred poses. The exposed steel post boxes can snag a tire. Stalk and grip budgets, vegetation envelopes and sound are provisional. The visible bike remains intact after a probe yields. Intervening trunks and leaves can still obscure the camera. Check long rides through dense groves for virtual shadow map queue warnings. Late tumbles differed by up to 0.68 m between Editor and standalone in these short comparisons.
 
 **E13b** · [Airflow and landing cues](RIDER_EXPERIENCE_2.md) are creative approximations. Review comfort on headphones and speakers, including at the existing saved Wind level. Peripheral motion estimates visual flow from speed and depth and is off by default.

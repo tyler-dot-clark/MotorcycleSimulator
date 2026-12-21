@@ -1,5 +1,7 @@
 # Product backlog
 
+- **Impact tone, v0.4** · After the project manager and director review the mix, replay the [matched strikes and downhill landings](CRASH_WEIGHT.md) at equal gain. Require the director to hear a substantial chassis impact and distinguish wood, steel and ground without watching. Retain the quiet flight, post-cutoff cues and clipping checks.
+
 - **Crash fidelity follow-up, v0.4** · After local [crash weight review](CRASH_WEIGHT.md), assess whether authored trim poses and refined post geometry are needed. Require obstacle dimensions and independent loading evidence before calibrating. Compare contact points, first structural load, impulse and visible clearances on both rail approaches without changing clean ride traces.
 
 **E13b · v0.4 extended comfort** · The director approved the [2.0 comparison ride](RIDER_EXPERIENCE_2.md). On a longer ride, check sustained highway wind fatigue, return to upright, clear sightlines and landing comfort before further tuning.

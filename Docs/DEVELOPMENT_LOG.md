@@ -1,5 +1,9 @@
 # Development log
 
+## Sprint 23 · Crash weight playtest
+
+The director authorized publication of the tested changes through 4b002ff. Impacts still sound weak and hollow across materials. Keep the existing recordings and test fixtures for a follow-up with the project manager. This handoff changes documentation only. No retuning, rebuild or additional gameplay tests.
+
 ## 2026-12-20 · Sprint 23 crash weight, local review
 
 Started from clean a18a852. Reviewed the assignment, three supplied films with sound and the previous playtest log. Retained the approved 181341-716 package, launcher copy and 1,105-file baseline digest inventory privately. No push or tag. [Crash weight](CRASH_WEIGHT.md) lists recreated stations, cause, audio routes, A/B index, limitations and repeat commands. The user’s video shows the symptoms. No exact input log was available.
