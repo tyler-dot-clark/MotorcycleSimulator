@@ -1,5 +1,43 @@
 # Development log
 
+## 2026-12-21 · M2 · Four resident Fire Tower cells
+
+Local Development Editor experiment. [Implementation, evidence, per-crossing
+results, limitations and Xbox instructions](FIRE_TOWER_M2.md). M1 control
+from the passing 56e0ce4 offline run. No change to the active sprint,
+motorcycle simulation, standard ride, playtest package or original profiles.
+
+* Offline checkpoint 2ccd4cb. Two matching generations, 187,955 comparison
+  probes, all 27 lane/center intersections, the four-way corner, both Notch
+  passes, source addresses and the near-plane triangle fan checked.
+* UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4`
+  succeeded, ten actions including compile and links. MSVC 14.52 preference
+  and Fab/ToolsetRegistry dependency warnings. Initial probes passed for the
+  four-tile climb and 26 moving windows, and the control descent.
+* `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyFireTowerM2.ps1`
+  passed at 10407ac37832dc87c30602938591e73b23df0e05. Regression
+  20261222-030538-595-16680 included an up-to-date build with zero actions,
+  County60 (38.70 s) and Pitch (33.15 s), both passed with 25 warnings each.
+  The single pre-existing untracked design document was left alone.
+* `Saved/FireTowerM2/20261221-210533-16680/report.json` records all eight
+  sessions. Two intentionally invalid inputs rejected before spawn.
+  All six valid runs passed with zero errors and 33 warnings each, including
+  editor registration, deferred commands and first-frame catch-up. The
+  climb and descent each passed 3,849 M1 and 3,853 M2 checks. No missing
+  support, overlap away from shared edges or lost sliver collision detected.
+  All 21 paired helmet poses reviewed. Warm p99 21.782 / 21.779 ms over
+  9,207 / 9,189 frames, one / zero over 33.3 ms. No repeatable new hitch.
+  Sustained 60 FPS remains unmet.
+* `Tools/SetupFireTowerM2.ps1 -RunDirectory Saved/FireTowerM2/20261221-210533-16680`
+  created separate local comparison profiles and verified the saved
+  shortcut arguments. Personal review pending. Full regression, standalone
+  packaging, physical validation and streaming were outside M2.
+* Extra offscreen checks of both shortcut pairs using temporary profile
+  copies loaded local Audio V2 in all four normal launches. A separate
+  fixed-rate pass matched 5,200 physics rows and 650 camera rows at CSV
+  precision. Reviewed paired renders covering each crossing both ways.
+  The only verifier edit after the run corrected the M2 output label.
+
 ## 2026-12-21 · M1 · Reproduce the smooth climb
 
 Local engineering experiment outside the active sprint. [Architecture review,

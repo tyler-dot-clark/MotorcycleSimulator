@@ -14,7 +14,7 @@ if (!$vs) { throw 'MSVC x64 build tools required.' }
 $envSetup=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 $work=Join-Path $root ('Saved\FireTowerM2\{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date),$PID)
 New-Item -ItemType Directory -Path $work | Out-Null
-Write-Host "M1 evidence $work"
+Write-Host "M2 evidence $work"
 Push-Location $work
 try {
     $src=Join-Path $root 'Source\MotorcycleSimulator'

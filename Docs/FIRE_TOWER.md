@@ -6,6 +6,8 @@ normal Flint County shortcut in place.
 
 The [M1 reproduction study](FIRE_TOWER_M1.md) documents how to build and
 verify a separate uncut replay of the approved blended ride.
+The [M2 comparison](FIRE_TOWER_M2.md) pairs that replay with four resident
+pieces and separate Xbox review profiles.
 
 The [ride and roadside study](ROAD_GENERATION_REVIEW.md) keeps that original
 landscape as the default. The Development Editor uses both tire patches
