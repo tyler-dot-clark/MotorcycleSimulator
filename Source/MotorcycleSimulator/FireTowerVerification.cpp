@@ -1,9 +1,14 @@
 #include "PracticeGameMode.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
+#include "BikeVisuals.h"
+#include "Camera/CameraComponent.h"
+#include "CountyClock.h"
 #include "Engine/World.h"
 #include "FireTower.h"
+#include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
+#include "RideSupport.h"
 #include "UnrealClient.h"
 
 struct FFireTowerVerification
@@ -13,6 +18,7 @@ struct FFireTowerVerification
 	int32 Dir=FireTower::Direction();
 	double End=FireTower::Data().Samples.back().S;
 	FVector Safe;
+	bool bEdgeCrash=false;
 
 	void Check(bool OK,const TCHAR* Label,double Station=0.,double Offset=0.)
 	{
@@ -75,12 +81,12 @@ struct FFireTowerVerification
 						FMath::Square(Front.Z-Rear.Z)))<1.e-5,TEXT("signed patch grade"),S,L);
 					CountySurface::Sample(P+FVector::UpVector,F,Road,Tires,Front,Rear);
 					Check(!Tires.Front && !Tires.Rear,TEXT("gap"),S,L);
-					FHitResult Trace;
+					FHitResult DeckTrace;
 					const auto A=P*100.;
-					const bool OK=World.LineTraceSingleByChannel(Trace,A+FVector(0,0,30),A-FVector(0,0,30),ECC_Visibility,Sign>0 ? DeckParams : Params);
-					const double Error=FMath::Abs(Trace.ImpactPoint.Z-A.Z);
+					const bool OK=World.LineTraceSingleByChannel(DeckTrace,A+FVector(0,0,30),A-FVector(0,0,30),ECC_Visibility,Sign>0 ? DeckParams : Params);
+					const double Error=FMath::Abs(DeckTrace.ImpactPoint.Z-A.Z);
 					if (OK) { ++Traces; Worst=FMath::Max(Worst,Error); }
-					Check(OK && Error<=2. && Trace.ImpactNormal.Z>.9,TEXT("support trace"),S,L);
+					Check(OK && Error<=2. && DeckTrace.ImpactNormal.Z>.9,TEXT("support trace"),S,L);
 				}
 			}
 		}
@@ -95,6 +101,77 @@ struct FFireTowerVerification
 		Check(!CountySurface::Query(Outside,FVector::ForwardVector,{}).bValid &&
 			!FCounty::Get().Locate(Outside,FVector::ForwardVector,{},true).bValid,TEXT("outside"));
 		UE_LOG(LogTemp,Display,TEXT("FireTowerTest survey traces=%d maxErrorCm=%.5f failures=%d"),Traces,Worst,Failures);
+		if (RideSupport::Enabled()) CheckPitch(Bike);
+	}
+
+	void CheckPitch(AMotorcyclePawn& Bike)
+	{
+		// Sweep the inside lanes by centimetres even where a rider cannot
+		// maintain the lane at speed. Compare to independent mesh queries.
+		const auto& Tile=FireTower::Data();
+		for (double S:{1937.135,5028.065,3611.})
+		for (int32 Sign:{1,-1})
+		{
+			double Worst=0.,Jump=0.,Last=0.;
+			for (int32 I=-400;I<=400;++I)
+			{
+				const auto K=Tile.At(S+.01*I*Sign);
+				const FVector P(K.X-Sign*1.75*K.TY,K.Y+Sign*1.75*K.TX,K.Z);
+				FRotator Heading=FVector(Sign*K.TX,Sign*K.TY,0.).Rotation();
+				Heading.Pitch=Last;
+				FireTowerData::Hit A,B;
+				const bool OK=RideSupport::GroundPitch(P,Heading,{});
+				const FVector D=Heading.Vector()*(.5*WheelDynamics::WheelbaseM);
+				if (!OK || !Tile.Query(P.X+D.X,P.Y+D.Y,A) || !Tile.Query(P.X-D.X,P.Y-D.Y,B))
+				{
+					Check(false,TEXT("chord sweep"),K.S); break;
+				}
+				const double Ref=FMath::RadiansToDegrees(FMath::Atan2(A.Z-B.Z,D.Size2D()*2.));
+				Worst=FMath::Max(Worst,FMath::Abs(Ref-Heading.Pitch));
+				if (I>-400) Jump=FMath::Max(Jump,FMath::Abs(Heading.Pitch-Last));
+				Last=Heading.Pitch;
+			}
+			Check(Worst<.003 && Jump<.04,TEXT("signed span continuity"),S,Sign);
+			UE_LOG(LogTemp,Display,TEXT("FireTowerTest sweep S=%.3f dir=%d error=%.6f step=%.6f"),S,Sign,Worst,Jump);
+		}
+		const auto K=Tile.At(3611.);
+		const FVector P(K.X,K.Y,K.Z);
+		for (double Height:{.25,1.})
+		{
+			auto H=FVector(K.TX,K.TY,0.).Rotation();
+			const auto Raised=P+FVector(0,0,Height);
+			FWheelContact Pair;
+			CountySurface::FHit A,B;
+			CountySurface::Sample(Raised,H.Vector(),{},Pair,A,B);
+			Check(Pair.Front==(Height<.5) && !Pair.Rear && !RideSupport::GroundPitch(Raised,H,{}) &&
+				H.Pitch==0.,TEXT("single or unreachable support"));
+		}
+		// Start beyond probe reach. There must be real flight before a
+		// recoverable two-wheel landing restores the signed deck reference.
+		auto& R=Bike.TestRide();
+		FTransform Pose;
+		if (!FireTower::Spawn(Dir>0 ? 1937.135 : 5028.065,Dir,Pose))
+		{
+			Check(false,TEXT("landing start")); return;
+		}
+		Pose.AddToTranslation(FVector(0.,0.,32.));
+		R.Park(Pose);
+		int32 Air=0;
+		for (int32 I=0;I<90;++I)
+		{
+			R.Advance(1.f/120,FRiderCommands{},nullptr);
+			if (!R.IsAirborne()) break;
+			++Air;
+		}
+		const auto Heading=Bike.GetActorRotation();
+		FWheelContact Landed;
+		CountySurface::FHit Front,Rear;
+		CountySurface::Sample(Bike.GetActorLocation()*.01-FVector(0.,0.,.96),Heading.Vector(),R.CountyPose,Landed,Front,Rear);
+		const double Error=FMath::Abs(Heading.Pitch-FMath::RadiansToDegrees(FMath::Asin(Landed.SlopeSin)));
+		Check(Air>10 && !R.IsAirborne() && !R.IsFallen() && R.CountyPose.bValid &&
+			Landed.Front && Landed.Rear && Error<.003,TEXT("landing on span"));
+		UE_LOG(LogTemp,Display,TEXT("FireTowerTest airborne steps=%d landingErrorDeg=%.6f"),Air,Error);
+		R.Park(FireTower::Start());
 	}
 
 	// Drive with measured bar inputs and a forward look point. Never constrain
@@ -176,11 +253,131 @@ struct FFireTowerVerification
 		Check(Stopped && Peak>2. && (!Verge || (Gravel && Grass && Return)),TEXT("ride and brake"),S);
 	}
 
-	void Tick(UWorld& World)
+	// Real frame deltas, one Advance per rendered frame. Enter each run rolling
+	// in neutral. Use measured bars at walking speed and ordinary rider
+	// steering at road speeds where a bar angle alone cannot balance the bike.
+	struct FPass { double Station; int32 Sign; double EntryMps; };
+	inline static constexpr FPass Passes[]={
+		{1937.135,1,5.2},{5028.065,-1,4.5},{3611.,1,9.},{3611.,-1,14.},
+		{4444.50,1,9.},{1754.80,-1,9.},{4506.49,1,8.},{4506.49,-1,8.}
+	};
+	FString Trace;
+	int32 Run=0, Steps=0;
+	double LastFrame=0., WorstError=0.;
+	bool bMoving=false;
+	const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("FireTowerMotion"));
+	const bool bCapture=FParse::Param(FCommandLine::Get(),TEXT("FireTowerSequence"));
+
+	void RecordStep(const UAssistedRide& R)
+	{
+		const auto& W=R.Wheels();
+		const auto& C=R.GetCommands();
+		const auto& Contact=R.Manual.Contact;
+		const FVector P=R.GetOwner()->GetActorLocation()*.01-FVector(0,0,.96);
+		const auto Heading=R.GetOwner()->GetActorRotation();
+		const auto F=Heading.Vector();
+		FireTowerData::Hit H;
+		const bool Found=FireTower::Data().Query(P.X,P.Y,H);
+		const double Face=FMath::RadiansToDegrees(FMath::Atan2(-F.GetSafeNormal2D().Dot(FVector(H.NX,H.NY,0.)),H.NZ));
+		FWheelContact Pair;
+		CountySurface::FHit Front,Rear;
+		CountySurface::Sample(P,F,R.CountyPose,Pair,Front,Rear);
+		const double Angle=FMath::RadiansToDegrees(FMath::Asin(Pair.SlopeSin));
+		WorstError=FMath::Max(WorstError,FMath::Abs(Angle-Heading.Pitch));
+		Check(Found && H.Kind==1 && Contact.Front && Contact.Rear && Pair.Front && Pair.Rear &&
+			W.Front.bContact && W.Rear.bContact && W.Front.SurfaceGrip==1. && W.Rear.SurfaceGrip==1. &&
+			!R.IsAirborne() && !R.IsFallen() && !R.IsBlocked(),TEXT("moving pavement support"),H.S);
+		++Steps;
+		Trace.Appendf(TEXT("step,%d,%d,%d,%.8f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.5f,%.4f,%.4f,%.4f,%.4f,%u,%.6f,%.6f,%.6f,%d,%d,%.6f,%.5f,%.5f,%.7f,%.7f,%.4f,%.4f,%.6f,,,,,,%.6f\n"),
+			Run,Frame,Steps,FEngineModel::StepSeconds,H.S,P.X,P.Y,P.Z,Heading.Yaw,R.GetSignedSpeedKmh()/3.6,
+			FMath::RadiansToDegrees(R.Balance().BarRad),C.Throttle,C.Clutch,C.FrontBrake,C.RearBrake,H.FaceIndex,Face,Front.Z,Rear.Z,
+			int32(Pair.Front),int32(Pair.Rear),Angle,W.Front.LoadN,W.Rear.LoadN,W.Front.CompressionM,W.Rear.CompressionM,
+			W.Front.SurfaceGrip,W.Rear.SurfaceGrip,Heading.Pitch,C.Steer);
+	}
+
+	void Motion(AMotorcyclePawn& Bike,float Dt)
+	{
+		auto& R=Bike.TestRide();
+		if (Trace.IsEmpty())
+		{
+			Bike.SetActorTickEnabled(false);
+			CountyClock::Seek(Bike.GetWorld(),12.);
+			Trace.Reserve(1024*1024);
+			Trace=TEXT("type,run,frame,step,dt,s,x,y,z,yaw,mps,bar,gas,clutch,frontBrake,rearBrake,face,facePitch,frontZ,rearZ,frontReach,rearReach,chord,frontN,rearN,frontStroke,rearStroke,frontGrip,rearGrip,actorPitch,chassisPitch,helmetPitch,helmetZ,wallDt,dropped,steer\n");
+		}
+		if (!bMoving)
+		{
+			if (FScreenshotRequest::IsScreenshotRequested()) return;
+			if (Run>=UE_ARRAY_COUNT(Passes))
+			{
+				Check(FFileHelper::SaveStringToFile(Trace,*(FPaths::ProjectSavedDir()/TEXT("TowerMotion.csv")),
+					FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("write motion trace"));
+				Finish();
+				return;
+			}
+			const auto Pass=Passes[Run];
+			FTransform Pose;
+			if (!FireTower::Spawn(Pass.Station-Pass.Sign*Pass.EntryMps*.82,Pass.Sign,Pose))
+			{
+				Check(false,TEXT("motion start")); Finish(); return;
+			}
+			R.Reset(Pose);
+			R.Manual.Reset();
+			R.Manual.bParked=false;
+			R.Speed=float(Pass.EntryMps);
+			R.Manual.Wheels.Front.Omega=Pass.EntryMps/WheelDynamics::FrontRadiusM;
+			R.Manual.Wheels.Rear.Omega=Pass.EntryMps/.31;
+			Bike.UpdateView(0.f,0.f);
+			LastFrame=FPlatformTime::Seconds();
+			Steps=0; WorstError=0.; bMoving=true;
+			return;
+		}
+		const auto Pass=Passes[Run];
+		const double Wall=FPlatformTime::Seconds();
+		const auto Here=Bike.GetActorLocation()*.01;
+		const double Lookahead=Pass.EntryMps<6. ? 2.8 : 6.;
+		const auto K=FireTower::Data().At(R.CountyPose.D+Pass.Sign*Lookahead);
+		const double Lane=Pass.Sign*1.75;
+		const FVector Look=FVector(K.X-K.TY*Lane,K.Y+K.TX*Lane,K.Z)-Here;
+		const double Curve=2.*Look.Dot(Bike.GetActorRightVector())/FMath::Max(2.,Look.SizeSquared2D());
+		FRiderCommands C;
+		C.bValid=C.bSteeringValid=true;
+		C.bMeasuredBars=Pass.EntryMps<6.;
+		C.Clutch=1.f;
+		if (C.bMeasuredBars) C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(Curve*WheelDynamics::WheelbaseM)));
+		else C.Steer=float(FMath::Clamp(FMath::Atan(Curve*FMath::Square(Pass.EntryMps)/9.81)/.59,-.35,.35));
+		R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){RecordStep(Live);};
+		const float Distance=R.Advance(Dt,C,nullptr);
+		R.ManualRecorder=nullptr;
+		Bike.TrackRecovery();
+		Bike.UpdateView(Dt,Distance);
+		Bike.UpdateEnvironment();
+		Trace.Appendf(TEXT("frame,%d,%d,%d,%.8f,%.6f,,,,,,,,,,,,,,,,,,,,,,,,%.6f,%.6f,%.6f,%.7f,%.8f,%d,\n"),
+			Run,Frame,Steps,Dt,R.CountyPose.D,Bike.GetActorRotation().Pitch,Bike.Bike->GetComponentRotation().Pitch,
+			Bike.Helmet->GetComponentRotation().Pitch,Bike.Helmet->GetComponentLocation().Z*.01,Wall-LastFrame,R.Clock.DroppedSteps());
+		LastFrame=Wall;
+		if (bCapture && Steps>=42 && Steps<=174 && !FScreenshotRequest::IsScreenshotRequested())
+			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Pass%d_%04d"),Run,Steps),false,false);
+		if (Steps>=198 || R.IsFallen() || R.IsStranded())
+		{
+			UE_LOG(LogTemp,Display,TEXT("FireTowerTest moving run=%d station=%.3f entry=%.2f end=%.3f errorDeg=%.6f"),
+				Run,Pass.Station,Pass.EntryMps,R.CountyPose.D,WorstError);
+			Check(R.CountyPose.bValid && (R.CountyPose.D-Pass.Station)*Pass.Sign>0.,TEXT("cross station"),Pass.Station);
+			if (RideSupport::Enabled()) Check(WorstError<.003,TEXT("actor follows proposed patches"),Pass.Station);
+			++Run; bMoving=false;
+		}
+	}
+
+	void Tick(UWorld& World,float Dt)
 	{
 		if (Phase<0 || ++Frame<8) return;
 		auto* Bike=Cast<AMotorcyclePawn>(World.GetFirstPlayerController()->GetPawn());
 		if (!Bike) { Check(false,TEXT("no bike")); Finish(); return; }
+		if (bMotion)
+		{
+			if (Frame>=60) Motion(*Bike,Dt);
+			return;
+		}
 		auto& R=Bike->TestRide();
 		if (Phase==0)
 		{
@@ -199,8 +396,28 @@ struct FFireTowerVerification
 		if (Phase==1)
 		{
 			Safe=Bike->GetSafePose().GetLocation();
-			Check(FMath::Abs(R.CountyPose.D-3611.)<1. && FVector::Dist(Safe,Bike->GetActorLocation())<100.,TEXT("track lane"),R.CountyPose.D);
-			R.Transfer(Bike->GetActorTransform(),true,TEXT("FireTowerTest"));
+			Check(FMath::Abs(R.CountyPose.D-(bEdgeCrash ? 4506.49 : 3611.))<1. && FVector::Dist(Safe,Bike->GetActorLocation())<100.,TEXT("track lane"),R.CountyPose.D);
+			if (bEdgeCrash)
+			{
+				// Drop onto the fill at the changed cross section and let the
+				// rigid body resolve the terrain before requesting rider recovery.
+				const auto K=FireTower::Data().At(4506.49);
+				FVector P(K.X-5.35*K.TY,K.Y+5.35*K.TX,K.Z);
+				const FVector F(Dir*K.TX,Dir*K.TY,0.);
+				const auto H=CountySurface::Query(P,F,{});
+				Check(H.bValid && H.Kind==Kind::Grass,TEXT("fill at crash site"));
+				P.Z=H.Z+1.08;
+				R.Transfer(FTransform(F.Rotation(),P*100.),true,TEXT("FireTowerEdge"));
+				bool Grass=false;
+				for (int32 I=0;I<90 && !R.IsStranded();++I)
+				{
+					R.Advance(1.f/120,FRiderCommands{},nullptr);
+					Grass|=R.BodyState().GrassShare>0.;
+				}
+				Check(Grass && !R.IsStranded(),TEXT("edge crash ground reaction"));
+				UE_LOG(LogTemp,Display,TEXT("FireTowerTest edge Z=%.3f grass=%d"),H.Z,int32(Grass));
+			}
+			else R.Transfer(Bike->GetActorTransform(),true,TEXT("FireTowerTest"));
 			Phase=2; Frame=0;
 			return;
 		}
@@ -214,6 +431,15 @@ struct FFireTowerVerification
 		if (Phase==3)
 		{
 			Check(!R.IsFallen() && !R.Shaft().bRunning && FVector::Dist(Safe,Bike->GetActorLocation())<50.,TEXT("recovery"));
+			if (!bEdgeCrash)
+			{
+				bEdgeCrash=true;
+				FTransform Pose;
+				Check(FireTower::Spawn(4506.49,Dir,Pose),TEXT("edge approach"));
+				R.Park(Pose);
+				Phase=1; Frame=0;
+				return;
+			}
 			Bike->RequestStation(false);
 			Check(Bike->PendingStation==INDEX_NONE && !Bike->RequestTravel(TEXT("valley-store")),TEXT("no travel"));
 			Bike->RequestStation(true);
@@ -227,14 +453,18 @@ struct FFireTowerVerification
 			Phase=5; Frame=0;
 			return;
 		}
-		static constexpr double Stations[]={12.,987.,1047.,1910.,1933.,1951.,2639.,3611.,4975.,5027.,5038.,5049.};
+		static constexpr double Stations[]={12.,987.,1047.,1910.,1933.,1951.,2639.,3611.,4975.,5027.,5038.,5049.,
+			4444.50,1754.80,4506.49,4506.49,1921.,1928.,1963.,2651.,1250.};
+		constexpr float Yaw[]={-63.f,62.f,-62.f,62.f,-30.f,-28.f,28.f,35.f,28.f};
 		if (Frame==8)
 		{
 			if (View>=UE_ARRAY_COUNT(Stations)) { Finish(); return; }
 			FTransform Pose;
 			if (FireTower::Spawn(Stations[View],Dir,Pose)) R.Park(Pose);
 			else Check(false,TEXT("view spawn"),Stations[View]);
+			CountyClock::Seek(&World,12.);
 		}
+		if (View>=12) { Bike->HeadYaw=Yaw[View-12]; Bike->HeadPitch=0.f; }
 		// Include the view over the downhill shoulder and the tower catwalk.
 		if (Stations[View]==1047.) Bike->HeadYaw=Dir*65.f;
 		if (Stations[View]==5049. || (Stations[View]==5027. && Dir>0))
@@ -261,9 +491,9 @@ struct FFireTowerVerification
 void StartFireTowerVerification(APracticeGameMode* Mode)
 {
 	auto Test=MakeShared<FFireTowerVerification>();
-	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float)
+	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float Dt)
 	{
-		if (World==Mode->GetWorld()) Test->Tick(*World);
+		if (World==Mode->GetWorld()) Test->Tick(*World,Dt);
 	});
 }
 #endif

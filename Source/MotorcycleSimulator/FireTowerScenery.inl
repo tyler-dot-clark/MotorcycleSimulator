@@ -1,7 +1,10 @@
 #pragma once
 #include "County.h"
 #include "FlintScene.h"
-#include "FireTowerMesh.h"
+#include "FireTower.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Crc.h"
+#include "Misc/Parse.h"
 
 // Submit all planting to the existing Flint nursery. No county terrain lookups.
 namespace FireTowerBridge
@@ -122,7 +125,7 @@ namespace FireTowerBridge
         {
             const double X = I * Spacing + Random.FRandRange(-4.2f,4.2f);
             const double Y = J * Spacing + Random.FRandRange(-4.2f,4.2f);
-            if (Vista(X,Y) || !Data.Query(X,Y,Hit) || Hit.Kind!=0 || Hit.NZ<.80) continue;
+            if (Vista(X,Y) || !Data.Query(X,Y,Hit) || FireTower::PlantingUp(Hit)<.80) continue;
             const double Grove=.68+.21*std::sin(.018*X)*std::cos(.024*Y)+.14*std::cos(.068*Y-.032*X);
             if (Random.FRand()>Grove || !Clear(X,Y,11.5)) continue;
             const double Height=Random.FRandRange(11.f,20.f);
@@ -143,7 +146,7 @@ namespace FireTowerBridge
                 const double D=Side*(bShrub ? Verge.FRandRange(8.5f,15.f)+5.*(Band-3) :
                     Verge.FRandRange(5.78f,7.05f)+1.72*Band);
                 const double X=P.X-D*P.TY, Y=P.Y+D*P.TX;
-                if (!Data.Query(X,Y,Hit) || Hit.Kind!=0 || Hit.NZ<(bShrub ? .84 : .88)
+                if (!Data.Query(X,Y,Hit) || FireTower::PlantingUp(Hit)<(bShrub ? .84 : .88)
                     || !Clear(X,Y,bShrub ? 8.45 : 5.75)) continue;
                 const FVector Root(X,Y,Hit.Z-(bShrub ? .14 : .045));
                 if (bShrub)
@@ -161,6 +164,26 @@ namespace FireTowerBridge
             }
         }
         UE_LOG(LogTemp,Display,TEXT("Fire Tower forest trees=%d understory=%d"),Trees,S.Hedgerow.Num()-Trees);
+#if WITH_DEV_AUTOMATION_TESTS
+        // Compare ordered XY and size across A/B runs. Z and tuft rotations
+        // intentionally follow the selected mesh, not the planting mask.
+        if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+        {
+            uint32 Plan = 0;
+            int32 Misplaced = 0;
+            for (const FTransform& Site : S.Hedgerow)
+            {
+                const FVector P=Site.GetLocation();
+                const double H=Site.GetScale3D().Z;
+                const double Stamp[]={P.X,P.Y,H};
+                Plan = FCrc::MemCrc32(Stamp,sizeof Stamp,Plan);
+                const double Burial = H<1. ? .045 : H<4. ? .14 : .21;
+                if (!Data.Query(P.X,P.Y,Hit) || Hit.Kind!=0 || FMath::Abs(P.Z+Burial-Hit.Z)>.001) ++Misplaced;
+            }
+            UE_LOG(LogTemp,Display,TEXT("Fire Tower planting plan=%08X misplaced=%d"),Plan,Misplaced);
+            if (Misplaced) UE_LOG(LogTemp,Error,TEXT("Fire Tower planting missed selected terrain"));
+        }
+#endif
 
         // Four independent footings, north of the road terminus on this study.
         const double X = End.X, Y = End.Y-25.;

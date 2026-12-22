@@ -7,8 +7,11 @@
 namespace FireTower
 {
 	bool Enabled();
+	bool Blended();
 	bool Ready();
 	const FireTowerData::Mesh& Data();
+	// Planting eligibility only. Placement, render and contact use Data().
+	double PlantingUp(const FireTowerData::Hit& Hit);
 	int32 Edge();
 	int32 Direction();
 	FTransform Start();

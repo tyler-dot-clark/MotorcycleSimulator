@@ -2,6 +2,8 @@
 #include "CrashBrush.h"
 #include "CrashGeometry.h"
 #include "Engine/World.h"
+#include "FireTower.h"
+#include "RideSupport.h"
 
 namespace LiveCounty
 {
@@ -22,6 +24,61 @@ namespace LiveCounty
 		}
 	}
 
+}
+
+namespace RideSupport
+{
+	bool Enabled()
+	{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		static const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("FireTowerFacePitch"));
+		return FireTower::Enabled() && !Legacy;
+#else
+		return false;
+#endif
+	}
+
+	enum class EReach { None, KeepAttitude, Pair };
+
+	static EReach Resolve(FVector P, FRotator& Heading, const FCountyPosition& Last)
+	{
+		// Solve for the projected wheelbase at this pose. Pitch changes the
+		// horizontal separation of the two probes. This is a bounded spatial
+		// correction at fixed XY and yaw, independent of speed or frame time.
+		FRotator Trial=Heading;
+		FWheelContact Deck;
+		CountySurface::FHit Front,Rear;
+		for (int32 I=0; I<3; ++I)
+		{
+			const FVector Forward=Trial.Vector();
+			CountySurface::Sample(P,Forward,Last,Deck,Front,Rear);
+			if (!Deck.Front || !Deck.Rear)
+			{
+				// Reject a trial that moves a patch out of reach. The incoming
+				// angle can still support the bike if the first pair was valid.
+				return (I>0 || Deck.Front || Deck.Rear) ? EReach::KeepAttitude : EReach::None;
+			}
+			const double Before=Trial.Pitch;
+			Trial.Pitch=FMath::RadiansToDegrees(FMath::Atan2(Front.Z-Rear.Z,WheelDynamics::WheelbaseM*Forward.Size2D()));
+			if (FMath::Abs(Trial.Pitch-Before)<1.e-6) break;
+		}
+		Heading.Pitch=Trial.Pitch;
+		return EReach::Pair;
+	}
+
+	bool GroundPitch(FVector P, FRotator& Heading, const FCountyPosition& Last)
+	{
+		return Resolve(P,Heading,Last)==EReach::Pair;
+	}
+
+	bool AlignSpawn(FTransform& Pose)
+	{
+		if (!Enabled()) return true;
+		FRotator Heading=Pose.Rotator();
+		if (!GroundPitch(Pose.GetLocation()*.01-LiveCounty::Up*LiveCounty::Origin,Heading,{})) return false;
+		Pose.SetRotation(Heading.Quaternion());
+		return true;
+	}
 }
 
 void UAssistedRide::SetEligibility(bool Eligible)
@@ -148,14 +205,20 @@ void UAssistedRide::RunBody(double Dt,bool bFullStep)
 		// fraction. Normal velocity has already been projected away.
 		const FVector Exit=Foot+Crash.RemainingSeconds*Crash.Velocity;
 		const auto Floor=CountySurface::Query(Exit,Aim,{});
-		if (!Floor.bValid || FMath::Abs(Exit.Z-Floor.Z)>.45)
+		FRotator Facing(Body.Pitch,Body.Yaw,0.);
+		const bool UseSpan=RideSupport::Enabled();
+		if (!Floor.bValid || FMath::Abs(Exit.Z-Floor.Z)>.45 ||
+			(UseSpan && RideSupport::Resolve(FVector(Exit.X,Exit.Y,Floor.Z),Facing,Floor.Road)==RideSupport::EReach::None))
 		{
 			Crash.bLanded=false;
 		}
 		else
 		{
-			const double Grade=-Floor.Normal.Dot(Aim)/FMath::Max(.1,Floor.Normal.Z);
-			const FRotator Facing(FMath::RadiansToDegrees(FMath::Atan(Grade)),Body.Yaw,0.);
+			if (!UseSpan)
+			{
+				const double Grade=-Floor.Normal.Dot(Aim)/FMath::Max(.1,Floor.Normal.Z);
+				Facing.Pitch=FMath::RadiansToDegrees(FMath::Atan(Grade));
+			}
 			Pose=FTransform(Facing,100.*FVector(Exit.X,Exit.Y,Floor.Z+Origin));
 			CountyPose=Floor.Road;
 			Speed=float(Crash.Velocity.Dot(Facing.Vector()));
@@ -228,11 +291,23 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 	auto Floor=CountySurface::Query(Target,Next.Vector(),CountyPose);
 	const double Limit=.12+.4*V.Size()*Dt;
 	const bool Ledge=Floor.bValid && Floor.Z>Target.Z+Limit;
-	const bool Free=S.bFallen || W.bPitchFall || InFlight || !Floor.bValid || Floor.Z<Target.Z-Limit || Ledge;
+	bool Free=S.bFallen || W.bPitchFall || InFlight || !Floor.bValid || Floor.Z<Target.Z-Limit || Ledge;
 	if (Free)
 	{
 		Target+=Up*Origin;
 		Next.Pitch=Heading.Pitch;
+	}
+	else if (RideSupport::Enabled())
+	{
+		// Leave the real center height, ledge/drop tests and both tire loads
+		// intact. The chord is a deck reference, not a second suspension
+		// solve. A wheelie still has its own chassis pitch and wheel gap.
+		// A single patch cannot define a chord. Keep the entering attitude.
+		// With no patch sweep the free pose and hand off without snapping.
+		Next.Pitch=Heading.Pitch;
+		Free=RideSupport::Resolve(FVector(Target.X,Target.Y,Floor.Z),Next,Floor.Road)==RideSupport::EReach::None;
+		if (!Free) Target.Z=Floor.Z;
+		Target+=Up*Origin;
 	}
 	else
 	{
@@ -276,6 +351,13 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 		CrashSound.Glance(Closing,Along.Size(),Core.Material,CrashModel::FShape(Finish).Probes[Probe].Kind,Core.Id);
 		bBlocked=true;
 		Floor=CountySurface::Query(Target-Up*Origin,Next.Vector(),CountyPose);
+		// A shallow strike shortened the sweep. The original endpoint is
+		// no longer where the wheels will sample on the following step.
+		if (RideSupport::Enabled() && Floor.bValid)
+		{
+			Next.Pitch=Heading.Pitch;
+			RideSupport::GroundPitch(Target-Up*Origin,Next,Floor.Road);
+		}
 	}
 	if (Free)
 	{

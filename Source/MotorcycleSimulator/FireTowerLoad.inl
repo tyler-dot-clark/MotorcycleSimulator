@@ -6,6 +6,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/SecureHash.h"
 
 namespace FireTowerBridge
 {
@@ -15,14 +16,19 @@ namespace FireTowerBridge
         return bRequested;
     }
 
-    inline bool LoadRide(FireTowerData::Mesh& Target)
+    inline bool LoadTile(FireTowerData::Mesh& Target, bool bBlend)
     {
         if (!Requested()) return false;
         const FString File = FPaths::Combine(FPaths::ProjectDir(), TEXT("Saved"), TEXT("FireTowerRide"),
-                                              TEXT("FireTower.ftm"));
+            bBlend ? TEXT("FireTower-TerrainBlend.ftm") : TEXT("FireTower.ftm"));
+        // Separate from the SHA-256 staging check. Both tiles pass the same
+        // station tests, so also pin each file's identity on every editor run.
+        const TCHAR* Fingerprint = bBlend ? TEXT("8770C99B55082B2B186665F7F7F260FE7EBC47E6")
+                                          : TEXT("A86014038D6D59E1A5ECA3D43B479ABE3936FAF1");
         TArray<uint8> Bytes;
         FireTowerData::Mesh Parsed;
         if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num() != 8959336 ||
+            !FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num()).ToString().Equals(Fingerprint,ESearchCase::IgnoreCase) ||
             !Parsed.Load(Bytes.GetData(), static_cast<SIZE_T>(Bytes.Num())) ||
             Parsed.Samples.size() != 5063 || Parsed.Faces.size() != 311040 ||
             Parsed.Vertices.size() != 155815 || Parsed.Offsets.size() != 11 ||
@@ -32,11 +38,9 @@ namespace FireTowerBridge
             std::abs(Parsed.Samples[2639].Z - 86.8416162884671) > .001 ||
             std::abs(Parsed.Samples.back().Z - 182.846) > .002)
         {
-            UE_LOG(LogTemp,Error,TEXT("Fire Tower ride data missing or invalid at %s"),*File);
+            UE_LOG(LogTemp,Error,TEXT("Fire Tower missing, mismatched fingerprint or invalid mesh at %s"),*File);
             return false;
         }
-        UE_LOG(LogTemp,Display,TEXT("Fire Tower loaded %s, road %.3f m, net rise %.3f m"),
-               *File, Parsed.Samples.back().S, Parsed.Samples.back().Z);
         Target = std::move(Parsed);
         return true;
     }
