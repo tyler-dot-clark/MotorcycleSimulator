@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-21 · Fire Tower corner jitter follow-up
+
+Local change 4dd0fcf. [Comparison and method](ROAD_GENERATION_REVIEW.md#remaining-jitter-on-sloping-bends). Preserved the two source tile hashes and original survey points. No changes to suspension, steering, camera damping, launchers or private package.
+
+* Rebuilt with the Development Editor command below. A Windows macro collided with a local name in the first compile. Renamed it and completed ten build actions including both links. MSVC 14.52 preference warning remains.
+* Independent MSVC C++17 grid check on both files verified all 155,815 original vertices per file, 588 outside boundary edges, paired interior edges, winding and every deck triangle centroid. The worst of 60,744 sampled errors dropped from 8.733 to 0.118 mm.
+* Same isolated offscreen test arguments as below. Blended uphill with `-FireTowerViews`, blended downhill and original terrain downhill passed 3,281 checks each, including landings, verge rejoin and crash recovery. Zero unloaded frames on the scripted traversals. Inspected matching helmet views at the Notch and summit. Planting checksum, 21 rails and 12 walls matched.
+* `-FireTowerMotion -FireTowerBlend` passed 1,602 checks, and 1,604 with `-FireTowerCoarseDeck`. The Notch peak helmet step fell from 0.2055° to 0.0253°. Small increase at 4,444.5 m. Local logs, traces and comparison captures in Saved/FireTowerEngineering/Jitter.
+* `Tools/VerifyRegression.ps1 -Only County60,Pitch` passed at 4dd0fcf in 70.72 s with 25 warnings per test. Report 20261222-014853-407-26996. Full suite, high-speed end-to-end ride, physical validation and subjective controller comfort not tested.
+
 ## 2026-12-21 · Fire Tower ride and roadside study
 
 Local Development Editor experiment at 7bb6a2e. See the [independent pitch and grading comparisons](ROAD_GENERATION_REVIEW.md) for the launch matrix, control runs and reusable checks. Verified the kit manifest and both installed tile hashes. The original stayed in place. No packaging or sprint change.

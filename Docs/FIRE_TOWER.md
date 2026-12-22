@@ -5,9 +5,11 @@ Fire-Tower-Smoothed.zip. It does not connect to the county network. Leave the
 normal Flint County shortcut in place.
 
 The [ride and roadside study](ROAD_GENERATION_REVIEW.md) keeps that original
-landscape as the default. The Development Editor now uses both tire patches
-to orient the motorcycle. Add `-FireTowerBlend` for the separately staged
-roadside candidate, or `-FireTowerFacePitch` to compare the old ride.
+landscape as the default. The Development Editor uses both tire patches
+to orient the motorcycle and subdivides the pavement on sloping curves.
+Add `-FireTowerBlend` for the separately staged roadside candidate. To compare
+the previous two-patch ride, add `-FireTowerCoarseDeck`. Use
+`-FireTowerFacePitch` for the original triangles and original pitch.
 
 * **Fire Tower.lnk** starts uphill at The Fork. The two explicit starts are
   under **LocalBuilds/Shortcuts** as **Fire Tower - Uphill.lnk** and

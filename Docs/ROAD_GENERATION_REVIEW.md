@@ -1,6 +1,6 @@
 # Fire Tower road generation review
 
-## Reproduce the two comparisons
+## Reproduce the comparisons
 
 Use the [isolated Development Editor ride](FIRE_TOWER.md) in UE 5.9. Keep both
 inputs in the ignored `Saved/FireTowerRide` directory. Retain the original
@@ -16,6 +16,11 @@ another landscape. The original setup guard remains in place.
 | None | Tire span | Original |
 | `-FireTowerBlend` | Tire span | Blended |
 | `-FireTowerBlend -FireTowerFacePitch` | Original center face | Blended |
+
+Tire-span runs now use refined pavement by default. Add `-FireTowerCoarseDeck`
+to either tire-span run to reproduce the previous pavement. Face pitch
+always uses the original triangles. The first study used the original
+pavement for both pitch modes.
 
 Add `-FireTowerDown` for the summit start. All combinations keep the same
 road. These switches require `-FireTowerRide`. The combined uphill shortcut
@@ -87,6 +92,47 @@ peak relative eye movement in the downhill control. Real-time input updates
 and frame boundaries are not bit-identical. The scripted runs do not measure
 rider comfort.
 
+## Remaining jitter on sloping bends
+
+Even after the pitch correction, the two patches were running over a series
+of shallow artificial ramps. On a climbing turn the inside of the lane has
+a shorter run for the same rise. A single diagonal across a 3.21 m strip
+forces the inside and outside grades onto two large flat triangles. The
+height error repeats between stations, changing the contact loads.
+
+The editor subdivides each asphalt band across its width at startup. It
+estimates the error from the difference in horizontal run and the rise,
+targets 0.12 mm per strip and caps the count at 192. Each row takes the
+larger count required by its neighbors. Adjacent rows connect in order of
+lateral offset with shared vertices. The same triangles drive the render
+mesh, support traces, tire samples and crash queries. Ground face indices
+remain stable for planting. This calculation assumes an unbanked survey.
+Future banked roads need a reference surface including the intended crossfall.
+
+The regression samples 12 offsets midway through all 5,062 spans. It checks
+height against the interpolated survey with a maximum tolerance of 0.25 mm
+and a separate 0.01° limit per centimeter on the signed pitch sweeps.
+The largest sampled error fell from 8.733 to 0.118 mm on both landscapes.
+
+### Blended terrain with tire-span pitch in both runs
+
+Normal playback at 1280 × 720, same eight rolling entries as above. These
+are peaks between rendered frames after the first 0.2 s. The load column
+gives RMS changes between consecutive front wheel loads over steps 24–198
+at 120 Hz. Smaller changes indicate less repeated suspension excitation.
+
+| Section | Helmet pitch, °/frame | Relative eye height, mm/frame | Load change, N |
+| --- | ---: | ---: | ---: |
+| Notch uphill | 0.2055 → 0.0253 | 4.129 → 0.382 | 106.47 → 4.43 |
+| Summit downhill | 0.0924 → 0.0105 | 1.682 → 0.169 | 55.82 → 1.84 |
+| 3,611 m downhill | 0.0294 → 0.0143 | 1.140 → 0.970 | 9.84 → 3.18 |
+| 4,444.5 m uphill | 0.0236 → 0.0260 | 1.119 → 1.101 | 5.37 → 5.62 |
+
+Peak pitch rose slightly at 4,444.5 m. Across the eight windows, frame
+interval p95 was 17.39 → 17.10 ms and the maximum was 20.79 → 24.20 ms.
+The deck grew from 101,240 to 162,778 triangles. These short runs cannot
+establish sustained performance or personal comfort.
+
 ## Why the roadsides looked excavated
 
 The original terrain forced much of the elevation difference into the first
@@ -116,7 +162,7 @@ the random stream. The editor reads the old face eligibility once and uses
 the selected surface for root height and tuft orientation. Both landscapes
 produced ordered XY/size checksum `D21DA2DD` for 36,447 trees and 28,569
 understory placements, with zero mismatched roots. This depends on identical
-face ordering. It is specific to this pair of files.
+ground face ordering. It is specific to this pair of files.
 
 ## Smallest reusable approach
 
