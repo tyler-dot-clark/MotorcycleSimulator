@@ -101,21 +101,38 @@ def activate(root,new,old):
 
 
 def execute(root,source,rollback=False,full=False,interrupt=False):
+    # All callers, including isolated selections, hold this lock until the swap.
+    with (root/'writer.lock').open('a+b') as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        return _execute_locked(root,source,rollback,full,interrupt)
+
+
+def _execute_locked(root,source,rollback,full,interrupt):
     start=time.perf_counter()
     baseline=reference()
     gens=root/'generations'
     gens.mkdir(exist_ok=True)
     current,prior=selection(root)
     old=gens/current if current else None
-    previous=verify(old,current,baseline) if old else None
+    redo=current
     result={'from':current,'built':[],'reused':NAMES,'changed':[]}
     if rollback:
         check(prior and prior!=current,'No previous verified generation')
         ident=prior
         folder=gens/ident
+        # A damaged current generation must not block an independently verified
+        # destination. Store a single selection (two equal IDs) to disable redo.
         record=verify(folder,ident,baseline)
         result['mode']='rollback'
+        try:
+            previous=verify(old,current,baseline)
+        except (OSError,ValueError,KeyError,TypeError,OverflowError,struct.error,RecursionError) as exc:
+            previous=None
+            redo=None
+            result.update(mode='restore',invalid_current=str(exc))
     else:
+        previous=verify(old,current,baseline) if old else None
         source=source.resolve(strict=True)
         check(source.suffix.lower()=='.gpkg' and not Path(str(source)+'-wal').exists() and
               not Path(str(source)+'-journal').exists(),'Save and close the edited GeoPackage before generation')
@@ -161,7 +178,7 @@ def execute(root,source,rollback=False,full=False,interrupt=False):
     if interrupt:
         raise InterruptedError('Injected interruption before activation')
     if current!=ident:
-        activate(root,ident,current)
+        activate(root,ident,redo)
     result['seconds']=round(time.perf_counter()-start,3)
     return result
 
@@ -179,15 +196,14 @@ def main():
     log=BASE/'Builds'
     log.mkdir(exist_ok=True)
     report=log/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(os.getpid())+'.json')
-    with (RIDE/'writer.lock').open('a+b') as lock:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
-        try:
-            result=execute(RIDE,a.source,a.rollback,a.full,a.interrupt)
-        except Exception as exc:
-            report.write_text(json.dumps(dict(error=str(exc),selection=selection(RIDE))),encoding='utf8')
-            raise
-        report.write_text(json.dumps(result,indent=2,allow_nan=False,default=str),encoding='utf8')
+    try:
+        result=execute(RIDE,a.source,a.rollback,a.full,a.interrupt)
+    except Exception as exc:
+        report.write_text(json.dumps(dict(error=str(exc),selection=selection(RIDE))),encoding='utf8')
+        raise
+    report.write_text(json.dumps(result,indent=2,allow_nan=False,default=str),encoding='utf8')
+    if 'invalid_current' in result:
+        print('Redo disabled. Damaged generation retained for diagnosis:',result['from'],result['invalid_current'])
     print(result['mode'],result['generation'],result['seconds'],'seconds')
     print('Survey:',result['survey'])
     for label in ('built','reused','changed'):
@@ -200,4 +216,3 @@ if __name__=='__main__':
         main()
     except Exception as exc:
         sys.exit('M6: '+type(exc).__name__+' '+str(exc))
-
