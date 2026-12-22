@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fire Tower · Road study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ed;color:#163830;font:15px/1.45 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#113d35;color:#f5f0d9}header>div,main{width:min(1540px,94vw);margin:auto}header>div,.row,.mini,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header>div{height:54px;font-size:12px;letter-spacing:.14em;font-weight:650}header svg{vertical-align:middle;margin-right:13px}header span{color:#b6dcd1}
+main{padding:24px 0}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.035em}h1{font-size:clamp(36px,3.8vw,56px);line-height:1.1}
+h2{font-size:28px;line-height:1.18}h3{font-size:16px}p{color:#4c635a}small,.eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.title{margin-bottom:21px;align-items:flex-end}.title p{margin-top:6px}.summary{display:flex;gap:28px}.summary strong{display:block;font-size:27px;line-height:1.2;letter-spacing:-.04em;font-weight:600}.summary small{color:#607469}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:start}
+.mapBox{position:relative;border-radius:12px;overflow:hidden;background:#bfccac;border:1px solid #bdc7b6}
+#plan{display:block;width:100%;height:clamp(540px,44vw,740px);touch-action:none;cursor:crosshair}
+.mapbar{position:absolute;top:13px;left:14px;display:flex;background:#fffdf4;padding:4px;border-radius:8px;box-shadow:0 3px 12px #102d2925}
+button,select,a{font:inherit;color:inherit}button,select{cursor:pointer;border:1px solid #c6cfc2;background:#fffdf7;border-radius:6px;padding:6px 11px;font-weight:600;font-size:13px}
+button:hover,select:hover{background:#e2ece5}button.active{color:white;background:#124b3e;border-color:#124b3e}.mapbar button{border:0;background:transparent}.mapbar .active{background:#174c40}
+.zoom{position:absolute;bottom:17px;right:15px;display:grid;gap:4px}.zoom button{font-size:19px;padding:3px;width:36px;height:34px}
+.legend{display:flex;flex-wrap:wrap;gap:7px 17px;font-size:13px;margin-top:12px;color:#435f54}
+.legend span:before,.sw:before{content:"";display:inline-block;background:var(--c);width:17px;height:4px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.help{font-size:13px;margin-top:8px}.panel{background:#fffefa;border:1px solid #d6ddcf;border-radius:12px;padding:18px 21px}.eyebrow{color:#a34b25}
+.mini{font-size:13px;gap:7px}#station{font-weight:650;font-size:20px;letter-spacing:-.03em}.bar{padding:10px 0 1px}input{accent-color:#b74a23;width:100%;margin:8px 0;cursor:pointer}
+.chart{display:block;width:100%;height:137px;touch-action:none}.profile{cursor:ew-resize}#grade{height:95px}#section{height:134px}
+.split{border-top:1px solid #d6ddcf;margin-top:12px;padding-top:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+.pair>div{padding:9px 14px;background:#f1f2e9;border-radius:8px}.pair strong{font-size:20px;font-weight:600;display:block}.pair em{font-style:normal;color:#708278;font-size:16px;font-weight:400}
+#legendHeight{font-size:13px}.fine{font-size:12px;color:#5c7166;margin-top:2px}#readout{color:#4c635a;font-size:14px}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:28px 0 16px;border-top:2px solid #2f6659;padding-top:20px}.notes p{margin:8px 0 12px}.notes small{color:#a34b25}.notes h2{margin:4px 0 8px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;font-size:14px;padding:9px 6px;border-bottom:1px solid #d5dbce}td:first-child{text-transform:capitalize}
+footer{font-size:13px;padding:18px 0}a{font-weight:600;text-underline-offset:3px}summary{cursor:pointer;font-weight:600}details{background:#fffdf7;padding:13px 18px;border:1px solid #d5dbce;border-radius:7px}
+@media(max-width:1080px){.grid{grid-template-columns:1fr}.notes{grid-template-columns:1fr}.panel{padding:13px}.mapBox #plan{height:75vw;min-height:365px}.summary{gap:16px}.summary strong{font-size:21px}.mapbar button{padding:6px 7px;font-size:12px}.mapbar{top:8px;left:8px}header>div{letter-spacing:.065em;font-size:10px}td{font-size:12px}.chart{height:158px}}
+@media print{.grid{grid-template-columns:1fr 1fr}.zoom,.mapbar,.help,footer{display:none}.panel{break-inside:avoid}}
+</style></head>
+<body><header><div><b><svg width="41" height="29" viewBox="0 0 41 29" aria-hidden="true"><path d="M1 24L15 5l6 8L27 4l13 20M9 24l6-8 6 8m2 0 5-8 5 8" stroke="#f2bd78" stroke-width="2.4" fill="none"/></svg>FLINT COUNTY &nbsp; / &nbsp; FIRE TOWER</b><span>M4 &nbsp; / &nbsp; ALIGNMENT REVIEW</span></div></header>
+<main>
+<div class="row title"><div><h1 id="title"></h1><p id="intro"></p></div>
+<div class="summary"><div><small>Length</small><strong id="len"></strong></div><div><small>Gravel width</small><strong id="width"></strong></div><div><small>Tightest radius</small><strong id="radius"></strong></div></div></div>
+<div class="grid">
+<div><div class="mapBox"><canvas id="plan" aria-label="North-up relief, proposed gravel surface and locked paved road"></canvas>
+<div class="mapbar" id="tabs"><button>Existing</button><button class="active">Proposal</button><button>Cut &amp; fill</button><button>Roadside</button></div>
+<div class="zoom"><button aria-label="Zoom in" id="plus">+</button><button aria-label="Zoom out" id="minus">−</button><button aria-label="Reset extent" id="fit">⌖</button></div></div>
+<div class="legend" id="keys"></div>
+<p class="help">Select a point along the road to inspect its section. Drag to pan. Use the wheel to zoom.</p>
+</div>
+<div class="panel">
+<div class="row"><div class="eyebrow">Station from turnoff</div><div class="mini"><button id="prev" aria-label="Previous marker">←</button><select aria-label="Survey marker" id="markers"></select><button id="next" aria-label="Next marker">→</button></div></div>
+<div class="row bar"><span id="station"></span><span id="readout"></span></div>
+<input type="range" aria-label="Station from turnoff" id="cursor" min="0" step="1">
+<div class="row"><h3>Elevation · m</h3><div class="legend" style="margin:0"><span style="--c:#90826a">Pre-road ground</span><span style="--c:#b74420">Proposed</span></div></div>
+<canvas id="elev" class="chart profile"></canvas>
+<div class="mini"><h3>Grade · %</h3><p>4 m trend · positive uphill toward the turnaround</p></div>
+<canvas id="grade" class="chart profile"></canvas>
+<div class="pair"><div><small>Steepest 30 m</small><strong id="g30"></strong></div><div><small>Steepest 100 m</small><strong id="g100"></strong></div></div>
+<div class="row split"><h3 id="sectionName">Cross section</h3><span id="legendHeight"></span></div>
+<canvas id="section" class="chart"></canvas>
+<div class="mini"><span id="orient"></span><span><span class="sw" style="--c:#d58958">Cut</span> &nbsp; <span class="sw" style="--c:#3f91a7">Fill</span></span></div>
+</div></div>
+<div class="notes" id="notes"></div>
+<details><summary>Roadside candidates and drainage checks</summary><table><thead><tr><th>Feature</th><th>Side</th><th>Station · m</th><th>Design reason</th></tr></thead><tbody id="inventory"></tbody></table></details>
+<footer><span>Simulation proposal · Surveyed XY locked · Local metres · No runtime changes</span><a href="report.json">Review data ↗</a><a href="study.gpkg">GIS layers ↗</a><a href="surface.obj">3D surface ↗</a></footer>
+</main><script>
+const d=__DATA__, r=d.r, p=r.preset_values, prof=d.profile, last=prof.length-1, L=r.length_m, $=id=>document.getElementById(id)
+const G='#104a3d',R='#b73c19',I='#142f2b',B='#126785',O='#877b64',fmt=(v,n=1)=>v.toFixed(n),num=v=>Math.round(v).toLocaleString('en-US')
+const [x0,y0,dx,dy]=d.bounds, imgs=['before','after','delta'].map(k=>{const im=new Image();im.src=d[k];return im})
+const tight=r.tightest,earth=r.earthworks,cap=earth.max_fill.side==='cap',eye=r.sight.main_road
+$('title').textContent=r.name
+$('intro').textContent=r.road_id+'   /   '+r.preset.replaceAll('_',' ')+'   ·   Leaves '+r.parent_id+' at '+fmt(r.parent_s_m,3)+' m from The Fork'
+$('len').textContent=fmt(L)+' m';$('width').textContent=fmt(p.lane_width_m)+' m';$('radius').textContent=tight?fmt(tight.radius_m)+' m':'Straight'
+for(let width of [30,100]){
+let g=x=>r.grades[x][width+'m'],v=x=>g(x)?fmt(g(x).grade_pct,2)+'%':'–'
+$('g'+width).innerHTML='<em>'+v('raw')+' → </em>'+v('proposed')}
+const items=[['Turnoff',0],['Worst cut',earth.max_cut.station_m],...(tight?[['Tight bend',tight.station_m]]:[]),...r.crossing_m.map((s,i)=>['Tile crossing '+(i+1),s]),['QT in view',eye.station_m],['Turnoff in view',r.sight.return_start_m],['Worst fill',earth.max_fill.station_m],['Turnaround',L]]
+let ix=0,selected=0,mode=1,zoom=1,cx=x0+dx/2,cy=y0-dy/2,scale,project,drag
+function near(s){let a=0,b=last;while(b-a>1){let m=(a+b)>>1;if(prof[m][0]<s)a=m;else b=m}
+return Math.abs(prof[a][0]-s)<=Math.abs(prof[b][0]-s)?a:b}
+for(let [i,k] of items.entries())$('markers').add(new Option(k[0],i))
+$('markers').add(new Option('Custom point',-1)); $('cursor').max=last
+function choose(i){selected=(i+items.length)%items.length;ix=near(items[selected][1]);if(zoom>1){cx=prof[ix][1];cy=prof[ix][2]}render()}
+$('markers').onchange=()=>{if(+$('markers').value>=0)choose(+$('markers').value)}
+$('prev').onclick=()=>choose(selected-1);$('next').onclick=()=>choose(selected+1)
+function seek(i){selected=-1;ix=i;render()}
+$('cursor').oninput=()=>seek(+$('cursor').value)
+function start(id){let c=$(id),w=c.clientWidth,h=c.clientHeight,D=Math.max(1.5,devicePixelRatio);c.width=Math.round(w*D);c.height=Math.round(h*D);let g=c.getContext('2d');g.scale(D,D);g.lineJoin='round';g.lineCap='round';return [g,w,h]}
+function path(g,points,stroke,width=1,fill=null,dash=[]){g.beginPath();for(let [x,y] of points)g.lineTo(x,y);if(fill){g.closePath();g.fillStyle=fill;g.fill()}if(stroke){g.setLineDash(dash);g.strokeStyle=stroke;g.lineWidth=width;g.stroke();g.setLineDash([])}}
+function dot(g,x,y,c,size=4){g.fillStyle=c;g.beginPath();g.arc(x,y,size,0,2*Math.PI);g.fill()}
+function label(g,x,y,text,c=I,align='center',size=12,bold=false){g.font=(bold?'600 ':'')+size+'px "Segoe UI",sans-serif';g.fillStyle=c;g.textAlign=align;g.textBaseline='middle';g.fillText(text,x,y)}
+function map(){
+let [g,w,h]=start('plan')
+scale=Math.min(w/Math.max(dx-192,dx*.62),h/dy)*zoom
+project=([e,n])=>[w/2+(e-cx)*scale,h/2+(cy-n)*scale]
+let P=project,origin=P([x0,y0])
+g.fillStyle='#dbe0cc';g.fillRect(0,0,w,h)
+for(let i of mode===2?[0,2]:[mode===0?0:1])g.drawImage(imgs[i],...origin,dx*scale,dy*scale)
+let gridY=P([0,0])[1]
+path(g,[[0,gridY],[w,gridY]],'#485950a5',1,null,[6,5])
+label(g,10,gridY-12,'NW',I,'left',11,true);label(g,10,gridY+12,'SW',I,'left',11,true)
+for(let road of d.qt){path(g,road.map(P),'#fffbea',Math.max(5,8.5*scale));path(g,road.map(P),G,Math.max(2.5,6.9*scale))}
+let center=prof.map(q=>P(q.slice(1)))
+if(mode===1||mode===3){
+path(g,d.bands[2].map(P),'#84673c70',.8,'#c49b5f6b')
+path(g,d.bands[1].map(P),'#fff4d6',1.9,'#fff4d6')
+path(g,d.bands[0].map(P),mode===3?'#86614e':'#9b381e',.8,mode===3?'#a99279':'#c9542b')
+path(g,center,mode===3?'#6e4636':'#ffd478',.9)
+}else path(g,center,mode===0?R:I,mode===0?2:1.15,null,mode===0?[5,5]:[])
+const colors={wall:'#492b66',rail:'#bf3919',drain:'#006c91',outlet:'#133e8f',daylight:'#12787e',sump:'#f03',clearing:'#328660'}
+if(mode===3)for(let [k,verts] of d.extras){path(g,verts.map(P),colors[k],k==='drain'?1.8:3,k==='clearing'?'#41b57455':null);if(['outlet','sump','daylight'].includes(k))dot(g,...P(verts[0]),colors[k])}
+if(selected>=0&&items[selected][0].includes('in view')){
+let target=items[selected][0]==='QT in view'?eye.target:r.tie_enh_m;path(g,[center[ix],P(target)],'#fff',3);path(g,[center[ix],P(target)],B,1.7,null,[6,4]);dot(g,...P(target),B)}
+if(selected===0){g.strokeStyle=R;g.setLineDash([5,4]);g.beginPath();g.arc(...center[0],p.envelope_radius_m*scale,0,7);g.stroke();g.setLineDash([])}
+const radial=selected>=0&&items[selected][0]==='Worst fill'&&cap
+let cut=radial?d.capLine:[d.bands[2][ix],d.bands[2][d.bands[2].length-1-ix]]
+path(g,cut.map(P),'white',4.2);path(g,cut.map(P),I,1.8)
+let pinned=radial?P(earth.max_fill.en_m):center[ix]
+function flag(s,title,offsetX,offsetY){
+let [x,y]=center[near(s)],f=w<480?10:12
+if(x<0||y<0||x>w||y>h)return
+g.font='600 '+f+'px "Segoe UI"';let width=g.measureText(title).width+18
+let bx=Math.min(w-width-9,Math.max(9,x+offsetX-(offsetX<0?width:0))),by=Math.min(h-24,Math.max(61,y+offsetY))
+path(g,[[x,y],[bx+width/2,by]],'#193e34',1)
+g.beginPath();g.roundRect(bx,by-12,width,24,5);g.fillStyle='#fffdf4f5';g.fill();label(g,bx+width/2,by,title,I,'center',f,true)
+dot(g,x,y,I,5);dot(g,x,y,'#fffdf4',3)}
+if(mode!==3||zoom>1.5){flag(0,'Turnoff',-18,30);flag(L,'Turnaround',-18,-27)
+if(tight)flag(tight.station_m,'Tight bend',-11,29)
+if(r.crossing_m.length)flag(r.crossing_m[0],'Tile crossing',16,30)
+if(w>485)flag(eye.station_m,'QT in view',20,-22)}
+dot(g,...pinned,I,8);dot(g,...pinned,'#fffce9',6);dot(g,...pinned,R,3.8)
+let len=zoom>3?20:zoom>1.5?50:100
+path(g,[[19,h-24],[19,h-18],[19+scale*len,h-18],[19+scale*len,h-24]],I,2.5)
+label(g,19,h-34,len+' m',I,'left',12,true)
+if(w>430){label(g,w-32,23,'N',I,'center',13,true);path(g,[[w-32,34],[w-39,55],[w-32,50],[w-25,55]],I,1,I)}
+let keys=[['Paved QT',G],['Gravel',R],['Outer blend','#bb965f']]
+if(mode===0)keys=[keys[0],['Saved line',R],['Existing terrain · 5 m contours','#848961']]
+if(mode===2)keys=[['Excavation','#c44e1e'],['Embankment','#2085a2'],['Peak shading at 1.05 m',I]]
+if(mode===3)keys=[['Rail',colors.rail],['Wall',colors.wall],['Ditch',colors.drain],['Drain outlet',colors.outlet],['Clearing',colors.clearing]]
+$('keys').innerHTML=keys.map(([s,c])=>'<span style="--c:'+c+'">'+s+'</span>').join('')
+}
+
+function change(z,x=$('plan').clientWidth/2,y=$('plan').clientHeight/2){
+let v=Math.min(7,Math.max(1,z)),k=(1-zoom/v)/scale
+cx+=(x-$('plan').clientWidth/2)*k;cy-=(y-$('plan').clientHeight/2)*k;zoom=v
+if(v===1){cx=x0+dx/2;cy=y0-dy/2}map()}
+$('plus').onclick=()=>change(zoom*1.5);$('minus').onclick=()=>change(zoom/1.5);$('fit').onclick=()=>change(1)
+$('plan').onwheel=e=>{e.preventDefault();change(zoom*Math.exp(-e.deltaY*.001),e.offsetX,e.offsetY)}
+$('plan').onpointerdown=e=>{drag=[e.offsetX,e.offsetY,cx,cy];$('plan').setPointerCapture(e.pointerId)}
+$('plan').onpointermove=e=>{if(!drag)return;cx=drag[2]-(e.offsetX-drag[0])/scale;cy=drag[3]+(e.offsetY-drag[1])/scale;map()}
+$('plan').onpointerup=e=>{if(!drag)return;let moved=Math.hypot(e.offsetX-drag[0],e.offsetY-drag[1]);drag=null
+if(moved>4)return
+let best=Infinity,index=0
+prof.forEach((q,i)=>{let [x,y]=project(q.slice(1)),t=Math.hypot(x-e.offsetX,y-e.offsetY);if(t<best){best=t;index=i}})
+seek(index)}
+$('plan').onpointercancel=()=>drag=null
+let tabs=[...$('tabs').children];tabs.forEach((b,i)=>b.onclick=()=>{tabs[mode].classList.remove('active');b.classList.add('active');mode=i;map()})
+const grades=prof.map((v,i)=>{let a=prof[near(Math.max(0,v[0]-2))],b=prof[near(Math.min(L,v[0]+2))];return [v[0],100*(b[3]-a[3])/(b[0]-a[0]),100*(b[4]-a[4])/(b[0]-a[0])]})
+function graph(id,rows){
+let [g,w,h]=start(id),sec=id==='section',lo=Infinity,hi=-Infinity
+for(let row of rows){lo=Math.min(lo,row[1],row[2]);hi=Math.max(hi,row[1],row[2])}
+if(id==='grade'){lo=Math.min(lo,0);hi=Math.max(hi,0)}
+let step=(hi-lo)/3||.1,mag=10**Math.floor(Math.log10(step));step=Math.ceil(step/mag)*mag
+lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;if(hi<=lo)hi+=step
+const a=rows[0][0],b=rows.at(-1)[0],X=s=>42+(s-a)*(w-60)/(b-a),Y=v=>h-23-(v-lo)*(h-33)/(hi-lo)
+for(let i=lo;i<=hi+1e-7;i+=step){
+path(g,[[42,Y(i)],[w-18,Y(i)]],Math.abs(i)<1e-6?'#a9b5ab':'#dfe4da',1);label(g,36,Y(i),fmt(i,step<1?1:0),'#5e7067','right',11)}
+for(let t of sec?[a,a<0?0:b/2,b]:[0,L*.25,L*.5,L*.75,L])label(g,X(t),h-8,fmt(t,sec?1:0),'#576b60','center',11)
+if(sec){
+for(let j=1;j<rows.length;j++){
+let q=rows[j-1],t=rows[j]
+path(g,[[X(q[0]),Y(q[1])],[X(t[0]),Y(t[1])],[X(t[0]),Y(t[2])],[X(q[0]),Y(q[2])]],null,0,t[2]>t[1]?'#63abc188':'#e1996688')}
+path(g,[[X(0),10],[X(0),h-21]],'#708477',1,null,[3,4])}
+else if(r.grades.raw['30m']){
+let v=r.grades.raw['30m'];g.fillStyle='#cb7b1b14';g.fillRect(X(v.start_m),10,X(v.end_m)-X(v.start_m),h-32)}
+path(g,rows.map(row=>[X(row[0]),Y(row[1])]),O,1.65,null,[4,3])
+path(g,rows.map(row=>[X(row[0]),Y(row[2])]),R,2.35)
+if(!sec){
+let x=X(rows[ix][0]);path(g,[[x,8],[x,h-22]],I,1.2);dot(g,x,Y(rows[ix][2]),'#fff',5);dot(g,x,Y(rows[ix][2]),R,3.5)
+const select=e=>seek(near(Math.min(L,Math.max(0,(e.offsetX-42)/(w-60)*L))))
+$(id).onpointerdown=e=>{$(id).setPointerCapture(e.pointerId);select(e)}
+$(id).onpointermove=e=>{if(e.buttons)select(e)}}
+}
+function render(){
+let s=prof[ix],rad=cap&&selected>=0&&items[selected][0]==='Worst fill'
+$('cursor').value=ix;$('markers').value=selected
+$('station').textContent=fmt(s[0])+' m'
+$('readout').textContent=fmt(s[4],2)+' m elevation  ·  '+fmt(grades[ix][2],2)+'% grade'
+map();graph('elev',prof.map(q=>[q[0],q[3],q[4]]));graph('grade',grades)
+let q=rad?d.cap:d.sections[ix]
+graph('section',q.map(v=>[v[0],v[3],v[2]]))
+$('sectionName').textContent=rad?'Turnaround · radial profile':'Cross section · existing vs proposed'
+let diff=q.map(row=>row[2]-row[3])
+$('legendHeight').textContent=fmt(-Math.min(0,...diff),2)+' m cut  /  '+fmt(Math.max(0,...diff),2)+' m fill'
+$('orient').textContent=rad?'From hub to outer toe · m':'Left to right, facing outward · m'
+}
+const note=(tag,title,txt)=>'<div><small>'+tag+'</small><h2>'+title+'</h2><p>'+txt+'</p></div>'
+const works=r.earthworks,see=r.sight
+$('notes').innerHTML=note('01 · Earthworks',num(works.cut_m3)+' m³ cut',num(works.fill_m3)+' m³ of fill leaves about '+num(works.cut_m3-works.fill_m3)+' m³ net excavation before losses. The greatest cut is '+fmt(works.max_cut.depth_m,2)+' m at '+fmt(works.max_cut.station_m)+' m. The shaded profile band marks the steepest original 30 m.')
++note('02 · Return sightline',fmt(eye.travel_m,0)+' m into the return','First potential view of QT. The turnoff itself appears after '+fmt(see.return_travel_m,0)+' m. Select either sight marker to trace the view. Terrain and fixed structures only. Trees may screen both views.')
++note('03 · Turnaround',fmt(r.turnaround.usable_diameter_m)+' m across','The final '+fmt(p.turn_radius_m*3,0)+' m and end bulb use about '+num(works.turnaround_zone.fill_m3)+' m³ of fill. The proposed junction, drainage outlets, barriers and turning clearance still need review.')
+for(let a of r.roadside){
+let tr=$('inventory').insertRow();for(let value of [a.type,a.side,'station_m' in a?fmt(a.station_m):fmt(a.start_m)+'–'+fmt(a.end_m),a.reason])tr.insertCell().textContent=value}
+function link(){
+let [view,stop]=({'#fill':[2,'Worst fill'],'#cut':[2,'Worst cut'],'#boundary':[1,'Tile crossing 1'],
+  '#sight':[1,'QT in view'],'#roadside':[3,'Tight bend'],'#before':[0,'Turnoff']})[location.hash]||[1,'Tight bend']
+choose(Math.max(0,items.findIndex(i=>i[0]===stop)));tabs[view].click()
+document.querySelector('details').open=view===3}
+Promise.all(imgs.map(i=>i.decode())).then(()=>{link();window.onresize=render;window.onhashchange=link})
+</script></body></html>

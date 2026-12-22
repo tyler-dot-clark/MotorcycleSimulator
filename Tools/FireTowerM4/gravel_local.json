@@ -3,11 +3,11 @@
   "section_spacing_m": 0.5, "lane_width_m": 5.2, "shoulder_width_m": 0.75,
   "crown_pct": 3.0, "shoulder_pct": 5.0, "ditch_depth_m": 0.27,
   "ditch_width_m": 1.8, "min_ditch_grade_pct": 0.5,
-  "blend_min_m": 5.6, "blend_max_m": 9.0, "max_batter_pct": 55,
+  "blend_min_m": 6.0, "blend_max_m": 10.0, "max_batter_pct": 55,
   "wall_cut_m": 1.65, "rail_drop_m": 2.0, "max_cut_fill_m": 2.5,
   "min_radius_m": 15, "turn_radius_m": 7, "apron_m": 6,
   "envelope_radius_m": 16, "max_length_m": 10000, "sight_m": 55,
-  "grade": {"max_grade_pct": 9.5, "max_change_pct_per_m": 0.42,
+  "grade": {"max_grade_pct": 9.0, "max_change_pct_per_m": 0.42,
             "smoothing_m": 10, "terminal_length_m": 9, "terminal_grade_pct": 2.0},
   "clearings": [{"id":"arrival-view","from_end_m":18,"side":"left","reach_m":24,"enabled":true}],
   "overrides": [{"id":"example","start_m":233,"end_m":258,"side":"right","type":"rail","enabled":false}]

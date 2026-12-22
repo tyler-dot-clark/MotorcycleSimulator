@@ -50,7 +50,7 @@ def read_line(path):
                 and attrs['parent_id']==ref['road_id'] and attrs['road_id']!=attrs['parent_id'],
                 'Check road, parent, junction and class IDs against the locked road.')
         water = [g for g,_ in rows('stream')]
-        return line, qt, {k:attrs[k] for k in keys}, water
+        return line, qt, {k:attrs[k] for k in keys}|{'name':attrs['name'] or attrs['road_id']}, water
 
 
 class Ground:
