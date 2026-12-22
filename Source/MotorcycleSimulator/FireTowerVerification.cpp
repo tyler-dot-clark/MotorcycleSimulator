@@ -71,18 +71,16 @@ struct FFireTowerVerification
 					CountySurface::FHit Front,Rear;
 					CountySurface::Sample(P,F,Road,Tires,Front,Rear);
 					Check(Tires.Front && Tires.Rear,TEXT("support"),S,L);
+					Check(FMath::Abs(Tires.SlopeSin-(Front.Z-Rear.Z)/FMath::Sqrt(FMath::Square(WheelDynamics::WheelbaseM)+
+						FMath::Square(Front.Z-Rear.Z)))<1.e-5,TEXT("signed patch grade"),S,L);
 					CountySurface::Sample(P+FVector::UpVector,F,Road,Tires,Front,Rear);
 					Check(!Tires.Front && !Tires.Rear,TEXT("gap"),S,L);
 					FHitResult Trace;
 					const auto A=P*100.;
-					const bool OK=World.LineTraceSingleByChannel(Trace,A+FVector(0,0,100),A-FVector(0,0,100),ECC_Visibility,DeckParams);
+					const bool OK=World.LineTraceSingleByChannel(Trace,A+FVector(0,0,30),A-FVector(0,0,30),ECC_Visibility,Sign>0 ? DeckParams : Params);
 					const double Error=FMath::Abs(Trace.ImpactPoint.Z-A.Z);
-					if (Sign>0 && S==12.)
-					{
-						UE_LOG(LogTemp,Display,TEXT("FireTowerTest deck %s hit=%s component=%s normal=%.3f"),*A.ToString(),*Trace.ImpactPoint.ToString(),*GetNameSafe(Trace.GetComponent()),Trace.ImpactNormal.Z);
-					}
 					if (OK) { ++Traces; Worst=FMath::Max(Worst,Error); }
-					Check(OK && Error<=2.,TEXT("support trace"),S,L);
+					Check(OK && Error<=2. && Trace.ImpactNormal.Z>.9,TEXT("support trace"),S,L);
 				}
 			}
 		}
@@ -236,6 +234,16 @@ struct FFireTowerVerification
 			FTransform Pose;
 			if (FireTower::Spawn(Stations[View],Dir,Pose)) R.Park(Pose);
 			else Check(false,TEXT("view spawn"),Stations[View]);
+		}
+		// Include the view over the downhill shoulder and the tower catwalk.
+		if (Stations[View]==1047.) Bike->HeadYaw=Dir*65.f;
+		if (Stations[View]==5049. || (Stations[View]==5027. && Dir>0))
+		{
+			const auto& EndPoint=FireTower::Data().Samples.back();
+			const FVector Cabin(EndPoint.X,EndPoint.Y-25.,EndPoint.Z+15.);
+			const auto Aim=(Cabin-Bike->GetActorLocation()*.01).Rotation();
+			Bike->HeadYaw=FMath::Clamp(float(FRotator::NormalizeAxis(Aim.Yaw-Bike->GetActorRotation().Yaw)),-90.f,90.f);
+			Bike->HeadPitch=Stations[View]==5049. ? 29.f : 19.f;
 		}
 		if (Frame==39)
 			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("FireTower_%s_%04d"),Dir==1 ? TEXT("Up"):TEXT("Down"),int32(Stations[View])),false,true);

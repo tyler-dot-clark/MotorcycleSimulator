@@ -24,6 +24,8 @@
 #include "FireTower.h"
 #include "FireTowerMesh.h"
 #include "FireTowerScene.inl"
+#include "FireTowerRoadside.inl"
+#include "FireTowerScenery.inl"
 
 void BuildCountyMeadows(FFlintScene& S);
 
@@ -249,7 +251,7 @@ struct FFlintImpl
 void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
 {
 	// Loose brush and broad meadow patches are also emitted outside the nursery.
-	if (County::Enabled() && Works::Clear(Transform.GetLocation(),2.)) return;
+	if (County::Enabled() && !FireTower::Enabled() && Works::Clear(Transform.GetLocation(),2.)) return;
 #if WITH_EDITOR
 	if(Impl.Survey) Impl.Survey->Tree(Model,Transform,Vertices);
 #endif
@@ -763,6 +765,12 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		if (FireTower::Enabled())
 		{
 			FireTowerBridge::BuildScene(S,FireTower::Data());
+			S.bCastLandscapeShadows=true;
+			const auto Structures=FireTowerBridge::BuildRoadside(S,FireTower::Data());
+			UE_LOG(LogTemp,Display,TEXT("Fire Tower rails=%d (%.2fm) walls=%d (%.2fm)"),
+				Structures.Rails,Structures.RailMetres,Structures.Walls,Structures.WallMetres);
+			FireTowerBridge::BuildScenery(S,FireTower::Data());
+			County::BuildForest(S);
 			Impl.FinishCanopy();
 			Impl.Register(Material);
 			UE_LOG(LogTemp,Display,TEXT("Fire Tower triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),

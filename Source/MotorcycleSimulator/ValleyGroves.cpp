@@ -1,6 +1,7 @@
 #include "Valley.h"
 #include "County.h"
 #include "MotorWorks.h"
+#include "FireTower.h"
 
 namespace ValleyGroves
 {
@@ -884,16 +885,39 @@ void County::BuildForest(FFlintScene& S)
 		if (bEnhanced) CountyGroves::Horizon(Canopy[I],I);
 		else CountyGroves::Silhouette(Canopy[I],I);
 	}
+	const bool bMountain=FireTower::Enabled();
+	TSet<FIntPoint> Roadside;
+	auto MountainCell=[](const FVector& P)
+	{
+		return FIntPoint(FMath::FloorToInt(P.X/45.),FMath::FloorToInt(P.Y/45.));
+	};
+	if (bMountain)
+	{
+		for (const auto& P : FireTower::Data().Samples)
+		{
+			const FIntPoint Center=MountainCell(FVector(P.X,P.Y,P.Z));
+			for (int32 A=-4; A<=4; ++A)
+			for (int32 B=-4; B<=4; ++B)
+				Roadside.Add(Center+FIntPoint(A,B));
+		}
+	}
 	for (int32 I=0;I<S.Hedgerow.Num();++I)
 	{
 		const FTransform& Site=S.Hedgerow[I];
 		const double H=Site.GetScale3D().Z;
-		const auto& Model=H<4. ? Sapling : Plants.FarTrees[I%3];
-		const double Size=H/(H<4. ? 4.3 : 18.);
-		if (Works::Clear(Site.GetLocation(),5.)) continue;
+		// Mountain planting queues sub-metre tufts with their surface normal,
+		// 1–4 m understory and full-size trees. Reuse the county nursery.
+		const bool bTuft=bMountain && H<1.;
+		const FPlant& Model=bTuft ? (bEnhanced && I%4==0 ? Forest.Bracken : Plants.Grass[I%17==0 ? 1 : 0]) :
+			H<4. ? Sapling : !bMountain ? Plants.FarTrees[I%3] :
+			!Roadside.Contains(MountainCell(Site.GetLocation())) ? Canopy[I%3] :
+			I%7==0 ? Plants.Pine : I%2 ? Plants.NearTrees[I%3] : Plants.FarTrees[I%3];
+		const double Size=bTuft ? H : H/(H<4. ? 4.3 : 18.);
+		if (!bMountain && Works::Clear(Site.GetLocation(),5.)) continue;
 		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size,0.,ECountyLayer::Wood);
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
+	if (bMountain) return;
 	FRandomStream Stream(705377);
 	// A separate stream leaves the other planting, sign clearances and
 	// placement caps untouched when the number of tree variants changes.

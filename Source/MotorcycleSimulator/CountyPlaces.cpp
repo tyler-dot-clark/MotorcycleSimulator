@@ -727,7 +727,7 @@ void County::BuildPlaces(FFlintScene& S)
 				Lot.Bays(4,11.2);
 				Powerline(S);
 			}
-			else if (Road.Id==TEXT("JD")) FireTower(Lot);
+			else if (Road.Id==TEXT("JD")) CountyPlaces::FireTower(Lot);
 			else if (Road.Id==TEXT("KL"))
 			{
 				Landing(Lot);
