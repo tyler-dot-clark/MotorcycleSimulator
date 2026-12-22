@@ -13,6 +13,8 @@ offline gravel proposal. Open its local HTML preview for alignment review.
 For the separate playable junction see the [M5 ride card](FIRE_TOWER_M5_RIDE.md)
 and [engineering report](FIRE_TOWER_M5.md). A, B and C retain their original data.
 
+[M6 editable E](FIRE_TOWER_M6.md) compares a saved bend edit with the accepted D junction.
+
 The [M1 reproduction study](FIRE_TOWER_M1.md) documents how to build and
 verify a separate uncut replay of the approved blended ride.
 The [M2 comparison](FIRE_TOWER_M2.md) pairs that replay with four resident

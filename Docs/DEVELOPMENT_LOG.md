@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-22 · Fire Tower M6 · Move one bend
+
+[Ride, command, rollback, evidence and test procedure](FIRE_TOWER_M6.md). Local checkpoints `091cb76` (runtime and instrumentation) and `11f858d` (generation and verification tools). The director accepted D by controller before M6. No sprint advance, UI, physics, packaging, publication or district work.
+
+- Ran `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyFireTowerM5.ps1 -Stage Build` for MotorcycleSimulatorEditor Win64 Development on UE 5.9. Corrected an initial narrowing error. The first successful compile/link ran five actions. Trial01's faster automated crossing reached 3.564 m/s uphill due to the scripted throttle cap. Adjusted only the fast test driver's authority, rebuilt in four actions and restarted the proof on frozen binaries in Trial02. Non-preferred MSVC 14.52 and Fab ToolsetRegistry warnings. No subsequent rebuild.
+- The M6 verification sequence rechecked D, unchanged E, the single vertex, rollback, the bend and independent full datasets. Original Fire Tower passed 3,281 checks. Bend E passed 75,382 drive checks. Test runs were offscreen with sound disabled. Startup catch-up cap and editor plugin warnings appeared before the measured passes. No missed wheel support or dropped simulation steps in the measured intervals. Reviewed four matched D/E frames, archived locally.
+- The initial fault assertion compared a list with a tuple. Corrected the harness, verified selection intact and repeated on disposable copies. A Windows SQLite cleanup error obscured the bad-input message. Added read-only preflight and verified the command now reports a missing spur spatial index. The activation interruption, damaged/missing/mixed candidates and live rollback are recorded in the report.
+- `Tools/VerifyFireTowerM5.ps1 -Stage Regression` ran VerifyRegression County60 and Pitch on `11f858d` with docs and an unrelated untracked file present. Passed in 38.84 and 33.67 seconds, respectively, 25 warnings each including TextureGraph and editor widget registration. See `Saved/Automation/Regression/20261222-160120-853-26436/results.json`. The full suite was not run.
+- Ran `Tools/SetupFireTowerM6.ps1`, matched 42 private files and opened the new E shortcut. Confirmed responsive manual uphill ride, generation 09E65753, 5.20 m lane, 14 m pad, both tires on QT, XInput connected, local recording and Audio V2 enabled with 20 loops. Checked the last-ride reader on the live log and automated return. Rider evaluation, listening and physical validation remain open. Visual work is deferred.
+
 ## 2026-12-22 · Fire Tower M5 · West Overlook
 
 [Ride card](FIRE_TOWER_M5_RIDE.md) · [Report, measurements and exact reproduction commands](FIRE_TOWER_M5.md). Local checkpoints `f45c10c` for generation, `e9f7fa5` for runtime and `0d6ac39` for tests and D setup. Isolated experiment. Active sprint unchanged.
