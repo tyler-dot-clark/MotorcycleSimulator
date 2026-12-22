@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-21 · Fire Tower local experiment
+
+The [mountain ride](FIRE_TOWER.md) uses the supplied smoothed tile with no rebake. The archive manifest and installed copy matched. Both supplied C++17 checks ran from an ignored Windows working directory with MSVC 14.52 (`cl /O2 /EHsc /std:c++17`). Smoke passed 402,173 geometry probes. RoadsideCheck passed 93,728 off-asphalt samples of the supplied structural layout. These checks do not test Unreal collision.
+
+Kept early failures under Saved/FireTowerReview. A monolithic support ribbon gave zero-height or missed visibility hits. Cooking in local coordinates in 96-span sections fixed the trace discrepancy. The automated rider initially stalled on the grade. It now uses rear brake and a progressive clutch release. A brief crest transfer occurred inside The Notch. Computing signed grade from both reachable patches avoids a suspension input jump at triangle boundaries. Shortened the test rider's lookahead through the hairpin. The road, drivetrain and suspension tuning are unchanged.
+
+Local checkpoint `11ef9c3` contains the base ride. Added woodland, a visual-only horizon beyond the surveyed boundary, 21 guardrail runs, 12 retaining wall runs and a 24.7 m lookout including aerial. Reviewed the rendered approaches in both directions. Extended detailed trees, increased verge cover, added rail folds and reflectors and refined the wall joints, drainage and coping. Qualified the existing CountyPlaces tower function to resolve a unity build name collision.
+
+Built `MotorcycleSimulatorEditor Win64 Development -WaitMutex` on UE 5.9 at `40076df` with six actions including three unity compilations and the module link. UBT warned about the newer MSVC toolchain and Fab's ToolsetRegistry dependency. No packaging, sprint change, tag or publication.
+
+At that revision the editor ran the shortcut arguments with `-CountyTest -FireTowerViews -RenderOffscreen -windowed -ResX=1536 -ResY=864 -unattended` for both starts. Each passed 3,265 checks. Both began engine off with two loaded tires, 12 m from the respective end and 1.75 m right of center. All 88 visibility probes per run matched the contact deck within 0.001 cm across the eleven required stations. Both directions passed the off-deck queries, wheel reach and lane clearance checks. The automated low-speed rider braked near station 5,043.38 m uphill and 15.63 m downhill with no observed unloaded wheels. The separate verge exercise crossed gravel and grass before rejoining and braking. A committed crash at 3,611 m, recovery, rejected travel and Home passed. Reviewed 24 final views. Logs and captures are local under Saved/FireTowerRide/Review-40076df.
+
+Stock `-CountyTest -PitchView` in an isolated profile passed at the same source revision with 24 roads, no mountain load and a loaded landing. No Unreal errors or ensures found in those runs. A first-frame catch-up cap appeared in the editor. Accelerated tests and screenshot stalls do not establish sustained frame rate. Full regression, high-speed mountain rides, physical controls, subjective listening and independent physical validation were not run.
+
+Launched the local uphill shortcut fullscreen with sound enabled. Verified a responsive game window, manual MT-07, correct uphill transform, V2 local recording, 20 loops, impact audio and stereo environment initialization. Copied audio and preferences matched the existing 41 source file hashes. The regular standalone and user discovery files remain separate.
+
 ## Sprint 23 · Single personal launcher
 
 Consolidated eight project-root links into **Flint County.lnk** for the verified Valley Store build. Preserved the prior links under ignored `LocalBuilds/Shortcuts`. SetupLocalRide reuses the active managed profile and impact option. Development and preview tools write secondary links in that subfolder.

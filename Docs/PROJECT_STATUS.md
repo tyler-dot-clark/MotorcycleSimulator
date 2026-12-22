@@ -1,5 +1,7 @@
 # MotorcycleSimulator · project status
 
+**Local experiment** · [Fire Tower](FIRE_TOWER.md) is an isolated editor ride on Forest Service Road 2. Use **Fire Tower.lnk** for the climb. The regular standalone, county network and active sprint stay separate.
+
 **Sprint 23 · E06 After Dark overnight** · The director approved the [hour-long cycle, night lighting, atlas and wildlife](AFTER_DARK.md) for publication. The follow-up connects both Valley Store parking lamps. Open `Flint County.lnk` for the personal ride. [Verification and limits](DEVELOPMENT_LOG.md).
 
 **Previous approved build** · [Flint County After Dark](AFTER_DARK.md) was approved as `v0.4-after-dark`. The personal standalone and all recordings remain local.
