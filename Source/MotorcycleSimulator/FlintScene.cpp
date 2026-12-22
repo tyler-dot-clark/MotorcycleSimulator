@@ -21,6 +21,9 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "FireTower.h"
+#include "FireTowerMesh.h"
+#include "FireTowerScene.inl"
 
 void BuildCountyMeadows(FFlintScene& S);
 
@@ -622,6 +625,44 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		TArray<int32> Indices;
 		auto RegisterSupport=[&]()
 		{
+			if (FireTower::Enabled())
+			{
+				// Cook the single ribbon in local coordinates. Each triangle belongs
+				// to exactly one strip. Adjacent strips share a row, never a face.
+				const int32 Cols=int32(FireTower::Data().Offsets.size());
+				const int32 Rows=Verts.Num()/Cols;
+				constexpr int32 Stride=96;
+				TArray<TArray<int32>> Strips;
+				Strips.SetNum(FMath::DivideAndRoundUp(Rows-1,Stride));
+				for (int32 I=0;I<Indices.Num();I+=3)
+				{
+					const int32 Strip=FMath::Min3(Indices[I],Indices[I+1],Indices[I+2])/(Stride*Cols);
+					for (int32 J=0;J<3;++J) Strips[Strip].Add(Indices[I+J]-Strip*Stride*Cols);
+				}
+				UProceduralMeshComponent* First=nullptr;
+				for (int32 I=0;I<Strips.Num();++I)
+				{
+					const int32 Base=I*Stride*Cols;
+					const int32 Num=FMath::Min(Verts.Num()-Base,(Stride+1)*Cols);
+					const FVector Anchor=Verts[Base+Cols/2];
+					TArray<FVector> Local;
+					Local.Reserve(Num);
+					for (int32 J=0;J<Num;++J) Local.Add(Verts[Base+J]-Anchor);
+					auto* Panel=Impl.Part<UProceduralMeshComponent>();
+					Panel->SetRelativeLocation(Anchor);
+					Panel->bUseAsyncCooking=false;
+					Panel->bUseComplexAsSimpleCollision=true;
+					Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+					Panel->SetCollisionResponseToAllChannels(ECR_Ignore);
+					Panel->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+					Panel->SetHiddenInGame(true);
+					Panel->SetCastShadow(false);
+					Panel->CreateMeshSection(0,Local,Strips[I],{},{},{},{},true);
+					Panel->RegisterComponent();
+					if (!First) First=Panel;
+				}
+				return First;
+			}
 			auto* Support=Impl.Part<UProceduralMeshComponent>();
 			Support->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 			Support->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -632,7 +673,17 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			Support->RegisterComponent();
 			return Support;
 		};
-		if (County::Enabled())
+		if (FireTower::Enabled())
+		{
+			if (!FireTower::Ready() || !FireTowerBridge::BuildSupport(Verts,Indices,FireTower::Data()))
+			{
+				UE_LOG(LogTemp,Error,TEXT("Fire Tower support ribbon unavailable, aborting ride"));
+				FPlatformMisc::RequestExit(false);
+				return;
+			}
+			UE_LOG(LogTemp,Display,TEXT("Fire Tower support vertices=%d faces=%d"),Verts.Num(),Indices.Num()/3);
+		}
+		else if (County::Enabled())
 		{
 			const auto& Map=FCounty::Get();
 			Works::Support(Verts,Indices);
@@ -707,6 +758,15 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		if (!Impl.Foliage)
 		{
 			UE_LOG(LogTemp,Error,TEXT("Valley foliage material missing"));
+			return;
+		}
+		if (FireTower::Enabled())
+		{
+			FireTowerBridge::BuildScene(S,FireTower::Data());
+			Impl.FinishCanopy();
+			Impl.Register(Material);
+			UE_LOG(LogTemp,Display,TEXT("Fire Tower triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
+				Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Plants.Num(),FPlatformTime::Seconds()-Start);
 			return;
 		}
 		if (County::Enabled())

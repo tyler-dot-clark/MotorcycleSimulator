@@ -1,4 +1,5 @@
 #include "FlintEnvironment.h"
+#include "FireTower.h"
 #include "RiderAirflow.h"
 
 #include "AssistedRide.h"
@@ -607,6 +608,12 @@ namespace FlintEnvironment
 
 	static void Habitat(FVector P,FFrame& T)
 	{
+		if (FireTower::Enabled())
+		{
+			T.Water=0.f;
+			T.Forest=.85f;
+			return;
+		}
 		// County coordinates in metres. Blend the river channel, reservoir
 		// and authored listening locations rather than snapping to a road ID.
 		double Water=1.-FMath::SmoothStep(36.,193.,FMath::Abs(P.X));
@@ -668,8 +675,16 @@ struct FFlintEnvironmentSession
 				for (double Radius : {64.,121.,178.})
 				{
 					FVector Site=P+Direction*Radius;
-					Site.Z=Map.Ground(Site);
-					if (Site.Z<County::WaterZ+.4 || County::ForestCover(Site)<.23 || Map.Clearance(Site)<16.) continue;
+					if (FireTower::Enabled())
+					{
+						FireTowerData::Hit Ground{};
+						if (!FireTower::Data().Query(Site.X,Site.Y,Ground) || Ground.Kind!=0) continue;
+					}
+					else
+					{
+						Site.Z=Map.Ground(Site);
+						if (Site.Z<County::WaterZ+.4 || County::ForestCover(Site)<.23 || Map.Clearance(Site)<16.) continue;
+					}
 					Perches.Perches[Perches.Sites++]={float(Site.X),float(Site.Y)};
 					break;
 				}

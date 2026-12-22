@@ -1,4 +1,5 @@
 #include "CountyContact.h"
+#include "FireTower.h"
 #include "County.h"
 #include "CountySurface.h"
 #include "MotorWorks.h"
@@ -54,7 +55,7 @@ namespace CountyContact
 	{
 		// Do not project the private deck back onto the public KL centerline.
 		// Include the shared seam where one wheel can still be on the public apron.
-		if (Center.bWorks || (Center.bLot && Works::Inside(PositionM)))
+		if (FireTower::Enabled() || Center.bWorks || (Center.bLot && Works::Inside(PositionM)))
 		{
 			CountySurface::FHit Front,Rear;
 			const bool bFront=Contact.Front, bRear=Contact.Rear;

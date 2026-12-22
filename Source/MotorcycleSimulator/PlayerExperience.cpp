@@ -5,6 +5,7 @@
 #include "CountyDestinations.h"
 #include "CountyGraphics.h"
 #include "CountyClock.h"
+#include "FireTower.h"
 #include "InputKeyEventArgs.h"
 #include "MotorcyclePawn.h"
 #include "RiderController.h"
@@ -49,7 +50,7 @@ namespace
 	}
 }
 
-bool FPlayerExperience::WantsTitle() { return Interactive() && !Option(TEXT("SkipTitle")); }
+bool FPlayerExperience::WantsTitle() { return Interactive() && !FireTower::Enabled() && !Option(TEXT("SkipTitle")); }
 
 void FPlayerExperience::Init(ARiderController& Owner)
 {

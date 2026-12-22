@@ -120,6 +120,7 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FLiveVerification;
 	friend struct FWorksVerification;
+	friend struct FFireTowerVerification;
 	friend struct FCrashReview;
 	friend struct FRiderReview;
 	friend struct FFlintSoundReview;

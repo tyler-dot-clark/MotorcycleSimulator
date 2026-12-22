@@ -4,6 +4,7 @@
 #include "CountyArt.h"
 #include "WheelIndicators.h"
 #include "CountyGraphics.h"
+#include "FireTower.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "FlintMixMenu.h"
@@ -126,7 +127,7 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 		LinkTo("Controls",TEXT("Controls"),EPage::Controls,TEXT(""));
 		LinkTo("Graphics",TEXT("Display & Graphics"),EPage::Graphics,TEXT(""));
 		LinkTo("Audio",TEXT("Audio"),EPage::Audio,TEXT(""));
-		Add("Title",TEXT("Quit to Title"));
+		if(!FireTower::Enabled()) Add("Title",TEXT("Quit to Title"));
 		Add("Exit",TEXT("Exit Game"));
 		break;
 	case EPage::Bike:
@@ -204,10 +205,10 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 		break;
 	case EPage::Layout:
 		for(int32 I=0;I<int32(UE_ARRAY_COUNT(BindIds));++I) Add(BindIds[I],RideMenuUI::Action[I],TEXT(""),Bind,I);
-		Add("MapGuide",TEXT("Map"),TEXT(""),Guide);
+		if(!FireTower::Enabled()) Add("MapGuide",TEXT("Map"),TEXT(""),Guide);
 		Add("Menus",TEXT("Menus"),TEXT(""),Guide);
 		Add("Keyboard",TEXT("Keyboard   /   Riding"),TEXT(""),Guide);
-		Add("KeysMap",TEXT("Keyboard   /   Map & Menus"),TEXT(""),Guide);
+		Add("KeysMap",FireTower::Enabled() ? TEXT("Keyboard   /   Menus") : TEXT("Keyboard   /   Map & Menus"),TEXT(""),Guide);
 		break;
 	case EPage::Audio:
 		for(int32 I=0;I<int32(UE_ARRAY_COUNT(Mix));++I) Add(SoundIds[I],Mix[I].Label,MixHelp[I],Audio,I);
@@ -840,7 +841,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Pair(TEXT("D-pad up   /   down"),TEXT("Shift weight forward   /   back"));
 			Pair(TEXT("D-pad left   /   right"),TEXT("Signal left or right. Tap again to cancel."));
 			Pair(TEXT("Start"),TEXT("Pause the ride"));
-			Pair(TEXT("Tap Back"),TEXT("Open the map on release"));
+			if(!FireTower::Enabled()) Pair(TEXT("Tap Back"),TEXT("Open the map on release"));
 			Pair(TEXT("Hold Back, tap X"),TEXT("Start engine or rearm after releasing inputs"));
 			Pair(TEXT("Hold Back, tap B"),TEXT("Stop engine"));
 			Box(772,628,704,1,Rule);
@@ -884,19 +885,24 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Pair(TEXT("U   /   J"),TEXT("Shift weight forward   /   back"));
 			Pair(TEXT("Arrows   /   V"),TEXT("Look around   /   cycle camera"));
 			Pair(TEXT("L   /   comma, period"),TEXT("High beam   /   left and right signals"));
-			Pair(TEXT("R   /   N   /   Home"),TEXT("Recover   /   next station   /   return to start"));
+			if(FireTower::Enabled()) Pair(TEXT("R   /   Home"),TEXT("Recover   /   return to start"));
+			else Pair(TEXT("R   /   N   /   Home"),TEXT("Recover   /   next station   /   return to start"));
 			Pair(TEXT("H   /   F1"),TEXT("Show or hide HUD   /   restore lit view"));
-			Pair(TEXT("Esc   /   M"),TEXT("Pause   /   map"));
+			if(FireTower::Enabled()) Pair(TEXT("Esc"),TEXT("Pause"));
+			else Pair(TEXT("Esc   /   M"),TEXT("Pause   /   map"));
 		}
 		else
 		{
-			Pair(TEXT("M"),TEXT("Open or close map"));
-			Pair(TEXT("Arrows   /   drag"),TEXT("Pan the map"));
-			Pair(TEXT("+   /   -   /   wheel"),TEXT("Zoom in or out"));
-			Pair(TEXT("PgUp   /   PgDn"),TEXT("Previous   /   next destination"));
-			Pair(TEXT("X   /   Y"),TEXT("Fit county   /   recenter"));
-			Pair(TEXT("F6   /   O"),TEXT("Reduced motion   /   overlay"));
-			Pair(TEXT("Enter"),TEXT("Choose, then use left or right and confirm"));
+			if(!FireTower::Enabled())
+			{
+				Pair(TEXT("M"),TEXT("Open or close map"));
+				Pair(TEXT("Arrows   /   drag"),TEXT("Pan the map"));
+				Pair(TEXT("+   /   -   /   wheel"),TEXT("Zoom in or out"));
+				Pair(TEXT("PgUp   /   PgDn"),TEXT("Previous   /   next destination"));
+				Pair(TEXT("X   /   Y"),TEXT("Fit county   /   recenter"));
+				Pair(TEXT("F6   /   O"),TEXT("Reduced motion   /   overlay"));
+				Pair(TEXT("Enter"),TEXT("Choose, then use left or right and confirm"));
+			}
 			Pair(TEXT("Esc   /   right click"),TEXT("Cancel or go back"));
 			Pair(TEXT("Arrows or WASD"),TEXT("Move and adjust in menus"));
 			Pair(TEXT("Enter   /   Space"),TEXT("Select or toggle an environment preview"));
@@ -1041,7 +1047,9 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		switch(Prompt)
 		{
 		case EPrompt::Home:
-			Question=TEXT("Return to start?"); Help=TEXT("Leave this location and reset at the trading post."); Confirm=TEXT("Return"); break;
+			Question=TEXT("Return to start?");
+			Help=FireTower::Enabled() ? TEXT("Reset at the start of this mountain ride.") : TEXT("Leave this location and reset at the trading post.");
+			Confirm=TEXT("Return"); break;
 		case EPrompt::Title:
 			Question=TEXT("End this ride?"); Help=TEXT("Leave the motorcycle and return to the title screen."); Confirm=TEXT("Quit to title"); break;
 		case EPrompt::Exit:

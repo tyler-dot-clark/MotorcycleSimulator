@@ -1,4 +1,5 @@
 #include "PracticeGameMode.h"
+#include "FireTower.h"
 
 #include "AssistedRide.h"
 #include "Engine/Canvas.h"
@@ -427,7 +428,7 @@ void APracticeHUD::DrawHUD()
 	bool bRouteWarning = false;
 	if (Bike->IsCounty())
 	{
-		Prompt = TEXT("Flint County");
+		Prompt = FireTower::Enabled() ? TEXT("Forest Service Road 2") : TEXT("Flint County");
 		if (const auto* Atlas = Rider->GetCountyMap()) Prompt = Atlas->Location(Bike->CountyPosition());
 		bRouteWarning = Bike->OffRoute() && (!bLive || !Bike->CountyPosition().bValid);
 		if (bRouteWarning) Prompt = bLive ? TEXT("Off pavement") : TEXT("Off road   /   R  Recover");
@@ -525,7 +526,8 @@ void APracticeHUD::DrawHUD()
 	{
 		DrawRect(Dark, 24*S, 160*S, 244*S, 32*S);
 		const TCHAR* Keys=County::Enhanced() ? TEXT("F2 Tune   F3 Data   F4 USB   F5 Graphics   V View   H HUD") : TEXT("F2 Tune   F3 Data   F4 USB   V View   H HUD");
-		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : Pad ? TEXT("START   Pause       BACK   Map") : Keys, 35, 167, Mint, County::Enhanced() ? .70f : .82f);
+		const TCHAR* PadKeys=FireTower::Enabled() ? TEXT("START   Pause") : TEXT("START   Pause       BACK   Map");
+		Label(Rider->IsTuningOpen() ? TEXT("PAUSED     /     F2   Resume") : Pad ? PadKeys : Keys, 35, 167, Mint, County::Enhanced() ? .70f : .82f);
 		if (Rider->ShowTelemetry())
 		{
 			DrawRect(Dark, 24*S, 197*S, 244*S, 200*S);

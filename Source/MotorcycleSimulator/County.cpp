@@ -1,4 +1,5 @@
 #include "County.h"
+#include "FireTower.h"
 #include "MotorWorks.h"
 #include "Algo/BinarySearch.h"
 
@@ -16,7 +17,7 @@ bool County::Showcase()
 
 bool County::Enabled()
 {
-	static const bool bUse=FParse::Param(FCommandLine::Get(),TEXT("County"));
+	static const bool bUse=FParse::Param(FCommandLine::Get(),TEXT("County")) || FireTower::Enabled();
 	return bUse;
 }
 
@@ -56,6 +57,11 @@ FFlintPoint FCountyEdge::Out(int32 Node,double Distance) const
 
 double FCountyEdge::Grade(double D) const
 {
+	if (FireTower::Enabled() && Id==TEXT("QT"))
+	{
+		const FFlintPoint Point=At(D);
+		return FireTower::Locate(Point.P,Point.T,{},true).Grade;
+	}
 	return .25*(At(D+2.).P.Z-At(D-2.).P.Z);
 }
 
@@ -224,6 +230,7 @@ FCounty::FCounty()
 	Road(TEXT("SF"),TEXT("Spillway Drive"),{{590,2640,0},{-604,2640,0},{-942,2340,0},{-650,1990,0}});
 	Road(TEXT("SJ"),TEXT("South Mountain"),{{1540,2640,0},{1870,2180,0},{2340,2340,0},{2670,1790,0},{3040,2040,0},{3470,1490,0},{3980,1490,0},{3800,865,0},{4180,640,0}});
 	for (int32 I=0;I<Nodes.Num();++I) County::Patch(Nodes[I],I,Edges);
+	if (FireTower::Enabled()) FireTower::Attach(*this);
 	UE_LOG(LogTemp,Display,TEXT("County network edges=%d nodes=%d miles=%.3f"),Edges.Num(),Nodes.Num(),Length/1609.344);
 }
 
@@ -260,12 +267,18 @@ FCountyPosition FCounty::Nearest(FVector P,bool bSurface,int32 Prefer) const
 
 double FCounty::Clearance(FVector P) const
 {
+	if (FireTower::Enabled())
+	{
+		const auto Road=FireTower::Locate(P,FVector::ZeroVector,{},true);
+		return Road.bValid ? FMath::Abs(Road.Offset) : 999.;
+	}
 	const auto Hit=Nearest(P,false,-1);
 	return Hit.bValid ? FVector::Dist2D(P,Edges[Hit.Edge].At(Hit.D).P) : 999.;
 }
 
 FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition& Last,bool bFootprint) const
 {
+	if (FireTower::Enabled()) return FireTower::Locate(P,Heading,Last,bFootprint);
 	FCountyPosition Site;
 	if (Works::Locate(P,Heading,Last,bFootprint,Site)) return Site;
 	// Footprint queries find the physical XY candidate even when arriving
@@ -332,6 +345,11 @@ FCountyPosition FCounty::Locate(FVector P,FVector Heading,const FCountyPosition&
 
 FTransform FCounty::Spawn(int32 Edge,double Distance,int32 Direction) const
 {
+	if (FireTower::Enabled())
+	{
+		FTransform Pose;
+		return Edge==FireTower::Edge() && FireTower::Spawn(Distance,Direction,Pose) ? Pose : FireTower::Start();
+	}
 	const auto& E=Edges[Edge];
 	const auto A=E.At(FMath::Clamp(Distance,County::Cut+5.,E.Length-County::Cut-5.));
 	const FVector Tangent=A.T+FVector(0.,0.,E.Grade(A.D));

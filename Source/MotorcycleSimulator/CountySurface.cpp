@@ -1,4 +1,5 @@
 #include "CountySurface.h"
+#include "FireTower.h"
 #include "Algo/BinarySearch.h"
 #include "CountyContact.h"
 #include "MotorWorks.h"
@@ -28,6 +29,7 @@ namespace CountySurface
 
 	static FHit Probe(FVector P,FVector Forward,const FCountyPosition& Last,double Roughness)
 	{
+		if (FireTower::Enabled()) return FireTower::Probe(P,Forward,Last);
 		FHit Hit;
 		if (Forward.ContainsNaN() || !County::TerrainPoint(P,Hit.Z,Hit.Normal))
 		{
@@ -151,7 +153,15 @@ namespace CountySurface
 		Contact.Front=Wheel(Front,P.Z+Half.Z,Contact.FrontZ,Contact.FrontGrip,Contact.FrontSurface);
 		Contact.Rear=Wheel(Rear,P.Z-Half.Z,Contact.RearZ,Contact.RearGrip,Contact.RearSurface);
 		Contact.SlopeSin=Forward.Z;
-		if ((Contact.Front || Contact.Rear) && (Front.Kind!=EKind::Asphalt || Rear.Kind!=EKind::Asphalt ||
+		if (FireTower::Enabled() && Contact.Front && Contact.Rear)
+		{
+			// Use the plane through the two actual patches. A triangle normal
+			// changes discretely on the inside of the hairpin and would feed
+			// a spurious vertical velocity into the coupled suspension.
+			const double Rise=Front.Z-Rear.Z;
+			Contact.SlopeSin=Rise/FMath::Max(1.e-6,FMath::Sqrt(4.*Half.SizeSquared2D()+Rise*Rise));
+		}
+		else if ((Contact.Front || Contact.Rear) && (FireTower::Enabled() || Front.Kind!=EKind::Asphalt || Rear.Kind!=EKind::Asphalt ||
 			Front.Road.bWorks || Rear.Road.bWorks))
 		{
 			const FVector N=(Contact.Front ? Front.Normal : FVector::ZeroVector)+

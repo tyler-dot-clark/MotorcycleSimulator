@@ -57,6 +57,7 @@ private:
 #endif
 	friend class FRideTuning;
 	friend struct FWorksVerification;
+	friend struct FFireTowerVerification;
 	friend struct FRiderReview;
 	friend struct FCrashReview;
 	void PreviewTuning();

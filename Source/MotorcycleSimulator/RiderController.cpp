@@ -7,6 +7,7 @@
 #include "AssistedRide.h"
 #include "County.h"
 #include "CountyMap.h"
+#include "FireTower.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -762,7 +763,9 @@ bool ARiderController::UsbLost() const { return UsingUsb() && !Rig->bLive; }
 void ARiderController::TickControls()
 {
 	const bool bPlayerMenu = Experience && Experience->IsOpen();
-	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty())
+	// Keeping the atlas absent also disables its discovery writes. Back remains
+	// a modifier for the existing ignition and kill-switch chords.
+	if (const auto* Bike = Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsCounty() && !FireTower::Enabled())
 	{
 		if (!Atlas) Atlas = MakeShared<FCountyMap>();
 	}

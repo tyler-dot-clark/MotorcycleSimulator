@@ -10,6 +10,7 @@
 #include "MotorWorks.h"
 #include "EngineBench.h"
 #include "EngineVoice.h"
+#include "FireTower.h"
 #include "FlintEnvironment.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
@@ -48,7 +49,18 @@ void AMotorcyclePawn::BeginPlay()
 	bCounty=bFlint && County::Enabled();
 	if (bCounty)
 	{
-		Start=SafePose=FCounty::Get().Spawn(0,25.);
+		if (FireTower::Enabled())
+		{
+			if (!FireTower::Ready())
+			{
+				// The load error has requested exit. Never fall back to Valley Store.
+				SetActorTickEnabled(false);
+				return;
+			}
+			CountyStop=FireTower::Edge();
+			Start=SafePose=FireTower::Start();
+		}
+		else Start=SafePose=FCounty::Get().Spawn(0,25.);
 		Ride->bCounty=true;
 		Ride->EnableGrades();
 		Ride->Reset(Start);
@@ -167,7 +179,13 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		FTransform Restart = Start;
 		if (bCounty)
 		{
-			if (bTravel)
+			if (FireTower::Enabled())
+			{
+				// Home uses the selected end. Ordinary recovery retains the last safe lane.
+				if (PendingStation!=INDEX_NONE) SafePose=Start;
+				PendingTravelEdge=PendingStation=INDEX_NONE;
+			}
+			else if (bTravel)
 			{
 				CountyStop=PendingTravelEdge;
 				PendingTravelEdge=PendingStation=INDEX_NONE;
@@ -189,7 +207,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 					bClear=ResolveWorksStart(*this,N,SafePose);
 				if (!bClear) return;
 			}
-			bWorksRecovery=Works::Paved(SafePose.GetLocation()*.01);
+			bWorksRecovery=!FireTower::Enabled() && Works::Paved(SafePose.GetLocation()*.01);
 			if (bWorksRecovery)
 				UE_LOG(LogTemp,Display,TEXT("Motor Works reset pose cm=%s yaw=%.2f"),*SafePose.GetLocation().ToString(),SafePose.Rotator().Yaw);
 			bOffRoute=false;
@@ -260,7 +278,7 @@ const FCountyPosition& AMotorcyclePawn::CountyPosition() const { return Ride->Co
 
 bool AMotorcyclePawn::AtMotorWorks() const
 {
-	return bCounty && Works::Inside(GetActorLocation()*.01);
+	return bCounty && !FireTower::Enabled() && Works::Inside(GetActorLocation()*.01);
 }
 
 void AMotorcyclePawn::TrackRecovery()
@@ -276,7 +294,12 @@ void AMotorcyclePawn::TrackRecovery()
 	if (!Here.bValid || Here.Node!=INDEX_NONE || (Here.bLot && !bWorksRecovery) ||
 		Ride->IsBlocked() || Ride->IsFallen() || (Ride->UsesCoupled() &&
 		(!Ride->CanCredit() || !Ride->Wheels().Front.bContact || !Ride->Wheels().Rear.bContact))) return;
-	const FTransform Candidate=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
+	FTransform Candidate;
+	if (FireTower::Enabled())
+	{
+		if (Here.Edge!=CountyStop || !FireTower::Spawn(Here.D,Here.Direction,Candidate)) return;
+	}
+	else Candidate=FCounty::Get().Spawn(Here.Edge,Here.D,Here.Direction);
 	const auto* RootBox=CastChecked<UBoxComponent>(GetRootComponent());
 	if (!GetWorld()->OverlapBlockingTestByChannel(Candidate.GetLocation(),Candidate.GetRotation(),ECC_Pawn,
 		RootBox->GetCollisionShape(),FCollisionQueryParams(SCENE_QUERY_STAT(RecoveryPose),false,this)))
@@ -288,7 +311,7 @@ void AMotorcyclePawn::TrackRecovery()
 
 bool AMotorcyclePawn::RequestTravel(const FString& Id)
 {
-	if (!bCounty || !Cast<ARiderController>(GetController()) || HasPendingTravel()) return false;
+	if (!bCounty || FireTower::Enabled() || !Cast<ARiderController>(GetController()) || HasPendingTravel()) return false;
 	// The atlas commits only on confirmation. Leave all state alone on failure.
 	if (!ResolveCountyTravel(*this,Id,PendingTravelPose,PendingTravelEdge)) return false;
 	PendingStation=INDEX_NONE;
@@ -299,6 +322,11 @@ bool AMotorcyclePawn::RequestTravel(const FString& Id)
 void AMotorcyclePawn::RequestStation(bool bHome)
 {
 	if (!bFlint) return;
+	if (FireTower::Enabled())
+	{
+		if (bHome && bCounty) PendingStation=CountyStop;
+		return;
+	}
 	if (bCounty)
 	{
 		PendingStation=bHome ? 0 : (CountyStop+1)%FCounty::Get().Edges.Num();
@@ -336,14 +364,15 @@ void AMotorcyclePawn::UpdateRoad()
 
 void AMotorcyclePawn::Park(bool bTitle)
 {
-	CountyStop=ViewIndex=0;
+	if (!FireTower::Enabled()) CountyStop=0;
+	ViewIndex=0;
 	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;
 	bOffRoute=bRecover=false;
 	HeadYaw=HeadPitch=RearBlend=0.f;
 	Course.Reset();
-	Ride->Park(bTitle ? FCounty::Get().Spawn(0,64.) : Start);
+	Ride->Park(bTitle && !FireTower::Enabled() ? FCounty::Get().Spawn(0,64.) : Start);
 	Bike->ResetTrip();
 	UpdateView(0.f,0.f);
 }

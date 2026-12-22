@@ -1,4 +1,5 @@
 #include "County.h"
+#include "FireTower.h"
 #include "MotorWorks.h"
 #include "Algo/BinarySearch.h"
 #include "ProceduralMeshComponent.h"
@@ -301,11 +302,27 @@ namespace CountyLand
 
 double FCounty::Ground(FVector P) const
 {
+	if (FireTower::Enabled())
+	{
+		double Z;
+		FVector Face;
+		// Below the loader's strict coordinate range. Contact uses TerrainPoint's
+		// validity flag directly, so this scenery-only sentinel is never a floor.
+		return County::TerrainPoint(P,Z,Face) ? Z : -1.e6;
+	}
 	return CountyLand::Field().Sample(P);
 }
 
 bool County::TerrainPoint(FVector P,double& Z,FVector& Face)
 {
+	if (FireTower::Enabled())
+	{
+		FireTowerData::Hit Hit;
+		if (P.ContainsNaN() || !FireTower::Data().Query(P.X,P.Y,Hit) || !(Hit.NZ>1.e-8)) return false;
+		Z=Hit.Z;
+		Face=FVector(Hit.NX,Hit.NY,Hit.NZ).GetSafeNormal();
+		return true;
+	}
 	const auto& Land=CountyLand::Field();
 	if (P.ContainsNaN() || P.X<Land.X[0] || P.X>Land.X.Last() || P.Y<Land.Y[0] || P.Y>Land.Y.Last())
 		return false;
@@ -315,6 +332,12 @@ bool County::TerrainPoint(FVector P,double& Z,FVector& Face)
 
 double County::Slope(FVector P)
 {
+	if (FireTower::Enabled())
+	{
+		double Z;
+		FVector Face;
+		return TerrainPoint(P,Z,Face) ? Face.Size2D()/Face.Z : MAX_dbl;
+	}
 	double Result=0.;
 	CountyLand::Field().Sample(P,&Result);
 	return Result;

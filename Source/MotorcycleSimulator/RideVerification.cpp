@@ -1,4 +1,5 @@
 #include "PracticeGameMode.h"
+#include "FireTower.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
@@ -598,8 +599,15 @@ namespace
 
 void APracticeGameMode::StartPlay()
 {
+	if (FireTower::Enabled() && !FireTower::Ready()) return;
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	if (FireTower::Enabled() && GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+	{
+		extern void StartFireTowerVerification(APracticeGameMode*);
+		StartFireTowerVerification(this);
+		return;
+	}
 	if (GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("ExperienceTest")) &&
 		FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
