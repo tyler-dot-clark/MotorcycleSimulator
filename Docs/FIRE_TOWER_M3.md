@@ -1,7 +1,10 @@
 # Fire Tower M3 · Streaming the accepted climb
 
-Local Win64 Development Editor experiment. The rider approved [M2](FIRE_TOWER_M2.md)
-on the controller. Keep the M2 fixture and both installed rides intact. The
+Win64 Development Editor experiment. The rider reported no perceptible
+difference from [M2](FIRE_TOWER_M2.md) on the controller. The personal
+ride confirmed both tires on both rebuilt eastern cells and no safety
+holds. See the [development log](DEVELOPMENT_LOG.md) for the review.
+Keep the M2 fixture and both installed rides intact. The
 reference is the four-cell run `20261221-210533-16680` from `10407ac`.
 The runner checks the manifest SHA-256
 `df933e61a624c1941d59eaab923a1b15b032bb5c99cf5b755e22c764c3faffcb`

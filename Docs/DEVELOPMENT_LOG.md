@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-21 · Fire Tower M3 · Controller ride and source review
+
+The rider reported no perceptible difference from M2 on the manual
+MT-07. The uphill log confirmed both tires at all nine crossings,
+including the return through cuts 9 and 8. SE and NE each released
+their detail, reloaded from disk and supported both tires on generation
+2. No safety holds, rejected loads or stale reads. The personal session
+did not capture individual frame times. See the [matched M3 tests](FIRE_TOWER_M3.md)
+for timing and remaining scale limits.
+
+The director authorized publishing M3 source, verification tools and
+documentation for engineering review. This remains an untagged
+Development Editor experiment. The fixture, rider files, personal
+shortcuts, logs and captures stay local.
+
 ## 2026-12-21 · Fire Tower M3 · Tile streaming
 
 Isolated Development Editor comparison to the controller-approved M2.
