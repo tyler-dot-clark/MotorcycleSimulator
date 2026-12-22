@@ -13,6 +13,8 @@ namespace FireTower
     bool ReadCell(const FString& Directory,int32 Id,FireTowerData::Mesh& Cell)
     {
         TArray<uint8> Bytes;
+        if (M5()) return ReadJoined(Directory,Id,Bytes) &&
+            FireTowerData::Resident::Piece({Bytes.GetData(),SIZE_T(Bytes.Num())},Cell,Id,true);
         const auto& File=Files[Id];
         const FString Path=Directory/File.File;
         return IFileManager::Get().FileSize(*Path)==File.Bytes &&
@@ -38,16 +40,15 @@ namespace FireTower
         };
         Mesh Local;
         std::vector<double> Planting;
-        if (!Read(TEXT("manifest.json"),2531,TEXT("8B5AEF3A803949D80A61AD3AA55674A7EF0C6E7B")) ||
-            !Read(TEXT("QT.route"),2826584,TEXT("4E264F487E094CA701D7A75FC48DBA656033695C")) ||
+        if (!M5() && !Read(TEXT("manifest.json"),2531,TEXT("8B5AEF3A803949D80A61AD3AA55674A7EF0C6E7B"))) return false;
+        if (!Read(TEXT("QT.route"),2826584,TEXT("4E264F487E094CA701D7A75FC48DBA656033695C")) ||
             !Resident::Route({Bytes.GetData(),SIZE_T(Bytes.Num())},Local,Planting)) return false;
         Local.Tiles.resize(4);
         for (uint32 Id=0;Id<4;++Id)
         {
             const auto& File=Files[Id];
             auto& T=Local.Tiles[Id];
-            if (!Read(File.File,File.Bytes,File.Digest) ||
-                !Resident::Piece({Bytes.GetData(),SIZE_T(Bytes.Num())},T,Id)) return false;
+            if (!ReadCell(Directory,Id,T)) return false;
             // Exercise the same dispatch used by both tires against a child face.
             const auto& F=T.Faces.front();
             const auto& A=T.Vertices[F.A]; const auto& B=T.Vertices[F.B]; const auto& C=T.Vertices[F.C];
@@ -59,7 +60,8 @@ namespace FireTower
         }
         Mask.Append(Planting.data(),int32(Planting.size()));
         Result=std::move(Local);
-        UE_LOG(LogTemp,Display,TEXT("FireTowerM2 resident QTCELL02 stations=%d rootFaces=%d from %s"),
+        UE_LOG(LogTemp,Display,TEXT("FireTower%s resident QTCELL%s stations=%d rootFaces=%d from %s"),
+            M5()?TEXT("M5"):TEXT("M2"),M5()?TEXT("05"):TEXT("02"),
             int32(Result.Samples.size()),int32(Result.Faces.size()),*Directory);
         return true;
     }

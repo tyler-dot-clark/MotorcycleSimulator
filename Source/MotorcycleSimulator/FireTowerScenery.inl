@@ -8,6 +8,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "FireTowerSpurPlanting.inl"
+#endif
 
 // Submit all planting to the existing Flint nursery. No county terrain lookups.
 namespace FireTowerBridge
@@ -89,6 +92,13 @@ namespace FireTowerBridge
         BuildHorizon(S,Data);
         const auto& End = Data.Samples.back();
         FireTowerData::Hit Hit;
+        auto Planting=[&](double X,double Y)
+        {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FireTower::M5()) return OriginalPlanting(X,Y,Hit);
+#endif
+            return FireTower::PlantingUp(Hit);
+        };
         FRandomStream Random(29213);
         // Index the metre-spaced samples once. Always consider adjacent hairpin
         // legs, including the paired, vertically offset turns near The Notch.
@@ -128,7 +138,7 @@ namespace FireTowerBridge
         {
             const double X = I * Spacing + Random.FRandRange(-4.2f,4.2f);
             const double Y = J * Spacing + Random.FRandRange(-4.2f,4.2f);
-            if (Vista(X,Y) || !Data.Query(X,Y,Hit) || FireTower::PlantingUp(Hit)<.80) continue;
+            if (Vista(X,Y) || !Data.Query(X,Y,Hit) || Planting(X,Y)<.80) continue;
             const double Grove=.68+.21*std::sin(.018*X)*std::cos(.024*Y)+.14*std::cos(.068*Y-.032*X);
             if (Random.FRand()>Grove || !Clear(X,Y,11.5)) continue;
             const double Height=Random.FRandRange(11.f,20.f);
@@ -149,7 +159,7 @@ namespace FireTowerBridge
                 const double D=Side*(bShrub ? Verge.FRandRange(8.5f,15.f)+5.*(Band-3) :
                     Verge.FRandRange(5.78f,7.05f)+1.72*Band);
                 const double X=P.X-D*P.TY, Y=P.Y+D*P.TX;
-                if (!Data.Query(X,Y,Hit) || FireTower::PlantingUp(Hit)<(bShrub ? .84 : .88)
+                if (!Data.Query(X,Y,Hit) || Planting(X,Y)<(bShrub ? .84 : .88)
                     || !Clear(X,Y,bShrub ? 8.45 : 5.75)) continue;
                 const FVector Root(X,Y,Hit.Z-(bShrub ? .14 : .045));
                 if (bShrub)
@@ -167,6 +177,9 @@ namespace FireTowerBridge
             }
         }
         UE_LOG(LogTemp,Display,TEXT("Fire Tower forest trees=%d understory=%d"),Trees,S.Hedgerow.Num()-Trees);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FireTower::M5()) PlantSpur(S,Data);
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
         // Compare ordered XY and size across A/B runs. Z and tuft rotations
         // intentionally follow the selected mesh, not the planting mask.

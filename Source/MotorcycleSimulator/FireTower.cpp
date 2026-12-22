@@ -1,10 +1,14 @@
 #include "FireTower.h"
 #include "RideSupport.h"
+#include "WheelDynamics.h"
 #include "FireTowerLoad.inl"
 #include "FireTowerContact.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerReplay.h"
 #include "FireTowerResident.h"
+#endif
+#include "FireTowerJunction.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerResidentLoad.inl"
 #endif
 
@@ -58,7 +62,7 @@ namespace FireTower
 
 	double PlantingUp(const FireTowerData::Hit& Hit)
 	{
-		if (Hit.Kind==1 || Hit.Kind==2) return 0.;
+		if (Hit.Kind==1 || Hit.Kind==2 || (M5() && Hit.FaceIndex>=uint32(PlantingMask.Num()))) return 0.;
 		return PlantingMask.IsEmpty() ? (Hit.Kind == 0 ? Hit.NZ : 0.) : PlantingMask[Hit.FaceIndex];
 	}
 
@@ -100,7 +104,7 @@ namespace FireTower
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	bool Streaming()
 	{
-		static const bool bStream=Enabled() && (FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM3=")) ||
+		static const bool bStream=Enabled() && (M5() || FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM3=")) ||
 			FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3")));
 		return bStream;
 	}
@@ -108,7 +112,7 @@ namespace FireTower
 	{
 		static const FString Path=[]{
 			FString Dir;
-			FParse::Value(FCommandLine::Get(),TEXT("FireTowerM3="),Dir);
+			FParse::Value(FCommandLine::Get(),M5() ? TEXT("FireTowerM5="):TEXT("FireTowerM3="),Dir);
 			return Dir;
 		}();
 		return Path;
@@ -125,12 +129,13 @@ namespace FireTower
 			if (Streaming())
 			{
 				if (!Blended() || !RideSupport::Enabled() || CellDirectory().IsEmpty() ||
+					(M5() && (FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM3=")) || !LoadJunction(CellDirectory()))) ||
 					FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM1=")) ||
 					FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM2=")) ||
 					FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")) ||
 					!LoadResident(CellDirectory(),Loaded,PlantingMask))
 				{
-					UE_LOG(LogTemp,Error,TEXT("FireTowerM3 rejected initial set"));
+					UE_LOG(LogTemp,Error,TEXT("FireTower%s rejected initial set"),M5()?TEXT("M5"):TEXT("M3"));
 					return FireTowerData::Mesh{};
 				}
 				return Loaded;
@@ -196,7 +201,8 @@ namespace FireTower
 	{
 		const auto& Tile = Data();
 		const int32 Index = FireTowerBridge::Append(Map, Tile);
-		if (Index == INDEX_NONE || !FireTowerBridge::Start(Tile, Index, LaunchPose, Direction()))
+		if (Index == INDEX_NONE || (M5() && !AppendBranch(Map,Index)) ||
+			!FireTowerBridge::Start(Tile, Index, LaunchPose, Direction()))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Fire Tower cannot initialize QT or verify the start. Check Saved/FireTowerRide and the load diagnostic. Exiting."));
 			FPlatformMisc::RequestExit(false);
@@ -234,6 +240,7 @@ namespace FireTower
 
 	bool Spawn(double Station, int32 TravelDirection, FTransform& Out)
 	{
+		if (M5()) return SpawnOn(RideEdge,Station,TravelDirection,Out);
 		FTransform Pose;
 		if (!Ready() || !FireTowerBridge::Spawn(Data(), RideEdge, Station, TravelDirection, Pose) ||
 			!RideSupport::AlignSpawn(Pose)) return false;
@@ -241,9 +248,21 @@ namespace FireTower
 		return true;
 	}
 
+	static void Provenance(FCountyPosition& Road,FVector P)
+	{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Road.RoadId)
+		{
+			Road.SurfaceOwner=int32(FireTowerData::Owner(P.X,P.Y));
+			Road.SurfaceGeneration=CellGeneration(Road.SurfaceOwner);
+		}
+#endif
+	}
+
 	FCountyPosition Locate(FVector P, FVector Heading, const FCountyPosition& Last, bool bFootprint)
 	{
 		auto Road = FireTowerBridge::Locate(Data(), RideEdge, P, Heading, Last, bFootprint);
+		Provenance(Road,P);
 		// Edge zero identifies Valley Store in the original graph.
 		if (!Road.bValid) Road.Edge = INDEX_NONE;
 		return Road;
@@ -252,7 +271,10 @@ namespace FireTower
 	CountySurface::FHit Probe(FVector P, FVector Heading, const FCountyPosition& Last)
 	{
 		auto Hit = FireTowerBridge::Probe(Data(), Edge(), P, Heading, Last);
+		Provenance(Hit.Road,P);
 		if (!Hit.Road.bValid) Hit.Road.Edge = INDEX_NONE;
 		return Hit;
 	}
+
+#include "FireTowerRecovery.inl"
 }

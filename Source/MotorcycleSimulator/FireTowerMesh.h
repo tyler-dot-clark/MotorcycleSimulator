@@ -16,12 +16,22 @@ namespace FireTowerData
 struct Sample { double S, X, Y, Z, TX, TY; };
 struct Vertex { double X, Y, Z; };
 struct Face { std::uint32_t A, B, C, Kind; };
+// QTCELL05 face attributes. Kind remains the actual tire material.
+struct Tag { std::uint8_t Road, Role, Recovery, Reserved; };
+enum : std::uint8_t { NoRoad=0, QT=1, WO=2 };
+enum : std::uint8_t { Ground=0, Lane=1, Shoulder=2, Apron=3, Cap=4, Ditch=5, Bank=6 };
 struct Hit
 {
     double Z = 0., NX = 0., NY = 0., NZ = 1.;
     double S = 0., Offset = 0.;  // Valid for asphalt (1) and shoulder (2) only.
     std::uint32_t Kind = 0, FaceIndex = 0;
+    std::uint8_t Road=0,Role=0,Recovery=0;
 };
+inline bool Eligible(const Hit& h)
+{
+    return h.Role==Lane && h.Recovery==1 &&
+        ((h.Road==QT && h.Kind==1) || (h.Road==WO && h.Kind==2));
+}
 
 class Mesh
 {
@@ -171,12 +181,13 @@ public:
     {
         auto bytes=[](const auto& v){ return v.capacity()*sizeof(v[0]); };
         return bytes(Starts)+bytes(Ids)+bytes(Vertices)+bytes(Faces)+bytes(Deck)+
-               bytes(Stations)+bytes(Parents)+bytes(Bands)+bytes(SplitFrames);
+               bytes(Stations)+bytes(Parents)+bytes(Bands)+bytes(SplitFrames)+bytes(Tags);
     }
     std::vector<double> Offsets;
     std::vector<Sample> Samples;
     std::vector<Vertex> Vertices;
     std::vector<Face> Faces;
+    std::vector<Tag> Tags;
 
     // Raw files use a rectangular grid. After refinement adjacent stations
     // can have different numbers of vertices, with a shared, welded seam.
@@ -336,6 +347,11 @@ public:
             out.NX = nx/mag; out.NY = ny/mag; out.NZ = nz/mag;
             out.Z = a.Z + (wb*uz + wc*vz)/nz;
             out.Kind = f.Kind; out.FaceIndex = Parents.empty() ? Ids[id] : Parents[Ids[id]];
+            if (!Tags.empty())
+            {
+                const auto tag=Tags[Ids[id]];
+                out.Road=tag.Road; out.Role=tag.Role; out.Recovery=tag.Recovery;
+            }
             best = rank;
             if (rank > 1)
             {

@@ -69,7 +69,7 @@ bool Advance(FVector P,FVector Velocity,double S,const FVector* Target)
         FireTowerData::Hit H;
         // A saved pose is never overwritten while waiting. Require that its
         // own road actually returned, in addition to all its neighbouring cells.
-        return Root.Query(Target->X,Target->Y,H) && H.Kind==1;
+        return Root.Query(Target->X,Target->Y,H) && (FireTower::M5() ? FireTowerData::Eligible(H):H.Kind==1);
     }
     return CanMove;
 }
@@ -82,9 +82,23 @@ void Tires(FVector P,FVector Forward,double S)
         const auto Patch=P+Forward*((Side ? -.5:.5)*WheelDynamics::WheelbaseM);
         const int32 Id=int32(FireTowerData::Owner(Patch.X,Patch.Y));
         auto& C=Cells[Id];
-        if (Id==LastTire[Side] && LastGeneration[Side]==C.Generation) continue;
+        if (Id==LastTire[Side] && LastGeneration[Side]==C.Generation && !FireTower::M5()) continue;
         FireTowerData::Hit Hit;
         if (C.State!=EState::Active || !Root.Query(Patch.X,Patch.Y,Hit)) continue;
+        if (FireTower::M5())
+        {
+            const int32 Key=(Hit.Road<<16)|(Hit.Role<<8)|int32(Hit.Kind);
+            const auto K=Hit.Road==FireTowerData::WO ? FireTower::Spur().At(Hit.S):Root.At(Hit.S);
+            const int32 Dir=(K.TX*Forward.X+K.TY*Forward.Y)<0. ? -1:1;
+            if (Id==LastTire[Side] && LastGeneration[Side]==C.Generation && LastKey[Side]==Key &&
+                LastDir[Side]==Dir && FMath::Abs(Hit.S-LastD[Side])<10.) continue;
+            LastKey[Side]=Key; LastDir[Side]=Dir; LastD[Side]=Hit.S;
+            UE_LOG(LogTemp,Display,TEXT("M5Tire wheel=%s road=%s dir=%d s=%.3f tile=%s gen=%d role=%u material=%u grip=%.2f"),
+                Side ? TEXT("rear"):TEXT("front"),Hit.Road==2?TEXT("WO-01"):Hit.Road==1?TEXT("QT"):TEXT("ground"),
+                Dir,Hit.S,Name(Id),C.Generation,uint32(Hit.Role),Hit.Kind,Hit.Kind==1?1.:Hit.Kind==2?.66:.40);
+            LastTire[Side]=Id; LastGeneration[Side]=C.Generation;
+            continue;
+        }
         LastTire[Side]=Id;
         LastGeneration[Side]=C.Generation;
         UE_LOG(LogTemp,Display,TEXT("TowerStream event=tire tile=%s gen=%d reason=%s station=%.3f distance=%.2f parent=%u kind=%u"),

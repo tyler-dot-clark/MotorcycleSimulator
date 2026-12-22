@@ -52,6 +52,8 @@ struct FSession
     int32 Fault=0;
     int32 LastTire[2]={-1,-1};
     int32 LastGeneration[2]={};
+    int32 LastKey[2]={-1,-1},LastDir[2]={};
+    double LastD[2]={};
     int32 ExpectedParts=0;
     uint64 ExpectedBytes=0;
     explicit FSession(FFlintImpl& Impl)
@@ -319,6 +321,11 @@ bool FireTower::ActiveCell(int32 Id)
 {
     return TowerStream::Session && TowerStream::Session->Cells[Id].State==TowerStream::EState::Active;
 }
+int32 FireTower::CellGeneration(int32 Id)
+{
+    return Id>=0 && Id<4 && ActiveCell(Id) ? TowerStream::Session->Cells[Id].Generation : 0;
+}
+#include "FireTowerJunctionCycle.inl"
 bool FireTower::VacantCell(int32 Id)
 {
     return TowerStream::Session && TowerStream::Session->Cells[Id].State==TowerStream::EState::Empty;

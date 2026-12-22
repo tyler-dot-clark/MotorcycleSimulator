@@ -29,6 +29,9 @@ struct FCountyPosition
 	int32 Edge=0, Node=INDEX_NONE, Direction=1;
 	double D=0., Offset=0., Z=0., Grade=0.;
 	bool bValid=false, bLot=false, bWorks=false;
+	// Optional experimental contact provenance. No permissions on legacy data.
+	uint8 RoadId=0, SurfaceRole=0, MaterialId=0, Recovery=0;
+	int32 SurfaceOwner=INDEX_NONE, SurfaceGeneration=0;
 };
 struct FCounty
 {

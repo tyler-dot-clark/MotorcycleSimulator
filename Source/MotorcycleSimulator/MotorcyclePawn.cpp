@@ -11,6 +11,7 @@
 #include "EngineBench.h"
 #include "EngineVoice.h"
 #include "FireTower.h"
+#include "WheelDynamics.h"
 #include "FlintEnvironment.h"
 #include "Engine/World.h"
 #include "FlintScene.h"
@@ -59,6 +60,7 @@ void AMotorcyclePawn::BeginPlay()
 			}
 			CountyStop=FireTower::Edge();
 			Start=SafePose=FireTower::Start();
+			if (FireTower::M5()) SafeTowerLane=FireTower::Locate(Start.GetLocation()*.01,Start.GetRotation().GetForwardVector(),{},true);
 		}
 		else Start=SafePose=FCounty::Get().Spawn(0,25.);
 		Ride->bCounty=true;
@@ -172,14 +174,33 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	{
 		// Scripted tests that reposition the rider drive the planner explicitly.
 		static const bool bAutomation=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
-		static const bool bDrive=FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive"));
+		static const bool bDrive=FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive")) ||
+			FParse::Param(FCommandLine::Get(),TEXT("FireTowerM5Drive")) ||
+			FParse::Param(FCommandLine::Get(),TEXT("FireTowerM5Pace"));
 		if (!bAutomation || bDrive || FireTower::FaultGate())
 		{
 			const bool bReset=Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE);
 			const FVector Target=(PendingStation!=INDEX_NONE ? Start:SafePose).GetLocation()*.01;
 			const FVector Velocity=Ride->IsCrashed() ? Ride->BodyState().Velocity :
 				GetActorForwardVector()*(Ride->GetSignedSpeedKmh()/3.6);
-			if (!FireTower::AdvanceStream(GetActorLocation()*.01,Velocity,Ride->CountyPose.D,bReset ? &Target:nullptr))
+			bool bLive=FireTower::AdvanceStream(GetActorLocation()*.01,Velocity,Ride->CountyPose.D,bReset ? &Target:nullptr);
+			if (bLive && bReset && FireTower::M5())
+			{
+				const auto& Pose=PendingStation!=INDEX_NONE ? Start:SafePose;
+				const auto Restored=FireTower::Locate(Target,Pose.GetRotation().GetForwardVector(),{},true);
+				const int32 Expected=PendingStation!=INDEX_NONE ? FireTower::Edge():SafeTowerLane.Edge;
+				const int32 Sign=PendingStation!=INDEX_NONE ? FireTower::Direction():SafeTowerLane.Direction;
+				FTransform Valid;
+				bLive=Restored.bValid && Restored.Edge==Expected && Restored.Direction==Sign &&
+					FireTower::RecoveryTarget(Restored,Valid) &&
+					Valid.GetLocation().Equals(Pose.GetLocation(),15.) && TowerClear(Pose);
+				if (bLive)
+				{
+					SafeTowerLane=Restored;
+					UE_LOG(LogTemp,Display,TEXT("M5Recovery edge=%d s=%.3f dir=%d gen=%d"),Expected,Restored.D,Sign,Restored.SurfaceGeneration);
+				}
+			}
+			if (!bLive)
 			{
 				// Preserve the old pose and latched recovery, never accumulate missed physics.
 				bRecover|=bReset;
@@ -309,6 +330,25 @@ bool AMotorcyclePawn::AtMotorWorks() const
 	return bCounty && !FireTower::Enabled() && Works::Inside(GetActorLocation()*.01);
 }
 
+bool AMotorcyclePawn::TowerClear(const FTransform& Candidate) const
+{
+	const FVector Forward=Candidate.GetRotation().GetForwardVector();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(TowerLanding),true,this);
+	for (const double Side:{-.5,.5})
+	{
+		const FVector Patch=Candidate.GetLocation()*.01-FVector(0.,0.,.96)+Forward*(Side*WheelDynamics::WheelbaseM);
+		const auto Expected=FireTower::Probe(Patch,Forward,{});
+		if (!Expected.bValid || !Expected.Road.Recovery || Expected.Road.SurfaceGeneration<=0) return false;
+		FHitResult Hit;
+		const FVector Up(0.,0.,35.);
+		if (!GetWorld()->LineTraceSingleByChannel(Hit,Patch*100.+Up,Patch*100.-Up,ECC_Visibility,Params) ||
+			FMath::Abs(Hit.ImpactPoint.Z-Expected.Z*100.)>1.) return false;
+	}
+	const auto* Box=CastChecked<UBoxComponent>(GetRootComponent());
+	return !GetWorld()->OverlapBlockingTestByChannel(Candidate.GetLocation(),Candidate.GetRotation(),ECC_Pawn,
+		Box->GetCollisionShape(),FCollisionQueryParams(SCENE_QUERY_STAT(TowerClearance),false,this));
+}
+
 void AMotorcyclePawn::TrackRecovery()
 {
 	const auto& Here=Ride->CountyPose;
@@ -323,6 +363,13 @@ void AMotorcyclePawn::TrackRecovery()
 		Ride->IsBlocked() || Ride->IsFallen() || (Ride->UsesCoupled() &&
 		(!Ride->CanCredit() || !Ride->Wheels().Front.bContact || !Ride->Wheels().Rear.bContact))) return;
 	FTransform Candidate;
+	if (FireTower::M5())
+	{
+		if (Ride->IsCrashed() || !FireTower::RecoveryTarget(Here,Candidate) || !TowerClear(Candidate)) return;
+		SafePose=Candidate;
+		SafeTowerLane=FireTower::Locate(Candidate.GetLocation()*.01,Candidate.GetRotation().GetForwardVector(),{},true);
+		return;
+	}
 	if (FireTower::Enabled())
 	{
 		if (Here.Edge!=CountyStop || !FireTower::Spawn(Here.D,Here.Direction,Candidate)) return;
@@ -397,6 +444,7 @@ void AMotorcyclePawn::Park(bool bTitle)
 	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;
+	if (FireTower::M5()) SafeTowerLane=FireTower::Locate(Start.GetLocation()*.01,Start.GetRotation().GetForwardVector(),{},true);
 	bOffRoute=bRecover=false;
 	HeadYaw=HeadPitch=RearBlend=0.f;
 	Course.Reset();

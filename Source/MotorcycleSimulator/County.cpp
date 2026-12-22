@@ -57,7 +57,7 @@ FFlintPoint FCountyEdge::Out(int32 Node,double Distance) const
 
 double FCountyEdge::Grade(double D) const
 {
-	if (FireTower::Enabled() && Id==TEXT("QT"))
+	if ((FireTower::Enabled() && Id==TEXT("QT")) || (FireTower::M5() && Id==TEXT("WO-01")))
 	{
 		const FFlintPoint Point=At(D);
 		return FireTower::Locate(Point.P,Point.T,{},true).Grade;
@@ -348,6 +348,8 @@ FTransform FCounty::Spawn(int32 Edge,double Distance,int32 Direction) const
 	if (FireTower::Enabled())
 	{
 		FTransform Pose;
+		if (FireTower::M5())
+			return FireTower::SpawnOn(Edge,Distance,Direction,Pose) ? Pose : FTransform::Identity;
 		return Edge==FireTower::Edge() && FireTower::Spawn(Distance,Direction,Pose) ? Pose : FireTower::Start();
 	}
 	const auto& E=Edges[Edge];

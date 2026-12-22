@@ -73,13 +73,18 @@ namespace FireTowerBridge
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || (H.Kind != 1 && H.Kind != 2) ||
             Heading.ContainsNaN() || !(H.NZ > 1.e-8) || !FMath::IsFinite(H.S) ||
             !FMath::IsFinite(H.Offset)) return Road;
-        Road.Edge = EdgeIndex;
-        Road.D = FMath::Clamp(H.S, 0., Data.Samples.back().S);
+        const bool Branch=H.Road==FireTowerData::WO;
+        const auto& Axis=Branch ? FireTower::Spur():Data;
+        if (Branch && (Axis.Samples.empty() || FireTower::SpurEdge()==INDEX_NONE)) return Road;
+        Road.Edge = Branch ? FireTower::SpurEdge():EdgeIndex;
+        Road.D = FMath::Clamp(H.S, 0., Axis.Samples.back().S);
+        Road.RoadId=H.Road; Road.MaterialId=uint8(H.Kind);
+        Road.SurfaceRole=H.Role; Road.Recovery=H.Recovery;
         Road.Offset = H.Offset;
         Road.Z = H.Z;
-        const auto K = Data.At(Road.D);
+        const auto K = Axis.At(Road.D);
         FVector F = Heading.GetSafeNormal2D();
-        const int32 Previous = Last.bValid && Last.Edge == EdgeIndex && Last.Direction < 0 ? -1 : 1;
+        const int32 Previous = Last.bValid && Last.Edge == Road.Edge && Last.Direction < 0 ? -1 : 1;
         if (F.IsNearlyZero()) F = FVector(K.TX * Previous, K.TY * Previous, 0.);
         const double Along = K.TX * F.X + K.TY * F.Y;
         Road.Direction = FMath::Abs(Along) < .1 ? Previous : (Along < 0. ? -1 : 1);

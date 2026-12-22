@@ -141,6 +141,8 @@ private:
 	bool bWorksRecovery = false;
 	void TrackRecovery();
 	FTransform SafePose;
+	FCountyPosition SafeTowerLane;
+	bool TowerClear(const FTransform& Candidate) const;
 	bool bOffRoute = false;
 	double Progress = 0.;
 	int32 Completed = 0;

@@ -22,6 +22,97 @@ namespace FireTowerBridge
 #endif
     };
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // M4 features follow the lip beside the ditch or the shoulder edge.
+    // Create each run just once. Its colliding beams and posts go through
+    // the same registration, retirement and replay path as QT structures.
+    inline void SpurRoadside(FFlintScene& S,RoadsideStats& Stats)
+    {
+        const FVector Up=FVector::UpVector;
+        const FLinearColor Iron(.157f,.165f,.157f), Zinc(.328f,.337f,.335f);
+        const FLinearColor Rust(.154f,.082f,.042f), Foot(.07f,.066f,.046f);
+        int32 Id=0;
+        for (const auto& Run:FireTower::Features())
+        {
+            const bool bWall=Run.Type==TEXT("wall");
+            if (!bWall && Run.Type!=TEXT("rail")) continue;
+            const auto& Points=Run.Points;
+            if (Points.Num()<2) continue;
+            const int32 Side=Run.Side==TEXT("left") ? -1 : 1;
+            TArray<double> Dist;
+            Dist.Add(0.);
+            for (int32 I=1;I<Points.Num();++I)
+                Dist.Add(Dist[I-1]+FVector::Dist2D(Points[I],Points[I-1]));
+            const double Length=Dist.Last();
+            if (bWall) { ++Stats.Walls; Stats.WallMetres+=Length; }
+            else { ++Stats.Rails; Stats.RailMetres+=Length; }
+            ++Id;
+#if WITH_DEV_AUTOMATION_TESTS
+            if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check")))
+                Stats.Runs.Add(RoadsideStats::FRun{Points[0],Side,-Id,Points.Num(),bWall});
+#endif
+            S.Layer=bWall ? ECountyLayer::Concrete : ECountyLayer::Base;
+            auto Inward=[&](int32 I)
+            {
+                const FVector T=(Points[FMath::Min(I+1,Points.Num()-1)]-Points[FMath::Max(I-1,0)]).GetSafeNormal2D();
+                return FVector(T.Y,-T.X,0.)*Side;
+            };
+            auto Ramp=[&](int32 I)
+            {
+                return FMath::SmoothStep(0.,bWall ? 3.5 : 2.3,FMath::Min(Dist[I],Length-Dist[I]));
+            };
+            auto Centre=[&](int32 I)
+            {
+                // Turn the rail terminals down and away from the riding line.
+                return Points[I]+Up*(-.075+.69*Ramp(I))-Inward(I)*(.06+.19*(1.-Ramp(I)));
+            };
+            double Next=0.;
+            for (int32 I=0;I+1<Points.Num();++I)
+            {
+                const FVector A=Points[I], B=Points[I+1];
+                const FVector In=Inward(I), Out=Inward(I+1);
+                if (bWall)
+                {
+                    const double H=.26+.58*.5*(Ramp(I)+Ramp(I+1));
+                    const float Age=.92f+.034f*float((I/5)%4);
+                    const FVector Mid=Up*(H*.5-.14);
+                    S.Beam(A+Mid,B+Mid,.35,H+.28,FLinearColor(.168f,.150f,.115f)*Age,true,ECountyLayer::Concrete);
+                    S.Beam(A+Up*H,B+Up*H,.415,.098,FLinearColor(.257f,.234f,.197f));
+                    S.Beam(A+In*.176,B+Out*.176,.016,.24,Foot);
+                    if (Dist[I]>=Next && Ramp(I)>.6)
+                    {
+                        S.Rod(A+Up*.24+In*.164,A+Up*.24+In*.204,.058,Foot);
+                        S.Rod(A+Up*.24+In*.205,A+Up*.24+In*.212,.038,FLinearColor(.014f,.011f,.009f));
+                        Next=Dist[I]+2.6;
+                    }
+                }
+                else
+                {
+                    const FVector P=Centre(I),Q=Centre(I+1);
+                    S.Beam(P,Q,.11,.295,Iron,true,ECountyLayer::Metal);
+                    for (int32 K=0;K<2;++K)
+                    {
+                        const FVector R=Up*(K==0 ? -.071 : .071);
+                        S.Beam(P+R+In*.067,Q+R+Out*.067,.044,.063,Zinc);
+                    }
+                    if (Dist[I]>=Next && Ramp(I)>.55)
+                    {
+                        const double H=P.Z-A.Z+.136;
+                        S.Box(A-In*.17+Up*(.5*H-.1),FVector(.116,.112,H+.20),Iron,
+                            (B-A).Rotation().Yaw,true,ECountyLayer::Metal);
+                        S.Rod(P+In*.055,P+In*.073,.024,Rust);
+                        if (Next==0. || Length-Dist[I]<4.)
+                            S.Box(P+Up*.178,FVector(.049,.10,.084),FLinearColor(.88f,.48f,.053f),(B-A).Rotation().Yaw);
+                        Next=Dist[I]+2.45;
+                    }
+                }
+            }
+            UE_LOG(LogTemp,Display,TEXT("FireTowerM5 roadside kind=%s side=%s length=%.2fm panels=%d"),
+                   *Run.Type,*Run.Side,Length,Points.Num()-1);
+        }
+    }
+#endif
+
     inline RoadsideStats BuildRoadside(FFlintScene& S, const FireTowerData::Mesh& Data)
     {
         RoadsideStats Stats;
@@ -168,6 +259,9 @@ namespace FireTowerBridge
                 }
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FireTower::M5()) SpurRoadside(S,Stats);
+#endif
         return Stats;
     }
 }

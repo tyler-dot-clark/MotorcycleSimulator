@@ -900,6 +900,17 @@ void County::BuildForest(FFlintScene& S)
 			for (int32 B=-4; B<=4; ++B)
 				Roadside.Add(Center+FIntPoint(A,B));
 		}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		// Continue detailed roadside species past the QT junction.
+		if (FireTower::M5())
+		for (const auto& P : FireTower::Spur().Samples)
+		{
+			const FIntPoint Center=MountainCell(FVector(P.X,P.Y,P.Z));
+			for (int32 A=-3;A<=3;++A)
+			for (int32 B=-3;B<=3;++B)
+				Roadside.Add(Center+FIntPoint(A,B));
+		}
+#endif
 	}
 	for (int32 I=0;I<S.Hedgerow.Num();++I)
 	{

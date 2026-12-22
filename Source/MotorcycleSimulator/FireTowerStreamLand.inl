@@ -120,7 +120,8 @@ struct FLand
     {
         auto* Mesh=Impl.Part<UProceduralMeshComponent>();
         Mesh->SetCastShadow(false);
-        auto* Finish=Impl.Layers[Layer];
+        auto* Finish=Layer==FireTowerBridge::SpurFinish ?
+            LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel")) : Impl.Layers[Layer];
         Mesh->SetMaterial(0,Finish ? Finish : Impl.Surface);
         Section.bSectionVisible=bVisible;
         Mesh->SetProcMeshSection(0,Section);
@@ -152,7 +153,9 @@ struct FLand
             const FVector N=Normal(F);
             AreaDelta+=N.Z;
             auto& Section=Distant[F.Kind];
-            const FLinearColor Color=F.Kind==0 ? Grass : F.Kind==3 ? Rock : Ink[T.Bands[I]];
+            const bool Spur=!T.Tags.empty() && T.Tags[I].Road==FireTowerData::WO;
+            const FLinearColor Color=F.Kind==0 ? Grass : F.Kind==3 ? Rock :
+                FireTowerBridge::EntranceLine(T,I) ? Tar : Ink[T.Bands[I]];
             const int32 Group=Color==White ? 4 : Color==Gold ? 5 : int32(F.Kind);
             for (uint32 V:{F.A,F.C,F.B})
             {
@@ -165,7 +168,7 @@ struct FLand
                     Vertex.Position=P*100.;
                     Vertex.Color=Color.ToFColor(true);
                     Vertex.UV0=FVector2D(P.X,P.Y);
-                    if (F.Kind==1 || F.Kind==2) Vertex.UV1=FVector2D(T.Deck[V].Offset,Root.Offsets[8]);
+                    if (!Spur && (F.Kind==1 || F.Kind==2)) Vertex.UV1=FVector2D(T.Deck[V].Offset,Root.Offsets[8]);
                     Vertex.Normal=FVector::ZeroVector;
                     Section.SectionLocalBox+=Vertex.Position;
                 }

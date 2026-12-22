@@ -369,6 +369,16 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 	}
 	CountyPose=Floor.Road;
 	bLeftPavement=!Paved || Floor.Kind!=Kind::Asphalt || !Floor.Road.bValid;
+	if (FireTower::M5())
+	{
+		const auto OnRoad=[](const CountySurface::FHit& Patch)
+		{
+			const auto& R=Patch.Road;
+			return R.bValid && (R.SurfaceRole==FireTowerData::Lane ||
+				R.SurfaceRole==FireTowerData::Cap || R.SurfaceRole==FireTowerData::Apron);
+		};
+		bLeftPavement=!(OnRoad(FrontPatch) && OnRoad(RearPatch) && OnRoad(Floor));
+	}
 	const bool Sliding=W.Front.bLocked || W.Rear.bLocked || W.Rear.bSpinning ||
 		FMath::Max(FMath::Abs(S.FrontSlipRad),FMath::Abs(S.RearSlipRad))>.14;
 	SetEligibility(!bBlocked && !Sliding && !bLeftPavement && W.Front.bContact && W.Rear.bContact);

@@ -7,6 +7,15 @@
 namespace FireTower
 {
 	bool Enabled();
+	bool M5();
+	struct FFeature { FString Type,Side; TArray<FVector> Points; };
+	const TArray<FFeature>& Features();
+	const TArray<FVector>& PlantFaces();
+	const FireTowerData::Mesh& Spur();
+	double JunctionStation();
+	int32 SpurEdge();
+	bool SpawnOn(int32 EdgeId,double Station,int32 TravelDirection,FTransform& Out);
+	bool RecoveryTarget(const FCountyPosition& Here, FTransform& Out);
 	bool Blended();
 	bool Ready();
 	const FireTowerData::Mesh& Data();
@@ -19,6 +28,8 @@ namespace FireTower
 	bool AdvanceStream(FVector PositionM,FVector VelocityMps,double Station,const FVector* DestinationM);
 	void UseTires(FVector PositionM,FVector Forward,double Station);
 	bool ActiveCell(int32 Id);
+	int32 CellGeneration(int32 Id);
+	int32 M5Cycle();
 	bool VacantCell(int32 Id);
 	bool SceneCheck(int32 Id,bool bLive);
 	int32 StageCell(int32 Id,bool bLoad,FVector P,double S);
