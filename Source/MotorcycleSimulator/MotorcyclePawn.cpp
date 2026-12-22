@@ -167,6 +167,30 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	}
 #endif
 	const bool bTravel=HasPendingTravel();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	if (FireTower::Streaming())
+	{
+		// Scripted tests that reposition the rider drive the planner explicitly.
+		static const bool bAutomation=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+		static const bool bDrive=FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive"));
+		if (!bAutomation || bDrive)
+		{
+			const bool bReset=Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE);
+			const FVector Target=(PendingStation!=INDEX_NONE ? Start:SafePose).GetLocation()*.01;
+			const FVector Velocity=Ride->IsCrashed() ? Ride->BodyState().Velocity :
+				GetActorForwardVector()*(Ride->GetSignedSpeedKmh()/3.6);
+			if (!FireTower::AdvanceStream(GetActorLocation()*.01,Velocity,Ride->CountyPose.D,bReset ? &Target:nullptr))
+			{
+				// Preserve the old pose and latched recovery, never accumulate missed physics.
+				bRecover|=bReset;
+				if (Rider) Ride->ApplyPendingKill(Rider->Events);
+				Ride->Clock.Pause();
+				LastActiveTick=0.;
+				return;
+			}
+		}
+	}
+#endif
 	if (bCounty && Rider && !bTravel) CountyClock::Advance(GetWorld(),DeltaSeconds);
 	if (Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE || bTravel))
 	{
@@ -267,6 +291,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 	if (bCounty)
 	{
 		bOffRoute=Ride->bLeftPavement;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (FireTower::Streaming() && Ride->Wheels().Front.bContact && Ride->Wheels().Rear.bContact)
+			FireTower::UseTires(GetActorLocation()*.01,GetActorForwardVector(),Ride->CountyPose.D);
+#endif
 		TrackRecovery();
 	}
 	else if (bFlint) UpdateRoad();

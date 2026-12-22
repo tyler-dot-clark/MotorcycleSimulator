@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "HAL/PlatformMemory.h"
 #include "RenderCommandFence.h"
+#include "WheelDynamics.h"
 #include "FireTowerStreamLand.inl"
 #include "FireTowerStreamPlants.inl"
 
@@ -33,6 +34,7 @@ struct FSlot
     int32 Generation=1;
     double Start=0., Latency=0., DecodeMs=0., WorkMs=0., MaxSlice=0.;
     bool bLand=false;
+    bool bObsolete=false;
     const TCHAR* Reason=TEXT("startup");
     double Distance=0.;
 };
@@ -46,6 +48,9 @@ struct FSession
     double Station=12.;
     int32 Cycle=0;
     bool bCollect=false;
+    bool bHeld=false;
+    int32 LastTire[2]={-1,-1};
+    int32 LastGeneration[2]={};
     int32 ExpectedParts=0;
     uint64 ExpectedBytes=0;
     explicit FSession(FFlintImpl& Impl)
@@ -158,6 +163,7 @@ struct FSession
         C.Reason=Why;
         C.MaxSlice=C.WorkMs=C.DecodeMs=0.;
         C.State=EState::Reading;
+        C.bObsolete=false;
         Record(Id,TEXT("request"));
         C.Task=Async(EAsyncExecution::ThreadPool,[Id,Dir=FireTower::CellDirectory()]{
             const double Start=FPlatformTime::Seconds();
@@ -194,6 +200,13 @@ struct FSession
         {
             C.Pending=C.Task.Consume();
             C.DecodeMs=C.Pending->DecodeMs;
+            if (C.bObsolete)
+            {
+                C.Pending.Reset();
+                C.State=EState::Empty;
+                Record(Id,TEXT("stale"));
+                return;
+            }
             if (!C.Pending->bValid)
             {
                 C.Pending.Reset();
@@ -215,6 +228,7 @@ struct FSession
         C.MaxSlice=FMath::Max(C.MaxSlice,Ms);
         if (Done) Activate(Id);
     }
+#include "FireTowerStreamPolicy.inl"
     bool Inspect(bool Live)
     {
         const auto& C=Cells[1];
@@ -278,4 +292,24 @@ static bool Start(FFlintImpl& Impl)
 int32 FireTower::CycleTest()
 {
     return TowerStream::Session ? TowerStream::Session->RunCycles() : -1;
+}
+bool FireTower::AdvanceStream(FVector P,FVector V,double S,const FVector* Destination)
+{
+    return TowerStream::Session && TowerStream::Session->Advance(P,V,S,Destination);
+}
+void FireTower::UseTires(FVector P,FVector Forward,double S)
+{
+    if (TowerStream::Session) TowerStream::Session->Tires(P,Forward,S);
+}
+bool FireTower::ActiveCell(int32 Id)
+{
+    return TowerStream::Session && TowerStream::Session->Cells[Id].State==TowerStream::EState::Active;
+}
+bool FireTower::VacantCell(int32 Id)
+{
+    return TowerStream::Session && TowerStream::Session->Cells[Id].State==TowerStream::EState::Empty;
+}
+bool FireTower::SceneCheck(int32 Id,bool bLive)
+{
+    return TowerStream::Session && TowerStream::Session->Plants.Verify(Id,bLive) && TowerStream::Session->Deck(Id,bLive);
 }

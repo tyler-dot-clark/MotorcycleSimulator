@@ -1,5 +1,5 @@
 # One fresh evidence folder per invocation. Never launch on a personal profile.
-param([ValidateSet('A')][string]$Stage='A', [switch]$SkipBuild, [string]$Engine=$env:UE59_ROOT)
+param([ValidateSet('A','B')][string]$Stage='A', [switch]$SkipBuild, [string]$Engine=$env:UE59_ROOT)
 $ErrorActionPreference='Stop'
 if (!$Engine) { $Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $Engine=(Resolve-Path -LiteralPath $Engine).Path

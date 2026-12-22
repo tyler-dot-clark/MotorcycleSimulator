@@ -16,6 +16,11 @@ namespace FireTower
 	bool ReadCell(const FString& Directory,int32 Id,FireTowerData::Mesh& Cell);
 	const FString& CellDirectory();
 	int32 CycleTest();
+	bool AdvanceStream(FVector PositionM,FVector VelocityMps,double Station,const FVector* DestinationM);
+	void UseTires(FVector PositionM,FVector Forward,double Station);
+	bool ActiveCell(int32 Id);
+	bool VacantCell(int32 Id);
+	bool SceneCheck(int32 Id,bool bLive);
 #endif
 	// Planting eligibility only. Placement, render and contact use Data().
 	double PlantingUp(const FireTowerData::Hit& Hit);

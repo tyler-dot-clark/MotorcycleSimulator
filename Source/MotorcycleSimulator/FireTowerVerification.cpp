@@ -468,11 +468,28 @@ struct FFireTowerVerification
 		}
 	}
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "FireTowerStreamDrive.inl"
+#include "FireTowerStreamScenarios.inl"
+#endif
 	void Tick(UWorld& World,float Dt)
 	{
 		if (Phase<0 || ++Frame<8) return;
 		auto* Bike=Cast<AMotorcyclePawn>(World.GetFirstPlayerController()->GetPawn());
 		if (!Bike) { Check(false,TEXT("no bike")); Finish(); return; }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive")))
+		{
+			if (Frame<60) return;
+			if (!bDriveComplete)
+			{
+				if (Frame==60 && Dir<0) Check(FireTower::Spawn(4600.,Dir,Remote),TEXT("cache remote lane"));
+				StreamDrive(*Bike,Dt);
+			}
+			else ExerciseStream(*Bike);
+			return;
+		}
+#endif
 		if (bMotion)
 		{
 			if (Frame>=60) Motion(*Bike,Dt);

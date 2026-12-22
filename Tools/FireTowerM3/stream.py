@@ -129,12 +129,63 @@ def cycle(report):
     print('M3-cycle passed', record['cycles'], flush=True)
 
 
+def check_drive(log, record, sign):
+    result = re.search(rf'M3Drive dir={sign} crossings=9\b[^\r\n]*\bfailures=0\b', log)
+    check(result, 'Incomplete continuous traversal')
+    record['drive'] = result[0]
+    check('TowerStream turnaround=1' in log if sign > 0 else 'TowerStream recovery=1' in log,
+          'Missing turnaround or recovery')
+    rows = events(log, record)
+    check(not any(r.get('event') in ('hold','rejected') for r in rows), 'Unexpected hold or rejection')
+    # Audit temporal ordering as well as live counts. Separate release requests,
+    # actual reclamation, completed decode, registration, and first tire use.
+    transitions = record['lifecycle'] = {}
+    for tile in IDS:
+        history = [r for r in rows if r.get('tile') == tile and 'event' in r]
+        check(history and history[0]['event'] == 'active' and history[0]['gen'] == '1',
+              f'Missing {tile} startup')
+        counts = ('parts','instances','bytes','faces','panels')
+        initial = [int(history[0][key]) for key in counts]
+        check(min(initial) > 0, f'Incomplete {tile} startup')
+        for event in history:
+            if event['event'] in ('active','released'):
+                values = [int(event[k]) for k in counts]
+                expected = initial if event['event'] == 'active' else [0]*len(counts)
+                check(values == expected, f'{tile} resource drift: {event}')
+        timeline = transitions[tile] = {}
+        for event in history:
+            key = event['event']+'_'+event['gen']
+            timeline.setdefault(key, float(event['station']))
+        if tile not in ('NE','SE'):
+            continue
+        keys = ['release_requested_1','released_1']
+        if sign > 0:
+            keys.extend(['request_2','ready_2','active_2','tire_2'])
+        check([k for k in timeline if k in keys] == keys, f'{tile} lifecycle incomplete: {timeline}')
+        if sign > 0:
+            check(timeline['active_2'] < timeline['tire_2'], f'{tile} activation not ahead of tire')
+            if tile == 'NE':
+                check(4530 < timeline['tire_2'] < 4540, 'No NE re-entry at crossing 8')
+    print(record['drive'], transitions, flush=True)
+
+
+def drive(report):
+    for direction, sign in [('up',1), ('down',-1)]:
+        options = '-FireTowerM3Drive' + (' -FireTowerDown' if sign < 0 else '')
+        _, log, record = session(report, 'M3-'+direction, options)
+        check_drive(log, record, sign)
+        write(REPORT, report)
+
+
 def run(stage):
     report = json.loads(REPORT.read_bytes())
     check(report['stage'] == stage and not report['sessions'], 'Use a fresh M3 output directory')
     report['build_log'] = 'build.txt' if (WORK/'build.txt').exists() else None
     try:
-        cycle(report)
+        if stage == 'A':
+            cycle(report)
+        elif stage == 'B':
+            drive(report)
         control(Path(report['source']))
         check(git('rev-parse','HEAD') == report['revision'], 'Revision changed')
         report['passed'] = True
