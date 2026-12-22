@@ -53,6 +53,7 @@ namespace FireTower
 
 	double PlantingUp(const FireTowerData::Hit& Hit)
 	{
+		if (Hit.Kind==1 || Hit.Kind==2) return 0.;
 		return PlantingMask.IsEmpty() ? (Hit.Kind == 0 ? Hit.NZ : 0.) : PlantingMask[Hit.FaceIndex];
 	}
 
@@ -63,6 +64,14 @@ namespace FireTower
 			FireTowerData::Mesh Loaded;
 			if (!Enabled() || !FireTowerBridge::LoadTile(Loaded, Blended())) return Loaded;
 			if (Blended() && !BuildPlantingMask()) return FireTowerData::Mesh{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (RideSupport::Enabled() && !FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")) &&
+				!Loaded.RefinePavement())
+			{
+				UE_LOG(LogTemp,Error,TEXT("Fire Tower pavement subdivision failed"));
+				return FireTowerData::Mesh{};
+			}
+#endif
 			UE_LOG(LogTemp, Display, TEXT("Fire Tower loaded %s, road %.3f m, net rise %.3f m"),
 				Blended() ? TEXT("FireTower-TerrainBlend.ftm") : TEXT("FireTower.ftm"),
 				Loaded.Samples.back().S, Loaded.Samples.back().Z);

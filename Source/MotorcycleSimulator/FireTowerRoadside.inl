@@ -21,7 +21,7 @@ namespace FireTowerBridge
         const FLinearColor Reflector(.97f,.51f,.055f), Joint(.063f,.067f,.059f);
         for (int32 Side : {-1,1})
         {
-            const SIZE_T Seam = N * (Stride + (Side > 0 ? 1 : 0));
+            const SIZE_T Seam = Data.RowStart(std::uint32_t(N)) + (Side > 0 ? N : 0);
             auto Edge = [&](SIZE_T I, double Offset, double Height)
             {
                 const auto& K = Data.Samples[I];

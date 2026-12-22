@@ -178,7 +178,9 @@ struct FFlintImpl
 			// Paving vertices A/B share the left offset and C/D the right.
 			// Clipped yard shoulders use independent offsets at all three corners.
 			// Map the two-metre transition onto the existing gravel/turf shader.
-			if (VergeDistance && Layer==ECountyLayer::Gravel && County::Showcase())
+			if (VergeDistance && Lane.Z>0. && (Layer==ECountyLayer::Asphalt || Layer==ECountyLayer::Gravel))
+				Item.UV1=FVector2D((*VergeDistance)[Section.ProcVertexBuffer.Num()-I-1],Lane.Z);
+			else if (VergeDistance && Layer==ECountyLayer::Gravel && County::Showcase())
 				Item.UV1=FVector2D(3.925+(*VergeDistance)[Section.ProcVertexBuffer.Num()-I-1]*1.22,3.81);
 			else if (Layer==ECountyLayer::Asphalt || (Layer==ECountyLayer::Gravel && County::Showcase()))
 				Item.UV1=FVector2D(Section.ProcVertexBuffer.Num()-I<=2 ? Lane.X : Lane.Y,Lane.Z);
@@ -449,6 +451,11 @@ void FFlintScene::Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Co
 	Impl.Polygon(A,B,C,&D,Color,bCastLandscapeShadows,Layer,Lane);
 }
 
+void FFlintScene::PavingTriangle(FVector A,FVector B,FVector C,FLinearColor Color,FVector Offsets,double Edge)
+{
+	Impl.Polygon(A,B,C,nullptr,Color,bCastLandscapeShadows,Layer,FVector(0.,0.,Edge),&Offsets);
+}
+
 AActor& FFlintScene::Owner() const
 {
 	return Impl.Owner;
@@ -631,22 +638,23 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			{
 				// Cook the single ribbon in local coordinates. Each triangle belongs
 				// to exactly one strip. Adjacent strips share a row, never a face.
-				const int32 Cols=int32(FireTower::Data().Offsets.size());
-				const int32 Rows=Verts.Num()/Cols;
+				const auto& Tile=FireTower::Data();
+				const int32 Rows=int32(Tile.Samples.size());
 				constexpr int32 Stride=96;
 				TArray<TArray<int32>> Strips;
 				Strips.SetNum(FMath::DivideAndRoundUp(Rows-1,Stride));
 				for (int32 I=0;I<Indices.Num();I+=3)
 				{
-					const int32 Strip=FMath::Min3(Indices[I],Indices[I+1],Indices[I+2])/(Stride*Cols);
-					for (int32 J=0;J<3;++J) Strips[Strip].Add(Indices[I+J]-Strip*Stride*Cols);
+					const int32 Strip=Tile.Location(FMath::Min3(Indices[I],Indices[I+1],Indices[I+2])).Row/Stride;
+					const int32 Base=Tile.RowStart(Strip*Stride);
+					for (int32 J=0;J<3;++J) Strips[Strip].Add(Indices[I+J]-Base);
 				}
 				UProceduralMeshComponent* First=nullptr;
 				for (int32 I=0;I<Strips.Num();++I)
 				{
-					const int32 Base=I*Stride*Cols;
-					const int32 Num=FMath::Min(Verts.Num()-Base,(Stride+1)*Cols);
-					const FVector Anchor=Verts[Base+Cols/2];
+					const int32 Base=Tile.RowStart(I*Stride);
+					const int32 Num=Tile.RowStart(FMath::Min(Rows,I*Stride+Stride+1))-Base;
+					const FVector Anchor=Verts[(Base+int32(Tile.RowStart(I*Stride+1)))/2];
 					TArray<FVector> Local;
 					Local.Reserve(Num);
 					for (int32 J=0;J<Num;++J) Local.Add(Verts[Base+J]-Anchor);

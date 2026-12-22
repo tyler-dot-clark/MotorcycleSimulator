@@ -168,6 +168,103 @@ public:
     std::vector<Vertex> Vertices;
     std::vector<Face> Faces;
 
+    // Raw files use a rectangular grid. After refinement adjacent stations
+    // can have different numbers of vertices, with a shared, welded seam.
+    struct Address { Index Row, Band; double Offset; };
+    std::vector<Address> Deck;
+    std::vector<Index> RowStarts;
+    Index RowStart(Index row) const
+    {
+        return Deck.empty() ? row*Index(Offsets.size()) : RowStarts[row];
+    }
+    Address Location(Index i) const
+    {
+        if (!Deck.empty()) return Deck[i];
+        const Index n = Index(Offsets.size());
+        return {i/n,i%n,Offsets[i%n]};
+    }
+
+    // Only called on the pinned, unbanked Fire Tower grids, before publication.
+    // A diagonal across a twisted lane creates a false ramp followed by a
+    // dip. Subdivide across the survey lines, never move a surveyed point.
+    bool RefinePavement()
+    {
+        const Index rows = Index(Samples.size()), cols = Index(Offsets.size());
+        if (rows < 2 || cols != 11 || !Deck.empty()) return false;
+        const Index oldCount = rows*cols, oldFaces = 2*(rows-1)*(cols-1);
+        if (Vertices.size()<oldCount || Faces.size()<oldFaces) return false;
+        std::vector<Index> cuts(oldCount,1);
+        for (Index i=0; i+1<rows; ++i)
+        for (Index j=1; j+2<cols; ++j)
+        {
+            const Index k=i*cols+j;
+            const Vertex& a=Vertices[k], &b=Vertices[k+cols];
+            const Vertex& c=Vertices[k+cols+1], &d=Vertices[k+1];
+            const double left=std::hypot(b.X-a.X,b.Y-a.Y);
+            const double right=std::hypot(c.X-d.X,c.Y-d.Y);
+            // Quarter of the grade times the change in run across the band.
+            // Use the shorter side on tight bends. Target 0.12 mm per strip.
+            const double run=(std::min)(left,right);
+            if (run<.01 || a.Z!=d.Z || b.Z!=c.Z) return false;
+            const double twist=std::abs((b.Z-a.Z)*(left-right))/(4.*run);
+            const Index count=Index(std::clamp(std::ceil(twist/.00012),1.,192.));
+            cuts[k]=(std::max)(cuts[k],count);
+            cuts[k+cols]=(std::max)(cuts[k+cols],count);
+        }
+        std::vector<Vertex> points;
+        std::vector<Index> remap(oldCount);
+        for (Index i=0; i<rows; ++i)
+        {
+            RowStarts.push_back(Index(points.size()));
+            for (Index j=0; j<cols; ++j)
+            {
+                const Index k=i*cols+j;
+                const Vertex& a=Vertices[k];
+                remap[k]=Index(points.size());
+                points.push_back(a);
+                Deck.push_back({i,j,Offsets[j]});
+                for (Index h=1; h<cuts[k]; ++h)
+                {
+                    const double t=double(h)/cuts[k];
+                    const Vertex& b=Vertices[k+1];
+                    points.push_back({a.X+t*(b.X-a.X),a.Y+t*(b.Y-a.Y),a.Z});
+                    Deck.push_back({i,j,Offsets[j]+t*(Offsets[j+1]-Offsets[j])});
+                }
+            }
+        }
+        RowStarts.push_back(Index(points.size()));
+        const Index extra=Index(points.size())-oldCount;
+        points.insert(points.end(),Vertices.begin()+oldCount,Vertices.end());
+        Vertices.swap(points);
+        // Keep every terrain face at its original ID for the planting mask.
+        auto moveIndex=[&](Index k){ return k<oldCount ? remap[k] : k+extra; };
+        for (Index f=oldFaces; f<Faces.size(); ++f)
+        {
+            Face& q=Faces[f];
+            if (q.Kind==1 || q.Kind==2) return false;
+            q={moveIndex(q.A),moveIndex(q.B),moveIndex(q.C),q.Kind};
+        }
+        Index next=0;
+        for (Index i=0; i+1<rows; ++i)
+        for (Index j=0; j+1<cols; ++j)
+        {
+            const Index k=i*cols+j, kind=(j==0 || j+2==cols) ? 2 : 1;
+            Index a=remap[k], b=remap[k+cols];
+            const Index endA=remap[k+1], endB=remap[k+cols+1];
+            // Advance the nearest next lateral sample. Equal widths retain
+            // the original A-C diagonal. Never leave a hanging vertex.
+            while (a<endA || b<endB)
+            {
+                const bool advanceB=b<endB && (a==endA || Deck[b+1].Offset<=Deck[a+1].Offset);
+                const Face q{a,b,advanceB ? b+1 : a+1,kind};
+                if (next<oldFaces) Faces[next++]=q;
+                else Faces.push_back(q);
+                if (advanceB) ++b; else ++a;
+            }
+        }
+        return Build();
+    }
+
     // Failure preserves the previous mesh. Check the result before enabling a ride.
     bool Load(const std::uint8_t* data, std::size_t size)
     {
@@ -222,9 +319,9 @@ public:
             best = rank;
             if (rank > 1)
             {
-                const Index n = static_cast<Index>(Offsets.size());
-                out.S = (wa*Samples[f.A/n].S + wb*Samples[f.B/n].S + wc*Samples[f.C/n].S)/nz;
-                out.Offset = (wa*Offsets[f.A%n] + wb*Offsets[f.B%n] + wc*Offsets[f.C%n])/nz;
+                const auto u=Location(f.A), v=Location(f.B), w=Location(f.C);
+                out.S = (wa*Samples[u.Row].S + wb*Samples[v.Row].S + wc*Samples[w.Row].S)/nz;
+                out.Offset = (wa*u.Offset + wb*v.Offset + wc*w.Offset)/nz;
                 if (rank == 3) return true;
             }
         }

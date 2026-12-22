@@ -21,8 +21,8 @@ namespace FireTowerBridge
         if (Rows < 2 || Cols != 11 || Rows > SIZE_T(MAX_int32) / (6 * (Cols - 1))
             || Data.Vertices.size() < Rows * Cols) return false;
 
-        const SIZE_T Count = Rows * Cols;
-        const SIZE_T Expected = (Rows - 1) * (Cols - 1) * 6;
+        const SIZE_T Count = Data.RowStart(uint32(Rows));
+        const SIZE_T Expected = (2*Count - Data.RowStart(1) - (Count-Data.RowStart(uint32(Rows-1))) - 2*(Rows-1))*3;
         Verts.Reserve(int32(Count));
         Indices.Reserve(int32(Expected));
         for (SIZE_T I = 0; I < Count; ++I)
@@ -61,6 +61,20 @@ namespace FireTowerBridge
         const SIZE_T Cols = Data.Offsets.size();
         check(Cols == UE_ARRAY_COUNT(Ink) + 1);
         const double Edge = Data.Offsets[8]; // inner edge of the white line, 3.38 m
+        if (!Data.Deck.empty())
+        {
+            for (const auto& Face : Data.Faces)
+            {
+                if (Face.Kind != 1 && Face.Kind != 2) continue;
+                const auto& A=Data.Deck[Face.A];
+                const auto& B=Data.Deck[Face.B];
+                const auto& C=Data.Deck[Face.C];
+                S.Layer = Face.Kind==2 ? ECountyLayer::Gravel : ECountyLayer::Asphalt;
+                S.PavingTriangle(PointM(Data,Face.A),PointM(Data,Face.B),PointM(Data,Face.C),
+                    Ink[FMath::Min(A.Band,B.Band)],FVector(A.Offset,B.Offset,C.Offset),Edge);
+            }
+            return;
+        }
         for (SIZE_T I = 1; I < Data.Samples.size(); ++I)
         {
             for (SIZE_T J = 0; J + 1 < Cols; ++J)

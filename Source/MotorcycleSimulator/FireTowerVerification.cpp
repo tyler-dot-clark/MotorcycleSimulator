@@ -109,6 +109,25 @@ struct FFireTowerVerification
 		// Sweep the inside lanes by centimetres even where a rider cannot
 		// maintain the lane at speed. Compare to independent mesh queries.
 		const auto& Tile=FireTower::Data();
+		// Halfway between two surveyed sections the unbanked pavement
+		// should still be level across its width. Measure absolute height,
+		// independently of the triangle hit used by the pitch solver.
+		double Warp=0.;
+		for (uint32 I=1;I<Tile.Samples.size();++I)
+		{
+			const auto& A=Tile.Samples[I-1];
+			const auto& B=Tile.Samples[I];
+			for (double L:{-3.42,-3.25,-2.5,-1.75,-.5,-.1,.1,.5,1.75,2.5,3.25,3.42})
+			{
+				FireTowerData::Hit H;
+				const bool OK=Tile.Query(.5*(A.X+B.X-L*(A.TY+B.TY)),.5*(A.Y+B.Y+L*(A.TX+B.TX)),H);
+				if (!OK || H.Kind!=1) { Check(false,TEXT("lane cross section"),A.S,L); break; }
+				Warp=FMath::Max(Warp,FMath::Abs(H.Z-.5*(A.Z+B.Z)));
+			}
+		}
+		UE_LOG(LogTemp,Display,TEXT("FireTowerTest cross sections maxWarpMm=%.5f"),1000.*Warp);
+		if (!FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")))
+			Check(Warp<.00025,TEXT("pavement diagonal ripple"));
 		for (double S:{1937.135,5028.065,3611.})
 		for (int32 Sign:{1,-1})
 		{
@@ -131,7 +150,7 @@ struct FFireTowerVerification
 				if (I>-400) Jump=FMath::Max(Jump,FMath::Abs(Heading.Pitch-Last));
 				Last=Heading.Pitch;
 			}
-			Check(Worst<.003 && Jump<.04,TEXT("signed span continuity"),S,Sign);
+			Check(Worst<.003 && Jump<(Tile.Deck.empty() ? .04 : .01),TEXT("signed span continuity"),S,Sign);
 			UE_LOG(LogTemp,Display,TEXT("FireTowerTest sweep S=%.3f dir=%d error=%.6f step=%.6f"),S,Sign,Worst,Jump);
 		}
 		const auto K=Tile.At(3611.);
