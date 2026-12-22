@@ -5,6 +5,9 @@
 #include "Camera/CameraComponent.h"
 #include "CountyClock.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformMemory.h"
 #include "FireTower.h"
 #include "Misc/FileHelper.h"
 #include "MotorcyclePawn.h"
@@ -286,6 +289,8 @@ struct FFireTowerVerification
 	bool bMoving=false;
 	const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("FireTowerMotion"));
 	const bool bCapture=FParse::Param(FCommandLine::Get(),TEXT("FireTowerSequence"));
+	const bool bProfile=FParse::Param(FCommandLine::Get(),TEXT("FireTowerM1Profile"));
+	int32 Round=0;
 
 	void RecordStep(const UAssistedRide& R)
 	{
@@ -321,6 +326,18 @@ struct FFireTowerVerification
 		{
 			Bike.SetActorTickEnabled(false);
 			CountyClock::Seek(Bike.GetWorld(),12.);
+			if (bProfile)
+			{
+				const auto* Window=Bike.GetWorld()->GetGameViewport();
+				const FIntPoint Size=Window && Window->Viewport ? Window->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+				auto Setting=[](const TCHAR* Name)
+				{
+					const auto* Value=IConsoleManager::Get().FindConsoleVariable(Name);
+					return Value ? Value->GetFloat() : -1.f;
+				};
+				UE_LOG(LogTemp,Display,TEXT("FireTowerM1 helmet noon size=%dx%d cap=%.2f vsync=%.0f smooth=%d"),
+					Size.X,Size.Y,Setting(TEXT("t.MaxFPS")),Setting(TEXT("r.VSync")),int32(GEngine->bSmoothFrameRate));
+			}
 			Trace.Reserve(1024*1024);
 			Trace=TEXT("type,run,frame,step,dt,s,x,y,z,yaw,mps,bar,gas,clutch,frontBrake,rearBrake,face,facePitch,frontZ,rearZ,frontReach,rearReach,chord,frontN,rearN,frontStroke,rearStroke,frontGrip,rearGrip,actorPitch,chassisPitch,helmetPitch,helmetZ,wallDt,dropped,steer\n");
 		}
@@ -329,8 +346,23 @@ struct FFireTowerVerification
 			if (FScreenshotRequest::IsScreenshotRequested()) return;
 			if (Run>=UE_ARRAY_COUNT(Passes))
 			{
-				Check(FFileHelper::SaveStringToFile(Trace,*(FPaths::ProjectSavedDir()/TEXT("TowerMotion.csv")),
+				const FString File=Round ? FString::Printf(TEXT("TowerMotion%d.csv"),Round) : TEXT("TowerMotion.csv");
+				Check(FFileHelper::SaveStringToFile(Trace,*(FPaths::ProjectSavedDir()/File),
 					FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("write motion trace"));
+				if (bProfile)
+				{
+					const auto Memory=FPlatformMemory::GetStats();
+					UE_LOG(LogTemp,Display,TEXT("FireTowerM1 pass=%d residentMiB=%.1f peakMiB=%.1f"),
+						Round,Memory.UsedPhysical/1048576.,Memory.PeakUsedPhysical/1048576.);
+					if (++Round<=3)
+					{
+						// One cold route, then three measured repeats. No CSV
+						// write or reset is inside a measured frame interval.
+						Trace.Reset();
+						Run=0;
+						return;
+					}
+				}
 				Finish();
 				return;
 			}

@@ -2,6 +2,9 @@
 #include "RideSupport.h"
 #include "FireTowerLoad.inl"
 #include "FireTowerContact.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "FireTowerReplay.h"
+#endif
 
 namespace FireTower
 {
@@ -57,11 +60,62 @@ namespace FireTower
 		return PlantingMask.IsEmpty() ? (Hit.Kind == 0 ? Hit.NZ : 0.) : PlantingMask[Hit.FaceIndex];
 	}
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	// M1 is a locked comparison. A new payload or manifest needs a new
+	// review. Never silently use an installed FTM for a failed replay.
+	static bool LoadReplay(const FString& Dir, FireTowerData::Mesh& Loaded)
+	{
+		auto Read=[&](const TCHAR* Name, int32 Size, const TCHAR* Expected, TArray<uint8>& Bytes)
+		{
+			const FString File=Dir/Name;
+			if (IFileManager::Get().FileSize(*File)!=Size || !FFileHelper::LoadFileToArray(Bytes,*File) ||
+				Bytes.Num()!=Size || !FSHA1::HashBuffer(Bytes.GetData(),Size).ToString().Equals(Expected,ESearchCase::IgnoreCase))
+			{
+				UE_LOG(LogTemp,Error,TEXT("FireTowerM1 rejected %s (missing or changed). Rebuild with Tools/VerifyFireTowerM1.ps1"),*File);
+				return false;
+			}
+			return true;
+		};
+		TArray<uint8> Manifest, Bytes;
+		std::vector<double> Mask;
+		if (!Read(TEXT("manifest.json"),1099,TEXT("5D7DEBF04DE21419D8D020146DE33340B1272CE1"),Manifest) ||
+			!Read(TEXT("QT.road"),14574380,TEXT("C7C1E212E8A6CDD3BE468ABB7FE44F13912F6FF0"),Bytes) ||
+			!FireTowerData::Replay::Decode(Bytes.GetData(),Bytes.Num(),Loaded,Mask)) return false;
+		PlantingMask.Append(Mask.data(),int32(Mask.size()));
+		UE_LOG(LogTemp,Display,TEXT("FireTowerM1 loaded QTROAD01 blended from %s"),*Dir);
+		return true;
+	}
+
+	static void ReportReplay(const FireTowerData::Mesh& Loaded,const TCHAR* Source)
+	{
+		const auto Bytes=FireTowerData::Replay::Encode(Loaded,PlantingMask.GetData(),PlantingMask.Num());
+		const FString Digest=FSHA1::HashBuffer(Bytes.data(),uint32(Bytes.size())).ToString();
+		UE_LOG(LogTemp,Display,TEXT("FireTowerM1 source=%s stations=%d vertices=%d faces=%d sha1=%s"),
+			Source,int32(Loaded.Samples.size()),int32(Loaded.Vertices.size()),int32(Loaded.Faces.size()),*Digest);
+	}
+#endif
+
 	const FireTowerData::Mesh& Data()
 	{
 		static const FireTowerData::Mesh Tile = []
 		{
 			FireTowerData::Mesh Loaded;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			FString Directory;
+			const bool Specified=FParse::Value(FCommandLine::Get(),TEXT("FireTowerM1="),Directory);
+			if (Specified || FParse::Param(FCommandLine::Get(),TEXT("FireTowerM1")) ||
+				FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM1=")))
+			{
+				if (!Blended() || !RideSupport::Enabled() || Directory.IsEmpty() ||
+					FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")) || !LoadReplay(Directory,Loaded))
+				{
+					UE_LOG(LogTemp,Error,TEXT("FireTowerM1 requires -FireTowerRide -FireTowerBlend -FireTowerM1=<verified directory> and refined pitch"));
+					return FireTowerData::Mesh{};
+				}
+				ReportReplay(Loaded,TEXT("offline"));
+				return Loaded;
+			}
+#endif
 			if (!Enabled() || !FireTowerBridge::LoadTile(Loaded, Blended())) return Loaded;
 			if (Blended() && !BuildPlantingMask()) return FireTowerData::Mesh{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -71,6 +125,8 @@ namespace FireTower
 				UE_LOG(LogTemp,Error,TEXT("Fire Tower pavement subdivision failed"));
 				return FireTowerData::Mesh{};
 			}
+			if (Blended() && FParse::Param(FCommandLine::Get(),TEXT("FireTowerM1Check")))
+				ReportReplay(Loaded,TEXT("control"));
 #endif
 			UE_LOG(LogTemp, Display, TEXT("Fire Tower loaded %s, road %.3f m, net rise %.3f m"),
 				Blended() ? TEXT("FireTower-TerrainBlend.ftm") : TEXT("FireTower.ftm"),
