@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-22 · Fire Tower M4 · Offline road engineering
+
+[Study, design decisions, exact one-command rebuild and M5 gate](FIRE_TOWER_M4.md). Local checkpoints `6cf9da4` (survey, parent, grade) and `5a27d4a` (civil geometry, preview and verification) on the accepted M3 ride revision `212e03d`. No sprint change.
+
+Ran the documented Windows PowerShell command, then the same command with `-Verify` on the untouched WO-01 kit using the installed QGIS 3.44.16 environment. Audit passed for the code in `5a27d4a`. Local results are under `Saved/FireTowerM4/verify-20261222-001719-158-24560/audit.json`. The standalone generation and both audit passes gave the same manifest SHA-256 `932ed001ca68b083b1a5cd98bb3fa7a1bbcbba344a6a6b0b144c634e974c79c6`. All nine files matched byte for byte in the two audit runs on this machine.
+
+- All 11 extracted files matched the archive. Verified 571,551 original crop samples, the master manifest, four cell digests and QT.route before and after. All 5,063 locked positions matched within 2.85 × 10⁻¹⁴ m, with zero deck height error. The Notch reference elevations remain 339.382545 and 345.955472 m in the county frame.
+- Preserved all 196 saved vertices. Independent station and grade checks passed. Steepest outbound 30 m changed from −13.203% to −9.000%, 100 m from −7.452% to −7.051%. A 20 cm westward edit of vertex index 161 in a disposable copy changed the 619.935886 m length to 619.929286 m and moved the crossing from 513.229076 to 513.237313 m, easting 3206.575910 to 3206.404717 m. Surface hash changed.
+- Reopened nine GIS layers. Verified 20 surface polygons, 39,237 OBJ vertices, 115,146 edges and 75,910 triangles, positive projected area, topology, raster differences and protected clearance. All 12 role and recovery cases passed. Enabling the example rail and disabling the view opening changed the inventory while keeping the OBJ identical.
+- Expected failures rejected a 2.18 m bend at 508.67 m and missing DEM inputs affecting the centre and outer blend. All provided corrective diagnostics and preserved previous outputs. Separate probes rejected reversed orientation, a duplicate vertex, wrong classification and out-of-coverage sampling. Another 24 synthetic profiles at 0.25, 0.5 and 1 m spacing met grade, rate and terminal limits.
+- Inspected the generated review in headless Edge. Extended the terrain context after seeing blank margins, then checked turnoff, proposal, worst cut, worst fill, boundary, roadside table and first QT sightline. The initial screenshot file appeared shortly after the browser process returned. Subsequent captures waited for the file. Git reported normal Windows line-ending conversion notices.
+
+Offline tool tests only. No Unreal build, runtime integration, packaged test, controller ride, full simulator regression or physical validation. Review the turnaround earthwork, junction, actual foliage sightlines, barrier terminations and drainage before accepting a playable connection. M1–M3, the personal package and player files remain untouched. No publication.
+
 ## 2026-12-21 · Fire Tower M3 · Controller ride and source review
 
 The rider reported no perceptible difference from M2 on the manual

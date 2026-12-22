@@ -7,6 +7,9 @@ normal Flint County shortcut in place.
 For the isolated four-tile comparison, see [M2 resident](FIRE_TOWER_M2.md)
 and [M3 streaming, lifecycle evidence and rider checks](FIRE_TOWER_M3.md).
 
+The [M4 West Overlook study](FIRE_TOWER_M4.md) generates a separate
+offline gravel proposal. Open its local HTML preview for alignment review.
+
 The [M1 reproduction study](FIRE_TOWER_M1.md) documents how to build and
 verify a separate uncut replay of the approved blended ride.
 The [M2 comparison](FIRE_TOWER_M2.md) pairs that replay with four resident
