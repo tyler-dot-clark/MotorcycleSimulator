@@ -2,7 +2,7 @@
 
 Ride a manual Yamaha MT-07 through 24 connected roads in a fictional corner of northern Alabama. Follow the river, climb the switchbacks or practice clutch engagement at Flint River Motor Works. A full day passes in an hour of riding.
 
-**[Download Playtest 001 for Windows x64 · 917 MB](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/download/v0.4-after-dark-overnight/FlintCounty-Playtest-001-FullAudio.zip)** · [Release notes](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/tag/v0.4-after-dark-overnight) · [Contribute](#contribute)
+**[Download Playtest 001 for Windows x64 · 917 MB](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/download/v0.4-after-dark-overnight/FlintCounty-Playtest-001-FullAudio.zip)** · [Release notes](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/tag/v0.4-after-dark-overnight) · [Contribute](CONTRIBUTING.md)
 
 <p>
   <img src="Content/Atlas/v1/lookout-dam.jpg" width="32%" alt="Lookout Dam and the wooded hills along the river">
@@ -43,11 +43,13 @@ This is an unsigned simulator prototype. It is not a substitute for real-world m
 
 ## Contribute
 
-The simulator uses **Unreal Engine 5.9 and C++**. Start with the [project status](Docs/PROJECT_STATUS.md), [known issues](Docs/KNOWN_ISSUES.md) and [working guidelines](AGENTS.md). The `main` branch also contains a separate [experimental Fire Tower ride](Docs/FIRE_TOWER.md). Playtest 001 uses the [After Dark Overnight source](https://github.com/tyler-dot-clark/MotorcycleSimulator/tree/v0.4-after-dark-overnight).
+**[Start with the contributor guide](CONTRIBUTING.md)** to set up your fork, coordinate AI agents and submit or ride a proposed change. See [project status](Docs/PROJECT_STATUS.md) and [known issues](Docs/KNOWN_ISSUES.md) for current work.
+
+The simulator uses **Unreal Engine 5.9 and C++**. The `main` branch also contains a separate [experimental Fire Tower ride](Docs/FIRE_TOWER.md). Playtest 001 uses the [After Dark Overnight source](https://github.com/tyler-dot-clark/MotorcycleSimulator/tree/v0.4-after-dark-overnight).
 
 ### Build the Editor target on Windows x64
 
-Install Unreal Engine 5.9 and the Visual Studio C++ components listed in [`.vsconfig`](.vsconfig). Clone your fork, then open PowerShell in the folder containing `MotorcycleSimulator.uproject`. Adjust the engine path for your installation.
+Install Unreal Engine 5.9 and the Visual Studio C++ components listed in [`.vsconfig`](.vsconfig). Open PowerShell in the folder containing `MotorcycleSimulator.uproject`. Adjust the engine path for your installation.
 
 ```powershell
 $env:UE59_ROOT = 'C:\Program Files\Epic Games\UE_5.9'
@@ -58,16 +60,5 @@ if ($LASTEXITCODE -eq 0) { .\CountyRide.cmd }
 ```
 
 [CountyRide.cmd](CountyRide.cmd) starts the manual bike in Flint County. A fresh checkout uses synthesized engine audio. The recorded audio ships with the playtest ZIP and stays outside Git. See [audio setup](Docs/FLINT_AUDIO.md) for local development.
-
-### Test and submit a change
-
-1. Create a branch for one focused change. See the [architecture](Docs/ARCHITECTURE.md) and [physics model](Docs/PHYSICS_SPEC.md) for the boundaries between controls, simulation and presentation.
-2. Close the game and Editor. Run the smoke checks from the same PowerShell window.
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1 -Tier Smoke -Build
-   ```
-
-3. Open a pull request with the problem, your approach, the checks you ran and any gaps. Include a screenshot for visual changes. Keep personal profiles, recordings, generated builds and logs out of the commit.
 
 [Ride and tuning guide](Docs/RIDE_GUIDE.md) · [Regression tests](Docs/REGRESSION.md) · [Packaging](Docs/WINDOWS_DEMO.md) · [Roadmap](Docs/ROADMAP.md)
