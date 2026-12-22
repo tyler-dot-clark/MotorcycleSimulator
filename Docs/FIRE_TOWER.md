@@ -4,6 +4,11 @@ This local Development Editor ride uses the single smoothed mountain from
 Fire-Tower-Smoothed.zip. It does not connect to the county network. Leave the
 normal Flint County shortcut in place.
 
+The [ride and roadside study](ROAD_GENERATION_REVIEW.md) keeps that original
+landscape as the default. The Development Editor now uses both tire patches
+to orient the motorcycle. Add `-FireTowerBlend` for the separately staged
+roadside candidate, or `-FireTowerFacePitch` to compare the old ride.
+
 * **Fire Tower.lnk** starts uphill at The Fork. The two explicit starts are
   under **LocalBuilds/Shortcuts** as **Fire Tower - Uphill.lnk** and
   **Fire Tower - Downhill.lnk**. Both point directly to UnrealEditor.exe.
