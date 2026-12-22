@@ -10,6 +10,9 @@ and [M3 streaming, lifecycle evidence and rider checks](FIRE_TOWER_M3.md).
 The [M4 West Overlook study](FIRE_TOWER_M4.md) generates a separate
 offline gravel proposal. Open its local HTML preview for alignment review.
 
+For the separate playable junction see the [M5 ride card](FIRE_TOWER_M5_RIDE.md)
+and [engineering report](FIRE_TOWER_M5.md). A, B and C retain their original data.
+
 The [M1 reproduction study](FIRE_TOWER_M1.md) documents how to build and
 verify a separate uncut replay of the approved blended ride.
 The [M2 comparison](FIRE_TOWER_M2.md) pairs that replay with four resident

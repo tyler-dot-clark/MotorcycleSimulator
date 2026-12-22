@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-22 · Fire Tower M5 · West Overlook
+
+[Ride card](FIRE_TOWER_M5_RIDE.md) · [Report, measurements and exact reproduction commands](FIRE_TOWER_M5.md). Local checkpoints `f45c10c` for generation, `e9f7fa5` for runtime and `0d6ac39` for tests and D setup. Isolated experiment. Active sprint unchanged.
+
+- Read the accepted M4 study in place, verified master, input, preset and audit digests and ran the documented QGIS Python build, audit and staging commands. The first candidate changed the selected face at a tied asphalt edge. Stable ordering fixed that. Candidate02 matched CheckDeterminism on all eight files. Staged Data02 separately.
+- Ran `Tools/VerifyFireTowerM5.ps1 -Stage` with Build, Drive, Cycle, Views, M3Up, M3Down, M5Up, M5Down, Regression, Control and Pace as separate serialized jobs. Win64 Development Editor compiled and linked in 25 actions, then four on the harness rebuild. Fab ToolsetRegistry and non-preferred compiler warnings. Automated DX12 runs were offscreen without sound. Evidence is in `Saved/FireTowerM5/<stage>-20261222-*/<stage>/`.
+- Drive passed 75,340 checks on the runtime in `e9f7fa5`. The forced NW cycle passed. See the report for the separate sweeps, six live movements, split braking, three crash resets and timing checks. First survey captures repeated the helmet view. Switched the test to a verified separate camera, repeated Views and inspected the resulting helmet, bearing and bank views.
+- First M5 descent recorded one extra fixed step at batch frame 972 without a dropped step. Cleared the startup fraction with Clock.Recover at the beginning of the comparison harness only. The first regression invocation refused a stale Editor DLL during the capture fixes. Rebuilt and repeated both directions on both datasets, Views and Regression. Final runs on `0d6ac39` matched frame, step, station, speed and discarded-step columns in TowerDrive.csv across M3 and M5. Uphill 161,678 steps to 5043.385 m. Downhill 137,450 to 15.614 m. Each crossed all nine cuts with zero drops, holds, stale reads or rejections. County60 and Pitch passed at `0d6ac39` in 38.84 and 32.19 s, 25 editor/plugin warnings each. See `Saved/Automation/Regression/20261222-082059-241-12196/results.json`.
+- Ran SetupFireTowerM5 once and verified nine runtime files plus 42 copied settings and private audio files. ReadFireTowerM5 parsed the drive log and the personal log. Launched D from its own fullscreen shortcut. Personal log confirmed QTCELL05, QT-WO, manual MT-07, both wheels on QT around station 12, XInput connected, local recording=1, V2 enabled, 20 loops, six impact layers and stereo environment. Personal riding, audio judgment and visibility acceptance are pending. No packaging, physical validation, full regression suite, A/B replay, publishing or M6 work.
+
 ## 2026-12-22 · Fire Tower M4 · Offline road engineering
 
 [Study, design decisions, exact one-command rebuild and M5 gate](FIRE_TOWER_M4.md). Local checkpoints `6cf9da4` (survey, parent, grade) and `5a27d4a` (civil geometry, preview and verification) on the accepted M3 ride revision `212e03d`. No sprint change.
