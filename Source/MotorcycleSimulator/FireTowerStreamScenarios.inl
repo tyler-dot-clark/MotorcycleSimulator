@@ -1,6 +1,7 @@
 // Only reached after a continuous ride. Keep staged direction changes out of
 // those measurements. Use the real pawn's recovery latch across the reload.
 FTransform Remote;
+FCountyPosition RemoteLane;
 FVector BeforeRecovery;
 int32 Extra=0;
 void ExerciseStream(AMotorcyclePawn& Bike)
@@ -24,6 +25,7 @@ void ExerciseStream(AMotorcyclePawn& Bike)
             Check(!FireTower::Spawn(4600.,Dir,Missing),TEXT("refuse unloaded spawn"));
             BeforeRecovery=Here;
             Bike.SafePose=Remote;
+            if (FireTower::M5()) Bike.SafeTowerLane=RemoteLane;
             Bike.RequestRecovery();
             Bike.SetActorTickEnabled(true);
             ++Phase;

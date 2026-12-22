@@ -2,6 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
 #include "BikeVisuals.h"
+#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "CountyClock.h"
@@ -490,6 +491,7 @@ struct FFireTowerVerification
 #include "FireTowerStreamDrive.inl"
 #include "FireTowerStreamScenarios.inl"
 #include "FireTowerStreamChecks.inl"
+#include "FireTowerM5Test.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
 	{
@@ -497,6 +499,7 @@ struct FFireTowerVerification
 		auto* Bike=Cast<AMotorcyclePawn>(World.GetFirstPlayerController()->GetPawn());
 		if (!Bike) { Check(false,TEXT("no bike")); Finish(); return; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (M5TestTick(*Bike,Dt)) return;
 		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Fault")) && FireTower::Streaming())
 		{
 			if (Frame>=60) StreamFault(*Bike);
@@ -512,7 +515,15 @@ struct FFireTowerVerification
 			if (Frame<60) return;
 			if (!bDriveComplete)
 			{
-				if (Frame==60 && Dir<0) Check(FireTower::Spawn(4600.,Dir,Remote),TEXT("cache remote lane"));
+				if (Frame==60 && Dir<0)
+				{
+					Check(FireTower::Spawn(4600.,Dir,Remote),TEXT("cache remote lane"));
+					if (FireTower::M5())
+					{
+						RemoteLane=FireTower::Locate(Remote.GetLocation()*.01,Remote.GetRotation().GetForwardVector(),{},true);
+						Check(RemoteLane.bValid && RemoteLane.Edge==FireTower::Edge(),TEXT("cache M5 lane identity"));
+					}
+				}
 				StreamDrive(*Bike,Dt);
 			}
 			else ExerciseStream(*Bike);

@@ -57,6 +57,10 @@ void StreamDrive(AMotorcyclePawn& Bike,float Dt)
             FMath::Abs(R.CountyPose.D-D.Start)<.3,TEXT("continuous ride spawn"),R.CountyPose.D);
         if (Failures) { Finish(); return; }
         R.Manual.Reset();
+        // Start both comparison runs on the same 120 Hz boundary. A residual
+        // fraction from the last real-time startup frame can otherwise roll
+        // over during a long series of float 1/60 s inputs. Keep all counters.
+        R.Clock.Recover();
         D.DroppedStart=R.Clock.DroppedSteps();
         C.bValid=C.bMeasuredBars=C.bSteeringValid=true;
         C.SampleTimeSeconds=Wall;
