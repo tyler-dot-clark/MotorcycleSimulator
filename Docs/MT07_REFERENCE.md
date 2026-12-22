@@ -1,6 +1,6 @@
 # Reference motorcycle · 2019 Yamaha MT-07
 
-Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The revised configuration, `mt07-us-2019-v2`, powers [the neutral test](../README.md#try-the-engine-in-neutral). The assisted MT-07 ride uses this map and the stock reductions below. LegacyRide.cmd preserves the former acceleration model.
+Use the director's **stock, full-power, US-market six-speed manual** as the performance reference. The revised configuration, `mt07-us-2019-v2`, powers [the neutral test](RIDE_GUIDE.md#try-the-engine-in-neutral). The assisted MT-07 ride uses this map and the stock reductions below. LegacyRide.cmd preserves the former acceleration model.
 
 ## Engine evidence
 

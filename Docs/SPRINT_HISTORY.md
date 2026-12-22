@@ -30,7 +30,7 @@ See [measured results and remaining rider checks](DEVELOPMENT_LOG.md). No change
 ## Acceptance
 
 1. Start the manual County ride from one native shortcut. Render an indeterminate loading scene and a moving golden-hour title. Reject held inputs, stick clicks, drift and triggers. Consume an intentional press. Enter stationary in neutral, engine off and low beam lit. Restore selected ride lighting.
-2. Complete a ride using the [Xbox layout](../README.md#xbox-free-ride). Preserve keyboard, USB priority, mechanical interlocks, comparison launchers and fixed-step actuators. Verify Back chords, analog levels, view return, rider shift, independent signals and lamp state.
+2. Complete a ride using the [Xbox layout](RIDE_GUIDE.md#xbox-free-ride). Preserve keyboard, USB priority, mechanical interlocks, comparison launchers and fixed-step actuators. Verify Back chords, analog levels, view return, rider shift, independent signals and lamp state.
 3. Exercise all ten pause actions and keyboard, mouse and pad navigation. No accumulated time, pending shifts or movement while paused. Require safe reacquisition, retain stop priority and show disconnect recovery. Confirm destructive navigation. Persist control swaps and mix changes independently of engineering profiles.
 4. Check both projected beams, cluster and rear lights with actual rendered captures, pose probes and repeated timing windows. Compare lighting under reduced ambient light. No time-of-day cycle, new roads, traffic, hardware changes or drivetrain tuning.
 5. Exercise the [regression suite](REGRESSION.md) and inspect the Win64 Development build separately. Verify private sound locally, keep distributable output clean and relaunch. Record measurements and limitations in the [log](DEVELOPMENT_LOG.md). The [personal playtest](WINDOWS_DEMO.md#controller-playtest) and physical validation are independent gates.
@@ -139,15 +139,15 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 **Demo acceptance.** Preserve Flint Bend and Practice Lot. Give the manual rider a continuous fictional North Alabama loop through open farmland, a river crossing and a wooded grade. Check it from the helmet with the dash and map visible. Exercise ordered station jumps and recovery on a grade. Require one possessed lap without contact, falls, lost support, dropped fixed steps or more than 1.75 m of lane error. Check gravity in both directions against the same level coast. Inspect the rendered ride separately from simulation timing. Keep the larger network and live audience review open.
 
-**Playable checkpoint 27b83a4.** [Valley.cmd](../Valley.cmd) starts the manual MT-07 at the trading post. Use [the short demo route](../README.md#flint-river-valley-demo). See [verification](TEST_PLAN.md#flint-river-valley) and [measured results](DEVELOPMENT_LOG.md). Remaining review covers human ride feel, visual comfort in motion and sustained performance on the presentation display. Rehearse before the meeting. Keep H01 ready when the controller arrives.
+**Playable checkpoint 27b83a4.** [Valley.cmd](../Valley.cmd) starts the manual MT-07 at the trading post. Use [the short demo route](RIDE_GUIDE.md#flint-river-valley-demo). See [verification](TEST_PLAN.md#flint-river-valley) and [measured results](DEVELOPMENT_LOG.md). Remaining review covers human ride feel, visual comfort in motion and sustained performance on the presentation display. Rehearse before the meeting. Keep H01 ready when the controller arrives.
 
 **Director ride.** The director completed the full loop and preferred the hill climb and mountain roads. This informed the [County expansion](FLINT_COUNTY.md).
 
 ## Sprint 06 · Countersteering, lean and balance
 
-**[Trail braking](../README.md#try-trail-braking-in-the-simulator) checkpoint d39b92d.** At 30 mph in second gear compare coasting and 25%, 50% and full front and rear pressure in mirrored turns. Preserve steering intent, prevent abrupt target loss and keep a controlled turn on moderate pressure. Verify progressive keyboard application, light hold and release, direct analog input, combined grip limits, lock and loss of control at excessive demand. Replay a decreasing-pressure corner entry and check the possessed bike at 30/60/120 Hz. Preserve profiles and comparison rides.
+**[Trail braking](RIDE_GUIDE.md#try-trail-braking-in-the-simulator) checkpoint d39b92d.** At 30 mph in second gear compare coasting and 25%, 50% and full front and rear pressure in mirrored turns. Preserve steering intent, prevent abrupt target loss and keep a controlled turn on moderate pressure. Verify progressive keyboard application, light hold and release, direct analog input, combined grip limits, lock and loss of control at excessive demand. Replay a decreasing-pressure corner entry and check the possessed bike at 30/60/120 Hz. Preserve profiles and comparison rides.
 
-**D02 software checkpoint 9746154.** [Manual.cmd](../README.md#try-countersteering) uses the dynamic bike by default. See [the model](PHYSICS_SPEC.md#countersteering-and-balance), [tests](TEST_PLAN.md#countersteering-and-balance) and [measurements](DEVELOPMENT_LOG.md). The [previous wheel model](../README.md#try-wheel-dynamics) remains selectable.
+**D02 software checkpoint 9746154.** [Manual.cmd](RIDE_GUIDE.md#try-countersteering) uses the dynamic bike by default. See [the model](PHYSICS_SPEC.md#countersteering-and-balance), [tests](TEST_PLAN.md#countersteering-and-balance) and [measurements](DEVELOPMENT_LOG.md). The [previous wheel model](RIDE_GUIDE.md#try-wheel-dynamics) remains selectable.
 
 **D02 software gate.** Preserve Sprint 05 with `Manual.cmd wheels`. Require a measured opposite bar and steering torque before the intended lean and turn at 30 and 60 mph, direct steering at 5 mph, mirrored left and right responses, stable assisted release and a comparison with assistance at zero. A short high-speed tap should demand less lean than a hold. Test discrete input loss, measured bar bypass, combined braking on two surfaces, unsupported wheels, a latched fall and recovery with R. Record actual tire, motion and assistance traces. Check the possessed Flint Bend ride at 30/60/120 Hz, rendered cockpit, mixer, tuning and comparison modes before handoff. Rider review, hardware and real-bike validation remain open.
 
@@ -155,7 +155,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 ## Sprint 05 · Wheel dynamics, traction and weight transfer
 
-**D01 software checkpoint 33df8ae.** [Manual.cmd](../README.md#try-wheel-dynamics) selects the new wheel model on Flint Bend. The previous manual model remains available with `Manual.cmd classic`. Test the same controls in both. See the [simulation assumptions](PHYSICS_SPEC.md#wheel-dynamics), [acceptance checks](TEST_PLAN.md#wheel-dynamics) and [results](DEVELOPMENT_LOG.md).
+**D01 software checkpoint 33df8ae.** [Manual.cmd](RIDE_GUIDE.md#try-wheel-dynamics) selects the new wheel model on Flint Bend. The previous manual model remains available with `Manual.cmd classic`. Test the same controls in both. See the [simulation assumptions](PHYSICS_SPEC.md#wheel-dynamics), [acceptance checks](TEST_PLAN.md#wheel-dynamics) and [results](DEVELOPMENT_LOG.md).
 
 - Close the longitudinal software gate with independent wheel inertia, clutch coupling, brake hold, load transfer, slip, friction limits and zero tire forces without support.
 - Run matched 60 mph simulated stops and open-throttle launches, a steering and braking check on low grip, release and recovery, parameter extremes and two complete ride cycles at three rates. Exercise the 39-field tuning panel and classic preset import.
@@ -165,7 +165,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 ## Sprint 04 · Manual MT-07 and engine audio
 
-**Software checkpoint 54da64f.** [Manual MT-07](../README.md#manual-mt-07) delivers M05–M08 and the engine portion of E02. See the [test plan](TEST_PLAN.md#manual-ride-and-audio) and [results](DEVELOPMENT_LOG.md). Scope includes isolated clutch and braking checks, all six ratios, two manual cycles through the possessed controller, F2 v3 presets, synthesized sound and a live mixer check. Balance and steering remain assisted.
+**Software checkpoint 54da64f.** [Manual MT-07](RIDE_GUIDE.md#manual-mt-07) delivers M05–M08 and the engine portion of E02. See the [test plan](TEST_PLAN.md#manual-ride-and-audio) and [results](DEVELOPMENT_LOG.md). Scope includes isolated clutch and braking checks, all six ratios, two manual cycles through the possessed controller, F2 v3 presets, synthesized sound and a live mixer check. Balance and steering remain assisted.
 
 **Ride feedback.** F1 restores normal lighting. The keyboard clutch gauge shows when X pauses release. [Recovery and hold checks](DEVELOPMENT_LOG.md) passed. The subsequent engine and instrument update adds idle variation, stronger cut feedback, a 75 ms digital pull and a blue-violet instrument panel based on the rider's bike. The [audio checks](TEST_PLAN.md#manual-ride-and-audio) now include third-gear engine braking and a local starter, catch, idle and shutdown mix. The manual bike now waits for one tap of I in neutral. The starter and idle are louder, and the limiter retains a quieter pumping note through each cut. Check these levels with the rider. Keep matched sound calibration in v0.4 E02.
 
@@ -173,7 +173,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 ## Sprint 03 · Rider inputs and controller bench
 
-**Software gates passed.** M03 and the [controller bench](../README.md#controller-bench) at 5874504, M04 at 4ab5c9e. The director placed the first order. See [measurements](DEVELOPMENT_LOG.md). Next up is an isolated M05 clutch and longitudinal load experiment. Run [H01 bring-up](CONTROLLER_BUILD.md#first-power-up) in parallel once the hardware arrives. A shift event records a request. Manual coupling and gear changes follow in M05 and M06.
+**Software gates passed.** M03 and the [controller bench](RIDE_GUIDE.md#controller-bench) at 5874504, M04 at 4ab5c9e. The director placed the first order. See [measurements](DEVELOPMENT_LOG.md). Next up is an isolated M05 clutch and longitudinal load experiment. Run [H01 bring-up](CONTROLLER_BUILD.md#first-power-up) in parallel once the hardware arrives. A shift event records a request. Manual coupling and gear changes follow in M05 and M06.
 
 - Pass the [mechanical input and preset gates](TEST_PLAN.md#mechanical-simulation). Check 30, 60 and 120 Hz, ordered taps between steps, conflicts, stale or lost input, reset, held controls and deliberate rearm.
 - Deliver an isolated bench with five independent simulated axes and four buttons, calibrated readback, live diagnostics, per-device profiles and an opt-in Windows joystick adapter. Verify no motion while editing and no demo drive when leaving.
@@ -181,7 +181,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 ### Follow-up · Flint Bend
 
-[Flint Bend](../README.md#flint-bend) at 7f988b8 adds a repeatable road environment alongside the small lot. Gate the loop on [automated laps, station jumps, braking, collision, recovery and rendered checks](TEST_PLAN.md#flint-bend). Manual steering feel, foreground performance and physical validation remain open. Keep M05 next.
+[Flint Bend](RIDE_GUIDE.md#flint-bend) at 7f988b8 adds a repeatable road environment alongside the small lot. Gate the loop on [automated laps, station jumps, braking, collision, recovery and rendered checks](TEST_PLAN.md#flint-bend). Manual steering feel, foreground performance and physical validation remain open. Keep M05 next.
 
 ## Sprint 02 · Engine in neutral
 
@@ -193,14 +193,14 @@ Original acceptance criteria. Use the saved 5.0/s as the MT-07 factory response.
 
 ### Follow-up · MT-07 assisted ride
 
-**Implemented and tested at 7db732a.** See the [run log](DEVELOPMENT_LOG.md) and [ride guide](../README.md#ride). Next address M03 input validity and edge delivery, followed by remaining M04 compatibility work.
+**Implemented and tested at 7db732a.** See the [run log](DEVELOPMENT_LOG.md) and [ride guide](RIDE_GUIDE.md#ride). Next address M03 input validity and edge delivery, followed by remaining M04 compatibility work.
 
 The requested default ride uses the reference torque curve and stock gearing with explicit launch and shift assistance. Pass criteria include all six ratios within 1% when locked, a repeatable standalone acceleration and coast test, a stationary idle with zero creep, independent stops, steering, reset, collision and the marked course at 30, 60 and 120 Hz. Verify a legacy ride, both tuning formats and neutral separately. Inspect helmet and exterior captures for the 2019 silhouette, controls, mph, gear and RPM. Keep device calibration outside the model for the planned full handlebar rig. Manual coupling and validation remain open.
 
 ### Original sprint
 
 - **Milestone** — v0.2 mechanical simulation
-- **Status** — Completed at d6bdfe4. Follow-up 4067a97 adopts the [2019 US MT-07 reference](MT07_REFERENCE.md). See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](../README.md#try-the-engine-in-neutral).
+- **Status** — Completed at d6bdfe4. Follow-up 4067a97 adopts the [2019 US MT-07 reference](MT07_REFERENCE.md). See [measured results](DEVELOPMENT_LOG.md) and [launch instructions](RIDE_GUIDE.md#try-the-engine-in-neutral).
 - **Reference** — [v0.1 audit](PROTOTYPE_AUDIT.md) at 0f31990. The playable bike stays available.
 
 ### Goal

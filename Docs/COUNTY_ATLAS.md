@@ -1,6 +1,6 @@
 # Flint County from Above
 
-[Ride controls](../README.md#xbox-free-ride) · [Acceptance](CURRENT_SPRINT.md) · [Measurements](DEVELOPMENT_LOG.md)
+[Ride controls](RIDE_GUIDE.md#xbox-free-ride) · [Acceptance](CURRENT_SPRINT.md) · [Measurements](DEVELOPMENT_LOG.md)
 
 ## First ride
 

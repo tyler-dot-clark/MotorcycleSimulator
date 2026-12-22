@@ -54,7 +54,7 @@ For the local rider comparison, run `Tools\SetupRiderComparison.ps1` after verif
 3. Press **F3** again to hide telemetry. Check the compact riding map, **M** at rest for the atlas, **F5** graphics and **R** recovery. Close each panel before continuing. Release the controls on resume. Kill with **K**, then reset. Confirm the engine stays off. Tap **I** to rearm, release it, then tap **I** again to start.
 4. Exit with **Alt+F4**. Confirm the game process ends and the launcher returns. Relaunch and check the saved graphics selection. Record the build folder, PC, observed behavior and any failures separately from the automated replay.
 
-See the [full controls](../README.md#manual-mt-07) for shifts, lever timing and hill starts.
+See the [full controls](RIDE_GUIDE.md#manual-mt-07) for shifts, lever timing and hill starts.
 
 ## Build and verify from the project root
 

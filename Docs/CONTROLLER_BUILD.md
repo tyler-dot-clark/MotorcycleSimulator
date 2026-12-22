@@ -1,6 +1,6 @@
 # First controller bench
 
-**First order placed by the director · December 16, 2026.** Start with one USB joystick board, one knob and two switches. The knob stands in for any continuous control. Each switch stands in for a direction on the shifter. The prices below are planning estimates. Physical testing is pending. See the [F4 walkthrough](../README.md#controller-bench).
+**First order placed by the director · December 16, 2026.** Start with one USB joystick board, one knob and two switches. The knob stands in for any continuous control. Each switch stands in for a direction on the shifter. The prices below are planning estimates. Physical testing is pending. See the [F4 walkthrough](RIDE_GUIDE.md#controller-bench).
 
 ## First order
 

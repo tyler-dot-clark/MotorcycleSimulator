@@ -24,7 +24,7 @@
 
 **Approved milestone** — [Cockpit and controller polish](PLAYER_POLISH.md) (`v0.4-county-player-polish`) adds the entire motorcycle and graphics setup to Pause. Use Controls → Button Layout for the live mapping, including ignition. Use Back on release or M from riding for the atlas. The map no longer tracks road visits.
 
-**Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). Personal setup remembers the selected Audio V2 bank outside the package. Use Pause → Audio for [the County mix](FLINT_AUDIO.md). Press F3 for left-side instruments and telemetry. At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](../README.md#xbox-free-ride).
+**Playable** — v0.4 preview, manual 2019 US MT-07 on Flint County. Double-click **Flint County.lnk** after [local setup](WINDOWS_DEMO.md). Personal setup remembers the selected Audio V2 bank outside the package. Use Pause → Audio for [the County mix](FLINT_AUDIO.md). Press F3 for left-side instruments and telemetry. At the title press A, release ride controls, hold Back then tap X. Pull LB, tap B for first, add gentle RT and release LB. [All controls](RIDE_GUIDE.md#xbox-free-ride).
 
 **Verification** — The [local cockpit review](DEVELOPMENT_LOG.md) passed Full 25/25 at 5dcb5c3. After a note counter adjustment, Windows Development 20261219-203145-311 passed packaging, menu, restart, atlas, travel and personal audio capture checks. See the [checklist and rendered frames](PLAYER_POLISH.md). Physical controller testing remains open.
 
