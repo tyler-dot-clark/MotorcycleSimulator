@@ -153,21 +153,26 @@ struct FFlintImpl
 	}
 
 	void Polygon(FVector A,FVector B,FVector C,const FVector* D,FLinearColor Color,bool bCast,ECountyLayer Layer,
-		FVector Lane=FVector::ZeroVector,const FVector* VergeDistance=nullptr)
+		FVector Lane=FVector::ZeroVector,const FVector* VergeDistance=nullptr,
+		const FireTowerData::Mesh::Basis* Parent=nullptr)
 	{
 #if WITH_EDITOR
 		if(Survey && Layer!=ECountyLayer::Water && Layer!=ECountyLayer::Rock)
 			Survey->Draw(A,B,C,D ? *D:C,Color.ToFColor(true),Survey->Roads ? 1:2);
 #endif
 		if (!bArt) Layer=ECountyLayer::Base;
-		const FVector N=FVector::CrossProduct(B-A,C-A).GetSafeNormal();
+		// A cut can change the first corner, tangent and even the safe-normal
+		// threshold. Evaluate the original face's affine texture projection.
+		auto Vector=[](FireTowerData::Vertex V){ return FVector(V.X,V.Y,V.Z); };
+		const FVector Origin=Parent ? Vector(Parent->Anchor) : A;
+		const FVector N=Parent ? Vector(Parent->Normal) : FVector::CrossProduct(B-A,C-A).GetSafeNormal();
 		if (N.IsNearlyZero()) return;
 		// Separate the large receiving surfaces and skyline from nearby shadow casters.
-		const FIntVector Key(FMath::FloorToInt(A.X/160.),FMath::FloorToInt(A.Y/160.),2*int32(Layer)+int32(bCast));
+		const FIntVector Key(FMath::FloorToInt(Origin.X/160.),FMath::FloorToInt(Origin.Y/160.),2*int32(Layer)+int32(bCast));
 		FProcMeshSection& Section=Tiles.FindOrAdd(Key);
 		const int32 I=Section.ProcVertexBuffer.Num();
 		const FColor Tint=Color.ToFColor(true);
-		const FProcMeshTangent Tangent((B-A).GetSafeNormal(),false);
+		const FProcMeshTangent Tangent(Parent ? Vector(Parent->Tangent) : (B-A).GetSafeNormal(),false);
 		auto AddVertex=[&](FVector V)
 		{
 			auto& Item=Section.ProcVertexBuffer.AddDefaulted_GetRef();
@@ -210,8 +215,8 @@ struct FFlintImpl
 				{
 					return Coord-Period*FMath::FloorToDouble(Anchor/Period);
 				};
-				Item.UV0=FVector2D(bYZ ? Local(V.Y,A.Y) : Local(V.X,A.X),
-					bSteep ? Local(-V.Z,-A.Z) : Local(V.Y,A.Y));
+				Item.UV0=FVector2D(bYZ ? Local(V.Y,Origin.Y) : Local(V.X,Origin.X),
+					bSteep ? Local(-V.Z,-Origin.Z) : Local(V.Y,Origin.Y));
 				Item.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(bYZ ? FVector::RightVector : FVector::ForwardVector,N).GetSafeNormal(),false);
 			}
 			Section.SectionLocalBox+=Item.Position;
@@ -248,6 +253,8 @@ struct FFlintImpl
 		}
 	}
 };
+
+#include "FireTowerResidentScene.inl"
 
 // One transient mesh per botanical variant. Each occurrence then costs a transform.
 void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
@@ -639,6 +646,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				// Cook the single ribbon in local coordinates. Each triangle belongs
 				// to exactly one strip. Adjacent strips share a row, never a face.
 				const auto& Tile=FireTower::Data();
+				if (!Tile.Tiles.empty()) return FireTowerBridge::CookCells(Impl,Tile);
 				const int32 Rows=int32(Tile.Samples.size());
 				constexpr int32 Stride=96;
 				TArray<TArray<int32>> Strips;
@@ -685,13 +693,15 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		};
 		if (FireTower::Enabled())
 		{
-			if (!FireTower::Ready() || !FireTowerBridge::BuildSupport(Verts,Indices,FireTower::Data()))
+			if (!FireTower::Ready() || (FireTower::Data().Tiles.empty() &&
+				!FireTowerBridge::BuildSupport(Verts,Indices,FireTower::Data())))
 			{
 				UE_LOG(LogTemp,Error,TEXT("Fire Tower support ribbon unavailable, aborting ride"));
 				FPlatformMisc::RequestExit(false);
 				return;
 			}
-			UE_LOG(LogTemp,Display,TEXT("Fire Tower support vertices=%d faces=%d"),Verts.Num(),Indices.Num()/3);
+			if (!Verts.IsEmpty())
+				UE_LOG(LogTemp,Display,TEXT("Fire Tower support vertices=%d faces=%d"),Verts.Num(),Indices.Num()/3);
 		}
 		else if (County::Enabled())
 		{
@@ -781,6 +791,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			County::BuildForest(S);
 			Impl.FinishCanopy();
 			Impl.Register(Material);
+			FireTowerBridge::AuditOwners(S,Structures);
 			UE_LOG(LogTemp,Display,TEXT("Fire Tower triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
 				Impl.Faces,Impl.Tiles.Num(),Impl.Instances,Impl.Plants.Num(),FPlatformTime::Seconds()-Start);
 			return;

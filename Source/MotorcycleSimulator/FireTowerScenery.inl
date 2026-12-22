@@ -2,6 +2,9 @@
 #include "County.h"
 #include "FlintScene.h"
 #include "FireTower.h"
+#include "FireTowerCuts.h"
+#include "CrashBrush.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
@@ -259,5 +262,112 @@ namespace FireTowerBridge
         S.Box(Base+FVector(0.,3.18,1.65),FVector(6.19,.14,.67),Iron,0.,true,ECountyLayer::Metal);
         S.Text(Base+FVector(0.,3.26,1.65),90.,.32,TEXT("FLINT  /  LOOKOUT  07"),Trim);
         UE_LOG(LogTemp,Display,TEXT("Fire Tower lookout base (m) %s"),*Base.ToString());
+    }
+
+    // Verify the single ordered planting pass and the *registered* scene,
+    // including collision instances that are invisible in the helmet views.
+    // A whole run belongs to its first anchor. Its individual collision cores
+    // belong to the cell containing each centre. Neither is emitted per tile.
+    template<class Scene>
+    inline void AuditOwners(const Scene& S, const RoadsideStats& Structures)
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (!FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check"))) return;
+        struct FCounts
+        {
+            int32 Trees=0, Understory=0, Rails=0, Walls=0, Solids=0, Trunks=0;
+            int32 Duplicates=0, Missing=0;
+            uint32 Crc=0;
+            void Stamp(FVector P, int32 Type, int32 Key, int32 Detail)
+            {
+                const int32 Values[]={FMath::RoundToInt32(P.X*1000.),FMath::RoundToInt32(P.Y*1000.),
+                    FMath::RoundToInt32(P.Z*1000.),Type,Key,Detail};
+                Crc=FCrc::MemCrc32(Values,sizeof Values,Crc);
+            }
+        };
+        FCounts Counts[4];
+        TSet<FIntVector> RunIds;
+        for (const auto& Run : Structures.Runs)
+        {
+            FCounts& Row=Counts[FireTowerData::Owner(Run.Start.X,Run.Start.Y)];
+            if (Run.bWall) ++Row.Walls;
+            else ++Row.Rails;
+            bool bSeen=false;
+            RunIds.Add(FIntVector(Run.Side,Run.Begin,int32(Run.bWall)),&bSeen);
+            if (bSeen) ++Row.Duplicates;
+            Row.Stamp(Run.Start,Run.bWall ? 1 : 2,Run.Side*Run.Begin,Run.End);
+        }
+
+        // Match each root to its actual render instance and tree core by
+        // local XY in the same float centimetres used for instance storage.
+        TMap<FVector2f,uint32> Plants,Trunks;
+        for (int32 I=0;I<S.Hedgerow.Num();++I)
+        {
+            const auto& Site=S.Hedgerow[I];
+            const FVector P=Site.GetLocation();
+            const uint32 Tile=FireTowerData::Owner(P.X,P.Y);
+            FCounts& Row=Counts[Tile];
+            const FVector2f XY(float(100.*P.X),float(100.*P.Y));
+            if (Plants.Contains(XY)) ++Row.Duplicates;
+            Plants.Add(XY,Tile);
+            const double H=Site.GetScale3D().Z;
+            if (H>=6.) { ++Row.Trees; Trunks.Add(XY,Tile); }
+            else ++Row.Understory;
+            Row.Stamp(P,3,I,FMath::RoundToInt32(H*1000.));
+        }
+        TSet<FVector> SolidCenters;
+        TSet<uint32> CoreIds;
+        auto Inspect=[&](UInstancedStaticMeshComponent* Group, bool bPlant)
+        {
+            if (!Group || !Group->IsRegistered()) { ++Counts[0].Missing; return; }
+            FHitResult Hit;
+            Hit.Component=Group;
+            for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+            {
+                FTransform T;
+                if (!Group->GetInstanceTransform(Index,T)) { ++Counts[0].Missing; continue; }
+                const FVector P=T.GetLocation()*.01;
+                const FVector2f XY(float(T.GetLocation().X),float(T.GetLocation().Y));
+                const uint32 Tile=FireTowerData::Owner(P.X,P.Y);
+                FCounts& Row=Counts[Tile];
+                uint32 Expected=0;
+                if (bPlant)
+                {
+                    if (!Plants.RemoveAndCopyValue(XY,Expected)) ++Row.Duplicates;
+                    else if (Expected!=Tile) ++Row.Missing;
+                    continue;
+                }
+                Hit.Item=Index;
+                const auto Core=UCrashScenery::Resolve(Hit);
+                if (!Core.Id) ++Row.Missing;
+                bool bSameId=false,bSameCenter=false;
+                CoreIds.Add(Core.Id,&bSameId);
+                SolidCenters.Add(T.GetLocation(),&bSameCenter);
+                if (bSameId || bSameCenter) ++Row.Duplicates;
+                ++Row.Solids;
+                if (Core.bTrunk)
+                {
+                    ++Row.Trunks;
+                    if (!Trunks.RemoveAndCopyValue(XY,Expected)) ++Row.Duplicates;
+                    else if (Expected!=Tile) ++Row.Missing;
+                }
+                Row.Stamp(P,4,int32(Core.Id),int32(Core.Material));
+            }
+        };
+        for (const auto& Pair : S.Impl.Plants) Inspect(Pair.Value,true);
+        for (const auto& Pair : S.Impl.Batches)
+            if (Pair.Value->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) Inspect(Pair.Value,false);
+        Inspect(S.Impl.Obstacles,false);
+        for (const auto& Pair : Plants) ++Counts[Pair.Value].Missing;
+        for (const auto& Pair : Trunks) ++Counts[Pair.Value].Missing;
+        for (int32 Tile=0;Tile<4;++Tile)
+        {
+            const auto& Row=Counts[Tile];
+            UE_LOG(LogTemp,Display,TEXT("FireTowerM2 owners tile=%d trees=%d understory=%d rails=%d walls=%d solids=%d trunks=%d crc=%08X duplicates=%d missing=%d"),
+                Tile,Row.Trees,Row.Understory,Row.Rails,Row.Walls,Row.Solids,Row.Trunks,Row.Crc,Row.Duplicates,Row.Missing);
+            if (Row.Duplicates || Row.Missing || Row.Trunks!=Row.Trees)
+                UE_LOG(LogTemp,Error,TEXT("FireTowerM2 inconsistent scene ownership tile=%d"),Tile);
+        }
+#endif
     }
 }

@@ -1,4 +1,7 @@
 #pragma once
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
 // Include after FlintScene.h and FireTowerMesh.h. Optional first-pass scenery.
 // Generated once per scene. The terrain seam at 5.35 m supplies signed relief.
 // These are art heuristics for this specific virtual mountain.
@@ -8,20 +11,37 @@ namespace FireTowerBridge
     {
         int32 Rails = 0, Walls = 0;
         double RailMetres = 0., WallMetres = 0.;
+#if WITH_DEV_AUTOMATION_TESTS
+        struct FRun
+        {
+            FVector Start;
+            int32 Side, Begin, End;
+            bool bWall;
+        };
+        TArray<FRun> Runs;
+#endif
     };
 
     inline RoadsideStats BuildRoadside(FFlintScene& S, const FireTowerData::Mesh& Data)
     {
         RoadsideStats Stats;
         const SIZE_T N = Data.Samples.size(), Stride = Data.Offsets.size();
-        if (N < 64 || Stride != 11 || Data.Vertices.size() < N * (Stride + 2)) return Stats;
+        const bool bPieces = !Data.Tiles.empty();
+        if (N < 64 || Stride != 11) return Stats;
+        if (bPieces ? (Data.RoadsideZ[0].size()!=N || Data.RoadsideZ[1].size()!=N)
+                    : Data.Vertices.size()<N*(Stride+2)) return Stats;
+#if WITH_DEV_AUTOMATION_TESTS
+        const bool bAudit = FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check"));
+#endif
         TGuardValue<ECountyLayer> Restore(S.Layer, ECountyLayer::Metal);
         const FLinearColor Zinc(.239f,.253f,.258f), Post(.143f,.153f,.154f);
         const FLinearColor Face(.195f,.196f,.174f), Cap(.261f,.266f,.251f);
         const FLinearColor Reflector(.97f,.51f,.055f), Joint(.063f,.067f,.059f);
         for (int32 Side : {-1,1})
         {
-            const SIZE_T Seam = Data.RowStart(std::uint32_t(N)) + (Side > 0 ? N : 0);
+            // Follow a continuous survey on both sides. Cutting a run at the
+            // grid would introduce extra end posts and reset the panel rhythm.
+            const SIZE_T Seam = bPieces ? 0 : Data.RowStart(std::uint32_t(N)) + (Side > 0 ? N : 0);
             auto Edge = [&](SIZE_T I, double Offset, double Height)
             {
                 const auto& K = Data.Samples[I];
@@ -30,7 +50,8 @@ namespace FireTowerBridge
             };
             auto Rise = [&](SIZE_T I)
             {
-                return Data.Vertices[Seam + I].Z - Data.Samples[I].Z + .03;
+                const double Z = bPieces ? Data.RoadsideZ[Side>0 ? 1 : 0][I] : Data.Vertices[Seam + I].Z;
+                return Z - Data.Samples[I].Z + .03;
             };
             auto Along = [&](SIZE_T J)
             {
@@ -59,6 +80,10 @@ namespace FireTowerBridge
                     const SIZE_T End = I - 1;
                     const double Length = Data.Samples[End].S - Data.Samples[Begin].S;
                     if (Peak < Trigger || Length < 14.) continue;
+#if WITH_DEV_AUTOMATION_TESTS
+                    if (bAudit) Stats.Runs.Add(RoadsideStats::FRun{
+                        Edge(Begin,bWall ? 4.40 : 4.025,0.),Side,int32(Begin),int32(End),bWall});
+#endif
 
                     if (bWall)
                     {

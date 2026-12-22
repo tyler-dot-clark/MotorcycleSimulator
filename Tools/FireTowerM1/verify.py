@@ -39,17 +39,17 @@ def stats(rows, crossings):
                 p99=times[math.ceil(.99*len(times))-1], worst=max(times), over33_3=len(spikes), spikes=spikes)
 
 
-def motion(folder, log, crossings):
+def motion(folder, log, crossings, runs=8):
     rounds, warm = [], []
     require('FireTowerM1 helmet noon size=1920x1080 cap=0.00 vsync=0' in log, 'Mismatched viewport or synchronization')
-    require(log.count('FireTowerTest moving run=') == 32, 'Expected four sets of eight moving runs')
+    require(log.count('FireTowerTest moving run=') == 4*runs, 'Incomplete motion passes')
     for n in range(4):
         path = folder/'Saved'/('TowerMotion%d.csv'%n if n else 'TowerMotion.csv')
         with path.open(newline='') as f:
             rows = list(csv.DictReader(f))
         frames = [r for r in rows if r['type']=='frame']
         sections = []
-        for k in range(8):
+        for k in range(runs):
             steps = {int(r['step']):r for r in rows if r['type']=='step' and int(r['run'])==k}
             view = [r for r in frames if int(r['run'])==k and int(r['step'])>=24]
             require(len(steps)>=198 and len(view)>10, f'Incomplete motion window {n}/{k}')
@@ -72,12 +72,12 @@ def motion(folder, log, crossings):
                 settings=re.search(r'FireTowerM1 helmet noon .+',log)[0])
 
 
-def session(name, data, options, report, negative=False):
+def run_editor(name, options, source_flags, report):
     folder = WORK/name
     folder.mkdir()
     logpath = folder/'run.log'
     flags = f'{BASE} -UserDir="{folder}" -abslog="{logpath}" {options}'
-    flags += f' -FireTowerM1="{data}"' if data else ' -FireTowerM1Check'
+    flags += ' '+source_flags
     cmd = subprocess.list2cmdline([str(EDITOR), str(ROOT/'MotorcycleSimulator.uproject')])+' '+flags
     save(folder/'launch.json',dict(command=cmd, profile='fresh, isolated, no personal files'))
     print('Running',name,flush=True)
@@ -101,6 +101,15 @@ def session(name, data, options, report, negative=False):
                   warnings=[line for line in log.splitlines() if ': Warning:' in line],errors=errors)
     report['sessions'][name] = record
     save(REPORT,report)
+    return folder, log, record, result, gpu
+
+
+def session(name, data, options, report, negative=False):
+    source_flags = f'-FireTowerM1="{data}"' if data else '-FireTowerM1Check'
+    folder, log, record, result, gpu = run_editor(name, options, source_flags, report)
+    logpath = folder/'run.log'
+    errors = record['errors']
+    profile = '-FireTowerM1Profile' in options
     if negative:
         require('FireTowerM1 rejected' in log and 'Ride ready' not in log and 'Fire Tower loaded' not in log
                 and 'FireTowerM1 loaded' not in log and 'Fatal error' not in log and 'Unhandled Exception' not in log,

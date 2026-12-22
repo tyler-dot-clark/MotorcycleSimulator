@@ -39,6 +39,9 @@ namespace FireTowerBridge
         return SIZE_T(Indices.Num()) == Expected;
     }
 
+    inline void DrawCell(FFlintScene& S,const FireTowerData::Mesh& Cell,uint32 Id,
+                         const FLinearColor* Ink,double Edge,FLinearColor Grass,FLinearColor Rock);
+
     inline void BuildScene(FFlintScene& S, const FireTowerData::Mesh& Data)
     {
         TGuardValue<ECountyLayer> RestoreLayer(S.Layer, ECountyLayer::Ground);
@@ -61,6 +64,12 @@ namespace FireTowerBridge
         const SIZE_T Cols = Data.Offsets.size();
         check(Cols == UE_ARRAY_COUNT(Ink) + 1);
         const double Edge = Data.Offsets[8]; // inner edge of the white line, 3.38 m
+        if (!Data.Tiles.empty())
+        {
+            for (uint32 Id=0;Id<Data.Tiles.size();++Id)
+                DrawCell(S,Data.Tiles[Id],Id,Ink,Edge,Grass,Rock);
+            return;
+        }
         if (!Data.Deck.empty())
         {
             for (const auto& Face : Data.Faces)

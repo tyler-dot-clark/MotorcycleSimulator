@@ -4,6 +4,8 @@
 #include "FireTowerContact.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerReplay.h"
+#include "FireTowerResident.h"
+#include "FireTowerResidentLoad.inl"
 #endif
 
 namespace FireTower
@@ -102,6 +104,20 @@ namespace FireTower
 			FireTowerData::Mesh Loaded;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			FString Directory;
+			if (FParse::Value(FCommandLine::Get(),TEXT("FireTowerM2="),Directory) ||
+				FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2")) ||
+				FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM2=")))
+			{
+				if (!Blended() || !RideSupport::Enabled() || Directory.IsEmpty() ||
+					FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM1=")) ||
+					FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")) ||
+					!LoadResident(Directory,Loaded,PlantingMask))
+				{
+					UE_LOG(LogTemp,Error,TEXT("FireTowerM2 requires all four verified tiles, blended ride and refined pitch"));
+					return FireTowerData::Mesh{};
+				}
+				return Loaded;
+			}
 			const bool Specified=FParse::Value(FCommandLine::Get(),TEXT("FireTowerM1="),Directory);
 			if (Specified || FParse::Param(FCommandLine::Get(),TEXT("FireTowerM1")) ||
 				FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM1=")))
