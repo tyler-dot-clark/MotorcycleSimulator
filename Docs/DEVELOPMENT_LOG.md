@@ -1,5 +1,49 @@
 # Development log
 
+## 2026-12-21 · Fire Tower M3 · Tile streaming
+
+Isolated Development Editor comparison to the controller-approved M2.
+[Lifecycle, boundary, performance evidence and rider guide](FIRE_TOWER_M3.md).
+Local source checkpoints `0ea3c3c` (release), `16a3a50` (motion),
+`0758adc` (verification and launcher tools). The first A compile exposed a
+copy of a move-only future result. Changed to consuming the result and
+rebuilt before testing. A passed 11 NE release cycles, B passed both
+full traversals. The separate fault run `20261221-220618-24632` passed
+missing, corrupt, delayed and obsolete-read scenarios.
+
+Ran `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyFireTowerM3.ps1 -Stage C`
+at `0758adc6b3324f397a48aceb5fe63f3ada0f2006`. Evidence in
+`Saved/FireTowerM3/20261221-220831-19820`. MotorcycleSimulatorEditor
+Win64 Development succeeded in 36.05 s (two compiles, two links,
+metadata). Fab dependency and compiler preference warnings remain.
+County60 passed in 38.27 s and Pitch in 33.10 s, 25 warnings each
+including editor widget registration and TextureGraph. See
+`Saved/Automation/Regression/20261222-040831-893-19820`. Other
+regression tiers, standalone packaging, physical validation and
+personal M3 controller acceptance were outside this run.
+
+M3C passed. Repeated A and B, faults, 21 matched helmet pairs and six
+absent/restored pairs, real-time approach and 26-window motion comparison.
+Both tires used both disk-rebuilt east cells uphill. No holds outside the
+fault script or dropped steps in sampled motion. M2/M3 warm p99 was
+22.313/22.445 ms. Two/one frames exceeded 33.3 ms, respectively.
+The real-time reload run had none. Review cut 8 and the direction
+change manually. All four tiles still initialize together. No large-world
+or long-session validation.
+
+Ran `Tools/SetupFireTowerM3.ps1 -RunDirectory` against that C run.
+Six fixture and 42 private files matched. Verified report text with
+up, down, fault, pace, view and cycle logs. Inspected link targets and
+arguments. Used local `CheckLinks.ps1 -Label AudioUp` and
+`-Label AudioDown -Down` to start the four configurations sequentially
+on disposable profile copies with sound on, offscreen 1080p and
+`-seconds=5`. All reached manual MT-07 ride ready at matched poses,
+reported local recording 1, V2 enabled 1, 20 loops and exited 0.
+Only C registered streaming. C uphill released SE and NE. These
+startup checks did not exercise physical Xbox input, fullscreen display
+or subjective audio quality. Existing shortcuts and personal files
+remain local. No sprint change, publication or M4 work.
+
 ## 2026-12-21 · M2 · Four resident Fire Tower cells
 
 Local Development Editor experiment. [Implementation, evidence, per-crossing

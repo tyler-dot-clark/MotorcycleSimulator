@@ -4,6 +4,9 @@ This local Development Editor ride uses the single smoothed mountain from
 Fire-Tower-Smoothed.zip. It does not connect to the county network. Leave the
 normal Flint County shortcut in place.
 
+For the isolated four-tile comparison, see [M2 resident](FIRE_TOWER_M2.md)
+and [M3 streaming, lifecycle evidence and rider checks](FIRE_TOWER_M3.md).
+
 The [M1 reproduction study](FIRE_TOWER_M1.md) documents how to build and
 verify a separate uncut replay of the approved blended ride.
 The [M2 comparison](FIRE_TOWER_M2.md) pairs that replay with four resident
