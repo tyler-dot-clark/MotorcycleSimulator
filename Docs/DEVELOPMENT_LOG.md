@@ -1,5 +1,37 @@
 # Development log
 
+## 2026-12-21 · M1 · Reproduce the smooth climb
+
+Local engineering experiment outside the active sprint. [Architecture review,
+comparison report and reproduction](FIRE_TOWER_M1.md). Reference 1a7a95b
+with the approved blended terrain. Offline build e2734e8 and isolated
+Development Editor replay 56e0ce4. No change to riding physics, default
+terrain, standard county, shortcuts, personal data or private package.
+
+* UE 5.9 `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<uproject> -WaitMutex -MaxParallelActions=4`
+  succeeded with six compile, two link and one metadata actions. MSVC
+  14.52 newer than preferred and Fab/ToolsetRegistry dependency warning.
+* `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyFireTowerM1.ps1`
+  passed at 56e0ce472808eed51be780613be86b961aa1e0db. Evidence in
+  `Saved/FireTowerM1/20261221-203119-18536/report.json`. Two matching clean
+  builds, source integrity checks, malformed input and rejected replay
+  checks. The runner invoked `VerifyRegression.ps1 -Only County60,Pitch -Build`.
+  Incremental build up to date (zero actions), County60 passed in 37.21 s
+  and Pitch in 33.14 s. Each reported 25 warnings. Local regression ID
+  `20261222-023123-630-18536` uses UTC.
+* Both paths passed uphill and downhill CountyTest, signed pitch,
+  wheel support, landing, recovery and separate FireTowerMotion comparisons.
+  Maximum pavement error 0.11786 mm on both. Inspected 21 paired views.
+  Each successful mountain session logged 33 warnings and zero errors.
+  These included editor/plugin registration, deferred display commands
+  and catch-up capped on the first frame. The intentionally corrupted
+  copy produced four expected errors and no ride. No dropped counter
+  increase during the moving samples. Warm p99 was 21.878 / 22.093 ms
+  with no frame above 33.3 ms. Sustained 60 FPS remains unproven.
+* Full regression suite, new manual controller ride, sound, packaged
+  runtime and physical validation were not run. The opt-in path ends at
+  M1. Terrain splitting, loading and new road design remain future work.
+
 ## 2026-12-21 · Fire Tower corner jitter follow-up
 
 Local change 4dd0fcf. [Comparison and method](ROAD_GENERATION_REVIEW.md#remaining-jitter-on-sloping-bends). Preserved the two source tile hashes and original survey points. No changes to suspension, steering, camera damping, launchers or private package.
