@@ -9,6 +9,7 @@
 #include <limits>
 #include <utility>
 #include <vector>
+#include "FireTowerCuts.h"
 
 namespace FireTowerData
 {
@@ -25,6 +26,7 @@ struct Hit
 class Mesh
 {
     friend struct Replay;
+    friend struct Resident;
     using Index = std::uint32_t;
     static constexpr double Cell = 6.;
     static constexpr double Pad = 1.e-7;
@@ -173,6 +175,15 @@ public:
     // can have different numbers of vertices, with a shared, welded seam.
     struct Address { Index Row, Band; double Offset; };
     std::vector<Address> Deck;
+    // Resident QT keeps only the route, rim and two roadside profiles on the
+    // parent. Each clipped child owns its geometry and six-metre query index.
+    std::vector<Mesh> Tiles;
+    std::vector<double> RoadsideZ[2];
+    std::vector<double> Stations;
+    std::vector<Index> Parents;
+    std::vector<Index> Bands;
+    struct Basis { std::uint64_t FaceId; Vertex Anchor, Normal, Tangent; };
+    std::vector<Basis> SplitFrames;
     std::vector<Index> RowStarts;
     Index RowStart(Index row) const
     {
@@ -294,6 +305,7 @@ public:
     // No height limit here. The contact model decides if the wheel can reach the hit.
     bool Query(double x, double y, Hit& out) const
     {
+        if (!Tiles.empty()) return Tiles[Owner(x,y)].Query(x,y,out);
         out = Hit{};
         if (Starts.empty() || !(x >= X0-Pad && x <= X1+Pad && y >= Y0-Pad && y <= Y1+Pad)) return false;
         const Index k = Coord(y,Y0,Rows) * Columns + Coord(x,X0,Columns);
@@ -316,12 +328,13 @@ public:
             const double mag = std::sqrt(nx*nx + ny*ny + nz*nz);
             out.NX = nx/mag; out.NY = ny/mag; out.NZ = nz/mag;
             out.Z = a.Z + (wb*uz + wc*vz)/nz;
-            out.Kind = f.Kind; out.FaceIndex = Ids[id];
+            out.Kind = f.Kind; out.FaceIndex = Parents.empty() ? Ids[id] : Parents[Ids[id]];
             best = rank;
             if (rank > 1)
             {
                 const auto u=Location(f.A), v=Location(f.B), w=Location(f.C);
-                out.S = (wa*Samples[u.Row].S + wb*Samples[v.Row].S + wc*Samples[w.Row].S)/nz;
+                out.S = Stations.empty() ? (wa*Samples[u.Row].S + wb*Samples[v.Row].S + wc*Samples[w.Row].S)/nz :
+                    (wa*Stations[f.A] + wb*Stations[f.B] + wc*Stations[f.C])/nz;
                 out.Offset = (wa*u.Offset + wb*v.Offset + wc*w.Offset)/nz;
                 if (rank == 3) return true;
             }
