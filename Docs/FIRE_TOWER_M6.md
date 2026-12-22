@@ -1,5 +1,7 @@
 # Fire Tower M6 · Move one bend
 
+See the [M6 correction report](FIRE_TOWER_M6_REVIEW.md) for the isolated test procedure, rollback fault cases, edited grade checks and required timing evidence. The Trial02 measurements below describe the initial comparison.
+
 Local Win64 Development Editor comparison. D is the rider-approved [West Overlook](FIRE_TOWER_M5.md). E uses the same manual MT-07 and controls in a separate profile. Leave A–D, the standalone and the private playtest where they are. No new menu or live data replacement.
 
 ## Ride
@@ -26,6 +28,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildFireTowerM6
 ```
 
 Reopen E. Rollback swaps the two verified selections. At handoff this returns the original. A second rollback returns the bend. A no-change run preserves undo. The previous generation is the last different selection, not a permanent history cursor. D is always the fixed control.
+
+If the active files are damaged and the previous generation verifies, rollback restores the previous generation and disables redo. It preserves damaged files for diagnosis. A malformed selector or invalid destination blocks the switch.
 
 ## What runs
 
@@ -71,9 +75,9 @@ The P99 differences are −4.0% at the tie and +4.5% at the crossing. Splitting 
 
 Separate fresh-process drive runs reached Ride ready in 15.38 / 16.00 s (D / E, 200 ms polling, file and shader caches not flushed). Startup tile readiness NW, NE, SW, SE in ms was 307 / 59 / 488 / 193 on D and 327 / 61 / 510 / 212 on E. Forced NW recovery took 2.835 / 2.980 s elapsed, including scheduling over multiple frames. In normal runs no hold was recorded. The dedicated GPU counter varied sharply during startup. At identical QT station 3210.848 downhill, process dedicated usage was 1,700.61 / 1,700.48 MiB (DDown and EDown adapter.txt). These are snapshots, not peaks. The accelerated through tests had zero frames above 33.3 ms. Their wall times do not represent real-time riding.
 
-## Reproduce the checks locally
+## Historical Trial02 sequence
 
-Use the existing install, with Unreal closed. Use a new alphanumeric trial name and distinct labels. The commands below show the recorded sequence. Keep the current files and last ride intact. Fixtures and profile setup intentionally refuse to overwrite existing output. On this machine both are already in place.
+The historical commands below change the player's selection. For repeat testing use the [isolated review procedure](FIRE_TOWER_M6_REVIEW.md#repeat-on-separate-working-data). The current summary requires additional runs and an independent input manifest.
 
 ```powershell
 $python = 'C:\Program Files\QGIS 3.44.16\bin\python-qgis-ltr.bat'
@@ -126,8 +130,7 @@ For separate fresh-payload launches, while **each** sketch is selected, use the 
 Invoke-MountainCheck ECycle $label "$series\Clean-$name"
 $gen = Get-Content "$base\Ride\Current.txt" -First 1
 & $python -B Tools/FireTowerM6/scenery.py "$series\DDrive\Saved\TowerM6Scenery.csv" "$series\${label}ECycle\Saved\TowerM6Scenery.csv" Saved/FireTowerM5/Data02 "$base\Ride\generations\$gen"
-# After the complete set of runs
-& $python -B Tools/FireTowerM6/metrics.py $series
+# The current metrics procedure is in FIRE_TOWER_M6_REVIEW.md.
 ```
 
 The setup command `Tools/SetupFireTowerM6.ps1` is a one-time local step. It checks D's files and launch flags and copies only the approved banks and preferences to the new profile. No saved discovery progress, personal files or captures belong in Git.

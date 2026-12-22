@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-22 · Fire Tower M6 review corrections
+
+[Findings, exact commands, frozen hashes, before/after failures, warnings and timing tables](FIRE_TOWER_M6_REVIEW.md). Local checkpoints `7f29973` (restore the good generation without retaining a damaged redo), `6b2cf7a` (audit E against its own profile while preserving D), `f9b1270` (verify trial identities and require both pace runs).
+
+MotorcycleSimulatorEditor Win64 Development compiled on retry after correcting C4458. Review03 passed all 24 offscreen runs on one frozen build. The third sketch measured −8.88221% at 220–250 m in Unreal. All three edits matched clean generation and all four inputs rebuilt zero bytes on repeat. The restored selection matched healthy contact, recovery and scenery. Neither timing run dropped steps. Missing or mislabeled evidence failed as expected. County60 and Pitch passed at `f9b1270` with 25 editor warnings each. All 134 protected hashes matched, including the personal selection and its undo target. No full regression, controller, sound, packaging, publication, visual changes, sprint advance or district work.
+
 ## 2026-12-22 · Fire Tower M6 · Move one bend
 
 [Ride, command, rollback, evidence and test procedure](FIRE_TOWER_M6.md). Local checkpoints `091cb76` (runtime and instrumentation) and `11f858d` (generation and verification tools). The director accepted D by controller before M6. No sprint advance, UI, physics, packaging, publication or district work.
