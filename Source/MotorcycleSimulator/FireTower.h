@@ -8,6 +8,10 @@ namespace FireTower
 {
 	bool Enabled();
 	bool M5();
+	bool M6();
+	FVector ExpectedCrossing();
+	double ExpectedLength();
+	bool ReadM6Seed(TArray<uint8>& Bytes);
 	struct FFeature { FString Type,Side; TArray<FVector> Points; };
 	const TArray<FFeature>& Features();
 	const TArray<FVector>& PlantFaces();

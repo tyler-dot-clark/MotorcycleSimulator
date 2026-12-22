@@ -2,6 +2,7 @@
 #include "County.h"
 #include "MotorWorks.h"
 #include "FireTower.h"
+#include "FireTowerM6Flora.inl"
 
 namespace ValleyGroves
 {
@@ -902,7 +903,16 @@ void County::BuildForest(FFlintScene& S)
 		}
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		// Continue detailed roadside species past the QT junction.
-		if (FireTower::M5())
+		if (FireTower::M6())
+		{
+			// Retain the reference tree detail mask. Moving a spur across
+			// a bin edge must not replace whole stands of untouched trees.
+			for (const FIntPoint Center : FireTowerFlora::Nursery().Detail)
+			for (int32 A=-3;A<=3;++A)
+			for (int32 B=-3;B<=3;++B)
+				Roadside.Add(Center+FIntPoint(A,B));
+		}
+		else if (FireTower::M5())
 		for (const auto& P : FireTower::Spur().Samples)
 		{
 			const FIntPoint Center=MountainCell(FVector(P.X,P.Y,P.Z));
@@ -912,9 +922,14 @@ void County::BuildForest(FFlintScene& S)
 		}
 #endif
 	}
-	for (int32 I=0;I<S.Hedgerow.Num();++I)
+	for (int32 Slot=0;Slot<S.Hedgerow.Num();++Slot)
 	{
-		const FTransform& Site=S.Hedgerow[I];
+		const FTransform& Site=S.Hedgerow[Slot];
+		int32 I=Slot;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (FireTower::M6() && FireTowerFlora::Nursery().Species.IsValidIndex(Slot))
+			I=FireTowerFlora::Nursery().Species[Slot];
+#endif
 		const double H=Site.GetScale3D().Z;
 		// Mountain planting queues sub-metre tufts with their surface normal,
 		// 1–4 m understory and full-size trees. Reuse the county nursery.
@@ -928,6 +943,9 @@ void County::BuildForest(FFlintScene& S)
 		if (H>=6.) S.Obstacle(Site.GetLocation()+Up*(1.8*Size),FVector(.49,.49,4.2)*Size,0.,ECountyLayer::Wood);
 		S.Plant(Model.Name,FTransform(Site.GetRotation(),Site.GetLocation(),FVector(Size)),Model.Points,Model.Colors);
 	}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	if (FireTower::M6()) FireTowerFlora::Nursery().Clear();
+#endif
 	if (bMountain) return;
 	FRandomStream Stream(705377);
 	// A separate stream leaves the other planting, sign clearances and

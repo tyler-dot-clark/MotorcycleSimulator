@@ -1,4 +1,6 @@
-// M5 only. Parked at The Fork, force the northern half of the branch
+#include "FireTowerM6TestWitness.inl"
+
+// M5 and M6. Parked at The Fork, force the northern half of the branch
 // out of memory and exercise the actual respawn gate during reconstruction.
 int32 FireTower::M5Cycle()
 {
@@ -25,7 +27,8 @@ int32 FireTower::M5Cycle()
     if (M.Cycle==0)
     {
         Prior=Locate(Site,F,{},true);
-        if (!Cooked() || !RecoveryTarget(Prior,Pose)) return -1;
+        if (!Cooked() || !RecoveryTarget(Prior,Pose) ||
+            !TowerStream::M6Witness(M,TEXT("initial"))) return -1;
         Target=Pose.GetLocation()*.01;
         ++M.Cycle;
     }
@@ -45,7 +48,7 @@ int32 FireTower::M5Cycle()
     const auto Current=Locate(Site,F,{},true);
     if (!Cooked() || RecoveryTarget(Prior,Pose) || !RecoveryTarget(Current,Pose) ||
         !(Pose.GetLocation()*.01).Equals(Target,.001) || Current.SurfaceGeneration<=Prior.SurfaceGeneration ||
-        !SceneCheck(Id,true)) return -1;
+        !SceneCheck(Id,true) || !TowerStream::M6Witness(M,TEXT("restored"))) return -1;
     UE_LOG(LogTemp,Display,TEXT("M5Cycle NW file-backed %d -> %d stale pose rejected, WO-01 target and support restored"),
         Prior.SurfaceGeneration,Current.SurfaceGeneration);
     return 1;

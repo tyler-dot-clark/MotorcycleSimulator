@@ -7,6 +7,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerSpurPlanting.inl"
@@ -285,7 +287,21 @@ namespace FireTowerBridge
     inline void AuditOwners(const Scene& S, const RoadsideStats& Structures,bool bPlanned=false)
     {
 #if WITH_DEV_AUTOMATION_TESTS
-        if (!FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check"))) return;
+        const bool bDump=FireTower::M5() && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("FireTowerM6Scenery"));
+        if (!bDump && !FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check"))) return;
+        // Export rendered ISM transforms and mapped crash shapes before
+        // partition. The streamer's Verify checks registered replay batches.
+        // Compare by world coordinates, never iteration order or runtime IDs.
+        TArray<FString> Records;
+        auto Stamp=[&](const FTransform& T,uint32 Tile,const TCHAR* Kind,const FString& Model)
+        {
+            const FVector P=T.GetLocation()*.01;
+            const FQuat Q=T.GetRotation();
+            const FVector V=T.GetScale3D();
+            Records.Add(FString::Printf(TEXT("%u,%s,%s,%.5f,%.5f,%.5f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f"),
+                Tile,Kind,*Model,P.X,P.Y,P.Z,Q.X,Q.Y,Q.Z,Q.W,V.X,V.Y,V.Z));
+        };
         struct FCounts
         {
             int32 Trees=0, Understory=0, Rails=0, Walls=0, Solids=0, Trunks=0;
@@ -330,7 +346,7 @@ namespace FireTowerBridge
         }
         TSet<FVector> SolidCenters;
         TSet<uint32> CoreIds;
-        auto Inspect=[&](UInstancedStaticMeshComponent* Group, bool bPlant)
+        auto Inspect=[&](UInstancedStaticMeshComponent* Group, bool bPlant,FName Model=NAME_None)
         {
             if (!Group || (!bPlanned && !Group->IsRegistered())) { ++Counts[0].Missing; return; }
             FHitResult Hit;
@@ -346,12 +362,14 @@ namespace FireTowerBridge
                 uint32 Expected=0;
                 if (bPlant)
                 {
+                    if (bDump) Stamp(T,Tile,Trunks.Contains(XY) ? TEXT("tree"):TEXT("under"),Model.ToString());
                     if (!Plants.RemoveAndCopyValue(XY,Expected)) ++Row.Duplicates;
                     else if (Expected!=Tile) ++Row.Missing;
                     continue;
                 }
                 Hit.Item=Index;
                 const auto Core=UCrashScenery::Resolve(Hit);
+                if (bDump) Stamp(T,Tile,Core.bTrunk ? TEXT("trunk"):TEXT("solid"),FString::FromInt(int32(Core.Material)));
                 if (!Core.Id) ++Row.Missing;
                 bool bSameId=false,bSameCenter=false;
                 CoreIds.Add(Core.Id,&bSameId);
@@ -367,10 +385,19 @@ namespace FireTowerBridge
                 Row.Stamp(P,4,int32(Core.Id),int32(Core.Material));
             }
         };
-        for (const auto& Pair : S.Impl.Plants) Inspect(Pair.Value,true);
+        for (const auto& Pair : S.Impl.Plants) Inspect(Pair.Value,true,Pair.Key);
         for (const auto& Pair : S.Impl.Batches)
             if (Pair.Value->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) Inspect(Pair.Value,false);
         Inspect(S.Impl.Obstacles,false);
+        if (bDump)
+        {
+            Records.Sort();
+            const FString CSV=FString::Join(Records,TEXT("\n"));
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("TowerM6Scenery.csv");
+            if (!FFileHelper::SaveStringToFile(CSV,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+                UE_LOG(LogTemp,Error,TEXT("FireTowerM6 failed to export scene"));
+            UE_LOG(LogTemp,Display,TEXT("FireTowerM6 scene instances=%d crc=%08X"),Records.Num(),FCrc::StrCrc32(*CSV));
+        }
         for (const auto& Pair : Plants) ++Counts[Pair.Value].Missing;
         for (const auto& Pair : Trunks) ++Counts[Pair.Value].Missing;
         for (int32 Tile=0;Tile<4;++Tile)

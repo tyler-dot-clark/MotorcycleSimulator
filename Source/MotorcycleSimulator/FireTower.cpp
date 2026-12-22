@@ -7,6 +7,7 @@
 #include "FireTowerReplay.h"
 #include "FireTowerResident.h"
 #endif
+#include "FireTowerGeneration.inl"
 #include "FireTowerJunction.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerResidentLoad.inl"
@@ -112,6 +113,7 @@ namespace FireTower
 	{
 		static const FString Path=[]{
 			FString Dir;
+			if (M6()) return SelectedGeneration();
 			FParse::Value(FCommandLine::Get(),M5() ? TEXT("FireTowerM5="):TEXT("FireTowerM3="),Dir);
 			return Dir;
 		}();

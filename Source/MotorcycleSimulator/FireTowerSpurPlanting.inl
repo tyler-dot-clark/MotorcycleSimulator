@@ -1,4 +1,7 @@
 #pragma once
+#include "FireTowerM6Flora.inl"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 // M5 planting pass. The original RNG and nursery indices drive species
 // selection on the rest of the mountain. Trim before creating any render,
 // canopy, brush or trunk instances so a removed tree leaves no collider.
@@ -74,32 +77,94 @@ namespace FireTowerBridge
         // of plant variants on the unmodified mountain unchanged.
         const int32 Removed=Vacated.Num();
         int32 Added=0;
-        FRandomStream Seed(21871);
-        for (int32 Side:{-1,1})
-        for (double D=8.;D<End.S;D+=.73)
+        const bool bEdit=FireTower::M6();
+        const bool bRecord=!bEdit && FParse::Param(FCommandLine::Get(),TEXT("FireTowerM6Scenery")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+        TArray<FireTowerFlora::FRecipe> Recipes;
+        auto& Plan=FireTowerFlora::Nursery();
+        Plan.Clear();
+        if (bEdit)
         {
-            const auto P=Spur.At(D);
-            const double Patch=.22*std::cos(.113*D+Side)+.12*std::cos(.51*D);
-            for (int32 Band=0;Band<4;++Band)
+            if (!FireTowerFlora::Read(Recipes))
             {
-                const bool Shrub=Band==3;
-                if (Seed.FRand()>(Shrub ? .29 : .66)+Patch) continue;
-                const double Lateral=Side*(5.21+1.41*Band+Seed.FRandRange(0.f,1.39f));
-                const double X=P.X-P.TY*Lateral,Y=P.Y+P.TX*Lateral;
-                if (!Data.Query(X,Y,H) || H.Kind!=0 || H.Role!=FireTowerData::Bank || H.NZ<.84) continue;
+                UE_LOG(LogTemp,Error,TEXT("FireTowerM6 invalid planting recipe"));
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+            for (int32 I=0;I<S.Hedgerow.Num();++I) Plan.Species.Add(I);
+        }
+        auto Place=[&](const FTransform& Plant,int32 Key)
+        {
+            const int32 Slot=Vacated.IsEmpty() ? S.Hedgerow.Add(Plant) : Vacated.Pop(EAllowShrinking::No);
+            S.Hedgerow[Slot]=Plant;
+            if (bEdit)
+            {
+                if (Slot==Plan.Species.Num()) Plan.Species.Add(Key);
+                else Plan.Species[Slot]=Key;
+            }
+            ++Added;
+            return Slot;
+        };
+        if (bEdit)
+        {
+            // D drew size and angle only after surface acceptance. Replaying
+            // the approved draws by physical section isolates a local edit
+            // from both the rest of this side and the entire opposite side.
+            for (const auto& R : Recipes)
+            {
+                double X,Y;
+                if (R.Slot<0. || !FireTowerFlora::Anchor(Spur,R,X,Y) ||
+                    !Data.Query(X,Y,H) || H.Kind!=0 || H.Role!=FireTowerData::Bank || H.NZ<.84) continue;
+                const bool Shrub=R.Size>=1.;
                 const FVector Root(X,Y,H.Z-(Shrub ? .14 : .045));
                 if (Shrub && Open(Root,2.)) continue;
-                const double Angle=Seed.FRandRange(0.f,6.283f);
                 const auto Rotation=FRotationMatrix::MakeFromZX(Shrub ? FVector::UpVector : FVector(H.NX,H.NY,H.NZ),
-                    FVector(std::cos(Angle),std::sin(Angle),0.)).Rotator();
-                const double Size=Shrub ? Seed.FRandRange(1.36f,2.78f) : Seed.FRandRange(.38f,.91f);
-                const FTransform Plant(Rotation,Root,FVector(Size));
-                if (Vacated.IsEmpty()) S.Hedgerow.Add(Plant);
-                else S.Hedgerow[Vacated.Pop(EAllowShrinking::No)]=Plant;
-                ++Added;
+                    FVector(std::cos(R.Angle),std::sin(R.Angle),0.)).Rotator();
+                Place(FTransform(Rotation,Root,FVector(R.Size)),int32(R.Slot));
             }
         }
-        for (int32 I=Vacated.Num()-1;I>=0;--I) S.Hedgerow.RemoveAt(Vacated[I]);
+        else
+        {
+            FRandomStream Seed(21871);
+            for (int32 Side:{-1,1})
+            for (double D=8.;D<End.S;D+=.73)
+            {
+                const auto P=Spur.At(D);
+                const double Patch=.22*std::cos(.113*D+Side)+.12*std::cos(.51*D);
+                for (int32 Band=0;Band<4;++Band)
+                {
+                    const bool Shrub=Band==3;
+                    if (Seed.FRand()>(Shrub ? .29 : .66)+Patch) continue;
+                    const double Lateral=Side*(5.21+1.41*Band+Seed.FRandRange(0.f,1.39f));
+                    const double X=P.X-P.TY*Lateral,Y=P.Y+P.TX*Lateral;
+                    if (!Data.Query(X,Y,H) || H.Kind!=0 || H.Role!=FireTowerData::Bank || H.NZ<.84) continue;
+                    const FVector Root(X,Y,H.Z-(Shrub ? .14 : .045));
+                    if (Shrub && Open(Root,2.)) continue;
+                    const double Angle=Seed.FRandRange(0.f,6.283f);
+                    const auto Rotation=FRotationMatrix::MakeFromZX(Shrub ? FVector::UpVector : FVector(H.NX,H.NY,H.NZ),
+                        FVector(std::cos(Angle),std::sin(Angle),0.)).Rotator();
+                    const double Size=Shrub ? Seed.FRandRange(1.36f,2.78f) : Seed.FRandRange(.38f,.91f);
+                    const FTransform Plant(Rotation,Root,FVector(Size));
+                    const int32 Slot=Place(Plant,INDEX_NONE);
+                    if (bRecord) Recipes.Add(FireTowerFlora::FRecipe{double(Slot),P.X,P.Y,P.TX,P.TY,D,Lateral,Angle,Size});
+                }
+            }
+            if (bRecord)
+            {
+                for (const auto& P : Spur.Samples)
+                    Recipes.Add(FireTowerFlora::FRecipe{-1.,P.X,P.Y,0.,0.,0.,0.,0.,0.});
+                const int32 Length=Recipes.Num()*int32(sizeof(FireTowerFlora::FRecipe));
+                const auto* Bytes=reinterpret_cast<const uint8*>(Recipes.GetData());
+                const FString Path=FPaths::ProjectSavedDir()/TEXT("TowerM6Seed.bin");
+                if (!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Bytes,Length),*Path))
+                    UE_LOG(LogTemp,Error,TEXT("FireTowerM6 cannot record D planting recipe"));
+            }
+        }
+        for (int32 I=Vacated.Num()-1;I>=0;--I)
+        {
+            S.Hedgerow.RemoveAt(Vacated[I]);
+            if (bEdit) Plan.Species.RemoveAt(Vacated[I]);
+        }
         UE_LOG(LogTemp,Display,TEXT("FireTowerM5 forest trimmed=%d trees=%d newVerge=%d viewOpening=%d"),
             Removed,RemovedTrees,Added,int32(Clearing!=nullptr));
     }

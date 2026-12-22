@@ -8,6 +8,7 @@ struct FStudyRoute
     FRiderCommands Input;
     int32 Index=0,Ticks=0,Physics=0,SplitIn=0,SplitOut=0,Outward=0,Inbound=0,Notch=0,Stopped=0;
     double Error=0.,Peak=0.,Cut=0.,Cap=0.;
+    double CrossOut=0.,CrossBack=0.,PitchStep=0.,LastPitch=0.;
     bool bBendOut=false,bBendBack=false;
     FVector Previous,Heading;
 
@@ -54,9 +55,11 @@ struct FStudyRoute
         if (Case==1) Leg(false,J+33.,J-33.);
         if (Case==2) Turn(true,-1);
         if (Case==3) Turn(false,-1);
-        if (Case!=4) return;
-        Turn(true,1);
-        Leg(true,37.,L);
+        if (Case!=4 && Case!=5) return;
+        // The extra E trial rolls through the edit faster, reverses on the pad,
+        // and crosses back without an intervening park or state reset.
+        if (Case==4) Turn(true,1);
+        Leg(true,Case==4 ? 37.:Cut-54.,L);
         const auto F=StudyAxis(FireTower::Spur(),L,1);
         const FVector Right(-F.Y,F.X,0.);
         for (int32 I=1;I<60;++I)
@@ -64,7 +67,8 @@ struct FStudyRoute
             const double A=UE_DOUBLE_PI*I/60.;
             Path.Add(StudyPoint(FireTower::Spur(),L)+4.2*(Right*FMath::Cos(A)+F*FMath::Sin(A)));
         }
-        Leg(true,L,37.);
+        Leg(true,L,Case==4 ? 37.:Cut-54.);
+        if (Case==5) return;
         Turn(false,1);
         Leg(false,J+33.,2670.);
     }
@@ -119,8 +123,10 @@ void StudySample(const UAssistedRide& R)
     {
         if (FMath::Abs(Road.D-D.Cut)<4. && Left!=Right)
         {
-            if (Road.Direction>0) ++D.Outward;
-            else ++D.Inbound;
+            const double Speed=R.GetSignedSpeedKmh()/3.6;
+            if (Road.Direction>0) { ++D.Outward; D.CrossOut=FMath::Max(D.CrossOut,Speed); }
+            else { ++D.Inbound; D.CrossBack=FMath::Max(D.CrossBack,Speed); }
+            D.PitchStep=FMath::Max(D.PitchStep,FMath::Abs(R.GetOwner()->GetActorRotation().Pitch-D.LastPitch));
         }
         if (FMath::Abs(Road.D-246.)<.5)
         {
@@ -136,6 +142,7 @@ void StudySample(const UAssistedRide& R)
         if (FMath::Abs(Road.D-1951.)<.3) D.Notch|=1;
         if (FMath::Abs(Road.D-2639.)<.3) D.Notch|=2;
     }
+    D.LastPitch=R.GetOwner()->GetActorRotation().Pitch;
     const bool NearJoin=OnWO ? Road.D<12.:FMath::Abs(Road.D-FireTower::JunctionStation())<13.;
     if (D.Physics%12==0 || NearJoin || Left!=Right)
         RideCsv.Appendf(TEXT("%d,%d,%s,%d,%.5f,%.4f,%.6f,%.4f,%d,%d,%d,%d,%d,%.5f,%d,%u,%.3f,%.4f,%d,%d,%d,%d,%d,%.5f,%d,%u,%.3f,%.4f\n"),
@@ -189,10 +196,13 @@ void StudyCourse(AMotorcyclePawn& Bike,float Dt)
         const double Curve=2.*Look.Dot(Bike.GetActorRightVector())/FMath::Max(2.,Look.SizeSquared2D());
         C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(Curve*WheelDynamics::WheelbaseM)));
         const bool Brake=D.Index>=Path.Num()-28;
-        const double Target=Slow ? 2.65:OnWO ? 3.45:4.6;
+        const double Fast=Run==5 ? 2.35*(1.-FMath::SmoothStep(14.,39.,FMath::Abs(Road.D-D.Cut))) : 0.;
+        const double Target=Slow ? 2.65:OnWO ? 3.45+Fast:4.6;
         const double Slip=FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.20,.56);
         C.Clutch=Brake ? 1.f : float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),Slip));
-        C.Throttle=Brake || T<.4 ? 0.f : float(FMath::Clamp(.12+(Target-V)*.15,0.,.22));
+        // The uphill approach needs more authority than the crawl controller.
+        // Blend only the extra test run's input limit, never the bike's tune.
+        C.Throttle=Brake || T<.4 ? 0.f : float(FMath::Clamp(.12+(Target-V)*.15,0.,.22+.075*Fast));
         C.RearBrake=Brake ? .25f : T<1.2 ? .2f : float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=Brake ? .32f : 0.f;
         Distance+=R.Advance(1.f/60,C,&D.Events);
@@ -207,16 +217,24 @@ void StudyCourse(AMotorcyclePawn& Bike,float Dt)
     Bike.UpdateEnvironment();
     if (!Failures && D.Stopped<12) return;
     const bool Full=Run==4;
-    const bool Split=Run<2 ? !D.SplitIn && !D.SplitOut : Run==2 ? D.SplitIn>0 : Run==3 ? D.SplitOut>0 : D.SplitIn>0 && D.SplitOut>0;
-    const bool EndOK=R.CountyPose.Edge==(Run==2 ? FireTower::SpurEdge():FireTower::Edge()) &&
-        R.CountyPose.Direction==((Run==1 || Run==3) ? -1:1);
+    const bool FastRun=Run==5;
+    const bool Split=(Run<2 || FastRun) ? !D.SplitIn && !D.SplitOut : Run==2 ? D.SplitIn>0 : Run==3 ? D.SplitOut>0 : D.SplitIn>0 && D.SplitOut>0;
+    const bool EndOK=R.CountyPose.Edge==((Run==2 || FastRun) ? FireTower::SpurEdge():FireTower::Edge()) &&
+        R.CountyPose.Direction==((Run==1 || Run==3 || FastRun) ? -1:1);
+    if (Full || FastRun)
+    {
+        UE_LOG(LogTemp,Display,TEXT("M6Seam case=%d outMps=%.4f backMps=%.4f peakPitchStepDeg=%.6f"),
+            Run,D.CrossOut,D.CrossBack,D.PitchStep);
+        if (FastRun) Check(D.CrossOut>4.5 && D.CrossBack>4.5 && D.Cap>2. && D.PitchStep<.20,
+            TEXT("M6 faster two-way traversal and reversal"),D.CrossOut,D.CrossBack);
+    }
     Check(D.Stopped>=12 && D.Physics==2*D.Ticks && D.Peak>2. && Split && EndOK &&
         (!Full || (D.Outward && D.Inbound && D.bBendOut && D.bBendBack && D.Cap>2. && D.Notch==3)),
         TEXT("M5 movement and final stop"),R.CountyPose.D,D.Error);
     UE_LOG(LogTemp,Display,TEXT("M5Course case=%d steps=%d stop=%d errorM=%.3f peak=%.3f splitIn=%d splitOut=%d bend=%d/%d seam=%d/%d capM=%.3f notchMask=%d edge=%d dir=%d endS=%.2f failures=%d"),
         Run,D.Physics,D.Stopped,D.Error,D.Peak,D.SplitIn,D.SplitOut,int32(D.bBendOut),int32(D.bBendBack),D.Outward,D.Inbound,
         D.Cap,D.Notch,R.CountyPose.Edge,R.CountyPose.Direction,R.CountyPose.D,Failures);
-    if (!Failures) Completed+=Full ? 2:1;
+    if (!Failures && !FastRun) Completed+=Full ? 2:1;
     ++Run;
     Course=FStudyRoute{};
 }
@@ -279,14 +297,15 @@ void StudyRide(AMotorcyclePawn& Bike,float Dt)
             Failures=0;
             Course=FStudyRoute{};
         }
-        if (Run<5) return;
+        if (Run<(FireTower::M6() ? 6:5)) return;
         Check(FFileHelper::SaveStringToFile(RideCsv,*(FPaths::ProjectSavedDir()/TEXT("TowerM5Drive.csv")),
             FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("M5 write drive"));
         Bike.SetActorTickEnabled(true);
         Phase=2;
     }
-    const double Expected=Recoveries==0 ? 246.:Recoveries==1 ? SpurCut():SpurEnd()-24.;
-    const int32 Sign=Recoveries==2 ? -1:1;
+    const double Expected=Recoveries==0 ? 246.:Recoveries==1 ? SpurCut():Recoveries==2 ?
+        SpurEnd()-24.:SpurCut()+(Recoveries==3 ? -6.:6.);
+    const int32 Sign=(Recoveries==2 || Recoveries==4) ? -1:1;
     if (Phase==2)
     {
         FTransform Pose;
@@ -328,7 +347,7 @@ void StudyRide(AMotorcyclePawn& Bike,float Dt)
         TEXT("M5 crash recovery"),R.CountyPose.D,Expected);
     UE_LOG(LogTemp,Display,TEXT("M5Recovery case=%d station=%.4f dir=%d edge=%d failures=%d"),
         Recoveries,R.CountyPose.D,R.CountyPose.Direction,R.CountyPose.Edge,Failures);
-    if (++Recoveries<3) { Phase=2; return; }
+    if (++Recoveries<(FireTower::M6() ? 5:3)) { Phase=2; return; }
     Failures+=StudyIssues;
     Check(Completed==6,TEXT("M5 six movements"));
     UE_LOG(LogTemp,Display,TEXT("M5Drive movements=%d recoveries=%d failures=%d"),Completed,Recoveries,Failures);

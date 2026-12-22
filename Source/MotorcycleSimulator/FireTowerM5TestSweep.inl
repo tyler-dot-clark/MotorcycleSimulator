@@ -4,7 +4,16 @@ void StudySurvey(AMotorcyclePawn& Bike)
     const auto& QT=FireTower::Data();
     const auto& WO=FireTower::Spur();
     const double J=FireTower::JunctionStation(), Cut=SpurCut(), L=SpurEnd();
-    Check(FMath::Abs(J-1317.851)<.001 && FMath::Abs(Cut-513.229)<.001 &&
+    if (FireTower::M6())
+    {
+        const auto Expected=FireTower::ExpectedCrossing();
+        const auto P=StudyPoint(WO,Cut);
+        Check(FMath::Abs(J-1317.851)<.001 && FMath::Abs(Cut-Expected.Z)<.001 &&
+            FVector::Dist2D(P,Expected)<.001 && FMath::Abs(L-FireTower::ExpectedLength())<.001,
+            TEXT("M6 sketch stationing"),L,Cut);
+        UE_LOG(LogTemp,Display,TEXT("M6Loaded length=%.6f crossing=%.6f localX=%.6f localY=%.6f"),L,Cut,P.X,P.Y);
+    }
+    else Check(FMath::Abs(J-1317.851)<.001 && FMath::Abs(Cut-513.229)<.001 &&
           FMath::Abs(L-619.936)<.001,TEXT("M5 reference stationing"),J,Cut);
     int32 N=0,Rejected=0,Splits=0;
     double Error=0.,Jump=0.,EdgeGrade=0.;

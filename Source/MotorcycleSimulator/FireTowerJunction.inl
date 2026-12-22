@@ -16,7 +16,7 @@ namespace FireTower
     bool M5()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        static const bool bOn=Enabled() && FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM5="));
+        static const bool bOn=M6() || (Enabled() && FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM5=")));
         return bOn;
 #else
         return false;
@@ -48,7 +48,11 @@ namespace FireTower
         using Reader=FireTowerData::Resident::Reader;
         TArray<uint8> Bytes;
         const FString IndexPath=Dir/TEXT("M5.index");
-        if (IFileManager::Get().FileSize(*IndexPath)!=192 || !FFileHelper::LoadFileToArray(Joint.Index,*IndexPath) ||
+        if (M6())
+        {
+            if (!LoadGeneration(Dir,Joint.Index)) return false;
+        }
+        else if (IFileManager::Get().FileSize(*IndexPath)!=192 || !FFileHelper::LoadFileToArray(Joint.Index,*IndexPath) ||
             Joint.Index.Num()!=192 || !FSHA1::HashBuffer(Joint.Index.GetData(),192).ToString().Equals(
                 TEXT("EB87BEB9FB1D7DBA626C888D55156A656C710804"),ESearchCase::IgnoreCase)) return false;
         if (!ReadJoined(Dir,5,Bytes)) return false;
@@ -72,6 +76,15 @@ namespace FireTower
             if (!(P.S>Prior) || FVector(P.X,P.Y,P.Z).ContainsNaN() ||
                 !(FMath::Abs(P.TX*P.TX+P.TY*P.TY-1.)<1.e-5)) return false;
             Prior=P.S;
+        }
+        if (M6())
+        {
+            const FVector Expected=ExpectedCrossing();
+            const auto K=Spur().At(Expected.Z);
+            if (FMath::Abs(ExpectedLength()-Route.back().S)>.0001 ||
+                FMath::Abs(K.X-Expected.X)>.001 || FMath::Abs(K.Y-Expected.Y)>.001 ||
+                FMath::Abs(Joint.Tie-1317.851234)>.001 || Joint.Radius!=7. || Joint.Width!=5.2 ||
+                Joint.Apron!=6. || Joint.Envelope!=16.) return false;
         }
         if (!ReadJoined(Dir,6,Bytes)) return false;
         R={Bytes.GetData(),SIZE_T(Bytes.Num())};

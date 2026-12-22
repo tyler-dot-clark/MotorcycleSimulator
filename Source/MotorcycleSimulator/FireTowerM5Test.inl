@@ -39,6 +39,7 @@ bool StudyPose(FVector P,FVector F,FTransform& Pose) const
 #include "FireTowerM5TestSweep.inl"
 #include "FireTowerM5TestDrive.inl"
 #include "FireTowerM5TestViews.inl"
+#include "FireTowerM6TestViews.inl"
 
 bool M5TestTick(AMotorcyclePawn& Bike,float Dt)
 {
@@ -47,7 +48,8 @@ bool M5TestTick(AMotorcyclePawn& Bike,float Dt)
     const bool Timing=FParse::Param(Args,TEXT("FireTowerM5Pace"));
     const bool Views=FParse::Param(Args,TEXT("FireTowerM5Views"));
     const bool Riding=FParse::Param(Args,TEXT("FireTowerM5Drive"));
-    if (!Cycle && !Timing && !Views && !Riding) return false;
+    const bool Compare=FParse::Param(Args,TEXT("FireTowerM6Views"));
+    if (!Cycle && !Timing && !Views && !Riding && !Compare) return false;
     if (Frame<60) return true;
     if (!FireTower::Streaming() || (!Timing && !FireTower::M5()) || Frame>30000)
     {
@@ -64,6 +66,7 @@ bool M5TestTick(AMotorcyclePawn& Bike,float Dt)
             Finish();
         }
     }
+    else if (Compare) ComparisonViews(Bike);
     else if (Timing) StudyPace(Bike,Dt);
     else if (Views) StudyViews(Bike);
     else StudyRide(Bike,Dt);
