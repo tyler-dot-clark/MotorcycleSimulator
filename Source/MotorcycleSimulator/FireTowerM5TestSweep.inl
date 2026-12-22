@@ -108,16 +108,54 @@ void StudySurvey(AMotorcyclePawn& Bike)
             Check(QT.Query(Q.X,Q.Y,H) && H.Kind==2 && H.Road==2,TEXT("M5 lane coverage"),S,D);
         }
     }
+    // D is a fixed reference. E's inner edge can move with the edited bends.
+    // Sweep the entire constructed lane beyond the apron, using horizontal run
+    // on each offset track. A gentle edge is valid. Keep the 12% upper gate.
+    const bool bEdited=FireTower::M6();
+    const double Begin=bEdited ? 6.1 : 220.;
+    const double EdgeEnd=bEdited ? L-.1 : 250.;
     for (double D:{-2.55,2.55})
-    for (double S=220.;S<=250.;S+=.1)
+    for (double S=Begin;S<=EdgeEnd;S+=.1)
     {
         const FVector A=StudyPoint(WO,S,D), B=StudyPoint(WO,S+.1,D);
         FStudyHit X,Y;
-        Check(QT.Query(A.X,A.Y,X) && QT.Query(B.X,B.Y,Y),TEXT("M5 inner edge"),S,D);
+        if (!QT.Query(A.X,A.Y,X) || !QT.Query(B.X,B.Y,Y))
+        {
+            Check(false,TEXT("M5 inner edge"),S,D);
+            continue;
+        }
         EdgeGrade=FMath::Max(EdgeGrade,100.*FMath::Abs(Y.Z-X.Z)/FVector::Dist2D(A,B));
     }
     const double Grade=(WO.At(250.).Z-WO.At(220.).Z)/.3;
-    Check(FMath::Abs(Grade+9.)<.01 && EdgeGrade>9. && EdgeGrade<12.,TEXT("M5 steep bend"),Grade,EdgeGrade);
+    if (bEdited)
+    {
+        Check(EdgeGrade<12.,TEXT("M6 lane edge limit"),Grade,EdgeGrade);
+        // The regular design grid carries rate constraints. This mesh also
+        // includes additional knots at unequal spacing, so check each actual
+        // segment against the published axis and gravel_local rise/run limits.
+        const auto& Axis=WO.Samples;
+        double DeltaMm=0.;
+        for (size_t I=1;I<Axis.size();++I)
+        {
+            const auto& A=Axis[I-1];
+            const auto& B=Axis[I];
+            if (A.S<6.) continue;
+            const double Limit=B.S>L-9.+1.e-7 ? 2. : 9.;
+            Check(B.S>A.S && 100.*FMath::Abs(B.Z-A.Z)<=(Limit+.0001)*(B.S-A.S),
+                TEXT("M6 installed grade"),B.S,Limit);
+            FStudyHit H;
+            if (!QT.Query(B.X,B.Y,H) || H.Road!=2 || H.Kind!=2)
+            {
+                Check(false,TEXT("M6 missing profile"),B.S);
+                continue;
+            }
+            DeltaMm=FMath::Max(DeltaMm,1000.*FMath::Abs(H.Z-B.Z));
+        }
+        Check(DeltaMm<1.,TEXT("M6 installed profile mismatch mm"),DeltaMm);
+        UE_LOG(LogTemp,Display,TEXT("M6Profile knots=%d centerMaxMm=%.6f edgeMaxPct=%.6f"),
+            int32(Axis.size()),DeltaMm,EdgeGrade);
+    }
+    else Check(FMath::Abs(Grade+9.)<.01 && EdgeGrade>9. && EdgeGrade<12.,TEXT("M5 steep bend"),Grade,EdgeGrade);
     const auto Hub=StudyPoint(WO,L);
     const auto Tangent=StudyAxis(WO,L,1);
     for (int32 I=0;I<64;++I)

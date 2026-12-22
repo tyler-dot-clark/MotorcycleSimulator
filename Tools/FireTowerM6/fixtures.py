@@ -23,7 +23,12 @@ def generate(dest, shift):
         geom=feature.GetGeometryRef()
         v=np.array(geom.GetPoints())
         require(v.shape==(196,2),'Expected original sketch')
-        if shift==.2:
+        if shift=='third':
+            stations=np.r_[0.,np.hypot(*np.diff(v,axis=0).T).cumsum()]
+            for j,s in enumerate(stations):
+                if 100.<s<220.:
+                    v[j,1]+=6.*math.cos(math.pi*(s-160.)/120.)**2
+        elif shift==.2:
             v[161,0]-=.2
         else:
             stations=np.r_[0.,np.hypot(*np.diff(v,axis=0).T).cumsum()]
@@ -39,10 +44,10 @@ def generate(dest, shift):
         dataset.ExecuteSQL('RECOMPUTE EXTENT ON spur')
         feature=geom=layer=dataset=None
     result=inspect(dest)
-    expected={0:(619.93589,513.22908,3206.57591),.2:(619.92929,513.23731,3206.40472),8:(612.92363,508.79382,3198.59274)}
+    expected={'third':(626.32855,519.62174,3206.57591),0:(619.93589,513.22908,3206.57591),.2:(619.92929,513.23731,3206.40472),8:(612.92363,508.79382,3198.59274)}
     if shift in expected:
         require(np.allclose([result[k] for k in ('length_m','crossing_m','east_m')],expected[shift],rtol=0,atol=.00001),'Fixture landmark error')
-    require(result['changed_points']==(0 if not shift else 1 if shift==.2 else 41),'Unexpected edit count')
+    require(result['changed_points']==(0 if not shift else 1 if shift==.2 else 39 if shift=='third' else 41),'Unexpected edit count')
     print(dest.name,result)
 
 

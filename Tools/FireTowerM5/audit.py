@@ -132,7 +132,7 @@ def seam_report(data,cut,route,ref,crossing):
                 max_normal_difference=angle_err)
 
 
-def road_report(sw,nw,route,qt,r,r_master):
+def road_report(sw,nw,route,qt,r,r_master,*,expected_bend_pct=-9.):
     a=Probe(*sw[:2])
     c=Probe(*nw[:2])
     p=r['parent_s_m']
@@ -170,7 +170,7 @@ def road_report(sw,nw,route,qt,r,r_master):
     bend=np.linspace(220,250,601)
     z,_,_=a.sample(at(route,bend))
     grade=(z[-1,2]-z[0,2])/.30
-    assert abs(grade+9)<.001
+    assert abs(grade-expected_bend_pct)<.001, (grade, expected_bend_pct)
     edge=[]
     for d in (-2.595,2.595):
         side,_,_=a.sample(at(route,bend,d))
@@ -187,7 +187,7 @@ def road_report(sw,nw,route,qt,r,r_master):
                 pad_ring_samples=len(theta),pad_ring_diameter_m=13.98,pad_height_range_m=float(np.ptp(pad[:,2])))
 
 
-def design_report(data,t,a,study):
+def design_report(data,t,a,study,*,expected_peak_pct=-9.):
     # Compare all split WO vertices back to their M4 source planes. Only
     # the outside banks and the explicit apron can move at a mating edge.
     errors=[]
@@ -209,7 +209,7 @@ def design_report(data,t,a,study):
     locked=np.isin(roles,[1,2,4,5])
     assert delta[locked].max()<1.e-6
     report=b.read(study/'report.json')
-    assert abs(report['grades']['proposed']['30m']['grade_pct']+9)<1.e-4
+    assert abs(report['grades']['proposed']['30m']['grade_pct']-expected_peak_pct)<1.e-4
     return dict(checked_faces=len(delta),peak_running_error_m=float(delta[locked].max()),
                 apron_max_adjustment_m=float(delta[roles==3].max()),
                 apron_gravel_max_adjustment_m=float(delta[(roles==3)&(kind==2)].max()),

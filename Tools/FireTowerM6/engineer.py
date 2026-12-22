@@ -156,7 +156,81 @@ def emit(study,output,previous,cut):
     return dict(reused=reused,built=[name for name in stage.NAMES if name not in reused],dependencies=stats)
 
 
-def survey_check(output,study,cut,survey):
+def profile_limits(s,z,locked,vertices,preset):
+    """Audit the uniform design intervals, including the first free change
+    from the QT tangent. Added section knots are not solver intervals."""
+    limits=preset['grade']
+    ds=np.diff(s)
+    require(np.all(ds>0) and np.isfinite(z).all(),'Invalid station or height')
+    grade=100*np.diff(z)/ds
+    change=np.diff(grade)/((ds[:-1]+ds[1:])*.5)
+    free=s[1:]>locked+1.e-7
+    terminal=s[1:]>s[-1]-limits['terminal_length_m']
+    require(free.any() and free[1:].any() and terminal.any(),'No free approach')
+    def peak(values,mask,station,limit,what):
+        ids=np.flatnonzero(mask)
+        i=ids[np.argmax(abs(values[ids]))]
+        value=float(abs(values[i]))
+        require(value<=limit+1.e-6,
+                f'{what} {value:.6f} exceeds {limit} at {station[i]:.3f} m')
+        return value
+    out=dict(grade_pct=peak(grade,free,s[1:],limits['max_grade_pct'],'Grade %'),
+             change_pct_per_m=peak(change,free[1:],s[1:-1],limits['max_change_pct_per_m'],'Grade change %/m'),
+             terminal_pct=peak(grade,terminal,s[1:],limits['terminal_grade_pct'],'Terminal grade %'))
+    # Evaluate saved bends before resampling. Unit direction difference gives
+    # 2 sin(turn/2) without the original survey's angle calculation.
+    vectors=np.diff(vertices,axis=0)
+    lengths=np.linalg.norm(vectors,axis=1)
+    require(np.all(lengths>.01),'Invalid horizontal spacing')
+    turns=np.linalg.norm(np.diff(vectors/lengths[:,None],axis=0),axis=1)
+    bends=np.flatnonzero(turns>1.e-9)
+    if len(bends):
+        radii=(lengths[bends]+lengths[bends+1])/(2*turns[bends])
+        j=radii.argmin()
+        out['radius_m']=float(radii[j])
+        out['bend_m']=float(lengths.cumsum()[bends[j]])
+        require(radii[j]>=preset['min_radius_m'],
+                f"Radius {radii[j]:.3f} below {preset['min_radius_m']} at {out['bend_m']:.3f} m")
+    return out
+
+
+def edited_profile(study,source,route,data,cut,report):
+    p=join.read(PRESET)
+    s,e,n,z=np.loadtxt(study/'sections.csv',delimiter=',',skiprows=1,usecols=(0,1,2,4)).T
+    line,locked,_,_=read_line(source)
+    # Re-establish the fixed paved prefix without trusting a reported cutoff.
+    parent=civil.Parent(MASTER,locked.coords)
+    base,kinds=parent.sample(np.column_stack([e,n])[s<=p['apron_m']+2])
+    k=int(np.flatnonzero(kinds!=1)[0])
+    require(k>=2 and abs(s[k-1]-report['locked_through_m'])<1.e-7 and
+            np.max(abs(base[:k]-z[:k]))<1.e-7,'Changed paved prefix')
+    out=profile_limits(s,z,s[k-1],np.asarray(line.coords),p)
+    error=np.max(abs(route[:,3]+join.ORIGIN[2]-np.interp(route[:,0],s,z)))
+    require(error<1.e-6,'Installed WO axis disagrees with edited design')
+    out['axis_error_m']=float(error)
+    # Test the actual lane edges across both tiles, including moved bends.
+    # Preserve the M5 upper edge check without imposing a minimum steepness.
+    stations=np.arange(p['apron_m']+.1,s[-1],.1)
+    probes={i:checks.Probe(*data[i][:2]) for i in ('SW','NW')}
+    edges=[]
+    for offset in (-p['lane_width_m']/2+.05,p['lane_width_m']/2-.05):
+        xy=checks.at(route,stations,offset)
+        h=np.empty_like(stations)
+        for name,probe in probes.items():
+            mask=(xy[:,1]>=cut[1])==(name=='SW')
+            pts,tag,_=probe.sample(xy[mask])
+            require(np.all((tag[:,0]==2)&(tag[:,3]==2)),'Lost WO edge support')
+            h[mask]=pts[:,2]
+        slopes=100*abs(np.diff(h))/np.linalg.norm(np.diff(xy,axis=0),axis=1)
+        j=int(slopes.argmax())
+        require(slopes[j]<12.,f'Lane edge {slopes[j]:.4f}% at {stations[j]:.2f} m')
+        edges.append(dict(offset_m=offset,peak_pct=float(slopes[j]),station_m=float(stations[j])))
+    out['edges']=edges
+    out['bend_pct']=float(np.diff(np.interp([220.,250.],s,z))[0]/.30)
+    return out
+
+
+def survey_check(output,study,cut,survey,source,peak_pct):
     """Reopen payloads independently, preserve the D contact/grade/tie checks."""
     require(__debug__,'Run without -O to keep geometry assertions enabled')
     require(digest(output/'QT.route')==digest(MASTER/'QT.route'),'QT survey changed')
@@ -167,8 +241,8 @@ def survey_check(output,study,cut,survey):
     require(magic==b'WOROUT05' and abs(departure-1317.851)<.001 and pad==7 and radius==16
             and width==5.2 and apron==6,'WO route parameters changed')
     axis=np.frombuffer(raw,'<f8',offset=52).reshape(n,6)
-    source,t,a,_=join.branch(study,report)
-    require(np.array_equal(axis,source),'Staged route differs from proposal')
+    design_axis,t,a,_=join.branch(study,report)
+    require(np.array_equal(axis,design_axis),'Staged route differs from proposal')
     cross=np.flatnonzero((axis[:-1,2]>=cut[1])&(axis[1:,2]<cut[1]))
     require(len(cross)==1,'Unknown number of tile crossings')
     i=int(cross[0])
@@ -198,10 +272,11 @@ def survey_check(output,study,cut,survey):
             previous_permission=bool(tag[-1,5]),
             transitions=[dict(east_m=round(float(xs[j]),3),material=int(fields[j,0]),
                               role=int(fields[j,2]),permission=bool(fields[j,3])) for j in transitions])
-    return dict(topology=checks.topology(np.concatenate([v[0] for v in data.values()])),
-                design=checks.design_report(data,t,a,study),
+    profile=edited_profile(study,source,axis,data,cut,report)
+    return dict(profile=profile,topology=checks.topology(np.concatenate([v[0] for v in data.values()])),
+                design=checks.design_report(data,t,a,study,expected_peak_pct=peak_pct),
                 seam=checks.seam_report(data,cut,axis,checks.Probe(t,a),station),
-                roads=checks.road_report(data['SW'],data['NW'],axis,qt,report,MASTER),
+                roads=checks.road_report(data['SW'],data['NW'],axis,qt,report,MASTER,expected_bend_pct=profile['bend_pct']),
                 witnesses=witnesses)
 
 
@@ -234,7 +309,7 @@ def build(gpkg,output,previous=None):
         require(len(r['review'])==3,'Additional M4 design checks failed: '+' '.join(r['review'][3:]))
         result=emit(study,output,previous,cut)
         try:
-            verified=survey_check(output,study,cut,survey)
+            verified=survey_check(output,study,cut,survey,source,reviewed['grades_pct']['proposed']['30m'])
         except AssertionError as err:
             raise ValueError(f'M5 surface verification failed at {err.__traceback__.tb_next.tb_lineno}: {err}') from err
         if not survey['changed_points'] and survey['changed_points'] is not None:
@@ -243,4 +318,3 @@ def build(gpkg,output,previous=None):
         require(digest(source)==digest(gpkg),'Source changed during generation')
         return dict(**survey,**result,audit=verified,proposal=reviewed,
                     roadside=r.get('roadside',{}),tightest=r['tightest'])
-
