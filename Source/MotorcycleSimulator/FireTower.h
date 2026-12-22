@@ -10,6 +10,13 @@ namespace FireTower
 	bool Blended();
 	bool Ready();
 	const FireTowerData::Mesh& Data();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	bool Streaming();
+	FireTowerData::Mesh& StreamRoot();
+	bool ReadCell(const FString& Directory,int32 Id,FireTowerData::Mesh& Cell);
+	const FString& CellDirectory();
+	int32 CycleTest();
+#endif
 	// Planting eligibility only. Placement, render and contact use Data().
 	double PlantingUp(const FireTowerData::Hit& Hit);
 	int32 Edge();

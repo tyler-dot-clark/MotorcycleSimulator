@@ -6,6 +6,7 @@
 
 class UInstancedStaticMeshComponent;
 enum class ECountyLayer : uint8;
+namespace FireTowerBridge { struct FStreamPlants; }
 
 // Metadata follows the actual Chaos instance, independently of render batch
 // color. No extra physics shapes or changes to collision channel responses.
@@ -24,6 +25,9 @@ public:
 	TArray<FVector> Trunks;
 #endif
 private:
+	// Editor streaming transfers M2's ordered core IDs to smaller components
+	// and withdraws their brush bins when those components retire.
+	friend struct FireTowerBridge::FStreamPlants;
 	uint32 Next=0;
 	TMap<TWeakObjectPtr<UPrimitiveComponent>,TArray<FCore>> Solids;
 	TMap<FName,FBox> Canopies;

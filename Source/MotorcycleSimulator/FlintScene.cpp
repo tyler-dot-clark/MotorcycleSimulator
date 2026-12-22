@@ -255,6 +255,9 @@ struct FFlintImpl
 };
 
 #include "FireTowerResidentScene.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "FireTowerStream.inl"
+#endif
 
 // One transient mesh per botanical variant. Each occurrence then costs a transform.
 void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
@@ -646,6 +649,9 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 				// Cook the single ribbon in local coordinates. Each triangle belongs
 				// to exactly one strip. Adjacent strips share a row, never a face.
 				const auto& Tile=FireTower::Data();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				if (FireTower::Streaming()) return static_cast<UProceduralMeshComponent*>(nullptr);
+#endif
 				if (!Tile.Tiles.empty()) return FireTowerBridge::CookCells(Impl,Tile);
 				const int32 Rows=int32(Tile.Samples.size());
 				constexpr int32 Stride=96;
@@ -782,7 +788,10 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		}
 		if (FireTower::Enabled())
 		{
-			FireTowerBridge::BuildScene(S,FireTower::Data());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (!FireTower::Streaming())
+#endif
+				FireTowerBridge::BuildScene(S,FireTower::Data());
 			S.bCastLandscapeShadows=true;
 			const auto Structures=FireTowerBridge::BuildRoadside(S,FireTower::Data());
 			UE_LOG(LogTemp,Display,TEXT("Fire Tower rails=%d (%.2fm) walls=%d (%.2fm)"),
@@ -790,6 +799,30 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 			FireTowerBridge::BuildScenery(S,FireTower::Data());
 			County::BuildForest(S);
 			Impl.FinishCanopy();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (FireTower::Streaming())
+			{
+				FireTowerBridge::AuditOwners(S,Structures,true);
+				const int32 Models=Impl.Plants.Num();
+				if (!Impl.bArt) Impl.Layers[0]=Material;
+				if (!TowerStream::Start(Impl))
+				{
+					UE_LOG(LogTemp,Error,TEXT("FireTowerM3 failed initial activation"));
+					FPlatformMisc::RequestExit(false);
+					return;
+				}
+				Impl.Register(Material); // horizon and shared summit details
+				int32 Faces=Impl.Faces, Chunks=Impl.Tiles.Num();
+				for (const auto& C:TowerStream::Session->Cells)
+				{
+					Faces+=C.Land.Faces;
+					Chunks+=C.Land.Chunks;
+				}
+				UE_LOG(LogTemp,Display,TEXT("Fire Tower triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),
+					Faces,Chunks,Impl.Instances,Models,FPlatformTime::Seconds()-Start);
+				return;
+			}
+#endif
 			Impl.Register(Material);
 			FireTowerBridge::AuditOwners(S,Structures);
 			UE_LOG(LogTemp,Display,TEXT("Fire Tower triangles=%d chunks=%d instances=%d models=%d setup=%.3fs"),

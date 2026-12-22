@@ -269,7 +269,7 @@ namespace FireTowerBridge
     // A whole run belongs to its first anchor. Its individual collision cores
     // belong to the cell containing each centre. Neither is emitted per tile.
     template<class Scene>
-    inline void AuditOwners(const Scene& S, const RoadsideStats& Structures)
+    inline void AuditOwners(const Scene& S, const RoadsideStats& Structures,bool bPlanned=false)
     {
 #if WITH_DEV_AUTOMATION_TESTS
         if (!FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2Check"))) return;
@@ -319,7 +319,7 @@ namespace FireTowerBridge
         TSet<uint32> CoreIds;
         auto Inspect=[&](UInstancedStaticMeshComponent* Group, bool bPlant)
         {
-            if (!Group || !Group->IsRegistered()) { ++Counts[0].Missing; return; }
+            if (!Group || (!bPlanned && !Group->IsRegistered())) { ++Counts[0].Missing; return; }
             FHitResult Hit;
             Hit.Component=Group;
             for (int32 Index=0;Index<Group->GetInstanceCount();++Index)

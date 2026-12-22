@@ -479,6 +479,17 @@ struct FFireTowerVerification
 			return;
 		}
 		auto& R=Bike->TestRide();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Phase==6)
+		{
+			const int32 Result=FireTower::CycleTest();
+			if (!Result) return;
+			Check(Result==1 && R.Wheels().Front.bContact && R.Wheels().Rear.bContact,TEXT("stream cycle or home support"));
+			UE_LOG(LogTemp,Display,TEXT("TowerStream cycles=%d failures=%d"),Result==1 ? 11 : 0,Failures);
+			Finish();
+			return;
+		}
+#endif
 		if (Phase==0)
 		{
 			Survey(*Bike);
@@ -571,6 +582,13 @@ struct FFireTowerVerification
 		if (Phase==4)
 		{
 			Check(FVector::Dist(FireTower::Start().GetLocation(),Bike->GetActorLocation())<50.,TEXT("home"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (FireTower::Streaming() && Dir==1 && FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Cycle")))
+			{
+				Phase=6;
+				return;
+			}
+#endif
 			if (!FParse::Param(FCommandLine::Get(),TEXT("FireTowerViews"))) { Finish(); return; }
 			Phase=5; Frame=0;
 			return;

@@ -166,6 +166,13 @@ class Mesh
     }
 
 public:
+    // Owned allocations in a QTCELL02 leaf, including its spatial lookup.
+    std::size_t LeafBytes() const
+    {
+        auto bytes=[](const auto& v){ return v.capacity()*sizeof(v[0]); };
+        return bytes(Starts)+bytes(Ids)+bytes(Vertices)+bytes(Faces)+bytes(Deck)+
+               bytes(Stations)+bytes(Parents)+bytes(Bands)+bytes(SplitFrames);
+    }
     std::vector<double> Offsets;
     std::vector<Sample> Samples;
     std::vector<Vertex> Vertices;

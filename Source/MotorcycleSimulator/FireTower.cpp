@@ -97,13 +97,44 @@ namespace FireTower
 	}
 #endif
 
-	const FireTowerData::Mesh& Data()
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	bool Streaming()
 	{
-		static const FireTowerData::Mesh Tile = []
+		static const bool bStream=Enabled() && (FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM3=")) ||
+			FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3")));
+		return bStream;
+	}
+	const FString& CellDirectory()
+	{
+		static const FString Path=[]{
+			FString Dir;
+			FParse::Value(FCommandLine::Get(),TEXT("FireTowerM3="),Dir);
+			return Dir;
+		}();
+		return Path;
+	}
+#endif
+
+	static FireTowerData::Mesh& RootData()
+	{
+		static FireTowerData::Mesh Tile = []
 		{
 			FireTowerData::Mesh Loaded;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			FString Directory;
+			if (Streaming())
+			{
+				if (!Blended() || !RideSupport::Enabled() || CellDirectory().IsEmpty() ||
+					FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM1=")) ||
+					FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM2=")) ||
+					FParse::Param(FCommandLine::Get(),TEXT("FireTowerCoarseDeck")) ||
+					!LoadResident(CellDirectory(),Loaded,PlantingMask))
+				{
+					UE_LOG(LogTemp,Error,TEXT("FireTowerM3 rejected initial set"));
+					return FireTowerData::Mesh{};
+				}
+				return Loaded;
+			}
 			if (FParse::Value(FCommandLine::Get(),TEXT("FireTowerM2="),Directory) ||
 				FParse::Param(FCommandLine::Get(),TEXT("FireTowerM2")) ||
 				FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM2=")))
@@ -151,6 +182,15 @@ namespace FireTower
 		}();
 		return Tile;
 	}
+
+	const FireTowerData::Mesh& Data() { return RootData(); }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	FireTowerData::Mesh& StreamRoot()
+	{
+		check(Streaming() && IsInGameThread());
+		return RootData();
+	}
+#endif
 
 	void Attach(FCounty& Map)
 	{

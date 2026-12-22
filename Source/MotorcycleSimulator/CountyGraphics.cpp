@@ -485,6 +485,24 @@ namespace CountyGraphics
 		Scene.Bands.Last().Update(Scene.Active);
 	}
 
+#if WITH_EDITOR
+	void CopyPlantBand(UInstancedStaticMeshComponent* Source,UInstancedStaticMeshComponent* Group)
+	{
+		for (const FBand& Band:Scene.Bands)
+			if (Band.Group.Get()==Source)
+			{
+				AddPlants(Group,Band.bGrass,Band.Start,Band.End);
+				return;
+			}
+		Group->SetCullDistances(Source->InstanceStartCullDistance,Source->InstanceEndCullDistance);
+	}
+
+	void RemovePlantBand(UInstancedStaticMeshComponent* Group)
+	{
+		Scene.Bands.RemoveAllSwap([Group](const FBand& Band){ return Band.Group.Get()==Group; });
+	}
+#endif
+
 	UMaterialInstanceDynamic* LeafMaterial(UMaterialInterface* Parent)
 	{
 		if (!Parent) return nullptr;
