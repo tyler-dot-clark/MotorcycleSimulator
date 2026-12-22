@@ -49,6 +49,7 @@ struct FSession
     int32 Cycle=0;
     bool bCollect=false;
     bool bHeld=false;
+    int32 Fault=0;
     int32 LastTire[2]={-1,-1};
     int32 LastGeneration[2]={};
     int32 ExpectedParts=0;
@@ -123,9 +124,12 @@ struct FSession
     bool Begin(FFlintImpl& Impl)
     {
         if (!Plants.Capture(Impl)) return false;
+        Station=FireTower::Direction()==1 ? 12. : Root.Samples.back().S-12.;
+        const auto P=Root.At(Station);
         for (int32 Id=0;Id<4;++Id)
         {
             auto& C=Cells[Id];
+            C.Distance=Separation(FVector(P.X,P.Y,P.Z),Id);
             C.Start=FPlatformTime::Seconds();
             C.Land.Prepare(Scene,Root,Id);
             UE_LOG(LogTemp,Display,TEXT("TowerStream planning tile=%s recipeBytes=%llu"),Name(Id),Plants.RecipeBytes(Id));
@@ -165,8 +169,13 @@ struct FSession
         C.State=EState::Reading;
         C.bObsolete=false;
         Record(Id,TEXT("request"));
-        C.Task=Async(EAsyncExecution::ThreadPool,[Id,Dir=FireTower::CellDirectory()]{
+        FString Path=FireTower::CellDirectory();
+        const int32 Mode=Id==1 ? Fault:0;
+        if (Mode==2 || Mode==3)
+            FParse::Value(FCommandLine::Get(),Mode==2 ? TEXT("FireTowerM3Missing="):TEXT("FireTowerM3Corrupt="),Path);
+        C.Task=Async(EAsyncExecution::ThreadPool,[Id,Mode,Dir=MoveTemp(Path)]{
             const double Start=FPlatformTime::Seconds();
+            if (Mode==1 || Mode==4) FPlatformProcess::Sleep(.40f);
             auto Payload=MakeUnique<FPayload>();
             Payload->bValid=FireTower::ReadCell(Dir,Id,Payload->Leaf);
             Payload->DecodeMs=(FPlatformTime::Seconds()-Start)*1000.;
@@ -218,7 +227,7 @@ struct FSession
             Record(Id,TEXT("ready"));
         }
         bool Done=false;
-        if (C.State==EState::Building)
+        if (C.State==EState::Building && FPlatformTime::Seconds()<Deadline)
         {
             do { Done=Assemble(Id,C.Pending->Leaf); }
             while (!Done && FPlatformTime::Seconds()<Deadline);
@@ -226,7 +235,12 @@ struct FSession
         const double Ms=1000.*(FPlatformTime::Seconds()-BeginTime);
         C.WorkMs+=Ms;
         C.MaxSlice=FMath::Max(C.MaxSlice,Ms);
-        if (Done) Activate(Id);
+        if (Done)
+        {
+            const double Commit=FPlatformTime::Seconds();
+            Activate(Id);
+            UE_LOG(LogTemp,Display,TEXT("TowerStream commit tile=%s gen=%d ms=%.3f"),Name(Id),C.Generation,(FPlatformTime::Seconds()-Commit)*1000.);
+        }
     }
 #include "FireTowerStreamPolicy.inl"
     bool Inspect(bool Live)
@@ -313,3 +327,31 @@ bool FireTower::SceneCheck(int32 Id,bool bLive)
 {
     return TowerStream::Session && TowerStream::Session->Plants.Verify(Id,bLive) && TowerStream::Session->Deck(Id,bLive);
 }
+
+// Isolated, parked view tests. Never retire an occupied quadrant.
+int32 FireTower::StageCell(int32 Id,bool bLoad,FVector P,double S)
+{
+    auto& Map=*TowerStream::Session;
+    using E=TowerStream::EState;
+    Map.Station=S;
+    auto& C=Map.Cells[Id];
+    C.Distance=Map.Separation(P,Id);
+    if (C.State==E::Failed || (!bLoad && C.Distance<64.)) return -1;
+    if (C.State==(bLoad ? E::Active : E::Empty)) return SceneCheck(Id,bLoad) ? 1 : -1;
+    if (C.State==E::Active) Map.Release(Id,TEXT("fixture"));
+    else if (C.State==E::Empty) Map.Request(Id,TEXT("fixture"));
+    Map.Pump(Id,FPlatformTime::Seconds()+.002);
+    return 0;
+}
+
+void FireTower::FaultSource(int32 Mode)
+{
+    auto& Map=*TowerStream::Session;
+    auto& C=Map.Cells[1];
+    if (C.State==TowerStream::EState::Failed) C.State=TowerStream::EState::Empty;
+    Map.Fault=Mode;
+    Map.bHeld=false;
+}
+bool FireTower::FaultHold() { return TowerStream::Session->bHeld; }
+bool FireTower::FaultGate() { return TowerStream::Session && TowerStream::Session->Fault>=2; }
+bool FireTower::FaultRejected() { return TowerStream::Session->Cells[1].State==TowerStream::EState::Failed; }

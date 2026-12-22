@@ -1,15 +1,17 @@
 """Verify Fire Tower streaming in isolated Development Editor sessions."""
+import csv
 import json
 from pathlib import Path
 import re
+import shutil
 import statistics
 import sys
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TOOLS/'FireTowerM2'), str(TOOLS/'FireTowerM1')]
-from compare import lines
+from compare import lines, profile
 from generate import IDS, ROOT, check, digest, write
-from verify import WORK, REPORT, git, run_editor
+from verify import WORK, REPORT, git, run_editor, stats
 
 REFERENCE = ROOT/'Saved/FireTowerM2/20261221-210533-16680'
 REVISION = '10407ac37832dc87c30602938591e73b23df0e05'
@@ -51,6 +53,9 @@ def session(report, name, options, mode='M3', data=None):
     check(not record['errors'] and result.returncode == 0 and passed and 'Ride ready' in log and
           'Fire Tower loaded' not in log and 'FireTowerM1 loaded' not in log,
           f'{name} failed, inspect {folder}/run.log')
+    initial = re.findall(r'TowerStream event=active tile=(\w+) gen=1 reason=startup ',log)
+    check(f'FireTowerM2 resident QTCELL02 stations=5063 rootFaces=0 from {path}' in log and
+          sorted(initial) == (sorted(IDS) if mode == 'M3' else []), f'{name} wrong data or mode')
     record.update(checks=int(passed[1]), display=re.search('County display .+', log)[0],
                   init_s=float(re.search(r'\(Engine Initialization\) Total time: ([\d.]+)', log)[1]))
     return folder, log, record
@@ -177,18 +182,143 @@ def drive(report):
         write(REPORT, report)
 
 
+def faults(report):
+    damaged = {}
+    for defect in ('missing','corrupt'):
+        target = damaged[defect] = WORK/('fixture-'+defect)
+        target.mkdir()
+        for name in ['manifest.json','QT.route']+[i+'.cell' for i in IDS]:
+            if name=='NE.cell' and defect=='missing':
+                continue
+            shutil.copyfile(Path(report['source'])/name, target/name)
+        if defect=='corrupt':
+            with (target/'NE.cell').open('r+b') as f:
+                f.seek(2048)
+                byte = f.read(1)[0]
+                f.seek(-1,1)
+                f.write(bytes([byte ^ 1]))
+        _, log, record, _, _ = run_editor('M3-'+defect, '-FireTowerM2Check', f'-FireTowerM3="{target}"', report)
+        check(re.search(r'FireTowerM2 rejected .*[/\\]NE\.cell missing or changed', log) and
+              'FireTowerM3 rejected initial set' in log and
+              all(s not in log for s in ('Ride ready','Fire Tower loaded','FireTowerM1 loaded',
+                                         'FireTowerM2 resident','Fatal error','Unhandled Exception','Ensure condition failed')),
+              f'Invalid startup rejection for {defect}')
+        record['expected_rejection'] = defect+' NE.cell'
+        write(REPORT,report)
+    flags = ('-FireTowerM3Fault ' + ' '.join(f'-FireTowerM3{k.title()}="{p}"' for k,p in damaged.items()))
+    _, log, record = session(report, 'M3-fault', flags)
+    audit = [r['event'] for r in events(log,record) if r.get('tile')=='NE' and 'event' in r]
+    check('TowerStream faults=4 failures=0' in log and audit.count('rejected')==2 and
+          audit.count('stale')>=1 and audit.count('hold')>=3 and
+          audit[::-1].index('active') < audit[::-1].index('rejected'),
+          'Fault injection, safe hold or subsequent reactivation incomplete')
+    print('Startup and in-play fault checks passed',flush=True)
+
+
+def views(report):
+    for mode, direction, flags in [('M2','up','-FireTowerViews'), ('M3','down','-FireTowerDown'),
+                                    ('M3','up','-FireTowerViews -FireTowerM3Views')]:
+        name = mode+'-'+direction+'-views'
+        folder, log, r = session(report, name, flags, mode)
+        parity(report, log, r, direction)
+        events(log, r)
+        if direction == 'up':
+            png = sorted(p.name for p in (folder/'Saved/Screenshots').rglob('*.png'))
+            standard = [n for n in png if n.startswith('FireTower_Up_')]
+            check(len(standard) == 21 and report.setdefault('views',standard) == standard, 'Unpaired helmet views')
+            r['screenshots'] = png
+            if mode == 'M3':
+                check('TowerStream views=6 failures=0' in log and
+                      all(any(n.startswith(f'M3{state}_{d:04d}') for n in png)
+                          for d in (12,1047,1933,3611,4975,5049) for state in ('Vacant','Restored')),
+                      'Missing released/restored view pairs')
+        print(name,'passed',r['checks'],flush=True)
+        write(REPORT,report)
+
+
+def timing(report):
+    for mode in ('M2','M3'):
+        folder, log, r = session(report, mode+'-motion', '-FireTowerMotion -FireTowerM1Profile', mode)
+        profile(folder, log, r, report['crossings'])
+        for i, sample in enumerate(r['rounds']):
+            with (folder/'Saved'/(f'TowerMotion{i}.csv' if i else 'TowerMotion.csv')).open() as f:
+                sample['wall_ms']['over16_67'] = sum(float(x['wallDt']) > .01667
+                                                      for x in csv.DictReader(f) if x['type']=='frame')
+        r['warm_ms']['over16_67'] = sum(p['wall_ms']['over16_67'] for p in r['rounds'][1:])
+        r['gpu_sampler_available'] = r['device_peak_mib'] is not None
+        r['dropped'] = sum(p['dropped'] for p in r['rounds'])
+        events(log, r)
+        write(REPORT, report)
+        print(mode,'motion',r['warm_ms'],flush=True)
+    a,b = [report['sessions'][v+'-motion'] for v in ('M2','M3')]
+    check(a['settings']==b['settings'] and a['display']==b['display'], 'Unmatched motion settings')
+    report['p99_change_percent'] = 100*(b['warm_ms']['p99']/a['warm_ms']['p99']-1)
+    if report['p99_change_percent'] > 0:
+        print('Review p99 increase %.3f%%' % report['p99_change_percent'],flush=True)
+    check(not a['dropped'] and not b['dropped'], 'Dropped motion steps')
+    check(report['p99_change_percent'] <= 10, 'Warm p99 increased over 10%. Inspect motion logs.')
+
+
+def pace(report):
+    for mode in ('M2','M3'):
+        folder, log, r = session(report, mode+'-pace', '-FireTowerM3Pace -FireTowerM1Profile', mode)
+        audit = events(log, r)
+        totals = re.search(r'M3Pace steps=(\d+) frames=(\d+) dropped=(\d+) failures=0',log)
+        memory = re.search(r'M3Pace peakMiB=([\d.]+) residentMiB=([\d.]+)',log)
+        with (folder/'Saved/TowerPace.csv').open(encoding='utf-8-sig') as f:
+            rows = list(csv.DictReader(f))
+        check(totals and memory and rows and len(rows)==int(totals[2]) and
+              int(rows[-1]['step'])==int(totals[1]) and float(rows[-1]['station'])>=1030 and
+              not int(totals[3]) and not any(int(row['dropped']) for row in rows), 'Incomplete pace evidence')
+        frames = [dict(wallDt=float(row['wallMs'])/1000, s=row['station'], frame=i, run=0)
+                  for i,row in enumerate(rows,1)]
+        with (folder/'gpu.csv').open() as f:
+            gpu = [int(row[-1]) for row in csv.reader(f) if len(row)==3 and row[-1].strip().isdigit()]
+        r.update(steps=int(totals[1]), dropped=int(totals[3]), peak_mib=float(memory[1]),
+                 resident_mib=float(memory[2]), device_peak_mib=max(gpu, default=None),
+                 wall_ms=stats(frames,report['crossings']),
+                 over_budget=sum(row['wallDt']>1/60 for row in frames),
+                 peak_mps=max(float(row['mps']) for row in rows),
+                 max_stream_ms=max(float(row['streamMs']) for row in rows))
+        r['wall_ms']['over16_67'] = sum(row['wallDt']>.01667 for row in frames)
+        if mode=='M3':
+            check(not any(x.get('event') in ('hold','rejected') for x in audit), 'Pace interruption')
+            for tile in ('NE','SE'):
+                history = [(x.get('event'),x.get('gen')) for x in audit if x.get('tile')==tile]
+                expected = [('released','1'),('request','2'),('ready','2'),('active','2')]
+                check([e for e in history if e in expected]==expected, f'No complete {tile} reload')
+            r['reloads'] = [e for e in audit if e.get('event')=='active' and e['gen']!='1']
+        write(REPORT,report)
+        print(mode,'pace',r['wall_ms'],'peak stream ms',r['max_stream_ms'],flush=True)
+    a,b = (report['sessions'][k+'-pace'] for k in ('M2','M3'))
+    check(a['display']==b['display'], 'Pace display mismatch')
+    report['pace_p99_change_percent'] = 100*(b['wall_ms']['p99']/a['wall_ms']['p99']-1)
+
+
+def regression(report):
+    reg = json.loads((WORK/'regression.json').read_text(encoding='utf-8-sig'))
+    check(report['revision']==reg['revision'] and reg['status']=='Passed' and
+          {'County60','Pitch'} <= {x['id'] for x in reg['tests'] if x['status']=='Passed'}, 'Stock checks')
+    report.update(module=reg['module'], regression=reg['output'])
+
+
 def run(stage):
     report = json.loads(REPORT.read_bytes())
     check(report['stage'] == stage and not report['sessions'], 'Use a fresh M3 output directory')
     report['build_log'] = 'build.txt' if (WORK/'build.txt').exists() else None
     try:
-        if stage == 'A':
-            cycle(report)
-        elif stage == 'B':
-            drive(report)
+        stages = dict(A=cycle, B=drive, Motion=timing, Views=views, Faults=faults, Pace=pace)
+        if stage == 'C':
+            regression(report)
+        for key in (['A','Faults','B','Views','Pace','Motion'] if stage == 'C' else [stage]):
+            stages[key](report)
+            write(REPORT,report)
         control(Path(report['source']))
         check(git('rev-parse','HEAD') == report['revision'], 'Revision changed')
         report['passed'] = True
+    except Exception as exc:
+        report['failure'] = str(exc)
+        raise
     finally:
         write(REPORT, report)
     print('M3'+stage+' checks passed', REPORT)

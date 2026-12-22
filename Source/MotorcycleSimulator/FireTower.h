@@ -21,6 +21,11 @@ namespace FireTower
 	bool ActiveCell(int32 Id);
 	bool VacantCell(int32 Id);
 	bool SceneCheck(int32 Id,bool bLive);
+	int32 StageCell(int32 Id,bool bLoad,FVector P,double S);
+	void FaultSource(int32 Mode);
+	bool FaultHold();
+	bool FaultGate();
+	bool FaultRejected();
 #endif
 	// Planting eligibility only. Placement, render and contact use Data().
 	double PlantingUp(const FireTowerData::Hit& Hit);

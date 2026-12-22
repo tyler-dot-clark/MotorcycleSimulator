@@ -173,7 +173,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		// Scripted tests that reposition the rider drive the planner explicitly.
 		static const bool bAutomation=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
 		static const bool bDrive=FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive"));
-		if (!bAutomation || bDrive)
+		if (!bAutomation || bDrive || FireTower::FaultGate())
 		{
 			const bool bReset=Rider && (Input.bReset || bRecover || PendingStation!=INDEX_NONE);
 			const FVector Target=(PendingStation!=INDEX_NONE ? Start:SafePose).GetLocation()*.01;

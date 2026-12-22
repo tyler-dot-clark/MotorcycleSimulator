@@ -407,6 +407,15 @@ struct FFireTowerVerification
 				return;
 			}
 			const auto Pass=CurrentPass();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (FireTower::Streaming())
+			{
+				const auto K=FireTower::Data().At(Pass.Station-Pass.Sign*Pass.EntryMps*.82);
+				const FVector Destination(K.X,K.Y,K.Z);
+				if (!FireTower::AdvanceStream(Bike.GetActorLocation()*.01,FVector::ZeroVector,R.CountyPose.D,&Destination))
+					return; // reset and prefetch are outside the measured window
+			}
+#endif
 			FTransform Pose;
 			if (!FireTower::Spawn(Pass.Station-Pass.Sign*Pass.EntryMps*.82,Pass.Sign,Pose))
 			{
@@ -426,6 +435,15 @@ struct FFireTowerVerification
 		const auto Pass=CurrentPass();
 		const double Wall=FPlatformTime::Seconds();
 		const auto Here=Bike.GetActorLocation()*.01;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (FireTower::Streaming() && !FireTower::AdvanceStream(Here,Bike.GetActorForwardVector()*(R.GetSignedSpeedKmh()/3.6),
+			R.CountyPose.D,nullptr))
+		{
+			Check(false,TEXT("hold in motion sample"));
+			Finish();
+			return;
+		}
+#endif
 		const double Lookahead=Pass.EntryMps<6. ? 2.8 : 6.;
 		const auto K=FireTower::Data().At(R.CountyPose.D+Pass.Sign*Lookahead);
 		const double Lane=Pass.Sign*1.75;
@@ -471,6 +489,7 @@ struct FFireTowerVerification
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerStreamDrive.inl"
 #include "FireTowerStreamScenarios.inl"
+#include "FireTowerStreamChecks.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
 	{
@@ -478,7 +497,17 @@ struct FFireTowerVerification
 		auto* Bike=Cast<AMotorcyclePawn>(World.GetFirstPlayerController()->GetPawn());
 		if (!Bike) { Check(false,TEXT("no bike")); Finish(); return; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive")))
+		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Fault")) && FireTower::Streaming())
+		{
+			if (Frame>=60) StreamFault(*Bike);
+			return;
+		}
+		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Pace")))
+		{
+			if (Frame>=60) StreamPace(*Bike,Dt);
+			return;
+		}
+		if (FireTower::Streaming() && FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Drive")))
 		{
 			if (Frame<60) return;
 			if (!bDriveComplete)
@@ -613,9 +642,23 @@ struct FFireTowerVerification
 		static constexpr double Stations[]={12.,987.,1047.,1910.,1933.,1951.,2639.,3611.,4975.,5027.,5038.,5049.,
 			4444.50,1754.80,4506.49,4506.49,1921.,1928.,1963.,2651.,1250.};
 		constexpr float Yaw[]={-63.f,62.f,-62.f,62.f,-30.f,-28.f,28.f,35.f,28.f};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Phase==7) { StreamViews(*Bike,World); return; }
+#endif
 		if (Frame==8)
 		{
-			if (View>=UE_ARRAY_COUNT(Stations)) { Finish(); return; }
+			if (View>=UE_ARRAY_COUNT(Stations))
+			{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				if (FireTower::Streaming() && FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Views")))
+				{
+					Phase=7;
+					View=0;
+					return;
+				}
+#endif
+				Finish(); return;
+			}
 			FTransform Pose;
 			if (FireTower::Spawn(Stations[View],Dir,Pose)) R.Park(Pose);
 			else Check(false,TEXT("view spawn"),Stations[View]);

@@ -204,7 +204,7 @@ struct FLand
         }
         if (Cursor<Cell.Faces.size())
         {
-            const SIZE_T End=FMath::Min<SIZE_T>(Cursor+768,Cell.Faces.size());
+            const SIZE_T End=FMath::Min<SIZE_T>(Cursor+256,Cell.Faces.size());
             for (SIZE_T I=Cursor;I<End;++I)
                 FireTowerBridge::IndexPanel(Root,Cell,Cell.Faces[I],Strips);
             const int32 Before=Impl.Faces;

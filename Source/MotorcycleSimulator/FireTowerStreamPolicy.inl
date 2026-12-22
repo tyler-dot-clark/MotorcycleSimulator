@@ -28,7 +28,7 @@ bool Advance(FVector P,FVector Velocity,double S,const FVector* Target)
         auto& C=Cells[Id];
         C.Distance=Separation(P,Id);
         const double Seconds=Id==1 ? 3. : 7.;
-        const double Lead=FMath::Clamp(Visual+Speed*Seconds,965.,1120.);
+        const double Lead=FMath::Clamp(Visual+Speed*Seconds,Id==1 ? 965. : 1010.,1120.);
         const double Predicted=Separation(P+Velocity*Seconds,Id);
         const bool Travel=Target && Separation(*Target,Id)<Visual;
         const bool Need=Travel || C.Distance<Lead || Predicted<Visual;

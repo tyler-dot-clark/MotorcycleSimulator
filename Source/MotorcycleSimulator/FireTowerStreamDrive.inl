@@ -124,3 +124,124 @@ void StreamDrive(AMotorcyclePawn& Bike,float Dt)
     if (Failures) { Finish(); return; }
     bDriveComplete=true;
 }
+
+// Continuous, real-time comparison through the normal SE and NE requests.
+// The unmeasured warm-up starts in the same isolated ride at The Fork.
+// No fixed-frame flags, batch catch-up, captures or resets in the sample.
+bool bPaceReady=false;
+bool bPaceShift=false;
+double PaceWork=0.;
+int32 PaceOrigin=0;
+
+void StreamPace(AMotorcyclePawn& Bike,float Dt)
+{
+    const double Wall=FPlatformTime::Seconds();
+    auto& R=Bike.TestRide();
+    auto& D=DriveState;
+    auto& C=D.Input;
+    const bool bStream=FireTower::Streaming();
+    if (!bPaceReady)
+    {
+        Bike.SetActorTickEnabled(false);
+        if (bStream)
+        {
+            const auto P=Bike.GetActorLocation()*.01;
+            Check(FireTower::AdvanceStream(P,FVector::ZeroVector,R.CountyPose.D,nullptr),
+                TEXT("pace home hold"),R.CountyPose.D);
+            Check(Frame<660,TEXT("pace eviction timeout"));
+            if (Failures) { Finish(); return; }
+            if (!FireTower::VacantCell(1) || !FireTower::VacantCell(3)) return;
+        }
+        FTransform Pose;
+        Check(Dir==1 && R.IsManual() && FireTower::Spawn(655.,1,Pose),TEXT("pace uphill staging"));
+        if (Failures) { Finish(); return; }
+        CountyClock::Seek(Bike.GetWorld(),12.);
+        R.Reset(Pose);
+        R.Manual.Reset();
+        Bike.UpdateView(0.f,0.f);
+        C.bValid=C.bMeasuredBars=C.bSteeringValid=true;
+        C.SampleTimeSeconds=Wall;
+        C.Sequence=1;
+        D.Events.Accept(C,Wall,true);
+        D.Csv.Reserve(1024*1024);
+        D.Csv=TEXT("wallMs,streamMs,station,dropped,mps,step\n");
+        bPaceReady=true;
+        return;
+    }
+
+    // The time from the previous frame's entry to this one includes the
+    // planner work and subsequent scene updates from that same frame.
+    if (D.LastWall>0.)
+    {
+        ++D.Frames;
+        const int32 Dropped=R.Clock.DroppedSteps()-D.DroppedStart;
+        D.Csv.Appendf(TEXT("%.5f,%.5f,%.5f,%d,%.5f,%d\n"),1000.*(Wall-D.LastWall),
+            PaceWork,R.CountyPose.D,Dropped,R.GetSignedSpeedKmh()/3.6,D.Physics-PaceOrigin);
+        if (R.CountyPose.D>=1030. || Failures)
+        {
+            const auto Memory=FPlatformMemory::GetStats();
+            UE_LOG(LogTemp,Display,TEXT("M3Pace peakMiB=%.1f residentMiB=%.1f"),
+                Memory.PeakUsedPhysical/1048576.,Memory.UsedPhysical/1048576.);
+            if (bStream)
+                Check(FireTower::ActiveCell(1) && FireTower::ActiveCell(3) &&
+                    FireTower::SceneCheck(1,true) && FireTower::SceneCheck(3,true),
+                    TEXT("pace restored both active east cells"),R.CountyPose.D);
+            Check(!Dropped && D.Physics>PaceOrigin && R.CountyPose.D>=1030.,
+                TEXT("pace continuous traversal and fixed steps"),R.CountyPose.D);
+            Check(FFileHelper::SaveStringToFile(D.Csv,*(FPaths::ProjectSavedDir()/TEXT("TowerPace.csv")),
+                FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("write pace trace"));
+            UE_LOG(LogTemp,Display,TEXT("M3Pace steps=%d frames=%d dropped=%d failures=%d"),
+                D.Physics-PaceOrigin,D.Frames,Dropped,Failures);
+            Finish();
+            return;
+        }
+        D.LastWall=Wall;
+    }
+    else if (R.CountyPose.D>=660.)
+    {
+        D.DroppedStart=R.Clock.DroppedSteps();
+        PaceOrigin=D.Physics;
+        D.LastWall=Wall;
+    }
+    if (Failures) { Finish(); return; }
+    const auto Here=Bike.GetActorLocation()*.01;
+    const double V=R.GetSignedSpeedKmh()/3.6;
+    D.Station=R.CountyPose.D;
+    if (bStream)
+    {
+        const auto Velocity=Bike.GetActorForwardVector()*V+Bike.GetActorRightVector()*R.Balance().SideMps;
+        const double Begin=FPlatformTime::Seconds();
+        if (!FireTower::AdvanceStream(Here,Velocity,D.Station,nullptr))
+        {
+            Check(false,TEXT("pace unexpected hold"),D.Station);
+            Finish();
+            return;
+        }
+        PaceWork=(FPlatformTime::Seconds()-Begin)*1000.;
+    }
+
+    // The 655–1030 m section uses the six-metre preview and right lane
+    // of the slow controller. Run it once for this actual render delta.
+    const double T=D.Physics*FEngineModel::StepSeconds;
+    if (!bPaceShift && T>=10./60.)
+    {
+        D.Events.Buttons(2,FPlatformTime::Seconds());
+        bPaceShift=true;
+    }
+    const auto K=FireTower::Data().At(D.Station+6.);
+    const auto Look=FVector(K.X-K.TY*1.75,K.Y+K.TX*1.75,K.Z)-Here;
+    const double Curve=2.*Look.Dot(Bike.GetActorRightVector())/FMath::Max(2.,Look.SizeSquared2D());
+    C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(Curve*WheelDynamics::WheelbaseM)));
+    const double Slip=FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.20,.56);
+    C.Clutch=float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),Slip));
+    C.Throttle=T<.4 ? 0.f : float(FMath::Clamp(.12+(4.6-V)*.15,0.,.22));
+    C.RearBrake=T<1.2 ? .2f : float(FMath::Clamp((V-4.75)*.36,0.,.38));
+    R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){ DriveStep(Live); };
+    const float Distance=R.Advance(Dt,C,&D.Events);
+    R.ManualRecorder=nullptr;
+    Bike.TrackRecovery();
+    Bike.UpdateView(Dt,Distance);
+    Bike.UpdateEnvironment();
+    if (T>150. || (T>6. && V<.1) || FMath::Abs(R.CountyPose.Offset-1.75)>1.7)
+        Check(false,TEXT("pace progress or lane"),R.CountyPose.D,R.CountyPose.Offset);
+}
