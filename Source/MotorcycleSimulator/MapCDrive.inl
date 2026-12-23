@@ -1,0 +1,212 @@
+// FFireTowerVerification only. Follow a sequence of signed test edges using
+// rider controls. This polyline is never given to the simulator or renderer.
+struct FMapCLap
+{
+    TArray<int32> Legs;
+    TArray<FVector> Points;
+    TArray<double> Meters,Limit;
+    TArray<float> Wall;
+    FString Csv;
+    int32 Route=1, NextLeg=0, Index=0, Dropped=0, Frames=0, Shots=0;
+    double Elapsed=0., LastWall=0., NextShot=0., Worst=0., Peak=0.;
+    bool Real=false, Capture=false, Pad=false;
+};
+FMapCLap Lap;
+
+bool MapCPlan()
+{
+    auto& L=Lap;
+    const auto Args=FCommandLine::Get();
+    FParse::Value(Args,TEXT("MapCRoute="),L.Route);
+    L.Real=FParse::Param(Args,TEXT("MapCReal"));
+    L.Capture=FParse::Param(Args,TEXT("MapCShots"));
+    if (L.Route==1) L.Legs={-19,20,61,21,62,19};
+    else if (L.Route==2) L.Legs={-19,-62,-21,-61,-20,19};
+    else if (L.Route==3) L.Legs={-19,20,61,22,63,-63,-22,21,62,19};
+    else return false;
+    auto Add=[&](FVector Point,double Speed)
+    {
+        const double Span=L.Points.IsEmpty() ? 0. : FVector::Dist2D(Point,L.Points.Last());
+        if (!L.Points.IsEmpty() && Span<.01) return;
+        const double Along=L.Points.IsEmpty() ? 0. : L.Meters.Last()+Span;
+        L.Meters.Add(Along);
+        L.Points.Add(Point);
+        L.Limit.Add(Speed);
+    };
+    const auto& Mesh=FireTower::Data();
+    for (int32 I=0;I<L.Legs.Num();++I)
+    {
+        const int32 Leg=L.Legs[I], Sign=Leg<0 ? -1:1;
+        const auto* Road=Saddle::ByRoad(FMath::Abs(Leg));
+        if (!Road) return false;
+        const double A=Sign>0 ? Road->Begin : Road->End;
+        const double B=Sign>0 ? Road->End : Road->Begin;
+        const bool Last=I==L.Legs.Num()-1;
+        const double Start=I==0 ? Road->Length-22. : A+Sign*(Leg==-63 ? 0.:8.);
+        const double Goal=Last ? Road->End-22. : B-Sign*(Leg==63 ? 0.:8.);
+        auto Point=[&](double Station)
+        {
+            const double Flare=Road->Road==63 ? FMath::SmoothStep(-11.,-.5,Station-Road->End) : 0.;
+            return StudyPoint(Mesh,Station,Sign*(.60+3.90*Flare));
+        };
+        if (Leg==-63)
+        {
+            // One broad left semicircle on the supported canoe turning pad.
+            const auto K=Mesh.At(A);
+            const FVector F(K.TX,K.TY,0.), Right(-K.TY,K.TX,0.);
+            for (int32 J=1;J<56;++J)
+            {
+                const double Angle=UE_DOUBLE_PI*J/56.;
+                Add(FVector(K.X,K.Y,K.Z)+(F*FMath::Sin(Angle)+Right*FMath::Cos(Angle))*4.5,2.85);
+            }
+        }
+        else if (I)
+        {
+            const FVector From=L.Points.Last(),To=Point(Start),Pivot=StudyPoint(Mesh,A,0.);
+            for (int32 J=1;J<60;++J)
+            {
+                const double T=J/60.;
+                Add(FMath::Lerp(FMath::Lerp(From,Pivot,T),FMath::Lerp(Pivot,To,T),T),3.2);
+            }
+        }
+        for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
+        {
+            const double Margin=FMath::Min(FMath::Abs(A-S),FMath::Abs(B-S));
+            Add(Point(S),Margin<21. ? 3.2:9.4);
+        }
+        Add(Point(Goal),3.2);
+    }
+    // Anticipate sharp bends and brake before the steering demand arrives.
+    for (int32 I=12;I+12<L.Points.Num();++I)
+    {
+        const auto U=L.Points[I]-L.Points[I-12], V=L.Points[I+12]-L.Points[I];
+        const double Curvature=2.*FMath::Abs(U.X*V.Y-U.Y*V.X)/
+            FMath::Max(.001,U.Size2D()*V.Size2D()*(U+V).Size2D());
+        L.Limit[I]=FMath::Min(L.Limit[I],FMath::Max(2.85,FMath::Sqrt(1.55/(Curvature+.001))));
+    }
+    for (int32 I=L.Points.Num()-2;I>=0;--I)
+        L.Limit[I]=FMath::Min(L.Limit[I],FMath::Sqrt(FMath::Square(L.Limit[I+1])+3.*(L.Meters[I+1]-L.Meters[I])));
+    return true;
+}
+
+void MapCLap(AMotorcyclePawn& Bike,float Dt)
+{
+    if (Frame<60) return;
+    auto& L=Lap;
+    auto& R=Bike.TestRide();
+    auto& C=Course.Input;
+    const double Now=FPlatformTime::Seconds();
+    if (!L.Frames)
+    {
+        if (!Saddle::IsNetwork() || !MapCPlan() || R.CountyPose.RoadId!=19 || R.CountyPose.Direction!=-1 ||
+            FVector::Dist2D(Bike.GetActorLocation()*.01,L.Points[0])>.5)
+        {
+            Check(false,TEXT("MapCLap needs Workshop launch facing J022"));
+            Finish();
+            return;
+        }
+        Bike.SetActorTickEnabled(false);
+        Saddle::EndSurvey();
+        R.Manual.Reset();
+        C.bValid=C.bSteeringValid=C.bMeasuredBars=true;
+        C.Sequence=1;
+        C.SampleTimeSeconds=Now;
+        Course.Events.Accept(C,Now,true);
+        L.Dropped=R.Clock.DroppedSteps();
+        if (L.Real)
+        {
+            L.Wall.Reserve(65536);
+            L.Csv.Reserve(8388608);
+            L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell\n");
+        }
+        UE_LOG(LogTemp,Display,TEXT("MapCLap start route=%d length=%.1f real=%d captures=%d hour=%.3f"),
+            L.Route,L.Meters.Last(),int32(L.Real),int32(L.Capture),CountyClock::Hour(Bike.GetWorld()));
+    }
+    else if (L.Real)
+    {
+        const double Ms=1000.*(Now-L.LastWall);
+        L.Wall.Add(float(Ms));
+        L.Csv.Appendf(TEXT("%d,%.6f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d\n"),L.Frames,L.Elapsed,
+            L.Meters[L.Index],int32(R.CountyPose.RoadId),R.CountyPose.D,R.GetSignedSpeedKmh()/3.6,Ms,
+            FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
+            FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),int32(R.Clock.DroppedSteps()-L.Dropped),R.CountyPose.SurfaceOwner);
+    }
+    L.LastWall=Now;
+    ++L.Frames;
+    const float Delta=L.Real ? Dt : 1.f/60;
+    float Distance=0.f;
+    bool Done=false;
+    for (int32 Batch=0;Batch<(L.Real ? 1:20) && !Failures && !Done;++Batch)
+    {
+        const FVector P=Bike.GetActorLocation()*.01;
+        const int32 Stop=FMath::Min(L.Index+16,L.Points.Num());
+        for (int32 J=L.Index+1;J<Stop;++J)
+            if (FVector::DistSquared2D(P,L.Points[J])<FVector::DistSquared2D(P,L.Points[L.Index])) L.Index=J;
+        const double V=R.GetSignedSpeedKmh()/3.6,T=L.Elapsed;
+        const double Progress=L.Meters[L.Index],Target=L.Limit[L.Index];
+        const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,14.);
+        int32 J=L.Index;
+        while (J+1<L.Points.Num() && L.Meters[J]<Progress+Ahead) ++J;
+        const auto Look=L.Points[J]-P;
+        const double Curve=2.*Look.Dot(Bike.GetActorRightVector())/FMath::Max(2.,Look.SizeSquared2D());
+        C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(Curve*WheelDynamics::WheelbaseM)));
+        C.bMeasuredBars=V<5.;
+        C.Steer=C.bMeasuredBars ? 0.f:float(FMath::Clamp(FMath::Atan(Curve*V*V/9.81)/.59,-.38,.38));
+        L.Elapsed+=Delta;
+        if (T<.16 && L.Elapsed>=.16) Course.Events.Buttons(2,FPlatformTime::Seconds());
+        if (T<.28 && L.Elapsed>=.28) Course.Events.Buttons(0,FPlatformTime::Seconds());
+        const double Slip=FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.0,.56);
+        C.Clutch=float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),Slip));
+        C.Throttle=T<.4 ? 0.f:float(FMath::Clamp(.12+(Target-V)*.15,0.,Target<4. ? .22:.32));
+        C.RearBrake=T<1.2 ? .2f:float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
+        C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
+        Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
+        Distance+=R.Advance(Delta,C,&Course.Events);
+        Bike.TrackRecovery();
+        const auto& Site=R.CountyPose;
+        const double Offset=FVector::Dist2D(P,L.Points[L.Index]);
+        L.Worst=FMath::Max(L.Worst,Offset);
+        L.Peak=FMath::Max(L.Peak,V);
+        L.Pad|=Site.SurfaceRole==FireTowerData::Cap && Site.RoadId==63;
+        if (L.NextLeg<L.Legs.Num() && Site.Recovery && Site.RoadId*Site.Direction==L.Legs[L.NextLeg])
+        {
+            UE_LOG(LogTemp,Display,TEXT("MapCLap leg=%d signedRoad=%d progress=%.2f station=%.2f v=%.2f cell=%d"),
+                L.NextLeg+1,L.Legs[L.NextLeg],Progress,Site.D,V,Site.SurfaceOwner);
+            ++L.NextLeg;
+        }
+        Check(Site.bValid && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
+            Offset<2.25 && (T<7. || V>.10) && T<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
+        if (Failures)
+            UE_LOG(LogTemp,Error,TEXT("MapCLap failed road=%d station=%.3f valid=%d node=%d v=%.3f target=%.3f bar=%.3f gear=%d rpm=%.1f pos=%s"),
+                int32(Site.RoadId),Site.D,int32(Site.bValid),Site.Node,V,Target,C.BarDegrees,R.GetGear(),R.GetRpm(),*P.ToString());
+        Done=Progress>L.Meters.Last()-2.;
+    }
+    Bike.UpdateView(Dt,Distance);
+    Bike.UpdateEnvironment();
+    if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        const FString Name=FString::Printf(TEXT("MapCLap_%d_%04d_%03d"),L.Route,
+            FMath::RoundToInt(L.Meters[L.Index]),int32(R.CountyPose.RoadId));
+        FScreenshotRequest::RequestScreenshot(Name,false,false);
+        ++L.Shots;
+        L.NextShot+=55.;
+    }
+    if (!Done && !Failures) return;
+    if (!Failures)
+        Check(L.NextLeg==L.Legs.Num() && (L.Route!=3 || L.Pad) && R.CountyPose.RoadId==19 &&
+            R.CountyPose.Direction==1 && R.CountyPose.Recovery,TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
+    if (L.Real && !L.Wall.IsEmpty())
+    {
+        const FString File=FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));
+        Check(FFileHelper::SaveStringToFile(L.Csv,*(FPaths::ProjectSavedDir()/File),
+            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("MapCLap pace CSV"));
+        L.Wall.Sort();
+        UE_LOG(LogTemp,Display,TEXT("MapCLap pace frames=%d p50=%.3f p95=%.3f p99=%.3f max=%.3f csv=%s"),
+            L.Wall.Num(),L.Wall[L.Wall.Num()/2],L.Wall[95*L.Wall.Num()/100],L.Wall[99*L.Wall.Num()/100],L.Wall.Last(),*File);
+    }
+    const auto Mem=FPlatformMemory::GetStats();
+    UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
+        L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
+        int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
+    Finish();
+}
