@@ -6,6 +6,7 @@ bool SaddleRenderTest(AMotorcyclePawn& Rider)
     if (Saddle::OmitCaster(TEXT("Lamp"))) Rider.bTestDark=true;
     if (!FParse::Param(Args,TEXT("SaddleFilm"))) return false;
     if (Frame<60) return true;
+    if (FParse::Param(Args,TEXT("SaddleContinuity"))) return ShadowReplay(Rider);
     const bool Beam=FParse::Param(Args,TEXT("SaddleBeam"));
     const int32 N=Frame-60;
     if (!N)

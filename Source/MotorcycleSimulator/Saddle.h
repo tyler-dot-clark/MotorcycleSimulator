@@ -6,6 +6,11 @@ namespace FireTowerData { class Mesh; }
 // Opt-in Development ride. All coordinates in east/south/up metres until the UE boundary.
 namespace Saddle
 {
+#if WITH_DEV_AUTOMATION_TESTS
+    // Hold the preceding frame's residency while the camera moves into place.
+    inline bool HoldWindow=false;
+    inline bool TraceChanges=false;
+#endif
 	bool Enabled();
 	const FString& Directory();
 	const FString& Id();

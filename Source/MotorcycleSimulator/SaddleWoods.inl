@@ -61,6 +61,10 @@ namespace SaddleWoods
 			// distance, with a separate retirement threshold to avoid churn.
 			const bool bNeeded=X*X+Y*Y<FMath::Square(Patch.bResident ? 254. : 205.);
 			if (bNeeded==Patch.bResident) continue;
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Saddle::TraceChanges)
+				UE_LOG(LogTemp,Display,TEXT("SG forest frame=%llu add=%d block=%s dist=%.2f"),GFrameCounter,bNeeded,*Pair.Key.ToString(),FMath::Sqrt(X*X+Y*Y));
+#endif
 			for (auto& Entry:Patch.Plants)
 			{
 				FBatch& Batch=Entry.Value;

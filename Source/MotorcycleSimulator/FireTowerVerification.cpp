@@ -499,6 +499,7 @@ struct FFireTowerVerification
 #include "FireTowerStreamChecks.inl"
 #include "FireTowerM5Test.inl"
 #include "SaddleChecks.inl"
+#include "SaddleContinuity.inl"
 #include "SaddleRenderChecks.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
