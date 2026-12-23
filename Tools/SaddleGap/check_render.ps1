@@ -1,0 +1,140 @@
+# Recheck a verify.ps1 batch, or pass explicit raw logs from earlier automated runs.
+# Do not discover runs from the presence of a CSV or successful completion marker.
+[CmdletBinding(DefaultParameterSetName='List')]
+param(
+    [Parameter(Mandatory,ParameterSetName='List')][ValidateNotNullOrEmpty()][string[]]$Logs,
+    [Parameter(Mandatory,ParameterSetName='Batch')][string]$Batch
+)
+$ErrorActionPreference='Stop'
+if ($Batch) {
+    $plan=Get-Content -Raw -LiteralPath $Batch | ConvertFrom-Json
+    $entries=@($plan.Runs)
+    if (!$plan.Requested -or $entries.Count -ne $plan.Requested) {throw "Incomplete batch manifest $Batch"}
+} else {
+    $entries=@(foreach ($log in $Logs) { [pscustomobject]@{Log=$log} })
+}
+
+function Get-SaddleProfileIssues($saved, $expected) {
+    # UE repeats column names and ends its data with a second header and metadata.
+    # Read by column index. Import-Csv rejects profiles with duplicate headers.
+    $files=@(Get-ChildItem -LiteralPath "$saved\Profiling\CSV" -File -Filter '*.csv')
+    if ($files.Count -ne 1) {return 'expected one VSM profile'}
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $reader=[Microsoft.VisualBasic.FileIO.TextFieldParser]::new($files[0].FullName)
+    try {
+        $reader.SetDelimiters(',')
+        $column=$reader.ReadFields().IndexOf('VSM/OVERFLOW_FLAGS')
+        if ($column -lt 0) {return 'missing VSM flags'}
+        $mark=$pool=0
+        for ($i=0;$i -lt $expected;$i++) {
+            if ($reader.EndOfData) {return 'short VSM profile'}
+            $bits=$reader.ReadFields()[$column]
+            if ($bits -notmatch '^\d+$') {return 'incomplete VSM flags'}
+            if ([int]$bits -band 1) {$mark++}
+            if ([int]$bits -band 4) {$pool++}
+        }
+        Write-Host "VSM profile frames=$expected marking=$mark pagePool=$pool $($files[0].Name)"
+        if ($mark -or $pool) {'VSM profile overflow'}
+    } finally {$reader.Close()}
+}
+
+function Get-SaddleEvidenceIssues($entry, $body, $path) {
+    if (!$body) {return 'empty log'}
+    if ($body -notmatch 'Log file open,' -or $body -notmatch 'Log file closed,') {'incomplete log'}
+    if ($body -match 'Fatal error|Assertion failed|Ensure condition failed|LogTemp: Error:|FireTowerTest FAILED') {'runtime failure'}
+    if ($body -notmatch 'Saddle scene ready' -or $body -notmatch 'FireTowerTest PASSED checks=[1-9]\d* failures=0\b') {'missing scene or pass'}
+    if ($body -notmatch 'LogInit: Command Line: (.+)') {return 'no launch flags'}
+    $flags=' '+$Matches[1]
+    if ($flags -notmatch '\s-Saddle(Check|Traverse|Views|Pace|Film)\b') {return 'not an automated run'}
+    $mode=$Matches[1]
+    if ($flags -match '\s-SaddleSweep\b') {$mode='Sweep'}
+    if ($flags -notmatch '\s-SaddleHour=([\d.]+)') {return 'missing hour'}
+    $hour=[double]$Matches[1]
+    if ($flags -notmatch '\s-SaddleLayer=([0-4])\b') {return 'missing layer'}
+    $layer=$Matches[1]
+    if ($Batch -and ($mode -ne $entry.Mode -or $hour -ne $entry.Hour -or $layer -ne $entry.Layer)) {'wrong run'}
+    if ($body -notmatch "Saddle FC-0079 .* layer=$layer\b") {'wrong layer'}
+    $sky=if ($hour -eq 12) {'preset=0 cycle=0'} elseif ($hour -eq 18) {'preset=1 cycle=0'} else {'cycle=1'}
+    if ($body -notmatch "County clock .*$sky hour=([\d.]+)" -or [math]::Abs([double]$Matches[1]-$hour) -ge .01) {'incorrect lighting'}
+    $saved=Join-Path (Split-Path -Parent $path) 'Saved'
+    $file=$null
+    $shots=0
+    switch ($mode) {
+        'Check' {
+            if ($body -notmatch 'SaddleCheck courses=6 recoveries=6 failures=0\b') {'incomplete check'}
+            if ($flags -match '\s-SaddleFast\b') {$file='SaddleFast.csv'}
+        }
+        'Traverse' {
+            foreach ($case in 0..3) {
+                if ($body -notmatch "SaddleTraverse case=$case .* failures=0\b") {"missing traversal $case"}
+            }
+        }
+        'Pace' {
+            if ($body -notmatch 'SaddlePace start=' -or $body -notmatch 'SaddlePace end=.* frames=(\d+)') {'incomplete pace'}
+            else {
+                $frames=[int]$Matches[1]
+                $rows=[IO.File]::ReadAllLines((Join-Path $saved 'SaddlePace.csv'))
+                if ($frames -lt 2 -or $rows.Count -ne $frames -or $rows[0] -notmatch '^frame,seconds,station,') {'incomplete pace CSV'}
+            }
+        }
+        'Sweep' {
+            if ($body -notmatch 'Saddle sweep complete frames=(\d+)') {return 'incomplete sweep'}
+            $frames=[int]$Matches[1]
+            $rows=[IO.File]::ReadAllLines((Join-Path $saved 'SaddleSweep.csv'))
+            $header='frame,seconds,ms,station,x,y,z,eyeX,eyeY,eyeZ,pitch,yaw,roll,fov,sunX,sunY,sunZ,mps,lean,dir,cell,chunks,relief,blocks,plants,added,removed,mirror,crash,reset,dropped,warning'
+            if ($rows.Count -lt 2 -or $rows[0] -ne $header -or [math]::Abs($rows.Count-$frames) -gt 5) {'incomplete sweep CSV'}
+            if ($body -notmatch 'Saddle sweep start frame=\d+ fall=([\d.]+)') {return 'no sweep start'}
+            if ([double]$Matches[1] -eq 0) {
+                if ($body -notmatch 'Saddle sweep turn frame=\d+ station=7300\.00\b') {'missing turn'}
+                # Visit each 5 m checkpoint in order, in the correct direction, within 2 m.
+                $next=2400
+                $sign=1
+                for ($i=1;$i -lt $rows.Count -and $next -ge 2400;$i++) {
+                    $sample=$rows[$i].Split(',')
+                    if ($sample[20] -ne $sign -or [math]::Abs([double]$sample[3]-$next) -gt 2) {continue}
+                    if ($next -eq 7300 -and $sign -eq 1) {$sign=-1} else {$next+=5*$sign}
+                }
+                if ($next -ge 2400) {"sweep missed station=$next sign=$sign"}
+            }
+        }
+        'Views' {
+            $shots=[regex]::Matches($body,'SaddleView Saddle_').Count
+            if (!$shots) {'missing views'}
+        }
+        'Film' {
+            if ($flags -match '\s-SaddleContinuity\b') {
+                $file='SGPoses.txt'
+                # Pose-only runs intentionally skip synchronous readback.
+                $shots=[regex]::Matches($body,'SG camera c=').Count
+            } elseif ($flags -match '\s-SaddleBeam\b') {$shots=2} else {$shots=16}
+        }
+    }
+    if ($file -and !(Get-Item -LiteralPath (Join-Path $saved $file)).Length) {"empty $file"}
+    if ($shots) {
+        $images=Get-ChildItem -LiteralPath "$saved\Screenshots" -Recurse -Filter '*.png' -File | Where-Object Length
+        if (@($images).Count -lt $shots) {'missing screenshots'}
+    }
+    if ($flags -match '\s-csvCaptureFrames=(\d+)') {Get-SaddleProfileIssues $saved ([int]$Matches[1])}
+}
+
+$failed=0
+$seen=@{}
+foreach ($entry in $entries) {
+    $mark=$pool='unknown'
+    $issues=@()
+    if ($Batch -and ($null -eq $entry.ExitCode -or $entry.ExitCode -ne 0)) {$issues+='process failed or did not finish'}
+    try {
+        $path=(Resolve-Path -LiteralPath $entry.Log).Path
+        if ($seen.ContainsKey($path)) {$issues+='duplicate evidence'}
+        $seen[$path]=$true
+        $body=[string](Get-Content -Raw -LiteralPath $path)
+        # Count logged messages, not GPU events. Include startup and shutdown.
+        $mark=[regex]::Matches($body,'(?i)\bMarking Job Queue overflow\b').Count
+        $pool=[regex]::Matches($body,'(?i)\bPage Pool overflow\b').Count
+        if ($mark -or $pool) {$issues+='VSM overflow'}
+        $issues+=@(Get-SaddleEvidenceIssues $entry $body $path)
+    } catch {$issues+=$_.Exception.Message}
+    $result=if ($issues.Count) {$failed++; 'FAIL '+($issues -join ', ')} else {'PASS'}
+    Write-Host "marking=$mark pagePool=$pool $result $($entry.Log)"
+}
+if ($failed) {throw "Rendering acceptance failed for $failed of $($entries.Count) requested runs."}

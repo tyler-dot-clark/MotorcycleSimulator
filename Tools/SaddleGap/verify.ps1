@@ -9,22 +9,43 @@ $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor.exe'
 $project=Join-Path $root 'MotorcycleSimulator.uproject'
 $path=(Resolve-Path -LiteralPath $Data).Path
+if (!$Runs.Count) {throw 'Request at least one rendering run.'}
+$sweep=$Extra -match '(?:^|\s)-SaddleSweep(?:\s|$)'
+$timeout=if ($sweep) {840} else {300}
+# Retain a complete request list, even for an interrupted or failed batch.
+$checks=New-Item -ItemType Directory -Path "$root\Saved\SaddleGap01\Checks" -Force
+$batch=Join-Path $checks.FullName ('{0:yyyyMMdd-HHmmss-fff}-{1}-{2}.json' -f (Get-Date),$PID,$Label)
+$entries=@(foreach ($run in $Runs) {
+    if ($run -notmatch '^(Check|Traverse|Views|Pace|Film)([0-4])?(-[0-9.]+)?(-[0-9.]+)?(-Down)?$') { throw "Unknown test $run" }
+    if ($sweep -and $Matches[1] -ne 'Pace') {throw 'Use -SaddleSweep with Pace.'}
+    [pscustomobject]@{Run=$run;Mode=if ($sweep) {'Sweep'} else {$Matches[1]}
+        Layer=if ($null -ne $Matches[2]) {$Matches[2]} else {4}
+        Hour=if ($Matches[3]) {$Matches[3].Substring(1)} else {'12'}
+        Station=if ($Matches[4]) {'-SaddleStart='+$Matches[4].Substring(1)} else {''}
+        Direction=if ($Matches[5]) {'-FireTowerDown'} else {''}
+        Log=$null;ExitCode=$null}
+})
+$plan=@{Requested=$Runs.Count;Runs=$entries}
+$launchFailure=$null
+Write-Host "Rendering manifest $batch"
 $lock=[IO.File]::Open((Join-Path $root 'Saved\MotorcycleSimulator.lock'),'OpenOrCreate','ReadWrite','None')
 try {
-    foreach ($run in $Runs) {
+    foreach ($entry in $entries) {
         if (Get-Process -Name UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool,MotorcycleSimulator -ErrorAction SilentlyContinue) {
             throw 'Another Unreal session is running.'
         }
-        if ($run -notmatch '^(Check|Traverse|Views|Pace|Film)([0-4])?(-[0-9.]+)?(-[0-9.]+)?(-Down)?$') { throw "Unknown test $run" }
-        $test=$Matches[1]
-        $layer=if ($null -ne $Matches[2]) { $Matches[2] } else {4}
-        $hour=if ($Matches[3]) { $Matches[3].Substring(1) } else {'12'}
-        $station=if ($Matches[4]) {'-SaddleStart='+$Matches[4].Substring(1)} else {''}
-        $direction=if ($Matches[5]) {'-FireTowerDown'} else {''}
+        $run=$entry.Run
+        $test=if ($sweep) {'Pace'} else {$entry.Mode}
+        $layer=$entry.Layer
+        $hour=$entry.Hour
+        $station=$entry.Station
+        $direction=$entry.Direction
         $folder=Join-Path $root ('Saved\SaddleGap01\Runs\{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date),$PID,$run)
         if ($Label) {$folder+="-$Label"}
         New-Item -ItemType Directory -Path $folder | Out-Null
         $log=Join-Path $folder 'run.log'
+        $entry.Log=$log
+        $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
         $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -dx12 -noraytracing -nosplash -game -NoLiveCoding -SkipTitle -CountyTest -unattended -nosound -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0"'
         # A phase seek alone cannot update a fixed sky. Select the right sky before BeginPlay.
         $sky=if ($hour -eq '12') {'-CountyDaylight'} elseif ($hour -eq '18') {'-GoldenHour'} else {"-AfterDarkHour=$hour"}
@@ -47,7 +68,7 @@ try {
         Write-Host $folder
         $style=if ($Personal) {'Normal'} else {'Hidden'}
         $proc=Start-Process -FilePath $editor -ArgumentList $options -WorkingDirectory $root -WindowStyle $style -PassThru
-        $deadline=(Get-Date).AddMinutes(5)
+        $deadline=(Get-Date).AddSeconds($timeout)
         while (!$proc.WaitForExit(1000)) {
             if ((Get-Date) -gt $deadline) {throw "Timeout in $run, inspect PID $($proc.Id)"}
             if (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue) {
@@ -55,13 +76,19 @@ try {
                     Add-Content -LiteralPath (Join-Path $folder 'device.csv')
             }
         }
-        $body=Get-Content -Raw -LiteralPath $log
-        Select-String -LiteralPath $log -Pattern 'Saddle(Pace end|Check courses|Survey|Views captures)|FireTowerTest (PASSED|FAILED)' |
-            ForEach-Object {Write-Host $_.Line}
-        $expected=if ($hour -eq '12') {'preset=0 cycle=0'} elseif ($hour -eq '18') {'preset=1 cycle=0'} else {'cycle=1'}
-        if ($body -notmatch "County clock .*$expected hour=([0-9.]+)" -or
-            [math]::Abs([double]$Matches[1]-[double]$hour) -ge .01) {throw "Incorrect lighting in $log"}
-        if ($proc.ExitCode -or $body -notmatch 'Saddle scene ready' -or $body -notmatch 'FireTowerTest PASSED checks=\d+ failures=0' -or
-             $body -match 'Fatal error|Assertion failed|Ensure condition failed|LogTemp: Error:') {throw "Failed $run, inspect $log"}
+        $entry.ExitCode=$proc.ExitCode
+        if (Test-Path -LiteralPath $log) {
+            Select-String -LiteralPath $log -Pattern 'Saddle(Pace end|Check courses|Survey| sweep complete)|FireTowerTest (PASSED|FAILED)' |
+                ForEach-Object {Write-Host $_.Line}
+        }
     }
-} finally {$lock.Dispose()}
+} catch {
+    # Preserve the launch/timeout reason and inspect even partial logs below.
+    Write-Warning $_
+    $launchFailure=$_
+} finally {
+    $lock.Dispose()
+    $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
+}
+& "$PSScriptRoot\check_render.ps1" -Batch $batch
+if ($launchFailure) {throw $launchFailure}
