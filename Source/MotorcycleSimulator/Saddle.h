@@ -11,6 +11,7 @@ namespace Saddle
 	const FString& Id();
 	const FString& Name();
 	int32 Layer();
+	bool OmitCaster(const TCHAR* Category);
 	double MinStation();
 	double MaxStation();
 	double StartStation(int32 Direction);

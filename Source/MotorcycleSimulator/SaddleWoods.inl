@@ -99,7 +99,14 @@ namespace SaddleWoods
 			Group->ClearInstances();
 			Group->SetRemoveSwap();
 			Group->SetMobility(EComponentMobility::Movable);
-			Group->SetCastShadow(Saddle::Layer()>=3 && (Tier==ETier::Crown || Tier==ETier::Thicket));
+			const bool Outer=Plant.Name.ToString().StartsWith(TEXT("ValleyTreeFar"));
+			const bool Crown=Tier==ETier::Crown && !Saddle::OmitCaster(TEXT("Trees")) &&
+				!Saddle::OmitCaster(Outer ? TEXT("Outer") : TEXT("Inner"));
+			Group->SetCastShadow(Saddle::Layer()>=3 && (Crown || (Tier==ETier::Thicket && !Saddle::OmitCaster(TEXT("Brush")))));
+			// Ignore tiny vertex wind when caching sunlight. Rigid still
+			// invalidates on actual instance changes and moving light.
+			if (Group->CastShadow && !Saddle::OmitCaster(TEXT("Cache")))
+				Group->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
 			// FFlintScene::Plant owns the distance band. It also reapplies
 			// the rider's foliage range multiplier on graphics preset changes.
 		}

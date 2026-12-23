@@ -22,6 +22,14 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/DateTime.h"
 #include "UObject/ConstructorHelpers.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "MotorcyclePawn.h"
+#include "Saddle.h"
+#include "Rendering/MotionVectorSimulation.h"
+#include "ImageUtils.h"
+#include "TextureResource.h"
+#include "UnrealClient.h"
+#endif
 
 namespace BikeArt
 {
@@ -1482,6 +1490,10 @@ bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
 }
 #endif
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "SaddleRear.inl"
+#endif
+
 void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
 	const FWheelState* Wheels, bool bRigidPose)
 {
@@ -1567,6 +1579,13 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	TripCm += FMath::Abs(DistanceCm);
 	UpdateDisplay(Mph,Rpm,Gear);
 	if (!BodyFinishes.IsEmpty()) SetSkyGlint(1.f-.985f*CountyClock::Darkness(GetWorld()));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	if (Saddle::Enabled())
+	{
+		SaddleRear(BarDegrees,LeanDegrees,bRigidPose);
+		return;
+	}
+#endif
 	if (RearView)
 	{
 		const double Now=FPlatformTime::Seconds();

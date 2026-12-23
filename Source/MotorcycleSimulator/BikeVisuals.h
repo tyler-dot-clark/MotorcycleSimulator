@@ -143,6 +143,17 @@ private:
 
 	double NextRearFrame = 0.;
 	FVector LastRearLocation = FVector::ZeroVector;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	void SaddleRear(float Bars, float Lean, bool bRigidPose);
+	uint64 LastRearFrame=MAX_uint64;
+	double LastRearTime=0., LastRearInterval=0.;
+	int32 LastRearReset=INDEX_NONE;
+	bool bRearRigid=false;
+	double PreviousPoseTime=0.;
+	uint64 PreviousPoseFrame=MAX_uint64;
+	FTransform PreviousSteering=FTransform::Identity;
+	FTransform FrameStartSteering=FTransform::Identity;
+#endif
 
 	void UpdateDisplay(int32 Mph, int32 Rpm, int32 Gear);
 	TArray<FVector> Segments;

@@ -38,6 +38,18 @@ namespace Saddle
 
 	bool Enabled() { return !Directory().IsEmpty(); }
 
+	// Rendering experiments never remove instances, contacts or receiving geometry.
+	bool OmitCaster(const TCHAR* Category)
+	{
+		static const FString Omit=[]{
+			FString Name;
+			if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+				FParse::Value(FCommandLine::Get(),TEXT("SaddleOmit="),Name);
+			return Name;
+		}();
+		return Omit==Category;
+	}
+
 	int32 Layer()
 	{
 		static const int32 Value=[]{

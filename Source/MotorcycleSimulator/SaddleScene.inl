@@ -20,6 +20,7 @@ namespace SaddleScene
 	struct FWindow
 	{
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Chunks;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> CasterPatches;
 		FVector Previous=FVector(1.e9);
 		int32 Current=INDEX_NONE;
 		void Update(FVector P)
@@ -28,6 +29,18 @@ namespace SaddleScene
 			const int32 Owner=Saddle::Cell(P);
 			if (Owner==Current && FVector::DistSquared2D(P,Previous)<64.) return;
 			Previous=P;
+			// The horizon covers several kilometres. Its broad non-Nanite bounds
+			// can overflow page marking before the first camera frame. Keep
+			// geometry and receivers intact. Only nearby relief casts into VSM.
+			for (auto& Weak:CasterPatches)
+			{
+				if (auto* Patch=Weak.Get())
+				{
+					const double Range=Patch->CastShadow ? 114. : 84.;
+					const bool Cast=Patch->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.) < FMath::Square(Range*100.);
+					if (Cast!=bool(Patch->CastShadow)) Patch->SetCastShadow(Cast);
+				}
+			}
 			int32 Active=0;
 			// CPU tires always have the immutable welded surface. Only nearby
 			// Chaos visibility queries need to participate in the broad phase.
@@ -197,7 +210,13 @@ namespace SaddleScene
 			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
 			auto* Finish=Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
 			C->SetMaterial(0,Finish ? Finish : S.Impl.Surface);
-			C->SetCastShadow(Saddle::Layer()>=3);
+			// Lane, flush shoulders and the feathered transition share the
+			// ground plane. Keep them as receivers. Cuts and banks cast.
+			const bool Cast=Saddle::Layer()>=3 && (!(Key.Z&1) || Saddle::OmitCaster(TEXT("Window"))) &&
+				!Saddle::OmitCaster((Key.Z&1) ? TEXT("Road") : TEXT("Terrain"));
+			const bool LocalCaster=Cast && !Saddle::OmitCaster(TEXT("Window"));
+			C->SetCastShadow(Cast && !LocalCaster);
+			if (LocalCaster) Window.CasterPatches.Add(C);
 			C->SetVisibleInRayTracing(false);
 			if (Key.Z&1)
 			{
@@ -257,12 +276,41 @@ namespace SaddleScene
 
 	static void Build(FFlintScene& S,UMaterialInterface* Material)
 	{
+		// The dedicated R07 game process has one ride world. Avoid leaking
+		// the DFAO experiment into editor viewports, a saved profile or travel.
+		if (FApp::IsGame() && !GIsEditor)
+		{
+			if (auto* AO=IConsoleManager::Get().FindConsoleVariable(TEXT("r.AOHistoryWeight")))
+			{
+				const FName Tag(TEXT("SaddleGapCockpit"));
+				AO->Set(.18f,ECVF_SetByPreview,Tag);
+				FWorldDelegates::OnWorldCleanup.AddWeakLambda(&S.Owner(),[AO,Tag,Scene=S.Owner().GetWorld()](UWorld* W,bool,bool)
+				{
+					if (W==Scene) AO->Unset(ECVF_SetByPreview,Tag);
+				});
+				UE_LOG(LogTemp,Display,TEXT("Saddle DFAO weight=%.3f"),AO->GetFloat());
+			}
+		}
 		auto Window=MakeShared<FWindow>();
 		Surface(S,*Window);
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
 		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
+		if (Saddle::OmitCaster(TEXT("Timber")))
+			for (auto& Pair:S.Impl.Batches) Pair.Value->SetCastShadow(false);
 		S.Impl.Register(Material);
+		if (FParse::Param(FCommandLine::Get(),TEXT("SaddleBounds")))
+		{
+			for (const auto& Pair:S.Impl.Plants)
+			{
+				auto* Group=Pair.Value;
+				UE_LOG(LogTemp,Display,TEXT("Saddle caster %s group=%s shadows=%d local=%s"),*Group->GetName(),
+					*Pair.Key.ToString(),int32(Group->CastShadow),*Group->GetStaticMesh()->GetBounds().BoxExtent.ToString());
+			}
+			TInlineComponentArray<UProceduralMeshComponent*> Chunks(&S.Owner());
+			for (auto* Chunk:Chunks)
+				UE_LOG(LogTemp,Display,TEXT("Saddle patch %s shadows=%d extent=%s"),*Chunk->GetName(),int32(Chunk->CastShadow),*Chunk->Bounds.BoxExtent.ToString());
+		}
 		AActor* Owner=&S.Owner();
 		FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(Owner,[Window,Owner](UWorld* World,ELevelTick,float)
 		{
