@@ -1,4 +1,11 @@
-"""Build the reversible MapC03 Bellflower window. Bake coordinates are east/north."""
+"""Build the reversible MapC03 Bellflower window in east/north coordinates.
+
+Without switches the bake reproduces H5. Use --crown --protect --edges for
+the ride comparison. The independent switches constrain the survey ridge,
+exclude private grades from the seal and constrain the seal/gravel boundary.
+Add --off for held sites with matching support topology, or --shuffle for a
+reordered active replay. Each invocation requires a fresh output directory.
+"""
 import argparse
 import csv
 import hashlib
@@ -156,7 +163,51 @@ def posts(a,lane):
     return np.vstack(out)
 
 
-def fit(c,limits,a,lane,tie,points,faces,tags,addr):
+def breaklines(lane,crown,edges):
+    # Subdivide each metre-scale chord in quarters so every change of
+    # grade and heading is a vertex, even on the inside of a bend.
+    def quarters(q):
+        mid=np.linspace(q[:-1],q[1:],4,endpoint=False,axis=1)
+        return np.vstack((mid.reshape(-1,2),q[-1]))
+
+    lines=[]
+    axis=lane[:,1:3]
+    station=lane[:,0]-lane[0,0]
+    radius=np.linalg.norm(axis-TURN,axis=1)
+    if crown:
+        # Follow the survey through the T blend until the bulb takes over.
+        lines.append(quarters(axis[(station>=6.) & (radius>=13.)]))
+    if edges:
+        # Intersect the two adjoining offsets at each survey knot. These
+        # miters keep both chord distances equal to the sealed half-width.
+        # Leave the flared junction and the asymmetric turning pad alone.
+        normal=np.diff(axis,axis=0)[:,::-1]*[1.,-1.]
+        normal/=np.linalg.norm(normal,axis=1)[:,None]
+        miter=(normal[:-1]+normal[1:])*.5
+        miter/=np.sum(miter**2,axis=1,keepdims=True)
+        interior=((station>=15.) & (radius>=24.))[1:-1]
+        for side in (-1.,1.):
+            lines.append(quarters((axis[1:-1]+side*2.65*miter)[interior]))
+    return lines
+
+
+def check_lines(points,faces,lines):
+    # stitch appends each breakline in station order. Require a shared
+    # directed edge on both sides of *every* span before applying grades.
+    end=len(points)
+    for line in reversed(lines):
+        first=end-len(line)
+        check(np.array_equal(points[first:end,:2],line),'Breakline post drift')
+        near=faces[((faces>=first)&(faces<end)).any(axis=1)]
+        a,b=near.ravel(),np.roll(near,-1,axis=1).ravel()
+        for direction in (-1,1):
+            mask=(a>=first)&(b>=first)&(a<end)&(b<end)&(b-a==direction)
+            check(np.array_equal(np.sort(np.minimum(a,b)[mask]),np.arange(first,end-1)),
+                  'Broken lane edge')
+        end=first
+
+
+def fit(c,limits,a,lane,tie,points,faces,tags,addr,protect=False):
     xy=points[:,:2]
     center=xy[faces].mean(1)
     protected=np.unique(faces[np.isin(tags[:,3],[r.LANE,r.PATCH])])
@@ -176,6 +227,11 @@ def fit(c,limits,a,lane,tie,points,faces,tags,addr):
         return ids,station,d,f,w,radius
     i,station,d,f,width,radius=section(xy)
     lateral=abs(d)
+    if protect:
+        # Preserve the public section at each vertex. Ease into private
+        # grading over the next two metres with zero weight slope at the lip.
+        grading=np.ones(len(points))
+        grading[i]=fade((lateral-width)/2.)
     base=np.interp(station,lane[:,0],lane[:,3])
     z=base-.016*lateral-.027*np.maximum(0.,lateral-width)
     z+=fade((14.-f)/11.)*(plane[2]+(xy[i]-tie[1:3])@plane[:2]-z)
@@ -208,6 +264,8 @@ def fit(c,limits,a,lane,tie,points,faces,tags,addr):
             axis=axis_for(path,gaussian_filter1d(raw,4.,mode='nearest'))
             k,s,d=region_address(axis,xy,width+4.)
             alpha=fade((width+3.5-abs(d))/3.)*fade((s/5.))*fade((axis[-1,0]-s)/4.)
+            if protect:
+                alpha*=grading[k]
             points[k,2]+=alpha*(np.interp(s,axis[:,0],axis[:,3])-.018*abs(d)-points[k,2])
             k,_,d=region_address(axis,center,width+.3)
             tags[k[(abs(d)<width)&(tags[k,3]==0)]]=[0,0,2,r.SHOULDER]
@@ -230,7 +288,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(package, world, out, enabled=True, shuffle=False):
+def build(package, world, out, enabled=True, shuffle=False, crown=False, protect=False, edges=False):
     src=package/'Hymnal'
     for folder,manifest in [(world,package/'Notes/Groundwork-inputs.sha256'),(package,package/'Manifest.sha256')]:
         for line in manifest.read_text(encoding='utf8').splitlines():
@@ -244,10 +302,12 @@ def build(package, world, out, enabled=True, shuffle=False):
     limits,grid=r.bake.grid(c)
     meta['Grid']=[grid]
     guide=np.vstack([host[:,1:3],lane[:,1:3]])
-    points,joined,result,summary=r.stitch(c,guide,strip,faces,tags,1450.,limits,[],posts(a,lane))
+    lines=breaklines(lane,crown,edges)
+    points,joined,result,summary=r.stitch(c,guide,strip,faces,tags,1450.,limits,[],posts(a,lane),lines)
+    check_lines(points,joined,lines)
     addr=np.pad(addr,((0,len(points)-len(addr)),(0,0)))
     if enabled:
-        fit(c,limits,a,lane,tie,points,joined,result,addr)
+        fit(c,limits,a,lane,tie,points,joined,result,addr,protect)
     out.mkdir(parents=True,exist_ok=False)
     r.export(out,meta,axis,points,joined,result,addr)
     if enabled:
@@ -386,10 +446,13 @@ def land(package,a,c,guide,out,points,enabled):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser()
+    parser=argparse.ArgumentParser(description=__doc__)
     for arg in ['package','world','out']:
         parser.add_argument(arg,type=Path)
-    parser.add_argument('--off',action='store_true')
-    parser.add_argument('--shuffle',action='store_true')
+    parser.add_argument('--off',action='store_true',help='Hold all sites on the same terrain grid')
+    parser.add_argument('--shuffle',action='store_true',help='Reverse input features before sorting')
+    parser.add_argument('--crown',action='store_true',help='Constrain the surveyed ridge in both meshes')
+    parser.add_argument('--protect',action='store_true',help='Grade private approaches outside the seal')
+    parser.add_argument('--edges',action='store_true',help='Constrain the two sealed lane edges')
     opts=parser.parse_args()
-    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle)
+    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle,opts.crown,opts.protect,opts.edges)

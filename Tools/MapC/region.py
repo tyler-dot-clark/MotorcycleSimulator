@@ -294,7 +294,7 @@ def recover_constraints(points, tri, polygon, edges, lo, hi):
     return tri
 
 
-def local_refinement(xy, reference):
+def local_refinement(xy, reference, prior=None):
     """Keep the reference diagonal on unchanged squares, including site pads.
 
     Qhull can flip distant coplanar cells after even one post is added.
@@ -303,12 +303,18 @@ def local_refinement(xy, reference):
     """
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import connected_components
-    ids=cKDTree(xy).query(reference)
-    check(np.max(ids[0])==0., 'Refinement removed a base sample')
-    base=ids[1][Delaunay(reference).simplices]
+    distance,ids=cKDTree(xy).query(reference)
+    removed=distance!=0.
+    if prior is None:
+        check(not removed.any(), 'Refinement removed a base sample')
+        prior=Delaunay(reference).simplices
+    # Breakline posts can replace nearby terrain samples inside a cavity.
+    # Give displaced vertices temporary, disjoint keys for the rim test.
+    ids[removed]=len(xy)+np.arange(removed.sum())
+    base=ids[prior]
     full=Delaunay(xy).simplices
     inserted=np.ones(len(xy),bool)
-    inserted[ids[1]]=False
+    inserted[ids[~removed]]=False
 
     def sides(f):
         a=f.astype('int64')
@@ -338,10 +344,11 @@ def local_refinement(xy, reference):
     cut=old_group[shared[1][take[shared[2]//3]]//3]
     remove=np.isin(old_group,cut)
     check(np.array_equal(remove[shared[1]//3],take[shared[2]//3]),'Cavity rim mismatch')
+    check(np.all(base[~remove]<len(xy)), 'Displaced vertex outside refinement cavity')
     return np.vstack([base[~remove],full[take]])
 
 
-def stitch(c, axis, strip, faces, tags, horizon, limits, pads, extra_posts=None):
+def stitch(c, axis, strip, faces, tags, horizon, limits, pads, extra_posts=None, breaklines=()):
     polygon, edges = footprint(strip, faces)
     check(np.all((strip[:, :2] > limits[0]) & (strip[:, :2] < limits[1])), 'Uncapped county exit')
     grid, lo, hi = adaptive_grid(axis, limits, horizon)
@@ -351,6 +358,18 @@ def stitch(c, axis, strip, faces, tags, horizon, limits, pads, extra_posts=None)
         grid = np.unique(np.vstack([grid, extra_posts]), axis=0)
     xy = ground_points(grid, polygon, edges, strip)
     rim = strip[edges[:, 0]]
+    if breaklines:
+        check(extra_posts is not None, 'Breakline requires detail grid')
+        reference=np.vstack([rim[:, :2],xy])-lo
+        prior=local_refinement(reference,np.vstack([rim[:, :2],initial])-lo)
+        # Keep each diametral disc clear to force the new edges in Delaunay.
+        # Also leave space at endpoints to avoid slivers beside the line.
+        for line in breaklines:
+            spacing=np.linalg.norm(np.diff(line,axis=0),axis=1)
+            check(spacing.min()>0., 'Duplicate breakline vertex')
+            keep=cKDTree(line).query(xy)[0] > .8*spacing.max()
+            xy=xy[keep]
+        xy=np.vstack([xy,*breaklines])
     h = bake.elevations(c.Ground(), np.vstack((xy, rim[:, :2])), limits)
     delta = rim[:, 2]-h[len(xy):]
     proximity, ids = cKDTree(rim[:, :2]).query(xy, k=4, distance_upper_bound=2.)
@@ -360,7 +379,9 @@ def stitch(c, axis, strip, faces, tags, horizon, limits, pads, extra_posts=None)
     points = np.vstack([strip, np.column_stack((xy, z))])
     remap = np.r_[edges[:, 0], np.arange(len(strip), len(points))]
     samples = points[remap, :2]-lo
-    if extra_posts is None:
+    if breaklines:
+        tri = remap[local_refinement(samples,reference,prior)]
+    elif extra_posts is None:
         tri = remap[Delaunay(samples).simplices]
     else:
         tri = remap[local_refinement(samples,np.vstack([rim[:, :2],initial])-lo)]
