@@ -1,5 +1,7 @@
 // FFireTowerVerification only. Follow a sequence of signed test edges using
 // rider controls. This polyline is never given to the simulator or renderer.
+#include "MapCRideTrace.inl"
+
 struct FMapCLap
 {
     TArray<int32> Legs;
@@ -18,6 +20,7 @@ bool MapCPlan()
     auto& L=Lap;
     const auto Args=FCommandLine::Get();
     FParse::Value(Args,TEXT("MapCRoute="),L.Route);
+    const bool Alternate=FParse::Param(Args,TEXT("MapCLine"));
     L.Real=FParse::Param(Args,TEXT("MapCReal"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
@@ -111,7 +114,18 @@ bool MapCPlan()
                 // The reserved bulb lies to the right of the last tangent.
                 const double Flare=FMath::SmoothStep(-18.,0.,Station-TurnEnd);
                 const auto K=Mesh.At(TurnEnd);
-                return StudyPoint(Mesh,Station,Sign*(.60+3.90*Flare))+
+                // Optional repeatable line test. Approach the driveway side,
+                // aim along the ridge, cross it and pass on the farm side.
+                double Lane=Sign*(.60+3.90*Flare);
+                if (Alternate)
+                {
+                    const double D=Station-Road->Begin;
+                    const auto Ramp=[D](double A0,double A1){return FMath::SmoothStep(A0,A1,D);};
+                    const double Target=1.35*(1.-Ramp(270.,308.))+
+                        .75*Ramp(330.,345.)-2.1*Ramp(345.,380.);
+                    Lane=FMath::Lerp(Lane,Target,Ramp(35.,90.)*(1.-Ramp(512.,535.)));
+                }
+                return StudyPoint(Mesh,Station,Lane)+
                     FVector(-2495.25-K.X,11560.82-K.Y,0.)*Flare;
             }
             const double Flare=Turn ? FMath::SmoothStep(-11.,-.5,Station-TurnEnd) : 0.;
@@ -216,6 +230,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 TEXT("Boathouse powered start support"));
         }
         L.Dropped=R.Clock.DroppedSteps();
+        if (Saddle::IsHymnal() && !L.Capture)
+        {
+            RideTrace.Samples.Reserve(32768);
+            if (L.Real) RideTrace.Views.Reserve(32768);
+        }
         if (L.Real)
         {
             L.Wall.Reserve(65536);
@@ -239,6 +258,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const float Delta=L.Real ? Dt : 1.f/60;
     float Distance=0.f;
     bool Done=false;
+    const bool TraceRide=Saddle::IsHymnal() && !L.Capture;
+    if (TraceRide)
+        R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){RideTrace.Sample(Live,Lap.Frames);};
     for (int32 Batch=0;Batch<(L.Real ? 1:20) && !Failures && !Done;++Batch)
     {
         const FVector P=Bike.GetActorLocation()*.01;
@@ -287,6 +309,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 int32(Site.RoadId),Site.D,int32(Site.bValid),Site.Node,V,Target,C.BarDegrees,R.GetGear(),R.GetRpm(),*P.ToString());
         Done=Progress>L.Meters.Last()-2.;
     }
+    if (TraceRide) R.ManualRecorder=nullptr;
     if (!L.Slow) Bike.UpdateView(Dt,Distance);
     else
     {
@@ -295,6 +318,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Check(PC->GetViewTarget()==&Bike && FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),
             Bike.Helmet->GetComponentLocation())<2.,TEXT("Land rider camera"));
     }
+    if (TraceRide && L.Real) RideTrace.View(Bike,L.Frames,Dt,int32(R.Clock.DroppedSteps()-L.Dropped));
     Bike.UpdateEnvironment();
     if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
     {
@@ -321,6 +345,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.Wall.Num(),L.Wall[L.Wall.Num()/2],L.Wall[95*L.Wall.Num()/100],L.Wall[99*L.Wall.Num()/100],L.Wall.Last(),*File);
     }
     const auto Mem=FPlatformMemory::GetStats();
+    if (TraceRide)
+        Check(RideTrace.Save(L.Route) && (!L.Real || RideTrace.Views.Num()==L.Frames),TEXT("MapCLap ride traces"));
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
