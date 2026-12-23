@@ -34,13 +34,16 @@ namespace SaddleWoods
 	};
 	struct FFloor
 	{
-		TMap<FIntPoint,FPatch> Patches;
+		TMap<FIntVector,FPatch> Patches;
 		FVector Last=FVector::ZeroVector;
 		int32 Live=0;
 		bool bStarted=false;
 	};
 	static FFloor Floor;
-	constexpr double PatchM=125.;
+	// Keep short grass and brush pages fine. Distribute tall shadows over
+	// a wider block so a GPU workgroup doesn't see an entire nearby grove
+	// in every shadow clip level. This does not change draw distances.
+	constexpr int32 DetailM=125, CrownM=500;
 
 	void Advance(FVector PositionM)
 	{
@@ -51,6 +54,7 @@ namespace SaddleWoods
 		for (auto& Pair:Floor.Patches)
 		{
 			auto& Patch=Pair.Value;
+			const double PatchM=Pair.Key.Z;
 			const double X=FMath::Max(0.,FMath::Abs(PositionM.X-(Pair.Key.X+.5)*PatchM)-PatchM*.5);
 			const double Y=FMath::Max(0.,FMath::Abs(PositionM.Y-(Pair.Key.Y+.5)*PatchM)-PatchM*.5);
 			// 145 m grass fade x 1.19 maximum quality. Prewarm beyond that
@@ -87,7 +91,8 @@ namespace SaddleWoods
 	static void Queue(FFlintScene& S,const FPlant& Plant,FTransform Pose,ETier Tier=ETier::Litter)
 	{
 		const FVector P=Pose.GetLocation();
-		const FIntPoint Key(FMath::FloorToInt32(P.X/PatchM),FMath::FloorToInt32(P.Y/PatchM));
+		const int32 PatchM=Tier==ETier::Crown ? CrownM : DetailM;
+		const FIntVector Key(FMath::FloorToInt32(P.X/PatchM),FMath::FloorToInt32(P.Y/PatchM),PatchM);
 		auto* Group=SaddlePlant(S,Plant.Name);
 		if (!Group)
 		{
@@ -419,6 +424,18 @@ namespace SaddleWoods
 			case 21: Place(LeavesFloor,{R,R,H*12.}); break;
 			case 22: Place(Root,{R,R,H}); break;
 			default: break;
+			}
+		}
+		// Only change render ordering. All placements and crash registrations
+		// above stay in input order. Do not consume the generation RNG.
+		for (auto& Page:Floor.Patches)
+		{
+			if (Page.Key.Z!=CrownM) continue;
+			for (auto& Plant:Page.Value.Plants)
+			{
+				FRandomStream Stream(9173+Page.Key.X*223+Page.Key.Y*37);
+				auto& Poses=Plant.Value.Poses;
+				for (int32 I=Poses.Num()-1;I>0;--I) Poses.Swap(I,Stream.RandRange(0,I));
 			}
 		}
 		UE_LOG(LogTemp,Display,TEXT("Saddle forest near=%d middle=%d distant=%d solidTrunks=%d brush=%d detail=%d patches=%d rejected=%d fringes=%d"),
