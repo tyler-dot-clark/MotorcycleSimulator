@@ -34,6 +34,7 @@ namespace Saddle
 	};
 	bool IsNetwork();
 	bool IsPilot();
+	bool IsHymnal();
 	uint8 Cover(uint32 Vertex);
 	uint32 PlaceRoad(FName Place);
 	const TArray<FRoad>& Roads();

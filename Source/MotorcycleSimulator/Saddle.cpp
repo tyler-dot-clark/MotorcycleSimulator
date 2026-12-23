@@ -127,7 +127,8 @@ namespace Saddle
 		}
 		Data.Tags.reserve(N[2]);
 		Pilot=RoadId==TEXT("MapC02");
-		Network=Pilot || RoadId==TEXT("MapC01");
+		HymnalRegion=RoadId==TEXT("MapC03");
+		Network=HymnalRegion || Pilot || RoadId==TEXT("MapC01");
 		if (Network && !ReadNetwork(Data)) return false;
 		for (auto& F:Data.Faces)
 		{

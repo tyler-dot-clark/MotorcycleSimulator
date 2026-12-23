@@ -4,11 +4,12 @@ static TArray<FRoad> Segments;
 static TMap<uint32,int32> RoadIndex;
 static TArray<FSurfaceInfo> Surfaces;
 static TMap<int32,int32> PatchNodes;
-static bool Network=false, Pilot=false;
+static bool Network=false, Pilot=false, HymnalRegion=false;
+bool IsHymnal() { return HymnalRegion; }
 static TArray<uint8> LandCover;
 static TMap<FName,uint32> PlaceRoads;
 bool IsPilot() { return Pilot; }
-uint8 Cover(uint32 Vertex) { return Pilot ? LandCover[Vertex] : 0; }
+uint8 Cover(uint32 Vertex) { return (Pilot || HymnalRegion) ? LandCover[Vertex] : 0; }
 uint32 PlaceRoad(FName Place) { return PlaceRoads.FindRef(Place); }
 static FVector HomeCm,SafeCm;
 bool IsNetwork() { return Network; }
@@ -32,7 +33,7 @@ int32 JunctionNode(int32 Junction)
 // MapC02 separates stable segment and place identity from the local contact byte.
 static bool ReadKeys(const FireTowerData::Mesh& Data)
 {
-	if (!Pilot)
+	if (!Pilot && !HymnalRegion)
 	{
 		for (auto& R:Segments) R.SourceId=R.Road;
 		PlaceRoads.Add(TEXT("place:motor_works"),19);
@@ -41,9 +42,9 @@ static bool ReadKeys(const FireTowerData::Mesh& Data)
 	}
 	TArray<FString> Keys,Sites;
 	if (!FFileHelper::LoadFileToStringArray(Keys,*(Directory()/TEXT("SegmentKeys.txt"))) ||
-		!FFileHelper::LoadFileToStringArray(Sites,*(Directory()/TEXT("PlaceKeys.txt"))) ||
+		(Pilot && !FFileHelper::LoadFileToStringArray(Sites,*(Directory()/TEXT("PlaceKeys.txt")))) ||
 		!FFileHelper::LoadFileToArray(LandCover,*(Directory()/TEXT("Cover.bin"))) ||
-		size_t(LandCover.Num())!=Data.Vertices.size() || Keys.Num()!=Segments.Num() || Sites.Num()!=2) return false;
+		size_t(LandCover.Num())!=Data.Vertices.size() || Keys.Num()!=Segments.Num() || (Pilot && Sites.Num()!=2)) return false;
 	for (uint8 Use:LandCover) if (Use>7) return false;
 	TSet<uint32> Sources;
 	TSet<FString> Labels;
@@ -61,6 +62,22 @@ static bool ReadKeys(const FireTowerData::Mesh& Data)
 		R.SegmentKey=Parts[2];
 		Sources.Add(R.SourceId);
 		Labels.Add(R.SegmentKey);
+	}
+	// MapC03 is a finite Bellflower window. Neither private access nor
+	// turnaround space confers place or reset rights. Check both partitions.
+	if (HymnalRegion)
+	{
+		const auto* W=ByRoad(1);
+		const auto* E=ByRoad(2);
+		const auto* L=ByRoad(3);
+		if (!W || W!=AtStation(Entry) || W->SourceId!=172 || W->A!=9101 || W->JA) return false;
+		if (Segments.Num()==1)
+			return W->SegmentKey==TEXT("segment:FC-0172") && W->B==9103 && W->JB==0;
+		return Segments.Num()==3 && E && L && W->SegmentKey==TEXT("segment:FC-0172.west") &&
+			E->SourceId==1000172 && E->SegmentKey==TEXT("segment:FC-0172.east") &&
+			L->SourceId==1000007 && L->SegmentKey==TEXT("segment:TR-07") &&
+			W->B==9102 && E->A==9102 && L->A==9102 && E->B==9103 && L->B==9104 &&
+			W->JB==7007 && E->JA==7007 && L->JA==7007 && !E->JB && !L->JB;
 	}
 	for (const auto& Line:Sites)
 	{
@@ -142,7 +159,8 @@ static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)
 	if (Info.Role>6 || Info.Material>5 || Info.Road>255 ||
 		F.Kind!=(Info.Role==5 ? 1u : Info.Role==6 ? 2u : Info.Role)) return false;
 	const bool Travel=Info.Role==1;
-	if ((Travel || (Pilot && Info.Road)) && !ByRoad(Info.Road)) return false;
+	if ((Travel || ((Pilot || HymnalRegion) && Info.Road)) && !ByRoad(Info.Road)) return false;
+	if (HymnalRegion && Info.Junction && (Info.Role!=5 || Info.Junction!=7007 || !ByRoad(3))) return false;
 	if (Info.Role==5 && !Info.Junction) return false;
 	// Preserve the shared travel role in the wheel model, but only a true
 	// segment can become a reset site. Material never grants road identity.
@@ -181,7 +199,7 @@ int32 AttachNetwork(FCounty& Map,const FireTowerData::Mesh& Data)
 	{
 		R.Edge=Map.Edges.AddDefaulted();
 		auto& E=Map.Edges[R.Edge];
-		E.Id=FString::Printf(TEXT("FC-%04u"),R.SourceId);
+		E.Id=HymnalRegion ? R.SegmentKey : FString::Printf(TEXT("FC-%04u"),R.SourceId);
 		E.Name=R.Name;
 		E.Length=R.Length;
 		E.Samples.Reserve(int32(R.Count));

@@ -229,11 +229,13 @@ namespace MapCPlaces
 	}
 
 	#include "BoathousePlaces.inl"
+	#include "HymnalPlaces.inl"
 
 	static void Build(FFlintScene& S)
 	{
 		TArray<TArray<double>> Pads,Closures,River;
-		if (!Load(TEXT("Pads.txt"),7,Pads) || !Load(TEXT("Closures.txt"),6,Closures) || !Load(TEXT("River.txt"),4,River))
+		if (!Load(TEXT("Closures.txt"),6,Closures) || (!Saddle::IsHymnal() &&
+			(!Load(TEXT("Pads.txt"),7,Pads) || !Load(TEXT("River.txt"),4,River))))
 		{
 			UE_LOG(LogTemp,Error,TEXT("Map C missing or malformed site data"));
 			return;
@@ -245,6 +247,12 @@ namespace MapCPlaces
 			return FSite{S,{A[Start],A[Start+1],A[Start+2]},T,{-T.Y,T.X,0.}};
 		};
 		for (const auto& A:Closures) Barricade(Site(A,0),A[5]);
+		if (Saddle::IsHymnal())
+		{
+			if (Saddle::ByRoad(3)) Hymnal(S);
+			UE_LOG(LogTemp,Display,TEXT("Bellflower closures=%d roads=%d"),Closures.Num(),Saddle::Roads().Num());
+			return;
+		}
 		for (const auto& A:Pads)
 		{
 			if (A[0]==Saddle::PlaceRoad(TEXT("place:motor_works"))) Workshop(Site(A,1),A[6]);
