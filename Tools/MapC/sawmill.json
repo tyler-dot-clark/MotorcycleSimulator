@@ -1,0 +1,7 @@
+{
+    "roads": [147, 148],
+    "stubs_m": 190,
+    "horizon_m": 1200,
+    "pads": [],
+    "spawn": {"road": 147, "before_end_m": 22}
+}

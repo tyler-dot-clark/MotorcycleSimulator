@@ -1,0 +1,8 @@
+{
+    "roads": [19, 20, 21, 22, 61, 62, 63, 64],
+    "stubs_m": 190,
+    "horizon_m": 1600,
+    "pads": [{"node": 25, "radius_m": 13}, {"node": 68, "radius_m": 13}],
+    "spawn": {"road": 19, "before_end_m": 22},
+    "river_id": 1
+}
