@@ -12,6 +12,9 @@
 #include "HAL/PlatformMemory.h"
 #include "FireTower.h"
 #include "Saddle.h"
+#include "RiderController.h"
+#include "PlayerExperience.h"
+#include "InputKeyEventArgs.h"
 #include "RenderTimer.h"
 #include "DynamicRHI.h"
 #include "FireTowerCuts.h"
@@ -496,6 +499,7 @@ struct FFireTowerVerification
 #include "FireTowerStreamChecks.inl"
 #include "FireTowerM5Test.inl"
 #include "SaddleChecks.inl"
+#include "SaddleRenderChecks.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
 	{
@@ -503,7 +507,11 @@ struct FFireTowerVerification
 		auto* Bike=Cast<AMotorcyclePawn>(World.GetFirstPlayerController()->GetPawn());
 		if (!Bike) { Check(false,TEXT("no bike")); Finish(); return; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-		if (Saddle::Enabled() && SaddleTick(*Bike,Dt)) return;
+		if (Saddle::Enabled())
+		{
+			if (SaddleRenderTest(*Bike)) return;
+			if (SaddleTick(*Bike,Dt)) return;
+		}
 		if (M5TestTick(*Bike,Dt)) return;
 		if (FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3Fault")) && FireTower::Streaming())
 		{

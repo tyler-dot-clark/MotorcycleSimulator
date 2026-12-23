@@ -3,6 +3,52 @@
 // Neither the ride nor the generation pipeline uses these test fixtures.
 double SaddleHour=12., SaddleStartM=3120., SaddleDuration=18., SaddleElapsed=0.;
 bool bSaddleSingle=false;
+const bool bSaddleFast=FParse::Param(FCommandLine::Get(),TEXT("SaddleFast")) &&
+    FParse::Param(FCommandLine::Get(),TEXT("SaddleCheck"));
+double SaddleSeamSpeed=0.,SaddlePauseStart=-1.;
+int64 SaddlePauseSteps=0;
+FTransform SaddlePausePose;
+
+// Fullscreen profile trial only. Hand the pawn back to its normal menu tick
+// while paused. Verify both the pose and the fixed-step count on resume.
+bool SaddleMenuTrial(AMotorcyclePawn& Bike)
+{
+    if (Run!=2 || SaddleElapsed<4. || SaddlePauseStart==-2.) return false;
+    auto* PC=Cast<ARiderController>(Bike.GetController());
+    if (!PC || !PC->Experience || !PC->Experience->Enabled())
+    {
+        Check(false,TEXT("SaddleFast requires -LiveTest to enable the normal pause menu"));
+        Finish();
+        return true;
+    }
+    auto Start=[&]()
+    {
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Pressed,1.f));
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Released,0.f));
+    };
+    const auto& R=Bike.TestRide();
+    if (SaddlePauseStart<0.)
+    {
+        SaddlePauseStart=FPlatformTime::Seconds();
+        SaddlePausePose=Bike.GetActorTransform();
+        SaddlePauseSteps=int64(R.Clock.Total.Executed);
+        Start();
+        Check(PC->Experience->Screen==FPlayerExperience::EScreen::Pause,TEXT("Saddle pause entry"));
+        Bike.SetActorTickEnabled(true);
+        UE_LOG(LogTemp,Display,TEXT("SaddleFast pause station=%.3f"),R.CountyPose.D);
+    }
+    else if (FPlatformTime::Seconds()-SaddlePauseStart>=3.)
+    {
+        Bike.SetActorTickEnabled(false);
+        Check(SaddlePauseSteps==int64(R.Clock.Total.Executed) && SaddlePausePose.Equals(Bike.GetActorTransform(),.001),
+            TEXT("Saddle paused physics"));
+        Start();
+        Check(!PC->Experience->IsOpen(),TEXT("Saddle resume"));
+        UE_LOG(LogTemp,Display,TEXT("SaddleFast resume station=%.3f"),R.CountyPose.D);
+        SaddlePauseStart=-2.;
+    }
+    return true;
+}
 TArray<double> SaddleCuts;
 bool bSaddleTraverse=false;
 bool bSaddleRestarted=false;
@@ -157,7 +203,15 @@ void SaddleSample(const UAssistedRide& R)
     D.LastPitch=Pitch;
     D.Error=FMath::Max(D.Error,FMath::Abs(Road.Offset));
     D.Peak=FMath::Max(D.Peak,R.GetSignedSpeedKmh()/3.6);
-    if (A.Road.SurfaceOwner!=B.Road.SurfaceOwner && FMath::Abs(Road.D-D.Cut)<8.) ++D.Outward;
+    if (A.Road.SurfaceOwner!=B.Road.SurfaceOwner && FMath::Abs(Road.D-D.Cut)<8.)
+    {
+        if (bSaddleFast && !D.Outward)
+        {
+            SaddleSeamSpeed=R.GetSignedSpeedKmh()/3.6;
+            UE_LOG(LogTemp,Display,TEXT("SaddleFast case=%d station=%.3f seamMps=%.3f"),Run,Road.D,SaddleSeamSpeed);
+        }
+        ++D.Outward;
+    }
     if (FMath::Abs(Road.D-3205.89)<.2) D.bBendOut=true;
     if (Verge)
     {
@@ -186,8 +240,8 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
     const double S=Timed ? SaddleStartM : SaddleCuts[Run/2];
     // The two extra shoulder runs use a surveyed, rail-free approach.
     // Start and end past the acceptance stations to leave braking room.
-    const double Low=bSaddleTraverse ? (Verge ? 2430.:2392.) : S-19.;
-    const double High=bSaddleTraverse ? (Verge ? 2550.:FMath::Max(5008.,Saddle::StartStation(-1))) : (!Timed && Run<2) ? 3223.:S+19.;
+    const double Low=bSaddleFast ? S-48. : bSaddleTraverse ? (Verge ? 2430.:2392.) : S-19.;
+    const double High=bSaddleFast ? S+48. : bSaddleTraverse ? (Verge ? 2550.:FMath::Max(5008.,Saddle::StartStation(-1))) : (!Timed && Run<2) ? 3223.:S+19.;
     const double Destination=Sign>0 ? High:Low;
     if (!D.Ticks)
     {
@@ -199,6 +253,8 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
         Bike.UpdateView(0.f,0.f);
         Bike.UpdateEnvironment();
         D.Cut=S;
+        SaddleSeamSpeed=0.;
+        if (bSaddleFast) UE_LOG(LogTemp,Display,TEXT("SaddleFast riding case=%d start=%.3f sign=%d"),Run,Origin,Sign);
         C.bValid=C.bSteeringValid=C.bMeasuredBars=true;
         C.Sequence=1;
         C.SampleTimeSeconds=FPlatformTime::Seconds();
@@ -243,6 +299,7 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
             D.Index=Cell;
         }
     }
+    if (bSaddleFast && SaddleMenuTrial(Bike)) return;
     if (Timed && D.Ticks>0)
     {
         const double Now=FPlatformTime::Seconds();
@@ -255,11 +312,11 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
     }
     float Distance=0.f;
     R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){ SaddleSample(Live); };
-    const int32 Batch=Timed ? 1 : bSaddleTraverse ? 180 : 42;
+    const int32 Batch=(Timed || bSaddleFast) ? 1 : bSaddleTraverse ? 180 : 42;
     for (int32 I=0;I<Batch && !Failures && D.Stopped<12;++I)
     {
         const double T=SaddleElapsed;
-        const float Delta=Timed ? Dt:1.f/60;
+        const float Delta=(Timed || bSaddleFast) ? Dt:1.f/60;
         SaddleElapsed+=Delta;
         if (!bSaddleRestarted && T<.16 && SaddleElapsed>=.16) D.Events.Buttons(2,FPlatformTime::Seconds());
         const double V=R.GetSignedSpeedKmh()/3.6;
@@ -275,19 +332,28 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
         const double Station=Verge ? SaddleProjection : R.CountyPose.D;
         const double Progress=(Station-(Sign>0 ? Low:High))*Sign+3.4;
         const double Shoulder=Verge ? 1.86*(FMath::SmoothStep(12.,48.,Progress)-FMath::SmoothStep(68.,104.,Progress)) : 0.;
-        const FVector Look=StudyPoint(Mesh,Station+Sign*3.4,Sign*(.75+Shoulder))-P;
+        const double Preview=bSaddleFast ? FMath::Clamp(V*1.65,3.4,14.) : 3.4;
+        const FVector Look=StudyPoint(Mesh,Station+Sign*Preview,Sign*((bSaddleFast ? .36 : .75)+Shoulder))-P;
         const double Curve=2.*Look.Dot(Bike.GetActorRightVector())/FMath::Max(2.,Look.SizeSquared2D());
         C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(Curve*WheelDynamics::WheelbaseM)));
+        if (bSaddleFast)
+        {
+            // Like the higher-speed Fire Tower passage checks, ask the normal
+            // rider for coordinated lean and countersteer above walking pace.
+            C.bMeasuredBars=V<5.;
+            C.Steer=C.bMeasuredBars ? 0.f : float(FMath::Clamp(FMath::Atan(Curve*V*V/9.81)/.59,-.38,.38));
+        }
         const bool BendStop=bSaddleTraverse && !Verge && !bSaddleRestarted && (3205.89-Station)*Sign<1.8;
-        const bool Brake=BendStop || (!Timed && (Destination-Station)*Sign<5.);
-        const double Target=3.6;
-        const double Slip=FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.20,.56);
+        const bool Brake=BendStop || (!Timed && (Destination-Station)*Sign<(bSaddleFast ? 44.:5.));
+        const double Target=bSaddleFast ? 8.0 : 3.6;
+        const double Slip=bSaddleFast ? FMath::Clamp(.55-.10*FMath::Max(0.,V-1.5),.05,.55) :
+            FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.20,.56);
         C.Clutch=Brake ? 1.f : float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),Slip));
-        C.Throttle=Brake || T<.4 ? 0.f : float(FMath::Clamp(.12+(Target-V)*.15,0.,.30));
+        C.Throttle=Brake || T<.4 ? 0.f : float(FMath::Clamp(.12+(Target-V)*.15,0.,bSaddleFast ? .43 : .30));
         C.RearBrake=Brake ? .25f : T<1.2 ? .2f : float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=Brake ? .32f : 0.f;
         Distance+=R.Advance(Delta,C,&D.Events);
-        if (Timed || !(D.Ticks%12)) Bike.TrackRecovery();
+        if (Timed || bSaddleFast || !(D.Ticks%12)) Bike.TrackRecovery();
         ++D.Ticks;
         D.Stopped=Brake && FMath::Abs(R.GetSignedSpeedKmh())<.1 ? D.Stopped+1:0;
         Check((Timed || T<(bSaddleTraverse ? 2800.:90.)) && (T<7. || Brake || V>.1),TEXT("Saddle progress"),Station,V);
@@ -330,14 +396,19 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
         if (++Run==4) { Failures=StudyIssues; Finish(); }
         return;
     }
-    Check(D.Outward>0 && D.Physics==2*D.Ticks && D.Peak>2. && R.CountyPose.Direction==Sign &&
-        (Run>=2 || D.bBendOut) && D.Stopped>=12,TEXT("Saddle driven crossing and stop"),S,D.Error);
+    Check(D.Outward>0 && (bSaddleFast ? SaddleSeamSpeed>=6. : D.Physics==2*D.Ticks) && D.Peak>2. && R.CountyPose.Direction==Sign &&
+        (bSaddleFast || Run>=2 || D.bBendOut) && D.Stopped>=12,TEXT("Saddle driven crossing and stop"),S,D.Error);
     UE_LOG(LogTemp,Display,TEXT("SaddleDrive case=%d dir=%d cut=%.4f end=%.3f steps=%d straddle=%d bend=%d peakMps=%.3f maxOffsetM=%.4f maxPitchStepDeg=%.5f failures=%d"),
         Run,Sign,S,R.CountyPose.D,D.Physics,D.Outward,int32(D.bBendOut),D.Peak,D.Error,D.PitchStep,Failures);
     StudyIssues+=Failures;
     Failures=0;
     Course=FStudyRoute{};
-    if (++Run==6) { Bike.SetActorTickEnabled(true); Phase=2; }
+    if (++Run==6)
+    {
+        if (bSaddleFast) Check(SaddlePauseStart==-2.,TEXT("Saddle completed pause cycle"));
+        Bike.SetActorTickEnabled(true);
+        Phase=2;
+    }
 }
 
 
@@ -425,8 +496,26 @@ bool SaddleTick(AMotorcyclePawn& Bike,float Dt)
         Phase=1;
         return true;
     }
+    if (bSaddleFast)
+    {
+        if (Trace.IsEmpty())
+        {
+            Trace.Reserve(2000000);
+            Trace=TEXT("frame,phase,course,paused,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped\n");
+            LastFrame=FPlatformTime::Seconds();
+        }
+        const double Now=FPlatformTime::Seconds();
+        const auto& Ride=Bike.TestRide();
+        Trace.Appendf(TEXT("%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d\n"),Frame,Phase,Run,
+            int32(SaddlePauseStart>=0.),Ride.CountyPose.D,Ride.GetSignedSpeedKmh()/3.6,(Now-LastFrame)*1000.,
+            FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
+            FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),int32(Ride.Clock.DroppedSteps()));
+        LastFrame=Now;
+    }
     if (Views) SaddleViews(Bike);
     else if (Phase==1) SaddleCourse(Bike,Dt,Timed);
     else SaddleRecovery(Bike);
+    if (bSaddleFast && Phase<0)
+        FFileHelper::SaveStringToFile(Trace,*(FPaths::ProjectSavedDir()/TEXT("SaddleFast.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     return true;
 }
