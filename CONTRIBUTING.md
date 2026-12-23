@@ -2,7 +2,11 @@
 
 First, ride the unchanged manual MT-07. Then propose one change that Tyler can ride at the exact commit you tested. [Jump to Tyler's review steps](#review-an-exact-revision).
 
-Read [World direction and the design decision check](Docs/WORLD_DIRECTION.md) before choosing work. Include the check in the review notes for your tested revision.
+Read [World direction](Docs/WORLD_DIRECTION.md) before choosing work. For world changes, including tools and engineering that affect the world, complete the [design decision check](Docs/WORLD_DIRECTION.md#design-decision-check) in your brief **before planning or editing**. A short note is enough for maintenance.
+
+Use one concrete decision each from the Design philosophy, Flint County World Bible and shared [Flint County roadmap](Docs/FLINT_COUNTY_ROADMAP.md). The first two are private. Never stage or share them. For each draft you lack, name it, cite the [corresponding shared guidance](Docs/WORLD_DIRECTION.md#three-references) and continue compatible work. Pass the same context and checks to every delegated agent.
+
+Carry the decisions and results into your local handoff or PR. Keep new ideas as [proposed follow-ups](Docs/WORLD_DIRECTION.md#keeping-priorities-stable). Only Tyler can approve roadmap changes or advance a phase.
 
 ## Agree on the work
 
@@ -130,6 +134,8 @@ $env:UE59_ROOT = 'C:\Program Files\Epic Games\UE_5.9'
 ```
 
 Adjust the engine path. Wait until the PC is free, then run the [build, smoke test and ride block](#test-the-commit) in the review folder. Check the report SHA and results, ride the unchanged MT-07 controls and repeat the contributor's exact steps. Record findings against that SHA.
+
+For world changes, check the three decisions against the tested revision, including any substitutions, exclusions and untested conditions. Preserve the accepted ride while Tyler resolves any specific conflict.
 
 Immediately before merging, check again in that same review window.
 

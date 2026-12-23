@@ -12,12 +12,22 @@ Follow the [contribution guide](CONTRIBUTING.md). Work on one agreed brief in an
 
 ## World design
 
-Read [World direction](Docs/WORLD_DIRECTION.md) before choosing work. Consult the relevant Design philosophy and Flint County World Bible sections when available for changes to rider experience, world data, audio, controls, scenery, UI or navigation. Give agents the same context. Carry a constraint through verification and use the linked decision check at handoff. The active brief sets scope. Preserve existing IDs, flag conflicts and protect unreleased discoveries.
+Read [World direction](Docs/WORLD_DIRECTION.md) before choosing work. Apply its rider and place guidance to changes in rider experience, audio, controls, UI or navigation.
+
+**Before planning or implementing any world assignment**, consult all three references below. This includes GIS and world authoring, roads and intersections, terrain and elevation, land use and properties, vegetation and environmental rendering, buildings, settlements and infrastructure, streaming and generation tools, environmental audio and lighting, world gameplay and navigation, and engineering that materially affects any of them.
+
+1. Design philosophy (`DESIGN_PHILOSOPHY.md`) guides the rider experience.
+2. Flint County World Bible (`Docs/Flint-County-World-Bible.md`) governs place and continuity.
+3. The shared [Flint County roadmap](Docs/FLINT_COUNTY_ROADMAP.md) governs world sequence and priorities. Check **Where we are** and the relevant phase each time. The active brief limits scope.
+
+The first two are private owner drafts. Never stage or share them. For each unavailable draft, name it and its [shared substitute](Docs/WORLD_DIRECTION.md#three-references) and continue compatible work. Record the [design decision check](Docs/WORLD_DIRECTION.md#design-decision-check) in the brief before planning. Give each delegated agent the same brief, references, fallback decisions and tests. Require one concrete decision per reference and verify those decisions at handoff, even for a short fix.
+
+Tyler controls major creative direction, phase advancement and roadmap changes. Keep recommendations as proposals. On conflict preserve accepted work and IDs, identify the exact decision for Tyler and continue independent work. Protect unreleased discoveries.
 
 ## Before editing
 
 - Read the assignment, [current evidence](Docs/DEVELOPMENT_LOG.md), relevant specifications, existing code, target rules and affected configuration. Check Git status and preserve user edits and working behavior.
-- Tyler is the director and sets intent and major creative direction. Own routine engineering decisions, testing, documentation and local Git checkpoints. Read the [roadmap](Docs/ROADMAP.md), [current sprint](Docs/CURRENT_SPRINT.md), [backlog](Docs/BACKLOG.md) and [known issues](Docs/KNOWN_ISSUES.md) before selecting work. Assignment 001 and Sprint 01 are historical.
+- Tyler is the director and sets intent and major creative direction. Own routine engineering decisions, testing, documentation and local Git checkpoints. Read the [product roadmap](Docs/ROADMAP.md), [current sprint](Docs/CURRENT_SPRINT.md), [backlog](Docs/BACKLOG.md) and [known issues](Docs/KNOWN_ISSUES.md) before selecting work. Assignment 001 and Sprint 01 are historical.
 - Classify requests as tuning, defects, features or changes to the underlying model or architecture. Explain conflicts and recommend a compatible approach. In the handoff, suggest a milestone, dependency and acceptance test for deferred work. Preserve the working ride unless intentionally replacing it.
 - Use specialized agents for independent tasks when useful. Coordinate one Unreal build, test or ride at a time per PC, including across clones. Escalate blockers, authorization needs, major creative choices and necessary manual tests to the director.
 - Ask before installing software, changing system-wide settings or taking external actions outside the explicitly approved scope. Never delete existing user files. Notify the user if the Editor must close for compilation and let them close it.

@@ -2,13 +2,23 @@
 
 **Project reference for contributors | December 2026**
 
+## Three references
+
+Start here for every world assignment under the [agent instructions](../AGENTS.md). Before planning or implementation, consult the latest approved sections of all three references. Use the table to make one concrete decision from each.
+
+| Reference | Decision | If unavailable |
+| --- | --- | --- |
+| Design philosophy · `DESIGN_PHILOSOPHY.md` | What should the rider notice or choose on the way out and back? | Use [Rider experience](#rider-experience). |
+| Flint County World Bible · `Docs/Flint-County-World-Bible.md` | Which local use, history or constraint determines what belongs here? | Use [County continuity](#county-continuity) and [Land and access](#land-and-access) as applicable. |
+| [Flint County roadmap](FLINT_COUNTY_ROADMAP.md) | Which phase does this serve, why now and what must wait? | This shared file is required. Check the assigned revision before assuming a priority. |
+
+The first two are private owner drafts. For **each** missing draft, name the unavailable file and the substitute section in the brief and handoff. Continue compatible work with that guidance. Never stage or publish the drafts, private reference images or unreleased discoveries. Keep them out of agent handoffs, public captures, menus and navigation data. Share the approved constraint with agents who lack access.
+
+The roadmap is authoritative for world sequencing and priorities. Check [Where we are](FLINT_COUNTY_ROADMAP.md#where-we-are), the [immediate dependency](FLINT_COUNTY_ROADMAP.md#next-assignment-to-propose) and the relevant phase. The active brief limits what is authorized. The [product roadmap](ROADMAP.md), [active sprint in project status](PROJECT_STATUS.md) and [release process](../AGENTS.md#github-milestones) retain their separate roles.
+
+## Rider experience
+
 A rider should want to go somewhere, practice because the route asks something of them, and recognize the way back. The landscape itself can be the reward. An ordinary trip to park by the water is a complete ride. Leave space for silence, mistakes, unhurried exploration and a second try. Keep the bike’s behavior consistent between the practice yard and the county. Use sound, light and vehicle response to make changes in speed and grip intelligible. Keep optional guidance out of the way. Simulation results do not establish real-world riding readiness.
-
-## Read the two sources together
-
-The **Design philosophy**, December 2026 draft, describes the experience. The **Flint County World Bible**, v0.1, December 22, 2026, records geography, people and continuity. Consult the latest owner-approved versions. The Bible distinguishes established facts, local lore, proposals and open decisions. Preserve those distinctions. Treat example gameplay ideas as proposals until the owner assigns them. Keep private discoveries out of contributor screenshots intended for public release, menus and navigation data.
-
-The active assignment controls what to build. Record contradictions among the references, map data and simulator. Continue independent work while preserving the last accepted state. Never make an accidental placename, generator artifact or numeric ID into a story decision.
 
 ## Land and access
 
@@ -22,23 +32,29 @@ Tyler rejected the uniform, inaccessible agricultural pattern on December 23. A 
 
 ## County continuity
 
+Keep established facts, local lore, proposals and open decisions distinct. Treat example gameplay ideas as proposals until Tyler assigns them. Never make an accidental placename, generator artifact or numeric ID into a story decision.
+
 Hidden Basin is a fictional 24 × 24 km corner of northern Alabama. Swainworth is eleven miles south of the southern boundary. The county seat is off-map. Miltown and Edenfork predate automobile travel. Keep the historic Flint crossings at Miltown and near Ida Grove meaningful, and the trip to Edenfork long. The Stokes family's 180-acre holding includes buildings and lanes as well as crops. The acreage is specific to that farm.
 
 For Map C use **Flint County Motor Works**. Rowan Tapper acquired the former agricultural business in 2002. Its loading apron helps explain the training space. **Canoe Landing** is a separate seasonal river business on the east bank. Preserve prototype names and technical identifiers until an intentional migration. Follow the distinct regional histories as the map grows. Leave the heights quiet and protect the view from Fire Tower.
 
-## Review a change
-
-Describe a ride, the detail the rider notices and the choice it creates. Name what changed as a result of each reference. State how to verify it in both directions and what remains untested. The most useful question after a successful ride is where the rider wants to go next.
-
-## Finding the drafts
-
-The owner's checkout keeps the December 2026 Design philosophy at `DESIGN_PHILOSOPHY.md` and the December 22 World Bible v0.1 at `Docs/Flint-County-World-Bible.md`. Both are private drafts. With only a contributor clone, use this page and the [assignment rules](../AGENTS.md). Ask Tyler to resolve a specific conflict where necessary. Keep the approved version working until a decision is recorded. Never stage private sources, reveals or reference images.
-
 ## Design decision check
 
-Include these points in the [handoff](../CONTRIBUTING.md). For maintenance with unchanged player impact, say so briefly.
+Write this in the existing brief **before planning or editing**. Cite the section used for each decision. A short maintenance note can cover all four points, including any unchanged rider experience.
 
-* **Ride.** What can a rider notice or choose with notifications off? How does the return feel?
-* **Place.** Who uses it, how do they arrive, which history survives, and what is experimental?
-* **Change.** Which identities and sightlines stay fixed? Which derived details must move?
-* **Evidence.** Name a section from each available source and a decision or test it informed. Identify unresolved conflicts and any unavailable source. Preserve the last accepted state.
+1. **Scope.** State the current phase, phase served, specific objective and rider outcome. Name dependencies and explicit exclusions.
+2. **Ride and place.** Give the Design philosophy principle and the choice it changes. Give the World Bible constraint and how it changes the design. Name any missing draft and its substitute.
+3. **Sequence and change.** Give the roadmap section and the decision it drives. Identify what may move and what must survive, including IDs, access and sightlines.
+4. **Acceptance.** State observable pass conditions, the control for comparison, how to check the return trip where relevant and what success enables next.
+
+Give each delegated agent this brief, the reference paths, any substitutions and its checks before it plans. Have it report how its work applies the decisions. The integration owner checks the combined result against the same brief.
+
+Carry the check into the [local handoff or pull request](../CONTRIBUTING.md) for the tested revision. Compare expected and observed results for each decision. Separate automated evidence from human rides. Record gaps, conflicts and proposed follow-ups.
+
+## Keeping priorities stable
+
+Tyler controls major creative direction and phase advancement. Completing work or passing a test never advances a phase automatically. Engineering recommendations describe dependencies. They do not change priorities.
+
+Record new ideas as proposed follow-ups. A proposed priority change must name its benefit, dependencies and the planned work it would displace. Every roadmap change requires explicit Tyler approval. Once approved, record the date, reason, evidence and displaced work in the roadmap.
+
+If the references, brief, map data or simulator disagree, preserve the accepted state. Identify the exact decision Tyler needs to resolve, explain its effects and continue independent work.

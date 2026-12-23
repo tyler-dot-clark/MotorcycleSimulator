@@ -16,6 +16,10 @@ AudioV2Session.txt
 /Plugins/**/Saved/
 /Plugins/**/DerivedDataCache/
 
+# Private world-design drafts. The county roadmap is shared.
+/DESIGN_PHILOSOPHY.md
+/Docs/Flint-County-World-Bible.md
+
 # Local overrides, signing material and credentials
 /Config/User*.ini
 /Config/DefaultCrypto.ini
