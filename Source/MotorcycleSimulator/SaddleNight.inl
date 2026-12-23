@@ -72,8 +72,9 @@ void NightAudit(AMotorcyclePawn& Bike)
         return;
     }
     const bool Inbound=Saddle::IsPilot() && Index>=3 && FParse::Param(FCommandLine::Get(),TEXT("FarmNightReturn"));
-    const double S=Inbound ? Saddle::ByRoad(202)->Begin+(Index==3 ? 128. : Index==4 ? 317. : 541.)
-        : Saddle::IsPilot() && Index>=3 ? Saddle::ByRoad(202)->Begin+(Index==3 ? 24. : Index==4 ? 213. : 483.)
+    constexpr double HymnalStops[]={340.,820.,240.,720.,900.,1100.};
+    const double S=Saddle::IsHymnal() ? (Saddle::ByRoad(3) ? HymnalStops[Index] : 100.+Index*67.) : Inbound ? Saddle::ByRoad(202)->Begin+(Index==3 ? 128. : Index==4 ? 317. : 541.)
+        : Saddle::IsPilot() && Index>=3 ? Saddle::ByRoad(202)->Begin+(Index==3 ? 24. : Index==4 ? 213. : FParse::Param(Args,TEXT("FarmNightNearby")) ? 455. : 483.)
         : Saddle::IsNetwork() ? Block[Index] : Stops[Sunset ? 0:Index];
     const int32 Sign=Saddle::IsNetwork() ? (Index<2 || Inbound ? -1:1) : !Sunset && Index==4 ? -1:1;
     const int32 Mode=Order[NightShots%Count];

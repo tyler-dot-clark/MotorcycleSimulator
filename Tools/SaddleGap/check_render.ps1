@@ -55,9 +55,13 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     if ($Batch -and ($mode -ne $entry.Mode -or $hour -ne $entry.Hour -or $layer -ne $entry.Layer)) {'wrong run'}
     $network=$flags -match '\s-MapCRegion\b'
     $pilot=$flags -match '\s-MapCLand\b'
-    $id=if ($pilot) {'MapC02'} elseif ($network) {'MapC01'} else {'FC-0079'}
+    $hymnal=$flags -match '\s-Hymnal\b'
+    $active=$flags -match '\s-HymnalActive\b'
+    $id=if ($hymnal) {'MapC03'} elseif ($pilot) {'MapC02'} elseif ($network) {'MapC01'} else {'FC-0079'}
     if ($body -notmatch "Saddle $id .* layer=$layer\b") {'wrong layer'}
-    if ($network -and $body -notmatch 'Map C sites pads=2 closures=3 river sections=[1-9]') {'missing C1 sites'}
+    if ($hymnal -and $body -notmatch "Bellflower closures=2 roads=$(1+2*[int]$active)") {'missing Bellflower window'}
+    if ($active -and $body -notmatch 'Hymnal sites=17 hayVertices=[1-9]') {'missing Hymnal sites'}
+    if ($network -and !$hymnal -and $body -notmatch 'Map C sites pads=2 closures=3 river sections=[1-9]') {'missing C1 sites'}
     if ($pilot -and $body -notmatch 'Boathouse sites=[1-9]\d* cropVertices=[1-9]') {'missing pilot sites'}
     if ($flags -match '\s-WideProof\b' -and [regex]::Matches($body,'WideProof key=\d+ slot=\d+ contact=\d+ failures=0').Count -ne 4) {'missing identity proof'}
     if ($flags -match '\s-LandPace\b' -and $body -notmatch 'LandPace frames=400 ') {'missing approach timing'}
@@ -70,12 +74,16 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     switch ($mode) {
         'Check' {
             if ($network) {
-                if ($flags -match '\s-MapCCheck\b') {
+                if ($hymnal -and $flags -match '\s-MapCCheck\b') {
+                    if ($body -notmatch 'Bellflower checks recoveries=4 failures=0\b') {'incomplete Bellflower checks'}
+                } elseif ($flags -match '\s-MapCCheck\b') {
                     $count=if ($pilot) {3} else {2}
                     if ($body -notmatch "MapCCheck crossings=2 recoveries=4 junction=1 shoulder=1 releases=$count failures=0\b") {'incomplete Map C checks'}
-                } elseif ($flags -match '\s-MapCDrive\b' -and $flags -match '\s-MapCRoute=([123456])\b') {
+                } elseif ($flags -match '\s-MapCDrive\b' -and $flags -match '\s-MapCRoute=([1-9]|10)\b') {
                     $route=$Matches[1]
                     $legs=if ($route -eq '3') {10} elseif ($route -eq '5') {12} else {6}
+                    if ($route -in '7','8') {$legs=4}
+                    if ($route -in '9','10') {$legs=1+[int]$active}
                     if ($route -eq '6') {$legs=1+[int]$pilot}
                     if ($pilot -and [int]$route -le 3) {$legs++}
                     if (!$pilot -and $route -in '4','5') {'pilot route on control'}

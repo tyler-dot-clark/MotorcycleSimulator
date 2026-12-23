@@ -25,7 +25,43 @@ void MapCSurvey(AMotorcyclePawn& Bike)
             TEXT("MapC duplicate collision"),P.X,P.Y);
         ++Rays;
     };
-    for (const auto& Cut:MapCCuts)
+    if (Saddle::IsHymnal())
+    {
+        for (const auto& Road:Saddle::Roads())
+        {
+            for (int32 Sign:{-1,1})
+            {
+                double Previous=0.;
+                for (int32 I=0;Road.Begin+I*.1<Road.End;I++)
+                {
+                    const double S=Road.Begin+I*.1;
+                    auto P=StudyPoint(Mesh,S,.78*Sign);
+                    const auto F=StudyAxis(Mesh,S,Sign);
+                    const auto H=CountySurface::Query(P,F,{});
+                    P.Z=H.Z;
+                    FWheelContact Tires;
+                    CountySurface::FHit Front,Rear;
+                    CountySurface::Sample(P,F,H.Road,Tires,Front,Rear);
+                    // The two host cuts are closed. Don't project a wheel beyond the last station.
+                    if (Road.Road!=3 && (I<15 || Road.End-S<1.5)) continue;
+                    Check(H.bValid && H.Kind==Kind::Asphalt && H.Road.bValid &&
+                        Tires.Front && Tires.Rear && Front.Kind==Kind::Asphalt && Rear.Kind==Kind::Asphalt &&
+                        Front.Grip==1. && Rear.Grip==1.,TEXT("Bellflower paired support"),S,Sign);
+                    if (H.Road.Node!=INDEX_NONE || H.Road.SurfaceRole==FireTowerData::Cap)
+                        Check(!H.Road.Recovery,TEXT("No patch recovery"),S);
+                    if (Previous) StepMm=FMath::Max(StepMm,1000.*FMath::Abs(P.Z-Previous));
+                    Previous=P.Z;
+                    if (Front.Road.SurfaceOwner!=Rear.Road.SurfaceOwner) ++Split;
+                    if (!(I%13)) Ray(P);
+                    ++Pairs;
+                }
+            }
+        }
+        Check(Split>0 && WorstMm<2. && StepMm<10.,TEXT("Bellflower seam and normals"),Split,StepMm);
+        UE_LOG(LogTemp,Display,TEXT("Bellflower pairs=%d split=%d rays=%d maxMm=%.4f step100mm=%.4f failures=%d"),
+            Pairs,Split,Rays,WorstMm,StepMm,Failures);
+    }
+    else for (const auto& Cut:MapCCuts)
     {
         const auto& Road=*Saddle::ByRoad(Cut.Road);
         const double S=Road.Begin+Cut.D;
@@ -81,7 +117,7 @@ void MapCSurvey(AMotorcyclePawn& Bike)
             }
         }
     }
-    if (Saddle::IsPilot())
+    if (Saddle::IsPilot() || Saddle::IsHymnal())
     {
         int32 Work=0;
         for (uint32 I=0;I<Mesh.Faces.size();++I)
@@ -103,6 +139,12 @@ void MapCSurvey(AMotorcyclePawn& Bike)
             if (!(Work++%131)) Ray(P);
         }
         Check(Work>0,TEXT("Expected private work surfaces"));
+        if (Saddle::IsHymnal())
+        {
+            Check(WorstMm<2.,TEXT("Private ray agreement"),WorstMm);
+            UE_LOG(LogTemp,Display,TEXT("Bellflower private faces=%d collision rays=%d"),Work,Rays);
+            return;
+        }
         const auto* Branch=Saddle::ByRoad(202);
         for (int32 I=0;I<550;++I)
         {
@@ -162,8 +204,9 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
     auto& R=Bike.TestRide();
     auto& D=Course;
     auto& C=D.Input;
-    const auto& A=*Saddle::ByRoad(20);
-    const auto& B=*Saddle::ByRoad(61);
+    const bool H=Saddle::IsHymnal();
+    const auto& A=*Saddle::ByRoad(H ? 1:20);
+    const auto& B=*Saddle::ByRoad(H ? 2:61);
     if (!D.Ticks)
     {
         FTransform Pose;
@@ -181,7 +224,7 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
         for (int32 I=-540;I<=100;++I)
         {
             const double M=I*.25;
-            const double L=.975+(A.HalfWidth+.42-.975)*(FMath::SmoothStep(-124.,-84.,M)-FMath::SmoothStep(-66.,-26.,M));
+            const double L=H ? .9 : .975+(A.HalfWidth+.42-.975)*(FMath::SmoothStep(-124.,-84.,M)-FMath::SmoothStep(-66.,-26.,M));
             D.Path.Add(StudyPoint(FireTower::Data(),(I<0 ? A.End:B.Begin)+M,L));
         }
     }
@@ -212,7 +255,7 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
         if (Site.Node!=INDEX_NONE || !Site.Recovery)
             Check(Before.Equals(Bike.GetSafePose(),.01),TEXT("MapC protected safe pose"),D.Index);
         if (Site.Node!=INDEX_NONE)
-            Check(Site.Node==Saddle::JunctionNode(23) && Site.Edge==A.Edge && !Site.Recovery,
+            Check(Site.Node==Saddle::JunctionNode(H ? 7007:23) && Site.Edge==A.Edge && !Site.Recovery,
                 TEXT("MapC approach memory"),D.Index,Site.Edge);
         if (R.FrontPatch.Kind==Kind::Gravel && R.RearPatch.Kind==Kind::Gravel && Site.SurfaceRole==FireTowerData::Shoulder)
         {
@@ -225,7 +268,7 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
         D.Stopped=Brake && FMath::Abs(R.GetSignedSpeedKmh())<.1 ? D.Stopped+1:0;
         if (D.Stopped>=12 && !bSaddleRestarted)
         {
-            Check(Site.Node==Saddle::JunctionNode(23) && R.Shaft().bRunning && D.Outward && D.Inbound,
+            Check(Site.Node==Saddle::JunctionNode(H ? 7007:23) && R.Shaft().bRunning && (H || (D.Outward && D.Inbound)),
                 TEXT("MapC gravel and junction stop"),D.Index,D.Outward);
             bSaddleRestarted=true;
             SaddleElapsed=0.;
@@ -239,7 +282,7 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
         R.CountyPose.D>17. && R.Shaft().bRunning,TEXT("MapC manual restart onto FC-0061"),R.CountyPose.D);
     UE_LOG(LogTemp,Display,TEXT("MapCDrive ticks=%d gravel=%d rejoin=%d restart=%d end=%.3f failures=%d"),
         D.Ticks,D.Outward,D.Inbound,int32(bSaddleRestarted),R.CountyPose.D,Failures);
-    if (!Failures) MapCCycle(Bike,1906,*Saddle::ByRoad(19));
+    if (!Failures && !H) MapCCycle(Bike,1906,*Saddle::ByRoad(19));
     Bike.SetActorTickEnabled(true);
     Phase=2;
 }
@@ -247,8 +290,21 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
 void MapCCheck(AMotorcyclePawn& Bike,float Dt)
 {
     if (Frame<60) return;
-    if (!Saddle::IsNetwork() || !Saddle::ByRoad(19) || !Saddle::ByRoad(20) ||
-        !Saddle::ByRoad(61) || !Saddle::ByRoad(62) || Frame>3000)
+    const bool H=Saddle::IsHymnal();
+    if (H && !Phase)
+    {
+        if (!Saddle::ByRoad(3)) { Check(false,TEXT("Need active lane")); Finish(); return; }
+        Bike.SetActorTickEnabled(false);
+        Check(!Saddle::PlaceRoad(TEXT("place:motor_works")) && !Saddle::PlaceRoad(TEXT("place:canoe_landing")) &&
+            Bike.TestRide().CountyPose.RoadId==1,TEXT("Bellflower independent entry"));
+        MapCCuts[0]={2,158.93579};
+        MapCCuts[1]={3,120.};
+        MapCSurvey(Bike);
+        Saddle::EndSurvey();
+        Phase=1;
+    }
+    if (!H && (!Saddle::IsNetwork() || !Saddle::ByRoad(19) || !Saddle::ByRoad(20) ||
+        !Saddle::ByRoad(61) || !Saddle::ByRoad(62) || Frame>3000))
     {
         Check(false,TEXT("MapC needs Motor Works and bounded runtime"));
         Finish();
@@ -320,10 +376,15 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
         const auto& Home=R.CountyPose;
         Check(!Bike.bRecover && Bike.PendingStation==INDEX_NONE && !R.IsFallen() && !R.Shaft().bRunning &&
             R.Wheels().Front.bContact && R.Wheels().Rear.bContact && Home.bValid && Home.Recovery &&
-            Home.RoadId==19 && Home.Direction==-1 && FVector::Dist(Bike.Start.GetLocation(),Bike.GetActorLocation())<50.,
+            Home.RoadId==(H ? 1:19) && Home.Direction==(H ? 1:-1) && FVector::Dist(Bike.Start.GetLocation(),Bike.GetActorLocation())<50.,
             TEXT("MapC Home after remote recovery"),Home.D,Home.RoadId);
         UE_LOG(LogTemp,Display,TEXT("MapCHome road=%d station=%.4f dir=%d failures=%d"),
             int32(Home.RoadId),Home.D,Home.Direction,Failures);
+        if (H)
+        {
+            UE_LOG(LogTemp,Display,TEXT("Bellflower checks recoveries=%d failures=%d"),Recoveries,Failures);
+            Finish(); return;
+        }
         UE_LOG(LogTemp,Display,TEXT("MapCCheck crossings=%d recoveries=%d junction=%d shoulder=%d releases=%d failures=%d"),
             int32(UE_ARRAY_COUNT(MapCCuts)),Recoveries,int32(bSaddleRestarted),int32(Course.Outward && Course.Inbound),MapCReleases,Failures);
         Finish();
@@ -359,7 +420,8 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
     if (Phase==4)
     {
         Check(R.IsCrashed() && !R.IsStranded() && Safe.Equals(Bike.GetSafePose().GetLocation(),.1) &&
-            !Saddle::SetCellLive(1905,false) && !Saddle::SetCellLive(1906,false),TEXT("MapC crash pin"),Cut.D,Sign);
+            (H ? !Saddle::SetCellLive(2309,false) && (Cut.Road!=2 || !Saddle::SetCellLive(2209,false)) :
+                !Saddle::SetCellLive(1905,false) && !Saddle::SetCellLive(1906,false)),TEXT("MapC crash pin"),Cut.D,Sign);
         Bike.RequestRecovery();
         Wait=0;
         Phase=5;
@@ -394,7 +456,18 @@ void MapCViews(AMotorcyclePawn& Bike)
     double ReviewYaw=0.;
     if (Saddle::IsPilot() && Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
         Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
-    if (FParse::Param(FCommandLine::Get(),TEXT("LandViews")))
+    if (Saddle::IsHymnal())
+    {
+        static constexpr FSiteView H[]={
+            {1,175.,1},{1,222.,1},{2,48.,-1},{2,23.,-1},{3,45.,1},{3,99.,1},
+            {3,197.,1},{3,287.,1},{3,415.,1},{3,454.,1},{3,500.,1},{3,531.,1},{3,164.,-1},{3,34.,-1}
+        };
+        static constexpr double Yaw[]={0.,0.,0.,0.,0.,-37.,52.,60.,43.,0.,-49.,0.,22.,0.};
+        Site=H[View];
+        ReviewYaw=Yaw[View];
+        if (!Saddle::ByRoad(3)) Site={1,90.+View*24.,1};
+    }
+    else if (FParse::Param(FCommandLine::Get(),TEXT("LandViews")))
     {
         // World matched FC-0062 views from both directions and rider views on the new road.
         static constexpr FSiteView Land[]={
