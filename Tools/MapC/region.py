@@ -187,6 +187,7 @@ def corridor(c, roads, patches):
     src = local[np.searchsorted(rings, links)]
     dst = local[np.searchsorted(rings, nxt[links])]
     faces = [np.searchsorted(ids, travel)]
+    check(all(0 < k <= 255 for k in roads), 'Legacy verge requires byte-sized source IDs')
     verge = np.fromfile(c.ROAD/'verge.bin', dtype='u1').reshape(-1, 44)
     road = verge[links, 10]
     parts = verge[:, 8:10].copy().view('<u2').ravel()[links]
@@ -293,10 +294,61 @@ def recover_constraints(points, tri, polygon, edges, lo, hi):
     return tri
 
 
-def stitch(c, axis, strip, faces, tags, horizon, limits, pads):
+def local_refinement(xy, reference):
+    """Keep the reference diagonal on unchanged squares, including site pads.
+
+    Qhull can flip distant coplanar cells after even one post is added.
+    Mark old/new common edges as barriers. Replace only the connected
+    cavities containing new vertices, bounded by the same directed rim.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+    ids=cKDTree(xy).query(reference)
+    check(np.max(ids[0])==0., 'Refinement removed a base sample')
+    base=ids[1][Delaunay(reference).simplices]
+    full=Delaunay(xy).simplices
+    inserted=np.ones(len(xy),bool)
+    inserted[ids[1]]=False
+
+    def sides(f):
+        a=f.astype('int64')
+        b=np.roll(a,-1,axis=1)
+        return ((a<<32)+b).ravel(), ((b<<32)+a).ravel()
+
+    def components(side,reverse,common):
+        # Traverse only edges interior to the changed triangulation.
+        keep=np.flatnonzero(~common)
+        ordered=keep[np.argsort(side[keep])]
+        paired=ordered[np.searchsorted(side[ordered],reverse[keep])]
+        check(np.array_equal(side[paired],reverse[keep]),'Mismatched triangulation limits')
+        n=len(side)//3
+        matrix=csr_matrix((np.ones(len(keep),bool),(keep//3,paired//3)),shape=(n,n))
+        return connected_components(matrix,directed=False)[1]
+
+    before,back=sides(base)
+    after,rev=sides(full)
+    shared=np.intersect1d(before,after,assume_unique=True,return_indices=True)
+    old_mask=np.zeros(len(before),bool)
+    new_mask=np.zeros(len(after),bool)
+    old_mask[shared[1]]=True
+    new_mask[shared[2]]=True
+    new_group=components(after,rev,new_mask)
+    old_group=components(before,back,old_mask)
+    take=np.isin(new_group,new_group[inserted[full].any(1)])
+    cut=old_group[shared[1][take[shared[2]//3]]//3]
+    remove=np.isin(old_group,cut)
+    check(np.array_equal(remove[shared[1]//3],take[shared[2]//3]),'Cavity rim mismatch')
+    return np.vstack([base[~remove],full[take]])
+
+
+def stitch(c, axis, strip, faces, tags, horizon, limits, pads, extra_posts=None):
     polygon, edges = footprint(strip, faces)
     check(np.all((strip[:, :2] > limits[0]) & (strip[:, :2] < limits[1])), 'Uncapped county exit')
     grid, lo, hi = adaptive_grid(axis, limits, horizon)
+    if extra_posts is not None:
+        initial=ground_points(grid,polygon,edges,strip)
+        check(((extra_posts > lo) & (extra_posts < hi)).all(), 'Detail outside regional horizon')
+        grid = np.unique(np.vstack([grid, extra_posts]), axis=0)
     xy = ground_points(grid, polygon, edges, strip)
     rim = strip[edges[:, 0]]
     h = bake.elevations(c.Ground(), np.vstack((xy, rim[:, :2])), limits)
@@ -307,7 +359,11 @@ def stitch(c, axis, strip, faces, tags, horizon, limits, pads):
     z = h[:len(xy)] + correction*w[:, 0]
     points = np.vstack([strip, np.column_stack((xy, z))])
     remap = np.r_[edges[:, 0], np.arange(len(strip), len(points))]
-    tri = remap[Delaunay(points[remap, :2]-lo).simplices]
+    samples = points[remap, :2]-lo
+    if extra_posts is None:
+        tri = remap[Delaunay(samples).simplices]
+    else:
+        tri = remap[local_refinement(samples,np.vstack([rim[:, :2],initial])-lo)]
     x, y = points[tri, :2].mean(axis=1).T
     tri = tri[~sh.contains_xy(polygon, x, y)]
     tri = recover_constraints(points, tri, polygon, edges, lo, hi)
