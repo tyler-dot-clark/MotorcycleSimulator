@@ -10,6 +10,10 @@ Follow the [contribution guide](CONTRIBUTING.md). Work on one agreed brief in an
 - Name one human reviewer for every AI-produced diff. Assign independent agents separate files or worktrees. Reserve each Unreal binary asset for one editor at a time. Never stash, reset or clean someone else's changes.
 - Contributors update affected feature docs and put evidence, limitations and proposed follow-ups in the PR or local handoff. Tyler coordinates shared project status, sprint pages and history, backlog, known issues, roadmap and development and release logs. Leave those files alone unless Tyler assigns that update.
 
+## World design
+
+Read [World direction](Docs/WORLD_DIRECTION.md) before choosing work. Consult the relevant Design philosophy and Flint County World Bible sections when available for changes to rider experience, world data, audio, controls, scenery, UI or navigation. Give agents the same context. Carry a constraint through verification and use the linked decision check at handoff. The active brief sets scope. Preserve existing IDs, flag conflicts and protect unreleased discoveries.
+
 ## Before editing
 
 - Read the assignment, [current evidence](Docs/DEVELOPMENT_LOG.md), relevant specifications, existing code, target rules and affected configuration. Check Git status and preserve user edits and working behavior.

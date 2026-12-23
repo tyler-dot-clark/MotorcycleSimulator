@@ -2,6 +2,8 @@
 
 First, ride the unchanged manual MT-07. Then propose one change that Tyler can ride at the exact commit you tested. [Jump to Tyler's review steps](#review-an-exact-revision).
 
+Read [World direction and the design decision check](Docs/WORLD_DIRECTION.md) before choosing work. Include the check in the review notes for your tested revision.
+
 ## Agree on the work
 
 - Tyler leads Ultimate Flint County, hardware, integration and releases. The second developer leads additional motorcycles and bike creation tools. Tyler decides what merges and ships.
