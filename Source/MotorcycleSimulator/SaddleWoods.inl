@@ -253,8 +253,9 @@ namespace SaddleWoods
 		CountyGroves::FCountyNursery Woodland;
 		FPlant Sapling(TEXT("ValleyShrubDogwood"),823);
 		Woodland.Grow(CountyPlants,Sapling,County::Showcase());
-		FPlant Mid[]={FPlant(TEXT("CountyCanopyMast"),701),FPlant(TEXT("CountyCanopyTulip"),702),
-			FPlant(TEXT("CountyCanopyNeedle"),703)};
+		FPlant Mid[]={FPlant(TEXT("CountyCanopyStandMast"),701),FPlant(TEXT("CountyCanopyStandTulip"),702),
+			FPlant(TEXT("CountyCanopyStandNeedle"),703)};
+		const FName Inner[]={TEXT("CountyCanopyInnerOak"),TEXT("CountyCanopyInnerTulip"),TEXT("CountyCanopyInnerCedar")};
 		FPlant Hills[]={FPlant(TEXT("CountyCanopyGapOak"),751),FPlant(TEXT("CountyCanopyGapTulip"),752),
 			FPlant(TEXT("CountyCanopyGapCedar"),753)};
 		FPlant Brush[]={FPlant(TEXT("ValleyShrubOak"),705),FPlant(TEXT("ValleyShrubCove"),706),
@@ -356,6 +357,12 @@ namespace SaddleWoods
 				const double Length=H*(bDetailed ? .87 : 1.)/(bConifer ? 18.7 : Type==1 ? 16.4 : 14.4);
 				const FPlant& Core=Mid[Type];
 				S.Plant(Core.Name,FTransform(Yaw,P,FVector(Span,Span,Length)),Core.Points,Core.Colors);
+				// Geometry beyond the nearest road must depend on camera distance too.
+				// Preserve a crown at each source location across every switchback.
+				const FPlant& Silhouette=Hills[Type];
+				const double Hull=R*(bDetailed ? .54 : .82);
+				S.Plant(Inner[Type],FTransform(Yaw,P,FVector(Hull,Hull,H*(bDetailed ? .81 : .94))),
+					Silhouette.Points,Silhouette.Colors);
 				if (bDetailed)
 				{
 					const bool bNear=Row.Distance<=14.;

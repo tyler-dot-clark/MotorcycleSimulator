@@ -377,6 +377,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		if (!Impl.Cover.IsEmpty() && !Grass)
 			Impl.ShadeRadius.Add(Model,Key.StartsWith(TEXT("ValleyShrub")) ? 3.6 : 8.3);
 		if (bCanopy || (County::Enabled() && Grass)) Group->SetCastShadow(false);
+		// The inner crown is hidden within the full stand before its first fade
+		// (400 m x 0.51 even on the lowest preset). Keep the distant silhouette.
+		if (Saddle::Enabled() && Key.StartsWith(TEXT("CountyCanopyInner")))
+			Group->InstanceMinDrawDistance=18000;
 		const bool bBrush=Key.StartsWith(TEXT("ValleyShrub"));
 		const bool bFar=Key.StartsWith(TEXT("ValleyTreeFar"));
 		if (Impl.bArt)
@@ -386,6 +390,8 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
 			else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
 			else if (Saddle::Enabled() && Key.StartsWith(TEXT("ValleyTree"))) CountyGraphics::AddPlants(Group,false,9200,14500);
+			else if (Saddle::Enabled() && Key.StartsWith(TEXT("CountyCanopyStand")))
+				CountyGraphics::AddPlants(Group,false,40000,58000);
 			else if (Key.StartsWith(TEXT("CountyCanopyRidge"))) CountyGraphics::AddPlants(Group,Grass,400000,540000);
 			else if (bCanopy) CountyGraphics::AddPlants(Group,Grass,250000,350000);
 			else if (Grass) CountyGraphics::AddPlants(Group,Grass,9500,14500);
