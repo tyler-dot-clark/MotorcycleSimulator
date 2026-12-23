@@ -4,6 +4,7 @@
 #include "BikeVisuals.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "CountyClock.h"
 #include "Engine/World.h"

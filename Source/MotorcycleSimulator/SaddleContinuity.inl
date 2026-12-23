@@ -4,6 +4,15 @@ TArray<FString> ShadowPath;
 int32 ShadowRow=0, ShadowTick=0;
 FString PoseRecord;
 
+// Runs after the world camera update. Use the cached view for THIS render,
+// not the new pawn transform which will be picked up on the next tick.
+void RoadCamera(AMotorcyclePawn& Rider,int32 CourseId,int32 Sample)
+{
+    const auto& V=Rider.GetWorld()->GetFirstPlayerController()->PlayerCameraManager->GetCameraCacheView();
+    UE_LOG(LogTemp,Display,TEXT("SG camera c=%d i=%d x=%.5f y=%.5f z=%.5f pitch=%.5f yaw=%.5f roll=%.5f fov=%.5f"),
+        CourseId,Sample,V.Location.X,V.Location.Y,V.Location.Z,V.Rotation.Pitch,V.Rotation.Yaw,V.Rotation.Roll,V.FOV);
+}
+
 bool ShadowReplay(AMotorcyclePawn& Rider)
 {
     const auto Args=FCommandLine::Get();
@@ -55,6 +64,7 @@ bool ShadowReplay(AMotorcyclePawn& Rider)
     if (Mode>=2 || (Pair && (ShadowTick==8 || ShadowTick==17)))
     {
         Check(!FScreenshotRequest::IsScreenshotRequested(),TEXT("capture ready"));
+        RoadCamera(Rider,RouteId,Index);
         const FString File=FString::Printf(TEXT("SG_%03d_%04d_%d"),RouteId,Index,Pair ? ShadowTick/9 : 2);
         FScreenshotRequest::RequestScreenshot(File,false,false);
     }

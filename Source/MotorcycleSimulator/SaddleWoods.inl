@@ -109,6 +109,20 @@ namespace SaddleWoods
 			Group->SetRemoveSwap();
 			Group->SetMobility(EComponentMobility::Movable);
 			const bool Outer=Plant.Name.ToString().StartsWith(TEXT("ValleyTreeFar"));
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Tier==ETier::Crown && FParse::Param(FCommandLine::Get(),TEXT("SaddleContinuity")))
+			{
+				const TCHAR* Args=FCommandLine::Get();
+				int32 Shift=0;
+				if (FParse::Value(Args,TEXT("SaddleBandM="),Shift))
+				{
+					Shift=FMath::Clamp(Shift,-40,100)*100;
+					Group->SetCullDistances(9200+Shift,14500+Shift);
+				}
+				if (FParse::Param(Args,TEXT("SaddleStill"))) Group->SetWorldPositionOffsetDisableDistance(1);
+				UE_LOG(LogTemp,Display,TEXT("SG detail %s band=%d..%d"),*Plant.Name.ToString(),Group->InstanceStartCullDistance,Group->InstanceEndCullDistance);
+			}
+#endif
 			const bool Crown=Tier==ETier::Crown && !Saddle::OmitCaster(TEXT("Trees")) &&
 				!Saddle::OmitCaster(Outer ? TEXT("Outer") : TEXT("Inner"));
 			Group->SetCastShadow(Saddle::Layer()>=3 && (Crown || (Tier==ETier::Thicket && !Saddle::OmitCaster(TEXT("Brush")))));

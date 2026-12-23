@@ -152,6 +152,9 @@ void SaddleSurvey(AMotorcyclePawn& Bike)
         SaddleCuts[0],SaddleCuts[1],SaddleCuts[2],Traces,MaxMm,PairCount,Splits,MaxRise*1000.,Failures);
 }
 
+double NextRoadFrame=0.;
+int32 RoadFrame=0;
+bool bCaptureRoad=false;
 void SaddleViews(AMotorcyclePawn& Bike)
 {
     constexpr double Stations[]={2410.,2620.,3124.,3194.,3710.,4349.,4445.,4546.,4600.,4990.,5310.,5730.,6610.,6634.,7200.};
@@ -312,6 +315,9 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
     }
     float Distance=0.f;
     R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){ SaddleSample(Live); };
+    // Optional image readback is synchronous. Drive the same controls with
+    // a repeatable simulation step. Never use this run as a pacing sample.
+    if (bCaptureRoad) Dt=1.f/60;
     const int32 Batch=(Timed || bSaddleFast) ? 1 : bSaddleTraverse ? 180 : 42;
     for (int32 I=0;I<Batch && !Failures && D.Stopped<12;++I)
     {
@@ -371,6 +377,13 @@ void SaddleCourse(AMotorcyclePawn& Bike,float Dt,bool Timed)
     R.ManualRecorder=nullptr;
     Bike.UpdateView(Dt,Distance);
     Bike.UpdateEnvironment();
+    if (bCaptureRoad && R.CountyPose.D>=NextRoadFrame && SaddleElapsed>1.)
+    {
+        RoadCamera(Bike,9,RoadFrame);
+        UE_LOG(LogTemp,Display,TEXT("SG powered i=%d s=%.4f speed=%.3f"),RoadFrame,R.CountyPose.D,R.GetSignedSpeedKmh()/3.6);
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("SG_009_%04d_2"),RoadFrame++),false,false);
+        NextRoadFrame+=2.;
+    }
     if (!Failures && (Timed ? SaddleElapsed<SaddleDuration:D.Stopped<12)) return;
     if (Timed)
     {
@@ -476,6 +489,8 @@ bool SaddleTick(AMotorcyclePawn& Bike,float Dt)
         FParse::Value(Args,TEXT("SaddleHour="),SaddleHour);
         FParse::Value(Args,TEXT("SaddleSeconds="),SaddleDuration);
         bSaddleSingle=FParse::Value(Args,TEXT("SaddleStart="),SaddleStartM);
+        bCaptureRoad=Timed && FParse::Param(Args,TEXT("SaddleTrack"));
+        NextRoadFrame=SaddleStartM;
         CountyClock::Seek(Bike.GetWorld(),SaddleHour);
         if (!Views)
         {
