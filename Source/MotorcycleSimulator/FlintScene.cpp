@@ -348,7 +348,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			Mesh.CreateTriangle(Slot,Face);
 		}
 		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
-		const bool bDetail=Impl.FineLeaves && ((Key.StartsWith(TEXT("ValleyTree")) && !Key.StartsWith(TEXT("ValleyTreeFar")))
+		const bool bFrame=Key.StartsWith(TEXT("SaddleFrameValleyTree"));
+		const bool bFill=Key.StartsWith(TEXT("SaddleFillValleyTree"));
+		const bool bDetail=Impl.FineLeaves && (((bFrame || bFill || Key.StartsWith(TEXT("ValleyTree"))) && !Key.Contains(TEXT("ValleyTreeFar")))
 			|| Key.StartsWith(TEXT("ValleyShrub")));
 		FStaticMaterial Material(bDetail ? Impl.FineLeaves : Impl.Foliage);
 		// Cooked fast builds resolve section indices by name. An unnamed
@@ -389,7 +391,12 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			// PerInstanceFadeAmount, including opaque cores and trunks.
 			if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
 			else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
-			else if (Saddle::Enabled() && Key.StartsWith(TEXT("ValleyTree"))) CountyGraphics::AddPlants(Group,false,9200,14500);
+			// A tall verge tree can intercept low sun well beyond the
+			// visible gravel. Carry only its porous frame that far. Keep
+			// secondary woods on the shorter silhouette band.
+			else if (bFrame && bDetail) CountyGraphics::AddPlants(Group,false,27000,35000);
+			else if (bFrame) CountyGraphics::AddPlants(Group,false,17600,24600);
+			else if (bFill || (Saddle::Enabled() && Key.StartsWith(TEXT("ValleyTree")))) CountyGraphics::AddPlants(Group,false,9200,14500);
 			else if (Saddle::Enabled() && Key.StartsWith(TEXT("CountyCanopyStand")))
 				CountyGraphics::AddPlants(Group,false,40000,58000);
 			else if (Key.StartsWith(TEXT("CountyCanopyRidge"))) CountyGraphics::AddPlants(Group,Grass,400000,540000);

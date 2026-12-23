@@ -38,6 +38,7 @@ namespace SaddleWoods
 		FVector Last=FVector::ZeroVector;
 		int32 Live=0;
 		bool bStarted=false;
+		bool bSplit=true;
 	};
 	static FFloor Floor;
 	// Keep short grass and brush pages fine. Distribute tall shadows over
@@ -57,9 +58,10 @@ namespace SaddleWoods
 			const double PatchM=Pair.Key.Z;
 			const double X=FMath::Max(0.,FMath::Abs(PositionM.X-(Pair.Key.X+.5)*PatchM)-PatchM*.5);
 			const double Y=FMath::Max(0.,FMath::Abs(PositionM.Y-(Pair.Key.Y+.5)*PatchM)-PatchM*.5);
-			// 145 m grass fade x 1.19 maximum quality. Prewarm beyond that
-			// distance, with a separate retirement threshold to avoid churn.
-			const bool bNeeded=X*X+Y*Y<FMath::Square(Patch.bResident ? 254. : 205.);
+			// Allow for the largest preset, mesh bounds and the 8 m update
+			// stride. Leave the forest floor and shrubs on the original window.
+			const double LoadM=Floor.bSplit && Pair.Key.Z==CrownM ? 450. : 205.;
+			const bool bNeeded=X*X+Y*Y<FMath::Square(LoadM+(Patch.bResident ? 49. : 0.));
 			if (bNeeded==Patch.bResident) continue;
 #if WITH_DEV_AUTOMATION_TESTS
 			if (Saddle::TraceChanges)
@@ -108,13 +110,13 @@ namespace SaddleWoods
 			Group->ClearInstances();
 			Group->SetRemoveSwap();
 			Group->SetMobility(EComponentMobility::Movable);
-			const bool Outer=Plant.Name.ToString().StartsWith(TEXT("ValleyTreeFar"));
+			const bool Outer=Plant.Name.ToString().Contains(TEXT("ValleyTreeFar"));
 #if WITH_DEV_AUTOMATION_TESTS
 			if (Tier==ETier::Crown && FParse::Param(FCommandLine::Get(),TEXT("SaddleContinuity")))
 			{
 				const TCHAR* Args=FCommandLine::Get();
 				int32 Shift=0;
-				if (FParse::Value(Args,TEXT("SaddleBandM="),Shift))
+				if (!Floor.bSplit && FParse::Value(Args,TEXT("SaddleBandM="),Shift))
 				{
 					Shift=FMath::Clamp(Shift,-40,100)*100;
 					Group->SetCullDistances(9200+Shift,14500+Shift);
@@ -133,7 +135,7 @@ namespace SaddleWoods
 			// FFlintScene::Plant owns the distance band. It also reapplies
 			// the rider's foliage range multiplier on graphics preset changes.
 		}
-		else if (Tier!=ETier::Litter)
+		else if (Tier!=ETier::Litter && !(Tier==ETier::Crown && Floor.bSplit))
 		{
 			// FFlintScene::Plant registered the first member as part of template
 			// creation. Retain the same crash envelopes on later patch visits.
@@ -261,9 +263,82 @@ namespace SaddleWoods
 		for (auto& C:Crown.Colors) C.A=.32f;
 	}
 
+	// Partition the existing triangles once per species. The first band holds
+	// the trunk and a sparse set of complete, atlas-masked sprays distributed
+	// over the whole crown. The closer band adds only the remaining triangles.
+	// Never overlay two copies in either the main pass or the shadow atlas.
+	struct FCrown
+	{
+		FPlant Frame{TEXT(""),0},Fill{TEXT(""),0};
+
+		explicit FCrown(const FPlant& Tree)
+		{
+			const FString Key=Tree.Name.ToString();
+			Frame.Name=FName(*(TEXT("SaddleFrame")+Key));
+			Fill.Name=FName(*(TEXT("SaddleFill")+Key));
+
+			// Sample by leaf position, not generator order (adjacent sprays
+			// often share a fork). Start at the leader, then fill the largest
+			// unsupported gap. One decision per folded or flat card.
+			struct FSpray { int32 Index; FVector Center; double Gap; };
+			TArray<FSpray> Sprays;
+			const int32 Card=Tree.bFolded ? 12 : 6;
+			int32 Next=0;
+			for (int32 I=0;I<Tree.Points.Num();)
+			{
+				if (Tree.Colors[I].A>=0.f) { I+=3; continue; }
+				check(I+Card<=Tree.Points.Num());
+				const FVector Center=(Tree.Points[I]+Tree.Points[I+(Tree.bFolded ? 8 : 2)])*.5;
+				if (!Sprays.IsEmpty() && Center.Z>Sprays[Next].Center.Z) Next=Sprays.Num();
+				Sprays.Add({I,Center,MAX_dbl});
+				I+=Card;
+			}
+			TBitArray<> Kept(false,Tree.Points.Num());
+			const int32 Count=FMath::Min(Sprays.Num(),Tree.bFolded ? 114 : 52);
+			for (int32 K=0;K<Count;++K)
+			{
+				const FVector Chosen=Sprays[Next].Center;
+				Kept[Sprays[Next].Index]=true;
+				double Best=-1.;
+				for (int32 J=0;J<Sprays.Num();++J)
+				{
+					auto& Spray=Sprays[J];
+					if (Kept[Spray.Index]) continue;
+					Spray.Gap=FMath::Min(Spray.Gap,FVector::DistSquared(Spray.Center,Chosen));
+					if (Spray.Gap>Best) { Next=J; Best=Spray.Gap; }
+				}
+			}
+			for (int32 I=0;I<Tree.Points.Num();)
+			{
+				const bool Leaf=Tree.Colors[I].A<0.f;
+				// Wood() emits a pair of triangles per facet. Use its two
+				// bottom corners together, retaining the main stem while
+				// letting the small upper twigs arrive with the interior.
+				const int32 Size=Leaf ? Card : 6;
+				check(I+Size<=Tree.Points.Num());
+				const bool Main=Leaf ? bool(Kept[I]) :
+					(Tree.Points[I].SizeSquared2D()<2.25 &&
+					 FVector::DistSquared(Tree.Points[I],Tree.Points[I+1])>.01);
+				auto& Part=Main ? Frame : Fill;
+				Part.Points.Append(Tree.Points.GetData()+I,Size);
+				Part.Colors.Append(Tree.Colors.GetData()+I,Size);
+				I+=Size;
+			}
+			check(Frame.Points.Num()+Fill.Points.Num()==Tree.Points.Num());
+			UE_LOG(LogTemp,Display,TEXT("Saddle crown %s sprays=%d/%d triangles=%d+%d"),
+				*Key,Count,Sprays.Num(),Frame.Points.Num()/3,Fill.Points.Num()/3);
+		}
+	};
+
 	void Build(FFlintScene& S)
 	{
 		Floor=FFloor{};
+#if WITH_DEV_AUTOMATION_TESTS
+		Floor.bSplit=!(FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("SaddleOldCrowns")));
+#endif
+		TMap<FName,FCrown> Crowns;
+		auto* Crash=S.Owner().GetWorld()->GetSubsystem<UCrashScenery>();
 		TArray<uint8> Bytes;
 		const FString File=Saddle::Directory()/TEXT("Woods.bin");
 		if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num()<12 ||
@@ -400,7 +475,19 @@ namespace SaddleWoods
 					const FPlant& Tree=bConifer ? (bNear ? Woodland.Pine : CountyPlants.Pine) :
 						(bNear ? CountyPlants.NearTrees[Species] : CountyPlants.FarTrees[Species]);
 					const double Width=R/(bConifer ? 5.2 : Species==1 ? 5.5 : 7.1);
-					Plant(Tree,{Width,Width,H/(bConifer ? 20. : Species==1 ? 21. : 18.)});
+					const FVector Scale(Width,Width,H/(bConifer ? 20. : Species==1 ? 21. : 18.));
+					if (Floor.bSplit)
+					{
+						auto* Split=Crowns.Find(Tree.Name);
+						if (!Split) Split=&Crowns.Emplace(Tree.Name,FCrown(Tree));
+						const FTransform Pose(Yaw,P,Scale);
+						// Register the original species exactly once. Neither
+						// render-only partition is a ValleyTree crash proxy.
+						if (Crash) Crash->Plant(Tree.Name,Pose,Tree.Points);
+						Queue(S,Split->Frame,Pose,ETier::Crown);
+						Queue(S,Split->Fill,Pose,ETier::Crown);
+					}
+					else Plant(Tree,Scale);
 					if (Row.Distance<=40.)
 					{
 						const double Diameter=Width*(bConifer || Species==1 ? .49 : .70);

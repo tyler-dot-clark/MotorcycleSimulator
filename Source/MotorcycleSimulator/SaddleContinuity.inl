@@ -55,6 +55,10 @@ bool ShadowReplay(AMotorcyclePawn& Rider)
             Rider.UpdateView(0.f,0.f);
         }
         Rider.SetActorTransform(Pose);
+        // The mode moves the bike after camera evaluation. For a helmet
+        // movie latch it again without integrating another simulation step.
+        if (FParse::Param(Args,TEXT("SaddleHelmet")))
+            Rider.GetWorld()->GetFirstPlayerController()->PlayerCameraManager->UpdateCamera(0.f);
         PoseRecord.Appendf(TEXT("%s %s\n"),*ShadowPath[ShadowRow],*Pose.ToString());
         UE_LOG(LogTemp,Display,TEXT("SG pose frame=%llu c=%d i=%d s=%.4f dir=%d hour=%.5f ms=%.3f"),
             GFrameCounter,RouteId,Index,Station,Sign,CountyClock::Hour(Rider.GetWorld()),(FPlatformTime::Seconds()-LastFrame)*1000.);
