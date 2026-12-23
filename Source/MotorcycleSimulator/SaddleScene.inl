@@ -9,6 +9,8 @@ namespace SaddleWoods
 	}
 }
 
+#include "MapCPlaces.inl"
+
 namespace SaddleScene
 {
 	struct FPatch
@@ -153,7 +155,8 @@ namespace SaddleScene
 				{
 					const bool Live=C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision;
 					const double Reach=Live ? 240. : 180.;
-					const bool Needed=Saddle::SurveyActive() || C->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.)<FMath::Square(Reach*100.);
+					const bool Needed=Saddle::SurveyActive() || (Saddle::IsNetwork() && Saddle::PinnedQuery(C->Bounds.GetBox())) ||
+						C->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.)<FMath::Square(Reach*100.);
 					if (Live!=Needed) C->SetCollisionEnabled(Needed ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 					Active+=Needed;
 				}
@@ -205,9 +208,15 @@ namespace SaddleScene
 			const uint8 Role=M.Tags[I].Role;
 			const bool Lane=Role==FireTowerData::Lane, Shoulder=Role==FireTowerData::Shoulder;
 			const bool Apron=Role==FireTowerData::Apron, Rock=Role==FireTowerData::Bank;
-			const bool Corridor=Lane || Shoulder || Apron;
+			const bool Network=Saddle::IsNetwork();
+			const bool Pad=Network && Role==FireTowerData::Cap;
+			const bool Corridor=Lane || Shoulder || Apron || Pad;
+			const uint32 MaterialId=Network ? Saddle::FaceInfo(I).Material : 0;
+			const bool Sealed=Network && (MaterialId==1 || MaterialId==4);
+			const bool Curb=Network && MaterialId==5;
 			if (!Saddle::Layer() && Corridor) continue;
-			const auto Finish=Lane || Shoulder ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
+			const auto Finish=Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
+				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
 			const FVector P=Point(F.A);
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),2*int32(Finish)+int32(Corridor));
 			auto& Patch=Patches.FindOrAdd(Key);
@@ -236,7 +245,18 @@ namespace SaddleScene
 				const double X=(Key.X+.5)*Side,Y=(Key.Y+.5)*Side;
 				V.UV0=FVector2D(Local(A.X,X,3.4),Local(A.Y,Y,3.4));
 				V.UV1=FVector2D(.79+.18*Variation,Slope);
-				if (Lane || Shoulder)
+				if (Sealed)
+				{
+					const auto* Road=Saddle::ByRoad(Saddle::FaceInfo(I).Road);
+					V.UV1=Road ? FVector2D(M.Deck[Id].Offset,Road->HalfWidth) : FVector2D::ZeroVector;
+					Color=FLinearColor(.092f,.086f,.083f);
+				}
+				else if (Curb)
+				{
+					V.UV1=FVector2D::ZeroVector;
+					Color=FLinearColor(.32f,.31f,.285f);
+				}
+				else if (Lane || Shoulder || Pad)
 				{
 					const double D=FMath::Abs(M.Deck[Id].Offset);
 					const double Edge=FMath::SmoothStep(1.78,2.50,D);
@@ -264,7 +284,7 @@ namespace SaddleScene
 				V.Color=Color.ToFColor(true);
 			};
 			Add(F.A); Add(F.C); Add(F.B);
-			if (Lane && Saddle::Layer()>=4)
+			if (!Network && Lane && Saddle::Layer()>=4)
 			{
 				// The source half-lane is one triangle across. Add colour samples
 				// *on* its plane, without moving a road vertex or fitting a spline.
@@ -405,6 +425,7 @@ namespace SaddleScene
 		Window->Prepare(S.Owner());
 		Surface(S,*Window);
 		if (Saddle::Layer()>=1) Timber(S);
+		if (Saddle::IsNetwork() && Saddle::Layer()>=1) MapCPlaces::Build(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
 		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
 		for (auto& Pair:S.Impl.Batches)

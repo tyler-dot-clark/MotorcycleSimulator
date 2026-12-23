@@ -280,3 +280,42 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
         int32(UE_ARRAY_COUNT(MapCCuts)),Recoveries,int32(bSaddleRestarted),int32(Course.Outward && Course.Inbound),MapCReleases,Failures);
     Finish();
 }
+
+// Development helmet poses. Source FC stations, never used to steer.
+void MapCViews(AMotorcyclePawn& Bike)
+{
+    struct FSiteView { uint32 Road; double Local; int32 Sign; };
+    static constexpr FSiteView Sites[]={
+        {19,323.54,-1},{19,313.,1},{19,35.,-1},{20,115.,1},{20,410.,1},
+        {61,180.,1},{22,175.,1},{63,113.,1},{21,459.,1},{62,220.,1},
+        {62,698.,1},{18,45.,-1},{65,145.,1},{68,145.,1}
+    };
+    if (Frame<20) return;
+    const auto& Site=Sites[View];
+    const auto* Road=Saddle::ByRoad(Site.Road);
+    FTransform Pose;
+    if (!Wait)
+    {
+        if (!Road || !FireTower::Spawn(Road->Begin+Site.Local,Site.Sign,Pose))
+        {
+            Check(false,TEXT("Map C view staging"),Site.Road,Site.Local);
+            Finish(); return;
+        }
+        Bike.SetActorTickEnabled(false);
+        Bike.TestRide().Park(Pose);
+    }
+    Bike.UpdateView(1.f/60,0.f);
+    Bike.UpdateEnvironment();
+    if (++Wait==45)
+    {
+        Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
+        const auto Label=FString::Printf(TEXT("Saddle_C1_%02d_FC%04d"),View,Site.Road);
+        UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
+        FScreenshotRequest::RequestScreenshot(Label,false,false);
+    }
+    if (Wait>48 && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        Wait=0;
+        if (++View==UE_ARRAY_COUNT(Sites)) Finish();
+    }
+}

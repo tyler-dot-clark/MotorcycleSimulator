@@ -53,7 +53,10 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     if ($flags -notmatch '\s-SaddleLayer=([0-4])\b') {return 'missing layer'}
     $layer=$Matches[1]
     if ($Batch -and ($mode -ne $entry.Mode -or $hour -ne $entry.Hour -or $layer -ne $entry.Layer)) {'wrong run'}
-    if ($body -notmatch "Saddle FC-0079 .* layer=$layer\b") {'wrong layer'}
+    $network=$flags -match '\s-MapCRegion\b'
+    $id=if ($network) {'MapC01'} else {'FC-0079'}
+    if ($body -notmatch "Saddle $id .* layer=$layer\b") {'wrong layer'}
+    if ($network -and $body -notmatch 'Map C sites pads=2 closures=3 river sections=[1-9]') {'missing C1 sites'}
     $sky=if ($hour -eq 12) {'preset=0 cycle=0'} elseif ($hour -eq 18) {'preset=1 cycle=0'} else {'cycle=1'}
     if ($hour -eq 22 -and $flags -match '\s-SaddleFixedNight\b') {$sky='preset=3 cycle=0'}
     if ($body -notmatch "County clock .*$sky hour=([\d.]+)" -or [math]::Abs([double]$Matches[1]-$hour) -ge .01) {'incorrect lighting'}
@@ -62,6 +65,21 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     $shots=0
     switch ($mode) {
         'Check' {
+            if ($network) {
+                if ($flags -match '\s-MapCCheck\b') {
+                    if ($body -notmatch 'MapCCheck crossings=2 recoveries=4 junction=1 shoulder=1 releases=2 failures=0\b') {'incomplete Map C checks'}
+                } elseif ($flags -match '\s-MapCDrive\b' -and $flags -match '\s-MapCRoute=([123])\b') {
+                    $route=$Matches[1]
+                    $legs=if ($route -eq '3') {10} else {6}
+                    $real=[int]($flags -match '\s-MapCReal\b')
+                    if ($body -notmatch "MapCLap complete route=$route real=$real .* legs=$legs .* failures=0\b") {'incomplete Map C ride'}
+                    if ($flags -match '\s-MapCShots\b') {
+                        if ($body -notmatch 'MapCLap complete .+ shots=([1-9]\d*) ') {'missing C1 captures'} else {$shots=[int]$Matches[1]}
+                    }
+                    if ($real -and $body -notmatch 'MapCLap pace frames=[1-9]') {'missing Map C timings'}
+                } else {'unknown Map C check'}
+                break
+            }
             if ($body -notmatch 'SaddleCheck courses=6 recoveries=6 failures=0\b') {'incomplete check'}
             if ($flags -match '\s-SaddleFast\b') {
                 foreach ($case in 0..5) {
@@ -115,7 +133,7 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
         }
         'Views' {
             $shots=[regex]::Matches($body,'SaddleView Saddle_').Count
-            if (!$shots) {'missing views'}
+            if (!$shots -or ($network -and $shots -ne 14)) {'missing views'}
         }
         'Film' {
             if ($flags -match '\s-SaddleNight\b') {

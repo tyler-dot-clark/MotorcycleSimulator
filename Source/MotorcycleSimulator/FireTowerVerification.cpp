@@ -509,6 +509,8 @@ struct FFireTowerVerification
 #include "SaddleContinuity.inl"
 #include "SaddleRenderChecks.inl"
 #include "SaddleNight.inl"
+#include "MapCChecks.inl"
+#include "MapCDrive.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
 	{
@@ -519,6 +521,17 @@ struct FFireTowerVerification
 		if (Saddle::Enabled())
 		{
 			if (bNightAudit) { NightAudit(*Bike); return; }
+			if (Saddle::IsNetwork())
+			{
+				const auto Args=FCommandLine::Get();
+				if (FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("SaddleViews"))) { MapCViews(*Bike); return; }
+				if (FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("SaddleCheck")))
+				{
+					if (FParse::Param(Args,TEXT("MapCCheck"))) { MapCCheck(*Bike,Dt); return; }
+					if (FParse::Param(Args,TEXT("MapCDrive"))) { MapCLap(*Bike,Dt); return; }
+				}
+				Check(false,TEXT("unsupported Map C test")); Finish(); return;
+			}
 			if (bSweep) { Sweep(*Bike,Dt); return; }
 			if (SaddleRenderTest(*Bike)) return;
 			if (SaddleTick(*Bike,Dt)) return;

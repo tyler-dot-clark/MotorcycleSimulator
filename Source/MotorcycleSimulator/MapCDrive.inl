@@ -42,7 +42,7 @@ bool MapCPlan()
         const double A=Sign>0 ? Road->Begin : Road->End;
         const double B=Sign>0 ? Road->End : Road->Begin;
         const bool Last=I==L.Legs.Num()-1;
-        const double Start=I==0 ? Road->Length-22. : A+Sign*(Leg==-63 ? 0.:8.);
+        const double Start=I==0 ? Road->End-22. : A+Sign*(Leg==-63 ? 0.:8.);
         const double Goal=Last ? Road->End-22. : B-Sign*(Leg==63 ? 0.:8.);
         auto Point=[&](double Station)
         {

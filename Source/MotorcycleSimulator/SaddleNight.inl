@@ -37,8 +37,13 @@ void NightAudit(AMotorcyclePawn& Bike)
     {
         Check(false,TEXT("night test aborted")); Finish(); return;
     }
-    if (FParse::Param(Args,TEXT("NightDrive"))) { NightDrive(Bike,*Rig); return; }
+    if (FParse::Param(Args,TEXT("NightDrive")))
+    {
+        if (Saddle::IsNetwork()) { Check(false,TEXT("NightDrive requires R07")); Finish(); return; }
+        NightDrive(Bike,*Rig); return;
+    }
     constexpr double Stops[]={4505.,4830.,3194.,2400.,4600.,4520.,4554.,4900.};
+    constexpr double Block[]={323.54,155.,455.,625.,940.,2060.};
     constexpr int32 Order[]={2,1,0,3,4,5};
     const bool Details=FParse::Param(Args,TEXT("NightDetails"));
     const bool Sunset=FParse::Param(Args,TEXT("NightCycle"));
@@ -57,7 +62,7 @@ void NightAudit(AMotorcyclePawn& Bike)
         }
     }
     const int32 Index=NightShots/Count;
-    if (Index>=(Sunset ? 5 : (Details || Idle) ? 2:UE_ARRAY_COUNT(Stops)))
+    if (Index>=(Sunset ? 5 : (Details || Idle) ? 2:Saddle::IsNetwork() ? UE_ARRAY_COUNT(Block):UE_ARRAY_COUNT(Stops)))
     {
         if (!FScreenshotRequest::IsScreenshotRequested())
         {
@@ -66,8 +71,8 @@ void NightAudit(AMotorcyclePawn& Bike)
         }
         return;
     }
-    const double S=Stops[Sunset ? 0:Index];
-    const int32 Sign=!Sunset && Index==4 ? -1:1;
+    const double S=Saddle::IsNetwork() ? Block[Index] : Stops[Sunset ? 0:Index];
+    const int32 Sign=Saddle::IsNetwork() ? (Index<2 ? -1:1) : !Sunset && Index==4 ? -1:1;
     const int32 Mode=Order[NightShots%Count];
     if (Wait==0)
     {
