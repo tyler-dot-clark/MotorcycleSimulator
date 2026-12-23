@@ -485,7 +485,7 @@ void AMotorcyclePawn::Park(bool bTitle)
 	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
 	SafePose=Start;
-	if (FireTower::M5()) SafeTowerLane=FireTower::Locate(Start.GetLocation()*.01,Start.GetRotation().GetForwardVector(),{},true);
+	if (FireTower::M5() || Saddle::IsNetwork()) SafeTowerLane=FireTower::Locate(Start.GetLocation()*.01,Start.GetRotation().GetForwardVector(),{},true);
 	bOffRoute=bRecover=false;
 	HeadYaw=HeadPitch=RearBlend=0.f;
 	Course.Reset();

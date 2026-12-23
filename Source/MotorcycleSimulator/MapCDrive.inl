@@ -174,7 +174,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 L.NextLeg+1,L.Legs[L.NextLeg],Progress,Site.D,V,Site.SurfaceOwner);
             ++L.NextLeg;
         }
-        Check(Site.bValid && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
+        Check(Site.bValid && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
+            R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && (T<7. || V>.10) && T<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
         if (Failures)
             UE_LOG(LogTemp,Error,TEXT("MapCLap failed road=%d station=%.3f valid=%d node=%d v=%.3f target=%.3f bar=%.3f gear=%d rpm=%.1f pos=%s"),
@@ -186,7 +187,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
     {
         const FString Name=FString::Printf(TEXT("MapCLap_%d_%04d_%03d"),L.Route,
-            FMath::RoundToInt(L.Meters[L.Index]),int32(R.CountyPose.RoadId));
+            int32(FMath::RoundToInt(L.Meters[L.Index])),int32(R.CountyPose.RoadId));
         FScreenshotRequest::RequestScreenshot(Name,false,false);
         ++L.Shots;
         L.NextShot+=55.;

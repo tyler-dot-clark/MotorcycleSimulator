@@ -88,12 +88,12 @@ void MapCSurvey(AMotorcyclePawn& Bike)
 
 // Exercise the real leaf allocator away from both live and safe poses.
 // Old pre-release provenance cannot be used for a subsequent recovery.
-void MapCCycle(AMotorcyclePawn& Bike,int32 Id,const Saddle::FRoad& Remote)
+void MapCCycle(AMotorcyclePawn& Bike,int32 Id,const Saddle::FRoad& RemoteRoad)
 {
     const auto& Mesh=FireTower::Data();
     const auto Now=Bike.GetActorLocation()*.01,SafeM=Bike.GetSafePose().GetLocation()*.01;
     const int32 Local=Saddle::Cell(Now);
-    const double S=Remote.Begin+.5*Remote.Length;
+    const double S=RemoteRoad.Begin+.5*RemoteRoad.Length;
     const auto P=StudyPoint(Mesh,S,.71),F=StudyAxis(Mesh,S,1);
     const int32 Old=Saddle::Generation(Id);
     const uint64 Bytes=Saddle::CellBytes(Id);
@@ -232,6 +232,21 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
     if (Phase==1) return;
 
     auto& R=Bike.TestRide();
+    if (Phase==6)
+    {
+        if (++Wait<10 || ((Bike.bRecover || Bike.PendingStation!=INDEX_NONE) && Wait<300)) return;
+        const auto& Home=R.CountyPose;
+        Check(!Bike.bRecover && Bike.PendingStation==INDEX_NONE && !R.IsFallen() && !R.Shaft().bRunning &&
+            R.Wheels().Front.bContact && R.Wheels().Rear.bContact && Home.bValid && Home.Recovery &&
+            Home.RoadId==19 && Home.Direction==-1 && FVector::Dist(Bike.Start.GetLocation(),Bike.GetActorLocation())<50.,
+            TEXT("MapC Home after remote recovery"),Home.D,Home.RoadId);
+        UE_LOG(LogTemp,Display,TEXT("MapCHome road=%d station=%.4f dir=%d failures=%d"),
+            int32(Home.RoadId),Home.D,Home.Direction,Failures);
+        UE_LOG(LogTemp,Display,TEXT("MapCCheck crossings=%d recoveries=%d junction=%d shoulder=%d releases=%d failures=%d"),
+            int32(UE_ARRAY_COUNT(MapCCuts)),Recoveries,int32(bSaddleRestarted),int32(Course.Outward && Course.Inbound),MapCReleases,Failures);
+        Finish();
+        return;
+    }
     const auto& Cut=MapCCuts[Recoveries/2];
     const int32 Sign=Recoveries%2 ? -1:1;
     if (Phase==2)
@@ -276,9 +291,9 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCRecovery case=%d road=%d station=%.4f dir=%d failures=%d"),
         Recoveries,int32(Site.RoadId),Site.D,Site.Direction,Failures);
     if (++Recoveries<4) { Phase=2; return; }
-    UE_LOG(LogTemp,Display,TEXT("MapCCheck crossings=%d recoveries=%d junction=%d shoulder=%d releases=%d failures=%d"),
-        int32(UE_ARRAY_COUNT(MapCCuts)),Recoveries,int32(bSaddleRestarted),int32(Course.Outward && Course.Inbound),MapCReleases,Failures);
-    Finish();
+    Bike.RequestStation(true);
+    Wait=0;
+    Phase=6;
 }
 
 // Development helmet poses. Source FC stations, never used to steer.

@@ -458,7 +458,7 @@ namespace SaddleWoods
 			{
 				const bool bConifer=Row.Code==7 || Row.Code==8;
 				const int32 Type=bConifer ? 2 : Row.Code==3 || Row.Code==4 || Row.Code==10 ? 1 : 0;
-				if (Row.Distance>245.)
+				if (!Saddle::IsNetwork() && Row.Distance>245.)
 				{
 					const FPlant& Proxy=Hills[Type];
 					S.Plant(Proxy.Name,FTransform(Yaw,P,FVector(R,R,H)),Proxy.Points,Proxy.Colors);
@@ -472,12 +472,15 @@ namespace SaddleWoods
 				const double Span=R*(bDetailed ? .64 : 1.)/(bConifer ? 4.54 : Type==1 ? 5.16 : 6.12);
 				const double Length=H*(bDetailed ? .87 : 1.)/(bConifer ? 18.7 : Type==1 ? 16.4 : 14.4);
 				const FPlant& Core=Mid[Type];
-				S.Plant(Core.Name,FTransform(Yaw,P,FVector(Span,Span,Length)),Core.Points,Core.Colors);
+				// On the flat valley floor individual trunks remain visible against
+				// the sky. Keep the porous stand instead of the solid highland hull.
+				static const FName Valley[]={TEXT("CountyCanopyValleyOak"),TEXT("CountyCanopyValleyTulip"),TEXT("CountyCanopyValleyCedar")};
+				S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,FVector(Span,Span,Length)),Core.Points,Core.Colors);
 				// Geometry beyond the nearest road must depend on camera distance too.
 				// Preserve a crown at each source location across every switchback.
 				const FPlant& Silhouette=Hills[Type];
 				const double Hull=R*(bDetailed ? .54 : .82);
-				S.Plant(Inner[Type],FTransform(Yaw,P,FVector(Hull,Hull,H*(bDetailed ? .81 : .94))),
+				if (!Saddle::IsNetwork()) S.Plant(Inner[Type],FTransform(Yaw,P,FVector(Hull,Hull,H*(bDetailed ? .81 : .94))),
 					Silhouette.Points,Silhouette.Colors);
 				if (bDetailed)
 				{

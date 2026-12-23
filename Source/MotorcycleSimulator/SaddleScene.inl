@@ -265,7 +265,18 @@ namespace SaddleScene
 						*float(.87+.18*Variation+.10*Ridge);
 					V.UV1=FVector2D::ZeroVector;
 				}
-				if (Apron)
+				if (Network && (Apron || Role==FireTowerData::Ground))
+				{
+					// Expose the pasture and stubble inputs of the existing field
+					// shader on flats. Keep leaf litter on the steeper banks.
+					const double Hay=.5+.27*FMath::Sin(A.X*.045+A.Y*.009)+.23*FMath::Cos(A.Y*.059);
+					const double Bank=FMath::SmoothStep(.028,.24,Slope);
+					Color=FMath::Lerp(FLinearColor(.126f,.202f,.067f),FLinearColor(.224f,.24f,.096f),float(Hay))
+						*float(.78+.39*Variation);
+					Color=FMath::Lerp(Color,FLinearColor(.125f,.098f,.057f),float(Bank));
+					V.UV1=FVector2D(.066+.2*Variation+.58*Bank,Slope);
+				}
+				else if (Apron)
 				{
 					const double D=M.Deck[Id].Offset;
 					const int32 Type=Banks.FindRef((D<0. ? -1 : 1)*int32(FMath::RoundToInt(M.Stations[Id])));
