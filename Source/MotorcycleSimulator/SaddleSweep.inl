@@ -90,7 +90,6 @@ void Sweep(AMotorcyclePawn& Bike,float Dt)
         FTransform Back;
         if (!FireTower::Spawn(SweepS,-1,Back)) { Check(false,TEXT("return pose")); Finish(); return; }
         Pose.Blend(FTransform(Pose),Back,FMath::SmoothStep(.5,3.5,PhaseTime));
-        if (PhaseTime>=4.) { SweepDir=-1; Phase=0; }
     }
     if (Frame==60) R.Park(Pose);
     Bike.SetActorTransform(Pose);
@@ -102,7 +101,12 @@ void Sweep(AMotorcyclePawn& Bike,float Dt)
     Bike.UpdateView(Dt,float(SweepV*Step*100.));
     Bike.UpdateEnvironment();
     Bike.GetWorld()->GetFirstPlayerController()->PlayerCameraManager->UpdateCamera(0.f);
-    if (Phase || SweepS!=Goal) return;
+    if (Phase==1)
+    {
+        if (PhaseTime>=4.) { SweepDir=-1; Phase=0; }
+        return;
+    }
+    if (SweepS!=Goal) return;
     if (!FallAt && SweepDir>0)
     {
         UE_LOG(LogTemp,Display,TEXT("Saddle sweep turn frame=%llu station=%.2f"),GFrameCounter,SweepS);
@@ -111,6 +115,7 @@ void Sweep(AMotorcyclePawn& Bike,float Dt)
     }
     // Stage the safe point from this location, then exercise the normal
     // rigid transfer, crash camera, recovery input and mirror reset.
+    Check(FallAt || (SweepDir<0 && SweepS==2400.),TEXT("sweep returned"),SweepS);
     R.Park(Pose);
     // Park clears contact eligibility. Establish a real supported pose
     // before asking the pawn to remember a recovery location.

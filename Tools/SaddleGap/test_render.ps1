@@ -74,18 +74,25 @@ try {
 $sweep=$clean.Replace('-SaddleCheck','-SaddlePace -SaddleSweep').Replace('SaddleCheck courses=6 recoveries=6 failures=0',@'
 Saddle sweep start frame=59 fall=0.00
 Saddle sweep turn frame=1000 station=7300.00
-Saddle sweep complete frames=1963
+Saddle sweep complete frames=1963 station=2400.000 recovered=2400.001
 '@)
 Set-Content -LiteralPath "$dir\sweep.log" -Value $sweep
 $rows=@('frame,seconds,ms,station,x,y,z,eyeX,eyeY,eyeZ,pitch,yaw,roll,fov,sunX,sunY,sunZ,mps,lean,dir,cell,chunks,relief,blocks,plants,added,removed,mirror,crash,reset,dropped,warning')
 $rows+=@(foreach ($sign in 1,-1) {
     foreach ($i in 0..980) {
         $station=4850+($i-490)*5*$sign
-        "0,0,0,$station,"+('0,'*16)+"$sign,"+('0,'*11)+'0'
+        "0,0,0,$station,"+('0,'*15)+"$sign,1913,"+('0,'*10)+'0'
     }
 })
 Set-Content -LiteralPath "$dir\Saved\SaddleSweep.csv" -Value $rows
 & $check -Logs "$dir\sweep.log"
+Set-Content -LiteralPath "$dir\short.log" -Value $sweep.Replace('station=2400.000 recovered=2400.001','station=7300.000 recovered=7300.001')
+try {
+    & $check -Logs "$dir\short.log" 6>$null
+    throw 'Incorrect recovery unexpectedly passed.'
+} catch {
+    if ($_.Exception.Message -ne 'Rendering acceptance failed for 1 of 1 requested runs.') {throw}
+}
 $rows[1200]=$rows[1199]
 Set-Content -LiteralPath "$dir\Saved\SaddleSweep.csv" -Value $rows
 try {

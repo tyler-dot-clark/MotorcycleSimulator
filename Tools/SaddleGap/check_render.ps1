@@ -62,7 +62,14 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     switch ($mode) {
         'Check' {
             if ($body -notmatch 'SaddleCheck courses=6 recoveries=6 failures=0\b') {'incomplete check'}
-            if ($flags -match '\s-SaddleFast\b') {$file='SaddleFast.csv'}
+            if ($flags -match '\s-SaddleFast\b') {
+                foreach ($case in 0..5) {
+                    if ($body -notmatch "SaddleFast case=$case station=") {"missing powered case $case"}
+                }
+                $fast=[IO.File]::ReadAllLines((Join-Path $saved 'SaddleFast.csv'))
+                if ($fast.Count -lt 2 -or $fast[0] -notmatch '^frame,phase,course,' -or
+                    $fast[-1] -notmatch '^\d+,5,6,0,') {'incomplete powered ride CSV'}
+            }
         }
         'Traverse' {
             foreach ($case in 0..3) {
@@ -84,14 +91,22 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
             $header='frame,seconds,ms,station,x,y,z,eyeX,eyeY,eyeZ,pitch,yaw,roll,fov,sunX,sunY,sunZ,mps,lean,dir,cell,chunks,relief,blocks,plants,added,removed,mirror,crash,reset,dropped,warning'
             if ($rows.Count -lt 2 -or $rows[0] -ne $header -or [math]::Abs($rows.Count-$frames) -gt 5) {'incomplete sweep CSV'}
             if ($body -notmatch 'Saddle sweep start frame=\d+ fall=([\d.]+)') {return 'no sweep start'}
-            if ([double]$Matches[1] -eq 0) {
+            $fall=[double]$Matches[1]
+            $goal=if ($fall) {$fall} else {2400}
+            if ($body -notmatch 'Saddle sweep complete frames=\d+ station=([\d.]+) recovered=([\d.]+)' -or
+                [math]::Abs([double]$Matches[1]-$goal) -gt .01 -or
+                [math]::Abs([double]$Matches[2]-$goal) -ge 3) {'incorrect end or recovery'}
+            if ($fall -eq 0) {
                 if ($body -notmatch 'Saddle sweep turn frame=\d+ station=7300\.00\b') {'missing turn'}
                 # Visit each 5 m checkpoint in order, in the correct direction, within 2 m.
                 $next=2400
                 $sign=1
+                $columns=$header.Split(',')
+                $dirCol=$columns.IndexOf('dir')
+                $stationCol=$columns.IndexOf('station')
                 for ($i=1;$i -lt $rows.Count -and $next -ge 2400;$i++) {
                     $sample=$rows[$i].Split(',')
-                    if ($sample[20] -ne $sign -or [math]::Abs([double]$sample[3]-$next) -gt 2) {continue}
+                    if ($sample[$dirCol] -ne $sign -or [math]::Abs([double]$sample[$stationCol]-$next) -gt 2) {continue}
                     if ($next -eq 7300 -and $sign -eq 1) {$sign=-1} else {$next+=5*$sign}
                 }
                 if ($next -ge 2400) {"sweep missed station=$next sign=$sign"}
