@@ -73,6 +73,7 @@ namespace FireTowerBridge
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || (H.Kind != 1 && H.Kind != 2) ||
             Heading.ContainsNaN() || !(H.NZ > 1.e-8) || !FMath::IsFinite(H.S) ||
             !FMath::IsFinite(H.Offset)) return Road;
+        if (Saddle::IsNetwork()) return MapCContact::Footprint(Data,H,Heading,Last);
         const bool Branch=!Saddle::Enabled() && H.Road==FireTowerData::WO;
         const auto& Axis=Branch ? FireTower::Spur():Data;
         if (Branch && (Axis.Samples.empty() || FireTower::SpurEdge()==INDEX_NONE)) return Road;
@@ -142,6 +143,7 @@ namespace FireTowerBridge
     {
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || Data.Samples.back().S < 24. ||
             !FMath::IsFinite(Distance) || (Direction != 1 && Direction != -1)) return false;
+        if (Saddle::IsNetwork()) return MapCContact::Spawn(Data,Distance,Direction,Out);
         const double S = Saddle::Enabled() ? FMath::Clamp(Distance,Saddle::MinStation()+2.,Saddle::MaxStation()-2.) :
             FMath::Clamp(Distance, 2., Data.Samples.back().S - 2.);
         const auto K = Data.At(S);

@@ -58,7 +58,9 @@ FFlintPoint FCountyEdge::Out(int32 Node,double Distance) const
 
 double FCountyEdge::Grade(double D) const
 {
-	if ((FireTower::Enabled() && (Saddle::Enabled() ? Id==*Saddle::Id() : Id==TEXT("QT"))) || (FireTower::M5() && Id==TEXT("WO-01")))
+	if ((Saddle::IsNetwork() && Id.StartsWith(TEXT("FC-"))) ||
+		(FireTower::Enabled() && (Saddle::Enabled() ? Id==*Saddle::Id() : Id==TEXT("QT"))) ||
+		(FireTower::M5() && Id==TEXT("WO-01")))
 	{
 		const FFlintPoint Point=At(D);
 		return FireTower::Locate(Point.P,Point.T,{},true).Grade;
@@ -349,7 +351,7 @@ FTransform FCounty::Spawn(int32 Edge,double Distance,int32 Direction) const
 	if (FireTower::Enabled())
 	{
 		FTransform Pose;
-		if (FireTower::M5())
+		if (FireTower::M5() || Saddle::IsNetwork())
 			return FireTower::SpawnOn(Edge,Distance,Direction,Pose) ? Pose : FTransform::Identity;
 		return Edge==FireTower::Edge() && FireTower::Spawn(Distance,Direction,Pose) ? Pose : FireTower::Start();
 	}

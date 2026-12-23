@@ -24,6 +24,16 @@ static bool Supported(const FTransform& Pose,int32 EdgeId,int32 DirectionSign)
 
 bool SpawnOn(int32 EdgeId,double Station,int32 TravelDirection,FTransform& Out)
 {
+    if (Saddle::IsNetwork())
+    {
+        const auto* R=Saddle::Roads().FindByPredicate([EdgeId](const auto& Road){return Road.Edge==EdgeId;});
+        FTransform Pose;
+        if (!R || !(Station>=0. && Station<=R->Length) ||
+            !Spawn(R->Begin+Station,TravelDirection,Pose) ||
+            !MapCContact::Supported(Data(),Pose,R->Road,TravelDirection)) return false;
+        Out=Pose;
+        return true;
+    }
     if (!M5()) return EdgeId==Edge() && Spawn(Station,TravelDirection,Out);
     if (!Ready() || !FMath::IsFinite(Station) || (TravelDirection!=1 && TravelDirection!=-1)) return false;
     const bool Branch=EdgeId==Joint.EdgeId;
@@ -49,6 +59,14 @@ bool SpawnOn(int32 EdgeId,double Station,int32 TravelDirection,FTransform& Out)
 bool RecoveryTarget(const FCountyPosition& Here,FTransform& Out)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Saddle::IsNetwork())
+    {
+        const auto* R=Saddle::ByRoad(Here.RoadId);
+        return R && Here.bValid && Here.Node==INDEX_NONE && Here.Edge==R->Edge &&
+            Here.SurfaceRole==FireTowerData::Lane && Here.Recovery && Here.SurfaceGeneration>0 &&
+            Here.SurfaceGeneration==Saddle::Generation(Here.SurfaceOwner) &&
+            SpawnOn(Here.Edge,Here.D,Here.Direction,Out);
+    }
     if (!M5() || !Here.bValid || Here.SurfaceGeneration<=0 ||
         Here.SurfaceGeneration!=CellGeneration(Here.SurfaceOwner)) return false;
     // The turning apron is never a destination. Its only referral is back

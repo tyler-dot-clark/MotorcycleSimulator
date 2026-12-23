@@ -1,4 +1,6 @@
 #include "Saddle.h"
+#include "County.h"
+#include "FireTower.h"
 #include "FireTowerMesh.h"
 #include "Misc/FileHelper.h"
 
@@ -62,7 +64,7 @@ namespace Saddle
 
 	double StartStation(int32 Direction)
 	{
-		double S=Direction>0 ? Entry : Return;
+		double S=Direction>0 || IsNetwork() ? Entry : Return;
 		FParse::Value(FCommandLine::Get(),TEXT("SaddleStart="),S);
 		return S;
 	}
@@ -74,6 +76,8 @@ namespace Saddle
 		const int32 Col=FMath::Clamp(FMath::FloorToInt((P.X-West)/Size),0,Columns-1);
 		return 100*Row+Col;
 	}
+
+#include "MapCIndex.inl"
 
 	bool Load(FireTowerData::Mesh& Data)
 	{
@@ -122,11 +126,18 @@ namespace Saddle
 			Data.Deck[I]={0,0,A[1]};
 		}
 		Data.Tags.reserve(N[2]);
+		Network=RoadId==TEXT("MapC01");
+		if (Network && !ReadNetwork(Data)) return false;
 		for (auto& F:Data.Faces)
 		{
 			if (F.A>=N[1] || F.B>=N[1] || F.C>=N[1] || F.Kind>4) return false;
 			const auto& A=Data.Vertices[F.A]; const auto& B=Data.Vertices[F.B]; const auto& C=Data.Vertices[F.C];
 			if (!((B.X-A.X)*(C.Y-A.Y)>(B.Y-A.Y)*(C.X-A.X))) return false;
+			if (Network)
+			{
+				if (!TagNetworkFace(Data,F)) return false;
+				continue;
+			}
 			// Road identity is the active edge. A gravel lane has full travel and
 			// recovery rights, while its earthen shoulder is off-road contact.
 			const bool Travel=F.Kind==1;
@@ -135,6 +146,6 @@ namespace Saddle
 		}
 		UE_LOG(LogTemp,Display,TEXT("Saddle %s %.2f..%.2f m axis=%u vertices=%u faces=%u layer=%d"),
 			*RoadId,First,Last,N[0],N[1],N[2],Layer());
-		return SaddleImport::Index(Data);
+		return Network ? IndexNetwork(Data) : SaddleImport::Index(Data);
 	}
 }

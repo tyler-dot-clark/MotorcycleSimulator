@@ -3,6 +3,7 @@
 #include "RideSupport.h"
 #include "WheelDynamics.h"
 #include "FireTowerLoad.inl"
+#include "MapCContact.inl"
 #include "FireTowerContact.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerReplay.h"
@@ -212,7 +213,7 @@ namespace FireTower
 	void Attach(FCounty& Map)
 	{
 		const auto& Tile = Data();
-		const int32 Index = FireTowerBridge::Append(Map, Tile);
+		const int32 Index = Saddle::IsNetwork() ? Saddle::AttachNetwork(Map,Tile) : FireTowerBridge::Append(Map,Tile);
 		if (Index == INDEX_NONE || (M5() && !AppendBranch(Map,Index)) ||
 			!FireTowerBridge::Start(Tile, Index, LaunchPose, Direction()))
 		{
@@ -269,7 +270,7 @@ namespace FireTower
 			if (Saddle::Enabled())
 			{
 				Road.SurfaceOwner=Saddle::Cell(P);
-				Road.SurfaceGeneration=1;
+				Road.SurfaceGeneration=Saddle::IsNetwork() ? Saddle::Generation(Road.SurfaceOwner) : 1;
 				return;
 			}
 			Road.SurfaceOwner=int32(FireTowerData::Owner(P.X,P.Y));

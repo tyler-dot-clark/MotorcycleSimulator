@@ -197,6 +197,10 @@ public:
     // Resident QT keeps only the route, rim and two roadside profiles on the
     // parent. Each clipped child owns its geometry and six-metre query index.
     std::vector<Mesh> Tiles;
+    // Map C uses authored kilometre cells instead of the four QT quadrants.
+    // The owner supplies compact immutable collision leaves, or null for an
+    // unloaded cell. Never silently fall through to the visual mesh.
+    const Mesh* (*ContactLeaf)(double,double) = nullptr;
     std::vector<double> RoadsideZ[2];
     std::vector<double> Stations;
     std::vector<Index> Parents;
@@ -324,6 +328,12 @@ public:
     // No height limit here. The contact model decides if the wheel can reach the hit.
     bool Query(double x, double y, Hit& out) const
     {
+        if (ContactLeaf)
+        {
+            out = Hit{};
+            const Mesh* leaf = std::isfinite(x) && std::isfinite(y) ? ContactLeaf(x,y) : nullptr;
+            return leaf && leaf->Query(x,y,out);
+        }
         if (!Tiles.empty()) return Tiles[Owner(x,y)].Query(x,y,out);
         out = Hit{};
         if (Starts.empty() || !(x >= X0-Pad && x <= X1+Pad && y >= Y0-Pad && y <= Y1+Pad)) return false;

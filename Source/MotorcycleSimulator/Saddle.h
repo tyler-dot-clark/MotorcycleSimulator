@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 namespace FireTowerData { class Mesh; }
+struct FCounty;
 
 // Opt-in Development ride. All coordinates in east/south/up metres until the UE boundary.
 namespace Saddle
@@ -16,6 +17,35 @@ namespace Saddle
     bool SaveSweep();
 #endif
 	bool Enabled();
+	// Regional Map C cache. Axis stations are global, county edge distances
+	// are local to the included portion of a particular road.
+	struct FRoad
+	{
+		uint32 Road=0, First=0, Count=0;
+		double Begin=0., End=0., Length=0., HalfWidth=0.;
+		FString Name;
+		int32 A=0, B=0, JA=0, JB=0;
+		int32 Edge=INDEX_NONE, StartNode=INDEX_NONE, EndNode=INDEX_NONE;
+	};
+	struct FSurfaceInfo
+	{
+		uint32 Road, Junction, Material, Role;
+	};
+	bool IsNetwork();
+	const TArray<FRoad>& Roads();
+	const FRoad* ByRoad(uint32 Road);
+	const FRoad* AtStation(double S);
+	const FSurfaceInfo& FaceInfo(uint32 Face);
+	int32 AttachNetwork(FCounty& Map,const FireTowerData::Mesh& Data);
+	int32 JunctionNode(int32 Junction);
+	// Game-thread only. Reload missing pinned resources before accepting input.
+	bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM=nullptr);
+	bool PinnedQuery(const FBox& BoundsCm);
+	int32 Generation(int32 Id);
+	uint64 CellBytes(int32 Id);
+#if WITH_DEV_AUTOMATION_TESTS
+	bool SetCellLive(int32 Id,bool bLive);
+#endif
 	const FString& Directory();
 	const FString& Id();
 	const FString& Name();
