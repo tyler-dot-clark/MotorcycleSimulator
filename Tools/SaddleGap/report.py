@@ -60,7 +60,8 @@ def summarize(path):
             scene[1] if scene else '', len(crossings), round(max(seam), 2) if seam else '',
             init[1] if init else '', init[2] if init else '', controlled,
             run[3] if run else '', sum(i < start for i in marking), sum(i >= start for i in marking),
-            len(re.findall('page pool overflow', body, re.I))]
+            len(re.findall('page pool overflow', body, re.I)), frames[0]['dropped'],
+            int(rows[-1]['dropped']) - int(frames[0]['dropped'])]
 
 
 if __name__ == '__main__':
@@ -68,7 +69,7 @@ if __name__ == '__main__':
     out = csv.writer(sys.stdout, lineterminator='\n')
     out.writerow(('run,pass,n,fps,initialMaxMs,avgMs,p95Ms,p99Ms,maxMs,gameMs,renderMs,gpuMs,'
                   'dropped,peakMiB,deviceMiB,sceneBuildSec,cellChanges,crossingMaxMs,'
-                  'startupDiscardedSteps,startupMaxMs,controlled,seconds,markStartup,markRide,pool').split(','))
+                  'startupDiscardedSteps,startupMaxMs,controlled,seconds,markStartup,markRide,pool,settleDropped,warmDropped').split(','))
     pattern = sys.argv[2] if len(sys.argv) > 2 else '*'
     for path in sorted(root.glob(pattern + '/Saved/SaddlePace.csv')):
         out.writerow(summarize(path))
