@@ -61,6 +61,9 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 	}
 	PreviousPoseFrame=GFrameCounter;
 	if (!Capture) return;
+#if WITH_DEV_AUTOMATION_TESTS
+	Saddle::MirrorFrame=GFrameCounter;
+#endif
 	const float Fill=1.f-.985f*CountyClock::Darkness(GetWorld());
 	RearGlass->SetScalarParameterValue(TEXT("Daylight"),Fill);
 	if (RearFill) RearFill->SetScalarParameterValue(TEXT("Daylight"),Fill);

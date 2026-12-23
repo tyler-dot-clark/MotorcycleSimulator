@@ -500,6 +500,7 @@ struct FFireTowerVerification
 #include "FireTowerStreamChecks.inl"
 #include "FireTowerM5Test.inl"
 #include "SaddleChecks.inl"
+#include "SaddleSweep.inl"
 #include "SaddleContinuity.inl"
 #include "SaddleRenderChecks.inl"
 #endif
@@ -511,6 +512,7 @@ struct FFireTowerVerification
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		if (Saddle::Enabled())
 		{
+			if (bSweep) { Sweep(*Bike,Dt); return; }
 			if (SaddleRenderTest(*Bike)) return;
 			if (SaddleTick(*Bike,Dt)) return;
 		}

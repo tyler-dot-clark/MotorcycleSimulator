@@ -44,7 +44,7 @@ namespace SaddleScene
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Chunks;
 		TArray<FRelief> CasterPatches;
 		FVector Previous=FVector(1.e9);
-		int32 Current=INDEX_NONE;
+		int32 Current=INDEX_NONE, LiveChunks=0, LiveRelief=0;
 		// Sample the road, not the heading. A bend on another leg can be in
 		// sight even when the player looks back or stops below it.
 		TWeakObjectPtr<UDirectionalLightComponent> Light;
@@ -138,6 +138,7 @@ namespace SaddleScene
 								*(Patch->Bounds.Origin*.01).ToString());
 #endif
 						Patch->SetCastShadow(Cast);
+						LiveRelief+=Cast ? 1 : -1;
 					}
 				}
 			}
@@ -160,9 +161,16 @@ namespace SaddleScene
 			if (Owner!=Current)
 				UE_LOG(LogTemp,Display,TEXT("Saddle window %d -> %d, visibility chunks %d/%d"),Current,Owner,Active,Chunks.Num());
 			Current=Owner;
+			LiveChunks=Active;
 		}
 	};
 
+#if WITH_DEV_AUTOMATION_TESTS
+}
+#include "SaddleTrace.inl"
+namespace SaddleScene
+{
+#endif
 	static void Surface(FFlintScene& S,FWindow& Window)
 	{
 		const auto& M=FireTower::Data();
@@ -399,11 +407,22 @@ namespace SaddleScene
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
 		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
-		if (Saddle::OmitCaster(TEXT("Timber")))
-			for (auto& Pair:S.Impl.Batches) Pair.Value->SetCastShadow(false);
+		for (auto& Pair:S.Impl.Batches)
+		{
+			const bool Solid=(Pair.Key & (uint64(1)<<33))!=0;
+			if (Saddle::OmitCaster(TEXT("Timber")) || Saddle::OmitCaster(Solid ? TEXT("Rails") : TEXT("Hardware")))
+				Pair.Value->SetCastShadow(false);
+		}
 		S.Impl.Register(Material);
 		if (FParse::Param(FCommandLine::Get(),TEXT("SaddleBounds")))
 		{
+			for (const auto& Pair:S.Impl.Batches)
+			{
+				auto* Group=Pair.Value;
+				UE_LOG(LogTemp,Display,TEXT("Saddle caster %s group=%s shadows=%d count=%d componentExtentCm=%s"),
+					*Group->GetName(),(Pair.Key & (uint64(1)<<33)) ? TEXT("Rails") : TEXT("Hardware"),
+					int32(Group->CastShadow),Group->GetInstanceCount(),*Group->Bounds.BoxExtent.ToString());
+			}
 			for (const auto& Pair:S.Impl.Plants)
 			{
 				auto* Group=Pair.Value;
@@ -415,6 +434,9 @@ namespace SaddleScene
 				UE_LOG(LogTemp,Display,TEXT("Saddle patch %s shadows=%d extent=%s"),*Chunk->GetName(),int32(Chunk->CastShadow),*Chunk->Bounds.BoxExtent.ToString());
 		}
 		AActor* Owner=&S.Owner();
+#if WITH_DEV_AUTOMATION_TESTS
+		Saddle::WatchShadows(Owner,Window);
+#endif
 		FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(Owner,[Window,Owner](UWorld* World,ELevelTick,float)
 		{
 			if (World!=Owner->GetWorld() || !World->GetFirstPlayerController()) return;

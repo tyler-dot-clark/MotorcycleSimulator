@@ -86,8 +86,17 @@ namespace SaddleWoods
 				}
 			}
 			Patch.bResident=bNeeded;
+#if WITH_DEV_AUTOMATION_TESTS
+			Saddle::ResidentBlocks+=bNeeded ? 1 : -1;
+#endif
 		}
 		Floor.Live+=Added-Removed;
+#if WITH_DEV_AUTOMATION_TESTS
+		Saddle::ForestFrame=GFrameCounter;
+		Saddle::ForestAdded=Added;
+		Saddle::ForestRemoved=Removed;
+		Saddle::ForestLive=Floor.Live;
+#endif
 		if (Added || Removed)
 			UE_LOG(LogTemp,Display,TEXT("Saddle forest detail add=%d release=%d active=%d"),Added,Removed,Floor.Live);
 	}
@@ -126,7 +135,8 @@ namespace SaddleWoods
 			}
 #endif
 			const bool Crown=Tier==ETier::Crown && !Saddle::OmitCaster(TEXT("Trees")) &&
-				!Saddle::OmitCaster(Outer ? TEXT("Outer") : TEXT("Inner"));
+				!Saddle::OmitCaster(Outer ? TEXT("Outer") : TEXT("Inner")) &&
+				!Saddle::OmitCaster(Plant.Name.ToString().StartsWith(TEXT("SaddleFrame")) ? TEXT("Frame") : TEXT("Fill"));
 			Group->SetCastShadow(Saddle::Layer()>=3 && (Crown || (Tier==ETier::Thicket && !Saddle::OmitCaster(TEXT("Brush")))));
 			// Ignore tiny vertex wind when caching sunlight. Rigid still
 			// invalidates on actual instance changes and moving light.
@@ -334,6 +344,7 @@ namespace SaddleWoods
 	{
 		Floor=FFloor{};
 #if WITH_DEV_AUTOMATION_TESTS
+		Saddle::ResidentBlocks=0;
 		Floor.bSplit=!(FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("SaddleOldCrowns")));
 #endif
