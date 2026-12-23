@@ -260,7 +260,10 @@ float3 c=pow(max(Tint.rgb,.0001),2.2)*Pigment.rgb;
 float3 detail=clamp(D.rgb*"""+str(gain)+""",.22,2.2);
 return c*(.21+.79*detail);
 """,Tint=s.tint,Pigment=param,D=a))
-    s.output("NORMAL",s.math("Relief","return normalize(float3(N.xy*"+str(normal)+",1.));",N=n))
+    # This scan decodes to a tilted tangent-space mean in BC5. Remove
+    # its DC bias before applying relief so grazing light works both ways.
+    xy = "(N.xy-float2(.400,-.396))" if scan == "gravel_ground_01" else "N.xy"
+    s.output("NORMAL",s.math("Relief","return normalize(float3("+xy+"*"+str(normal)+",1.));",N=n))
     s.output("ROUGHNESS",s.math("Weathering","return saturate("+str(.32-.14*metallic)+"+.56*R.r);",1,R=r))
     if metallic:
         s.output("METALLIC",s.math("Oxidation","return saturate(.75-abs(D.r-D.b)*1.58);",1,D=a))
@@ -437,7 +440,9 @@ return float3(result,result,result);
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyLampOnly" in args:
+if "-CountyGravelOnly" in args:
+    solid("Gravel","gravel_ground_01",3.4,3.1)
+elif "-CountyLampOnly" in args:
     headlight()
 elif "-CountyDistanceOnly" in args:
     cloud_shade()
@@ -472,7 +477,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly")):
+if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

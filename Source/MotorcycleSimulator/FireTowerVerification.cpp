@@ -2,6 +2,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
 #include "BikeVisuals.h"
+#include "CountyGraphics.h"
+#include "Components/SpotLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+#include "EngineUtils.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -503,6 +508,7 @@ struct FFireTowerVerification
 #include "SaddleSweep.inl"
 #include "SaddleContinuity.inl"
 #include "SaddleRenderChecks.inl"
+#include "SaddleNight.inl"
 #endif
 	void Tick(UWorld& World,float Dt)
 	{
@@ -512,6 +518,7 @@ struct FFireTowerVerification
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		if (Saddle::Enabled())
 		{
+			if (bNightAudit) { NightAudit(*Bike); return; }
 			if (bSweep) { Sweep(*Bike,Dt); return; }
 			if (SaddleRenderTest(*Bike)) return;
 			if (SaddleTick(*Bike,Dt)) return;

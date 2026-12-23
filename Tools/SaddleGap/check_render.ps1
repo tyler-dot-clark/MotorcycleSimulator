@@ -55,6 +55,7 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     if ($Batch -and ($mode -ne $entry.Mode -or $hour -ne $entry.Hour -or $layer -ne $entry.Layer)) {'wrong run'}
     if ($body -notmatch "Saddle FC-0079 .* layer=$layer\b") {'wrong layer'}
     $sky=if ($hour -eq 12) {'preset=0 cycle=0'} elseif ($hour -eq 18) {'preset=1 cycle=0'} else {'cycle=1'}
+    if ($hour -eq 22 -and $flags -match '\s-SaddleFixedNight\b') {$sky='preset=3 cycle=0'}
     if ($body -notmatch "County clock .*$sky hour=([\d.]+)" -or [math]::Abs([double]$Matches[1]-$hour) -ge .01) {'incorrect lighting'}
     $saved=Join-Path (Split-Path -Parent $path) 'Saved'
     $file=$null
@@ -117,7 +118,11 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
             if (!$shots) {'missing views'}
         }
         'Film' {
-            if ($flags -match '\s-SaddleContinuity\b') {
+            if ($flags -match '\s-SaddleNight\b') {
+                if ($body -notmatch 'Night complete shots=(\d+)') {return 'incomplete night survey'}
+                $shots=[int]$Matches[1]
+                if (!$shots -or $shots -ne [regex]::Matches($body,'Night image ').Count) {'missing night samples'}
+            } elseif ($flags -match '\s-SaddleContinuity\b') {
                 $file='SGPoses.txt'
                 # Pose-only runs intentionally skip synchronous readback.
                 $shots=[regex]::Matches($body,'SG camera c=').Count

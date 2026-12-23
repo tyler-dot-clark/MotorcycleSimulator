@@ -55,6 +55,7 @@ protected:
 
 private:
 	friend struct FCrashReview;
+	friend struct FFireTowerVerification;
 	void CreateLighting(UMaterialInterface* Lens);
 	void ApplyOptics();
 	uint32 OpticsRevision=0;
