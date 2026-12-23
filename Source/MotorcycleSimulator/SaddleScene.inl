@@ -17,30 +17,132 @@ namespace SaddleScene
 		TMap<uint32,uint32> Indices;
 		TMap<uint64,uint32> Wear;
 	};
+	struct FRelief
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		TArray<FBox> Cells;
+
+		// Narrow-phase bounds in world metres. Include all three corners of
+		// straddling triangles so a cut face cannot fall between bins.
+		FRelief(UProceduralMeshComponent* Part,const FProcMeshSection& Section,FVector Origin):Mesh(Part)
+		{
+			TMap<FIntPoint,FBox> Bins;
+			const auto& Indices=Section.ProcIndexBuffer;
+			for (int32 I=0;I<Indices.Num();I+=3)
+			{
+				auto Point=[&](int32 J){return Origin+Section.ProcVertexBuffer[Indices[I+J]].Position*.01;};
+				const FVector A=Point(0);
+				const FIntPoint Key(FMath::FloorToInt(A.X/24.),FMath::FloorToInt(A.Y/24.));
+				FBox& Bin=Bins.FindOrAdd(Key,FBox(ForceInit));
+				Bin+=A; Bin+=Point(1); Bin+=Point(2);
+			}
+			Bins.GenerateValueArray(Cells);
+		}
+	};
 	struct FWindow
 	{
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Chunks;
-		TArray<TWeakObjectPtr<UProceduralMeshComponent>> CasterPatches;
+		TArray<FRelief> CasterPatches;
 		FVector Previous=FVector(1.e9);
 		int32 Current=INDEX_NONE;
+		// Sample the road, not the heading. A bend on another leg can be in
+		// sight even when the player looks back or stops below it.
+		TWeakObjectPtr<UDirectionalLightComponent> Light;
+		TArray<FVector> Corridor;
+		TArray<FVector> Receivers;
+		FVector LastSun=FVector::ZeroVector;
+		static constexpr double ReachM=380.;
+#if WITH_DEV_AUTOMATION_TESTS
+		const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("SaddleContinuity")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("SaddleLegacy"));
+		const bool Simple=FParse::Param(FCommandLine::Get(),TEXT("SaddleContinuity")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("SaddleSimple"));
+		double FixedStation=-1.;
+#endif
+		void Prepare(AActor& Actor)
+		{
+			Light=Actor.FindComponentByClass<UDirectionalLightComponent>();
+			const auto& Road=FireTower::Data();
+			for (double S=Saddle::MinStation();S<=Saddle::MaxStation();S+=16.)
+			{
+				const auto A=Road.At(S);
+				Corridor.Add(FVector(A.X,A.Y,A.Z));
+			}
+#if WITH_DEV_AUTOMATION_TESTS
+			if (FParse::Param(FCommandLine::Get(),TEXT("SaddleContinuity")))
+				FParse::Value(FCommandLine::Get(),TEXT("SaddlePin="),FixedStation);
+#endif
+		}
+		bool Casts(const FBox& Box,FVector P,bool Active,const FRelief& Relief) const
+		{
+			const double Dist2=Box.ComputeSquaredDistanceToPoint(P);
+#if WITH_DEV_AUTOMATION_TESTS
+			if (FixedStation>=0.)
+			{
+				const auto A=FireTower::Data().At(FixedStation);
+				return Box.ComputeSquaredDistanceToPoint(FVector(A.X,A.Y,A.Z))<FMath::Square(212.);
+			}
+			if (Simple) return Dist2<FMath::Square(Active ? 202. : 172.);
+			if (Legacy) return Dist2<FMath::Square(Active ? 114. : 84.);
+#endif
+			if (Dist2<FMath::Square(Active ? 114. : 84.)) return true;
+			if (Receivers.IsEmpty() || Dist2>FMath::Square(ReachM+300.)) return false;
+			// Overlap the samples and cover adjacent banks, tree bases and
+			// rails. Keep a wider corridor on retirement for turns/reversals.
+			const FVector Margin=Active ? FVector(27.,27.,8.) : FVector(18.,18.,5.);
+			const FBox Hillside=Box.ExpandBy(Margin);
+			const FVector Ray=LastSun*ReachM;
+			for (const FVector& R:Receivers)
+			{
+				if (FVector::DistSquared2D(R,P)>FMath::Square(Active ? 176. : 144.)) continue;
+				if (!FMath::LineBoxIntersection(Hillside,R,R+Ray,Ray)) continue;
+				for (const FBox& Cell:Relief.Cells)
+					if (FMath::LineBoxIntersection(Cell.ExpandBy(Margin),R,R+Ray,Ray)) return true;
+			}
+			return false;
+		}
 		void Update(FVector P)
 		{
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Saddle::HoldWindow) return;
+#endif
 			if (Saddle::Layer()>=2) SaddleWoods::Advance(P);
 			const int32 Owner=Saddle::Cell(P);
-			if (Owner==Current && FVector::DistSquared2D(P,Previous)<64.) return;
-			Previous=P;
-			// The horizon covers several kilometres. Its broad non-Nanite bounds
-			// can overflow page marking before the first camera frame. Keep
-			// geometry and receivers intact. Only nearby relief casts into VSM.
-			for (auto& Weak:CasterPatches)
+			const bool Moved=Owner!=Current || FVector::DistSquared2D(P,Previous)>=64.;
+			const auto* Sun=Light.Get();
+			const FVector Axis=Sun && Sun->Intensity>0.f ? -Sun->GetForwardVector() : FVector::ZeroVector;
+			if (!Moved && (Axis-LastSun).SizeSquared()<1.e-5) return;
+			LastSun=Axis;
+			Receivers.Reset();
+			if (Axis.Z>0.)
 			{
-				if (auto* Patch=Weak.Get())
+				for (const FVector& R:Corridor)
+					if (FVector::DistSquared2D(P,R)<=FMath::Square(176.)) Receivers.Add(R);
+			}
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Saddle::TraceChanges)
+				UE_LOG(LogTemp,Display,TEXT("SG sun frame=%llu axis=%s receivers=%d"),GFrameCounter,*Axis.ToString(),Receivers.Num());
+#endif
+			for (const auto& Relief:CasterPatches)
+			{
+				if (auto* Patch=Relief.Mesh.Get())
 				{
-					const double Range=Patch->CastShadow ? 114. : 84.;
-					const bool Cast=Patch->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.) < FMath::Square(Range*100.);
-					if (Cast!=bool(Patch->CastShadow)) Patch->SetCastShadow(Cast);
+					const FBox Bounds=Patch->Bounds.GetBox();
+					const bool Cast=Casts(FBox(Bounds.Min*.01,Bounds.Max*.01),P,Patch->CastShadow,Relief);
+					if (Cast!=bool(Patch->CastShadow))
+					{
+#if WITH_DEV_AUTOMATION_TESTS
+						if (Saddle::TraceChanges)
+							UE_LOG(LogTemp,Display,TEXT("SG patch frame=%llu cast=%d dist=%.2f center=%s"),GFrameCounter,
+								Cast,FMath::Sqrt(Patch->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.))*.01,
+								*(Patch->Bounds.Origin*.01).ToString());
+#endif
+						Patch->SetCastShadow(Cast);
+					}
 				}
 			}
+			if (!Moved) return;
+			Previous=P;
 			int32 Active=0;
 			// CPU tires always have the immutable welded surface. Only nearby
 			// Chaos visibility queries need to participate in the broad phase.
@@ -216,7 +318,7 @@ namespace SaddleScene
 				!Saddle::OmitCaster((Key.Z&1) ? TEXT("Road") : TEXT("Terrain"));
 			const bool LocalCaster=Cast && !Saddle::OmitCaster(TEXT("Window"));
 			C->SetCastShadow(Cast && !LocalCaster);
-			if (LocalCaster) Window.CasterPatches.Add(C);
+			if (LocalCaster) Window.CasterPatches.Emplace(C,Section,FVector(Key.X*Side,Key.Y*Side,0.));
 			C->SetVisibleInRayTracing(false);
 			if (Key.Z&1)
 			{
@@ -292,6 +394,7 @@ namespace SaddleScene
 			}
 		}
 		auto Window=MakeShared<FWindow>();
+		Window->Prepare(S.Owner());
 		Surface(S,*Window);
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
