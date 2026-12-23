@@ -44,7 +44,7 @@ namespace SaddleWoods
 	// Keep short grass and brush pages fine. Distribute tall shadows over
 	// a wider block so a GPU workgroup doesn't see an entire nearby grove
 	// in every shadow clip level. This does not change draw distances.
-	constexpr int32 DetailM=125, CrownM=500;
+	constexpr int32 DetailM=125, CrownM=1000;
 
 	void Advance(FVector PositionM)
 	{
