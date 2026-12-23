@@ -24,12 +24,12 @@ All 18 source placements in the retired mask were removed in each bake. Old open
 Use the project's QGIS Python environment with NumPy, SciPy, Shapely 2, Pillow and GDAL. From the repository root, supply a new output directory. Omit both optional variant arguments to run the independent vegetation and pattern checks before the full mesh exports exist.
 
 ~~~text
-python -B Tools/MapC/test_landscape.py Saved/Land01/Flint-County-Codex Saved/SaddleGap01/C1 Saved/Land01/Landscape/Paired --variant Saved/Land01/P3 --variant Saved/Land01/R3
+python -B Tools/MapC/test_landscape.py Saved/Land01/Flint-County-Codex Saved/SaddleGap01/C1 Saved/Land01/Review7 --variant Saved/Land01/P7 --variant Saved/Land01/R7
 ~~~
 
 The private output contains Evidence.json, per-layout LandAudit.json and Boathouse.png. The matched plan uses the same source relief, C1 centerlines, overlay paths and actual exported crown records. Read it as a plan, with 1,560 m across each full view and 390 m across each inset. It does not show contact grades, playback or the in-game map.
 
-| Verified offline | C1 | Proposal P3 | Moved tie R3 |
+| Verified offline | C1 | Proposal P7 | Moved tie R7 |
 |---|---:|---:|---:|
 | Vegetation records | 22,846 | 24,100 | 24,107 |
 | Trees | 8,793 | 8,835 | 8,837 |
