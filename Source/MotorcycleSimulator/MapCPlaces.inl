@@ -228,6 +228,8 @@ namespace MapCPlaces
 		}
 	}
 
+	#include "BoathousePlaces.inl"
+
 	static void Build(FFlintScene& S)
 	{
 		TArray<TArray<double>> Pads,Closures,River;
@@ -245,10 +247,11 @@ namespace MapCPlaces
 		for (const auto& A:Closures) Barricade(Site(A,0),A[5]);
 		for (const auto& A:Pads)
 		{
-			if (A[0]==19.) Workshop(Site(A,1),A[6]);
-			if (A[0]==63.) Landing(Site(A,1),A[6]);
+			if (A[0]==Saddle::PlaceRoad(TEXT("place:motor_works"))) Workshop(Site(A,1),A[6]);
+			if (A[0]==Saddle::PlaceRoad(TEXT("place:canoe_landing"))) Landing(Site(A,1),A[6]);
 		}
 		Water(S,River);
+		if (Saddle::IsPilot()) Boathouse(S);
 		UE_LOG(LogTemp,Display,TEXT("Map C sites pads=%d closures=%d river sections=%d"),Pads.Num(),Closures.Num(),River.Num());
 	}
 }

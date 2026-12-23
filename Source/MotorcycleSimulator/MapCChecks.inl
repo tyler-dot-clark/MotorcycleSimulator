@@ -1,7 +1,7 @@
 // Motor Works fixtures for FFireTowerVerification, never read by the ride.
 // Distances here are local to the source FC segment, in metres.
 struct FMapCCut { uint32 Road; double D; };
-static constexpr FMapCCut MapCCuts[]={{20,133.591144097},{62,246.423054420}};
+FMapCCut MapCCuts[2]={{20,133.591144097},{62,246.423054420}};
 int32 MapCReleases=0;
 
 void MapCSurvey(AMotorcyclePawn& Bike)
@@ -80,6 +80,44 @@ void MapCSurvey(AMotorcyclePawn& Bike)
                 if (L<1.) Ray(P);
             }
         }
+    }
+    if (Saddle::IsPilot())
+    {
+        int32 Work=0;
+        for (uint32 I=0;I<Mesh.Faces.size();++I)
+        {
+            const auto& Info=Saddle::FaceInfo(I);
+            if (Info.Role!=2 || Info.Road || Info.Material!=2) continue;
+            const auto& Face=Mesh.Faces[I];
+            const auto V=[&](uint32 J)
+            {
+                const auto& K=Mesh.Vertices[J];
+                return FVector(K.X,K.Y,K.Z);
+            };
+            const auto P=(V(Face.A)+V(Face.B)+V(Face.C))/3.;
+            const auto H=CountySurface::Query(P,FVector::ForwardVector,{});
+            FTransform Target;
+            Check(H.bValid && H.Kind==Kind::Gravel && H.Grip==.66 && !H.Road.bValid &&
+                !H.Road.Recovery && !FireTower::RecoveryTarget(H.Road,Target),
+                TEXT("Private surface acquired public rights"),P.X,P.Y);
+            if (!(Work++%131)) Ray(P);
+        }
+        Check(Work>0,TEXT("Expected private work surfaces"));
+        const auto* Branch=Saddle::ByRoad(202);
+        for (int32 I=0;I<550;++I)
+        {
+            const double S=Branch->Begin+I+.33;
+            for (const double Offset:{-2.,0.,2.})
+            {
+                auto P=StudyPoint(Mesh,S,Offset);
+                const auto H=CountySurface::Query(P,StudyAxis(Mesh,S,1),{});
+                Check(H.bValid && H.Road.bValid && (I<8 || (H.Kind==Kind::Gravel && H.Road.RoadId==202 &&
+                    FMath::Abs(H.Road.D-I-.33)<.15)),TEXT("Lane address and usable width"),I,Offset);
+                P.Z=H.Z;
+                if (!(I%8)) Ray(P);
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("Pilot private faces=%d public width probes=1650 failures=%d"),Work,Failures);
     }
     Check(WorstMm<=2. && StepMm<=3.,TEXT("MapC deck agreement and continuity"),WorstMm,StepMm);
     UE_LOG(LogTemp,Display,TEXT("MapCSurvey pairs=%d split=%d rays=%d maxMm=%.4f step20mm=%.4f failures=%d"),
@@ -222,9 +260,53 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
         const auto& Start=Bike.TestRide().CountyPose;
         Check(Start.bValid && Start.RoadId==19 && Start.Direction==-1 && Start.Recovery &&
             Saddle::SurveyActive(),TEXT("MapC Workshop departure with -FireTowerDown -SaddleCheck"));
+        if (Saddle::IsPilot())
+        {
+            const auto* East=Saddle::ByRoad(201);
+            const auto* Branch=Saddle::ByRoad(202);
+            if (!East || !Branch) { Check(false,TEXT("Missing pilot edges")); Finish(); return; }
+            MapCCuts[1]={East->Road,MapCCuts[1].D-Saddle::ByRoad(62)->Length};
+            Check(East->SourceId==256 && Branch->SourceId==257 &&
+                Branch->StartNode==East->StartNode && Branch->StartNode==Saddle::ByRoad(62)->EndNode,
+                TEXT("Pilot topology and wide keys"));
+            const auto& Data=FireTower::Data();
+            if (FParse::Param(FCommandLine::Get(),TEXT("WideProof")))
+            {
+                const uint32 Slots[]={20,21,201,202}, Keys[]={1,255,256,257};
+                for (int32 I=0;I<4;++I)
+                {
+                    const auto* Segment=Saddle::ByRoad(Slots[I]);
+                    const double Mid=Segment->Begin+Segment->Length*.5;
+                    const auto Hit=CountySurface::Query(StudyPoint(Data,Mid,.3),StudyAxis(Data,Mid,1),{});
+                    FTransform Reset;
+                    Check(Segment->SourceId==Keys[I] && Segment->Edge!=INDEX_NONE &&
+                        Hit.bValid && Hit.Road.bValid && Hit.Road.RoadId==Slots[I] &&
+                        FireTower::RecoveryTarget(Hit.Road,Reset),TEXT("Wide source ID"),Slots[I],Keys[I]);
+                    UE_LOG(LogTemp,Display,TEXT("WideProof key=%u slot=%u contact=%u failures=%d"),
+                        Keys[I],Slots[I],uint32(Hit.Road.RoadId),Failures);
+                }
+            }
+            for (int32 J=0;J<=2400;++J)
+            {
+                const double D=J*.24, Station=Branch->Begin+D;
+                const auto P=StudyPoint(Data,Station,.57);
+                const auto F=StudyAxis(Data,Station,1);
+                const auto Q=CountySurface::Query(P,F,{});
+                Check(Q.bValid && Q.Road.bValid && (D<7.5 || (Q.Kind==Kind::Gravel && Q.Road.RoadId==202)),
+                    TEXT("Pilot tie and gravel contact"),D);
+                if (J%25==0 && D>=12. && D<550.)
+                {
+                    FTransform Reset;
+                    Check(Q.Road.Recovery && FireTower::RecoveryTarget(Q.Road,Reset),TEXT("Pilot recovery"),D);
+                }
+                if (D>568.) Check(!Q.Road.Recovery,TEXT("No reset on turning pad"),D);
+            }
+            UE_LOG(LogTemp,Display,TEXT("Pilot checked approach and 2401 lane probes"));
+        }
         MapCSurvey(Bike);
         Saddle::EndSurvey();
         if (!Failures) MapCCycle(Bike,1905,*Saddle::ByRoad(61));
+        if (Saddle::IsPilot() && !Failures) MapCCycle(Bike,1805,*Saddle::ByRoad(202));
         Phase=1;
     }
     if (Phase==1 && !Failures) MapCDrive(Bike,Dt);
@@ -296,6 +378,8 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
     Phase=6;
 }
 
+double LandPrevious=0.;
+TArray<double> LandTimes;
 // Development helmet poses. Source FC stations, never used to steer.
 void MapCViews(AMotorcyclePawn& Bike)
 {
@@ -306,7 +390,26 @@ void MapCViews(AMotorcyclePawn& Bike)
         {62,698.,1},{18,45.,-1},{65,145.,1},{68,145.,1}
     };
     if (Frame<20) return;
-    const auto& Site=Sites[View];
+    FSiteView Site=Sites[View];
+    double ReviewYaw=0.;
+    if (Saddle::IsPilot() && Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
+        Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
+    if (FParse::Param(FCommandLine::Get(),TEXT("LandViews")))
+    {
+        // World matched FC-0062 views from both directions and rider views on the new road.
+        static constexpr FSiteView Land[]={
+            {62,220.,-1},{62,191.,-1},{62,65.,1},{62,103.,1},
+            {202,18.,1},{202,75.,1},{202,123.,1},{202,325.,1},{202,378.,1},
+            {202,464.,1},{202,547.,1},{202,542.,-1},{202,223.,-1},{202,47.,-1}
+        };
+        Site=Land[View];
+        // Oblique parked poses reveal setbacks and the approach to each gate.
+        static constexpr double Look[]={0.,0.,0.,0.,0.,-67.,56.,0.,-53.,0.,0.,0.,0.,0.};
+        if (Saddle::IsPilot()) ReviewYaw=Look[View];
+        if (Site.Road==202 && !Saddle::IsPilot()) Site=Sites[View];
+        if (Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
+            Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
+    }
     const auto* Road=Saddle::ByRoad(Site.Road);
     FTransform Pose;
     if (!Wait)
@@ -317,18 +420,34 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
+        if (ReviewYaw!=0.)
+            Pose.SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(ReviewYaw))*Pose.GetRotation());
         Bike.TestRide().Park(Pose);
     }
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
-    if (++Wait==45)
+    const bool bMeasure=View<4 && FParse::Param(FCommandLine::Get(),TEXT("LandPace"));
+    if (bMeasure)
+    {
+        const double Now=FPlatformTime::Seconds();
+        if (Wait>=35 && Wait<135) LandTimes.Add(1000.*(Now-LandPrevious));
+        LandPrevious=Now;
+        if (Wait==135 && View==3)
+        {
+            LandTimes.Sort();
+            UE_LOG(LogTemp,Display,TEXT("LandPace frames=%d p50=%.3f p95=%.3f p99=%.3f max=%.3f"),
+                LandTimes.Num(),LandTimes[199],LandTimes[379],LandTimes[395],LandTimes.Last());
+        }
+    }
+    const int32 CaptureAt=bMeasure ? 138 : 45;
+    if (++Wait==CaptureAt)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
         const auto Label=FString::Printf(TEXT("Saddle_C1_%02d_FC%04d"),View,Site.Road);
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
         FScreenshotRequest::RequestScreenshot(Label,false,false);
     }
-    if (Wait>48 && !FScreenshotRequest::IsScreenshotRequested())
+    if (Wait>CaptureAt+3 && !FScreenshotRequest::IsScreenshotRequested())
     {
         Wait=0;
         if (++View==UE_ARRAY_COUNT(Sites)) Finish();

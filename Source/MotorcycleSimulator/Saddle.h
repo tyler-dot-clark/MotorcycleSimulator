@@ -23,7 +23,8 @@ namespace Saddle
 	{
 		uint32 Road=0, First=0, Count=0;
 		double Begin=0., End=0., Length=0., HalfWidth=0.;
-		FString Name;
+		FString Name, SegmentKey;
+		uint32 SourceId=0;
 		int32 A=0, B=0, JA=0, JB=0;
 		int32 Edge=INDEX_NONE, StartNode=INDEX_NONE, EndNode=INDEX_NONE;
 	};
@@ -32,6 +33,9 @@ namespace Saddle
 		uint32 Road, Junction, Material, Role;
 	};
 	bool IsNetwork();
+	bool IsPilot();
+	uint8 Cover(uint32 Vertex);
+	uint32 PlaceRoad(FName Place);
 	const TArray<FRoad>& Roads();
 	const FRoad* ByRoad(uint32 Road);
 	const FRoad* AtStation(double S);

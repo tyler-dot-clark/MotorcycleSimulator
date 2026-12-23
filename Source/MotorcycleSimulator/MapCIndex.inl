@@ -4,7 +4,12 @@ static TArray<FRoad> Segments;
 static TMap<uint32,int32> RoadIndex;
 static TArray<FSurfaceInfo> Surfaces;
 static TMap<int32,int32> PatchNodes;
-static bool Network=false;
+static bool Network=false, Pilot=false;
+static TArray<uint8> LandCover;
+static TMap<FName,uint32> PlaceRoads;
+bool IsPilot() { return Pilot; }
+uint8 Cover(uint32 Vertex) { return Pilot ? LandCover[Vertex] : 0; }
+uint32 PlaceRoad(FName Place) { return PlaceRoads.FindRef(Place); }
 static FVector HomeCm,SafeCm;
 bool IsNetwork() { return Network; }
 const TArray<FRoad>& Roads() { return Segments; }
@@ -22,6 +27,56 @@ int32 JunctionNode(int32 Junction)
 {
 	const auto* Id=PatchNodes.Find(Junction);
 	return Id ? *Id : INDEX_NONE;
+}
+
+// MapC02 separates stable segment and place identity from the local contact byte.
+static bool ReadKeys(const FireTowerData::Mesh& Data)
+{
+	if (!Pilot)
+	{
+		for (auto& R:Segments) R.SourceId=R.Road;
+		PlaceRoads.Add(TEXT("place:motor_works"),19);
+		PlaceRoads.Add(TEXT("place:canoe_landing"),63);
+		return true;
+	}
+	TArray<FString> Keys,Sites;
+	if (!FFileHelper::LoadFileToStringArray(Keys,*(Directory()/TEXT("SegmentKeys.txt"))) ||
+		!FFileHelper::LoadFileToStringArray(Sites,*(Directory()/TEXT("PlaceKeys.txt"))) ||
+		!FFileHelper::LoadFileToArray(LandCover,*(Directory()/TEXT("Cover.bin"))) ||
+		size_t(LandCover.Num())!=Data.Vertices.size() || Keys.Num()!=Segments.Num() || Sites.Num()!=2) return false;
+	for (uint8 Use:LandCover) if (Use>7) return false;
+	TSet<uint32> Sources;
+	TSet<FString> Labels;
+	for (const auto& Line:Keys)
+	{
+		TArray<FString> Parts;
+		if (Line.ParseIntoArrayWS(Parts)!=3 || !Parts[2].StartsWith(TEXT("segment:"))) return false;
+		const int32* Index=RoadIndex.Find(FCString::Atoi(*Parts[0]));
+		const int64 Number=FCString::Atoi64(*Parts[1]);
+		if (!Index || Segments[*Index].SourceId || Number<=0 || Number>=MAX_uint32 ||
+			FString::FromInt(int32(Segments[*Index].Road))!=Parts[0] || LexToString(Number)!=Parts[1] ||
+			Sources.Contains(uint32(Number)) || Labels.Contains(Parts[2])) return false;
+		auto& R=Segments[*Index];
+		R.SourceId=uint32(Number);
+		R.SegmentKey=Parts[2];
+		Sources.Add(R.SourceId);
+		Labels.Add(R.SegmentKey);
+	}
+	for (const auto& Line:Sites)
+	{
+		TArray<FString> Parts;
+		if (Line.ParseIntoArrayWS(Parts)!=3) return false;
+		const FName Key(*Parts[0]);
+		const auto* Road=ByRoad(FCString::Atoi(*Parts[1]));
+		const int32 Node=FCString::Atoi(*Parts[2]);
+		if (!Road || LexToString(Road->Road)!=Parts[1] || LexToString(Node)!=Parts[2] ||
+			(Road->A!=Node && Road->B!=Node) || PlaceRoads.Contains(Key)) return false;
+		for (const auto& Other:Segments)
+			if (Other.Road!=Road->Road && (Other.A==Node || Other.B==Node)) return false;
+		PlaceRoads.Add(Key,Road->Road);
+	}
+	return PlaceRoad(TEXT("place:motor_works"))==AtStation(Entry)->Road &&
+		PlaceRoad(TEXT("place:canoe_landing")) && PlaceRoad(TEXT("place:canoe_landing"))!=AtStation(Entry)->Road;
 }
 
 static bool ReadNetwork(const FireTowerData::Mesh& Data)
@@ -43,6 +98,7 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		if (Line.ParseIntoArrayWS(F)<8) return false;
 		FRoad R;
 		R.Road=FCString::Atoi(*F[0]);
+		if (LexToString(R.Road)!=F[0]) return false;
 		R.First=FCString::Atoi(*F[1]); R.Count=FCString::Atoi(*F[2]);
 		R.Begin=FCString::Atod(*F[3]); R.End=FCString::Atod(*F[4]);
 		R.Length=FCString::Atod(*F[5]); R.HalfWidth=FCString::Atod(*F[6]);
@@ -76,7 +132,7 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		R.JA=FCString::Atoi(*F[3]); R.JB=FCString::Atoi(*F[4]);
 		if (R.A<=0 || R.B<=0 || R.JA<0 || R.JB<0) return false;
 	}
-	return AtStation(Entry)!=nullptr;
+	return AtStation(Entry)!=nullptr && ReadKeys(Data);
 }
 
 static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)
@@ -86,7 +142,7 @@ static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)
 	if (Info.Role>6 || Info.Material>5 || Info.Road>255 ||
 		F.Kind!=(Info.Role==5 ? 1u : Info.Role==6 ? 2u : Info.Role)) return false;
 	const bool Travel=Info.Role==1;
-	if (Travel && !ByRoad(Info.Road)) return false;
+	if ((Travel || (Pilot && Info.Road)) && !ByRoad(Info.Road)) return false;
 	if (Info.Role==5 && !Info.Junction) return false;
 	// Preserve the shared travel role in the wheel model, but only a true
 	// segment can become a reset site. Material never grants road identity.
@@ -125,7 +181,7 @@ int32 AttachNetwork(FCounty& Map,const FireTowerData::Mesh& Data)
 	{
 		R.Edge=Map.Edges.AddDefaulted();
 		auto& E=Map.Edges[R.Edge];
-		E.Id=FString::Printf(TEXT("FC-%04u"),R.Road);
+		E.Id=FString::Printf(TEXT("FC-%04u"),R.SourceId);
 		E.Name=R.Name;
 		E.Length=R.Length;
 		E.Samples.Reserve(int32(R.Count));

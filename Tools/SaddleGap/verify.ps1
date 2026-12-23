@@ -11,7 +11,9 @@ $project=Join-Path $root 'MotorcycleSimulator.uproject'
 $path=(Resolve-Path -LiteralPath $Data).Path
 if (!$Runs.Count) {throw 'Request at least one rendering run.'}
 $sweep=$Extra -match '(?:^|\s)-SaddleSweep(?:\s|$)'
-$network=(Get-Content -LiteralPath (Join-Path $path 'Route.txt') -TotalCount 1) -eq 'MapC01'
+$format=Get-Content -LiteralPath (Join-Path $path 'Route.txt') -TotalCount 1
+$network=$format -in 'MapC01','MapC02'
+if ($format -eq 'MapC02') {$Extra+=' -MapCLand'}
 if ($network) {$Extra+=' -MapCRegion'}
 $timeout=if ($Extra -match '\s*-MapCReal\b') {1800} elseif ($sweep) {840} else {300}
 # Retain a complete request list, even for an interrupted or failed batch.

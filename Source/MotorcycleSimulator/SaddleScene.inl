@@ -275,6 +275,15 @@ namespace SaddleScene
 						*float(.78+.39*Variation);
 					Color=FMath::Lerp(Color,FLinearColor(.125f,.098f,.057f),float(Bank));
 					V.UV1=FVector2D(.066+.2*Variation+.58*Bank,Slope);
+					const uint8 Use=Saddle::Cover(Id);
+					static const FLinearColor Palette[]={
+						FLinearColor::Black,{.104f,.202f,.052f},{.069f,.112f,.038f},{.155f,.19f,.056f},
+						{.106f,.172f,.035f},{.285f,.267f,.084f},{.232f,.161f,.098f},{.266f,.202f,.116f}};
+					if (Use && Use<UE_ARRAY_COUNT(Palette))
+					{
+						Color=Palette[Use]*float(.72+.38*Variation+.15*Hay);
+						V.UV1.X=Use>=6 ? .85:.042;
+					}
 				}
 				else if (Apron)
 				{

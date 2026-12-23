@@ -126,7 +126,8 @@ namespace Saddle
 			Data.Deck[I]={0,0,A[1]};
 		}
 		Data.Tags.reserve(N[2]);
-		Network=RoadId==TEXT("MapC01");
+		Pilot=RoadId==TEXT("MapC02");
+		Network=Pilot || RoadId==TEXT("MapC01");
 		if (Network && !ReadNetwork(Data)) return false;
 		for (auto& F:Data.Faces)
 		{
