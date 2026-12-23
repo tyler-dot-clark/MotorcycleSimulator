@@ -1,0 +1,128 @@
+#include "Saddle.h"
+#include "FireTowerMesh.h"
+#include "Misc/FileHelper.h"
+
+namespace FireTowerData
+{
+	struct SaddleImport
+	{
+		static bool Index(Mesh& Data) { return Data.Build(); }
+	};
+}
+
+namespace Saddle
+{
+	static double First=0.,Last=0.,Entry=0.,Return=0.;
+	static double West=0.,North=0.,Size=1.;
+	static int32 Rows=1,Columns=1;
+	static bool Survey=false;
+	bool SurveyActive() { return Survey; }
+	void EndSurvey() { Survey=false; }
+	static FString RoadId, RoadName;
+	const FString& Id() { return RoadId; }
+	const FString& Name() { return RoadName; }
+	double MinStation() { return First; }
+	double MaxStation() { return Last; }
+
+	const FString& Directory()
+	{
+		static const FString Path=[]{
+			FString Result;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			FParse::Value(FCommandLine::Get(),TEXT("SaddleGap="),Result);
+#endif
+			return Result;
+		}();
+		return Path;
+	}
+
+	bool Enabled() { return !Directory().IsEmpty(); }
+
+	int32 Layer()
+	{
+		static const int32 Value=[]{
+			int32 Level=4;
+			FParse::Value(FCommandLine::Get(),TEXT("SaddleLayer="),Level);
+			return FMath::Clamp(Level,0,4);
+		}();
+		return Value;
+	}
+
+	double StartStation(int32 Direction)
+	{
+		double S=Direction>0 ? Entry : Return;
+		FParse::Value(FCommandLine::Get(),TEXT("SaddleStart="),S);
+		return S;
+	}
+
+	// Map C's kilometre index, half open on shared edges.
+	int32 Cell(FVector P)
+	{
+		const int32 Row=FMath::Clamp(FMath::FloorToInt((P.Y+North)/Size),0,Rows-1);
+		const int32 Col=FMath::Clamp(FMath::FloorToInt((P.X-West)/Size),0,Columns-1);
+		return 100*Row+Col;
+	}
+
+	bool Load(FireTowerData::Mesh& Data)
+	{
+		using namespace FireTowerData;
+		static_assert(sizeof(Sample)==48 && sizeof(Vertex)==24 && sizeof(Face)==16 && PLATFORM_LITTLE_ENDIAN);
+		Survey=FParse::Param(FCommandLine::Get(),TEXT("SaddleCheck"));
+		TArray<FString> Route,Bounds,Grid;
+		FString Limits,Layout;
+		if (!FFileHelper::LoadFileToStringArray(Route,*(Directory()/TEXT("Route.txt"))) || Route.Num()!=2 ||
+			!FFileHelper::LoadFileToString(Limits,*(Directory()/TEXT("Limits.txt"))) || Limits.ParseIntoArrayWS(Bounds)!=4 ||
+			!FFileHelper::LoadFileToString(Layout,*(Directory()/TEXT("Grid.txt"))) || Layout.ParseIntoArrayWS(Grid)!=5)
+			return false;
+		West=FCString::Atod(*Grid[0]); North=FCString::Atod(*Grid[1]);
+		Columns=FCString::Atoi(*Grid[2]); Rows=FCString::Atoi(*Grid[3]); Size=FCString::Atod(*Grid[4]);
+		Entry=FCString::Atod(*Bounds[2]); Return=FCString::Atod(*Bounds[3]);
+		if (Rows<1 || Rows>100 || Columns<1 || Columns>100 || !(Size>0.)) return false;
+		RoadId=Route[0]; RoadName=Route[1];
+		First=FCString::Atod(*Bounds[0]); Last=FCString::Atod(*Bounds[1]);
+		TArray<uint8> Surface,Address;
+		if (!FFileHelper::LoadFileToArray(Surface,*(Directory()/TEXT("Surface.bin"))) || Surface.Num()<20 ||
+			FMemory::Memcmp(Surface.GetData(),"SADDLE01",8)!=0 ||
+			!FFileHelper::LoadFileToArray(Address,*(Directory()/TEXT("Address.bin")))) return false;
+		uint32 N[3];
+		FMemory::Memcpy(N,Surface.GetData()+8,sizeof(N));
+		if (N[0]<2 || !N[1] || !N[2] || 20ull+48ull*N[0]+24ull*N[1]+16ull*N[2]!=uint64(Surface.Num()) ||
+			uint64(Address.Num())!=16ull*N[1]) return false;
+		const uint8* Bytes=Surface.GetData()+20;
+		auto Read=[&](auto& Items,uint32 Count)
+		{
+			Items.resize(Count);
+			const size_t ByteCount=Count*sizeof(Items.front());
+			FMemory::Memcpy(Items.data(),Bytes,ByteCount);
+			Bytes+=ByteCount;
+		};
+		Read(Data.Samples,N[0]); Read(Data.Vertices,N[1]); Read(Data.Faces,N[2]);
+		if (!(First>=0. && First<=Entry && Entry<Return && Return<=Last && Last>First+4. && Last<=Data.Samples.back().S+.001)) return false;
+		Data.Stations.resize(N[1]); Data.Deck.resize(N[1]);
+		for (uint32 I=0;I<N[1];++I)
+		{
+			double A[2];
+			FMemory::Memcpy(A,Address.GetData()+16*I,16);
+			const auto& V=Data.Vertices[I];
+			if (!(FMath::Abs(V.X)<20000. && FMath::Abs(V.Y)<20000. && FMath::Abs(V.Z)<5000.) ||
+				!FMath::IsFinite(A[0]) || !FMath::IsFinite(A[1])) return false;
+			Data.Stations[I]=A[0];
+			Data.Deck[I]={0,0,A[1]};
+		}
+		Data.Tags.reserve(N[2]);
+		for (auto& F:Data.Faces)
+		{
+			if (F.A>=N[1] || F.B>=N[1] || F.C>=N[1] || F.Kind>4) return false;
+			const auto& A=Data.Vertices[F.A]; const auto& B=Data.Vertices[F.B]; const auto& C=Data.Vertices[F.C];
+			if (!((B.X-A.X)*(C.Y-A.Y)>(B.Y-A.Y)*(C.X-A.X))) return false;
+			// Road identity is the active edge. A gravel lane has full travel and
+			// recovery rights, while its earthen shoulder is off-road contact.
+			const bool Travel=F.Kind==1;
+			Data.Tags.push_back({uint8(Travel ? WO : NoRoad),uint8(F.Kind==4 ? uint32(Bank):F.Kind),uint8(Travel),0});
+			F.Kind=Travel ? 2 : (F.Kind==4 ? 3 : 0);
+		}
+		UE_LOG(LogTemp,Display,TEXT("Saddle %s %.2f..%.2f m axis=%u vertices=%u faces=%u layer=%d"),
+			*RoadId,First,Last,N[0],N[1],N[2],Layer());
+		return SaddleImport::Index(Data);
+	}
+}

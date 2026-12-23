@@ -5,7 +5,7 @@ namespace FireTower
     bool M6()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        static const bool bSelected=Enabled() && (FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM6=")) ||
+        static const bool bSelected=!Saddle::Enabled() && Enabled() && (FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM6=")) ||
             FParse::Param(FCommandLine::Get(),TEXT("FireTowerM6")));
         return bSelected;
 #else

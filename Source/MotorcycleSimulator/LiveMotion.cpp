@@ -3,6 +3,7 @@
 #include "CrashGeometry.h"
 #include "Engine/World.h"
 #include "FireTower.h"
+#include "Saddle.h"
 #include "RideSupport.h"
 
 namespace LiveCounty
@@ -369,7 +370,7 @@ float UAssistedRide::StepLive(double Dt,TConstArrayView<ERiderEvent> Edges)
 	}
 	CountyPose=Floor.Road;
 	bLeftPavement=!Paved || Floor.Kind!=Kind::Asphalt || !Floor.Road.bValid;
-	if (FireTower::M5())
+	if (FireTower::M5() || Saddle::Enabled())
 	{
 		const auto OnRoad=[](const CountySurface::FHit& Patch)
 		{

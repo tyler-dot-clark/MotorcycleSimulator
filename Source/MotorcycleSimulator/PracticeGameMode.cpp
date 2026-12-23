@@ -1,5 +1,6 @@
 #include "PracticeGameMode.h"
 #include "FireTower.h"
+#include "Saddle.h"
 
 #include "AssistedRide.h"
 #include "Engine/Canvas.h"
@@ -428,7 +429,7 @@ void APracticeHUD::DrawHUD()
 	bool bRouteWarning = false;
 	if (Bike->IsCounty())
 	{
-		Prompt = FireTower::Enabled() ? TEXT("Forest Service Road 2") : TEXT("Flint County");
+		Prompt = Saddle::Enabled() ? *Saddle::Name() : FireTower::Enabled() ? TEXT("Forest Service Road 2") : TEXT("Flint County");
 		if (const auto* Atlas = Rider->GetCountyMap()) Prompt = Atlas->Location(Bike->CountyPosition());
 		bRouteWarning = Bike->OffRoute() && (!bLive || !Bike->CountyPosition().bValid);
 		if (bRouteWarning) Prompt = bLive ? TEXT("Off pavement") : TEXT("Off road   /   R  Recover");

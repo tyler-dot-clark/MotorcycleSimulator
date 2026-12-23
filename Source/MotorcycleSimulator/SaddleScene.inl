@@ -1,0 +1,274 @@
+// Private to FlintScene. Render and cook the same indexed faces read by wheel contact.
+namespace SaddleWoods
+{
+	void Build(FFlintScene& S);
+	void Advance(FVector PositionM);
+	UInstancedStaticMeshComponent* SaddlePlant(FFlintScene& S,FName Name)
+	{
+		return S.Impl.Plants.FindRef(Name);
+	}
+}
+
+namespace SaddleScene
+{
+	struct FPatch
+	{
+		FProcMeshSection Section;
+		TMap<uint32,uint32> Indices;
+		TMap<uint64,uint32> Wear;
+	};
+	struct FWindow
+	{
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Chunks;
+		FVector Previous=FVector(1.e9);
+		int32 Current=INDEX_NONE;
+		void Update(FVector P)
+		{
+			if (Saddle::Layer()>=2) SaddleWoods::Advance(P);
+			const int32 Owner=Saddle::Cell(P);
+			if (Owner==Current && FVector::DistSquared2D(P,Previous)<64.) return;
+			Previous=P;
+			int32 Active=0;
+			// CPU tires always have the immutable welded surface. Only nearby
+			// Chaos visibility queries need to participate in the broad phase.
+			for (auto& Item:Chunks)
+			{
+				if (auto* C=Item.Get())
+				{
+					const bool Live=C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision;
+					const double Reach=Live ? 240. : 180.;
+					const bool Needed=Saddle::SurveyActive() || C->Bounds.GetBox().ComputeSquaredDistanceToPoint(P*100.)<FMath::Square(Reach*100.);
+					if (Live!=Needed) C->SetCollisionEnabled(Needed ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+					Active+=Needed;
+				}
+			}
+			if (Owner!=Current)
+				UE_LOG(LogTemp,Display,TEXT("Saddle window %d -> %d, visibility chunks %d/%d"),Current,Owner,Active,Chunks.Num());
+			Current=Owner;
+		}
+	};
+
+	static void Surface(FFlintScene& S,FWindow& Window)
+	{
+		const auto& M=FireTower::Data();
+		auto Point=[&](uint32 I){ const auto& V=M.Vertices[I]; return FVector(V.X,V.Y,V.Z); };
+		TArray<FVector> Normals;
+		Normals.SetNumZeroed(int32(M.Vertices.size()));
+		for (const auto& F:M.Faces)
+		{
+			const FVector N=FVector::CrossProduct(Point(F.B)-Point(F.A),Point(F.C)-Point(F.A)).GetSafeNormal();
+			Normals[F.A]+=N; Normals[F.B]+=N; Normals[F.C]+=N;
+		}
+		for (auto& N:Normals) N.Normalize();
+		// Interpolate the surveyed cutting treatment across the physical apron.
+		// Do not place another blocking strip over the authored fill or cut.
+		TArray<FString> Lines;
+		FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/TEXT("Banks.txt")));
+		TMap<int32,int32> Banks;
+		for (const FString& Line:Lines)
+		{
+			TArray<FString> Fields;
+			if (Line.ParseIntoArrayWS(Fields)!=6) continue;
+			const int32 Sign=Fields[0]==TEXT("L") ? -1 : 1;
+			const int32 End=FMath::RoundToInt(FCString::Atod(*Fields[2]));
+			for (int32 J=FMath::RoundToInt(FCString::Atod(*Fields[1]));J<=End;++J)
+				Banks.Add(Sign*J,FCString::Atoi(*Fields[5]));
+		}
+		TMap<FIntVector,FPatch> Patches;
+		constexpr double Side=160.;
+		for (int32 I=0;I<int32(M.Faces.size());++I)
+		{
+			const auto& F=M.Faces[I];
+			const uint8 Role=M.Tags[I].Role;
+			const bool Lane=Role==FireTowerData::Lane, Shoulder=Role==FireTowerData::Shoulder;
+			const bool Apron=Role==FireTowerData::Apron, Rock=Role==FireTowerData::Bank;
+			const bool Corridor=Lane || Shoulder || Apron;
+			if (!Saddle::Layer() && Corridor) continue;
+			const auto Finish=Lane || Shoulder ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
+			const FVector P=Point(F.A);
+			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),2*int32(Finish)+int32(Corridor));
+			auto& Patch=Patches.FindOrAdd(Key);
+			auto& Section=Patch.Section;
+			auto Add=[&](uint32 Id)
+			{
+				if (auto* V=Patch.Indices.Find(Id)) { Section.ProcIndexBuffer.Add(*V); return; }
+				const uint32 Index=Section.ProcVertexBuffer.Num();
+				Patch.Indices.Add(Id,Index);
+				Section.ProcIndexBuffer.Add(Index);
+				auto& V=Section.ProcVertexBuffer.AddDefaulted_GetRef();
+				const FVector A=Point(Id);
+				V.Position=(A-FVector(Key.X*Side,Key.Y*Side,0))*100.;
+				Section.SectionLocalBox+=V.Position;
+				V.Normal=Normals[Id];
+				V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,V.Normal).GetSafeNormal(),false);
+				const double Variation=.5+.26*FMath::Sin(A.X*.73+A.Y*.19)+.24*FMath::Cos(A.Y*.59-A.X*.39);
+				const double Slope=FMath::Clamp((1.-V.Normal.Z)*3.8,0.,1.);
+				FLinearColor Color=FLinearColor(.113f,.097f,.055f)*float(.67+.51*Variation);
+				// Half-precision UVs cannot resolve metre intervals at county coordinates.
+				// Split only at integral texture periods to preserve the phase across chunks.
+				auto Local=[](double U,double Origin,double Period)
+				{
+					return U-Period*FMath::RoundToDouble(Origin/Period);
+				};
+				const double X=(Key.X+.5)*Side,Y=(Key.Y+.5)*Side;
+				V.UV0=FVector2D(Local(A.X,X,3.4),Local(A.Y,Y,3.4));
+				V.UV1=FVector2D(.79+.18*Variation,Slope);
+				if (Lane || Shoulder)
+				{
+					const double D=FMath::Abs(M.Deck[Id].Offset);
+					const double Edge=FMath::SmoothStep(1.78,2.50,D);
+					const double Ridge=.5+.5*FMath::Cos(A.X*.091+A.Y*.16);
+					Color=FMath::Lerp(FLinearColor(.255f,.193f,.137f),FLinearColor(.146f,.078f,.042f),float(Edge))
+						*float(.87+.18*Variation+.10*Ridge);
+					V.UV1=FVector2D::ZeroVector;
+				}
+				if (Apron)
+				{
+					const double D=M.Deck[Id].Offset;
+					const int32 Type=Banks.FindRef((D<0. ? -1 : 1)*int32(FMath::RoundToInt(M.Stations[Id])));
+					const double Blend=FMath::SmoothStep(2.5,4.8,FMath::Abs(D));
+					const double Stone=(Type==3 ? .90 : Type==1 ? .48 : .06)*Blend;
+					V.UV1=FVector2D(.22+.47*Blend+.21*Variation,FMath::Max(Slope,Stone));
+					Color=FMath::Lerp(FLinearColor(.18f,.084f,.039f),FLinearColor(.19f,.168f,.12f),float(Stone))
+						*float(.75+.38*Variation);
+				}
+				if (Rock)
+				{
+					const double Band=FMath::Sin(A.Z*3.4+A.X*.089);
+					Color=FLinearColor(.193f,.158f,.121f)*float(.65+.49*Variation+.11*Band);
+					V.UV0=FVector2D(Local(A.X*.63+A.Y*.77,X*.63+Y*.77,4.2),Local(-A.Z,-P.Z,4.2));
+				}
+				V.Color=Color.ToFColor(true);
+			};
+			Add(F.A); Add(F.C); Add(F.B);
+			if (Lane && Saddle::Layer()>=4)
+			{
+				// The source half-lane is one triangle across. Add colour samples
+				// *on* its plane, without moving a road vertex or fitting a spline.
+				// Each triangle has two vertices at the edge or two at the crown.
+				const uint32 Ids[]={F.A,F.C,F.B};
+				auto Outside=[&](int32 K){ return FMath::Abs(M.Deck[Ids[K]].Offset)>1.; };
+				const int32 Tip=Outside(0)==Outside(1) ? 2 : Outside(1)==Outside(2) ? 0 : 1;
+				const uint32 Single=Ids[Tip],Left=Ids[(Tip+1)%3],Right=Ids[(Tip+2)%3];
+				auto& Index=Section.ProcIndexBuffer;
+				Index.SetNum(Index.Num()-3,EAllowShrinking::No);
+				auto Sample=[&](uint32 Other,int32 Step)->uint32
+				{
+					if (Step==4) return Patch.Indices.FindChecked(Other);
+					const uint32 Center=Outside(Tip) ? Other : Single;
+					const uint32 Edge=Outside(Tip) ? Single : Other;
+					const int32 Band=Outside(Tip) ? 4-Step : Step;
+					const uint64 Code=(uint64(Center)<<32)|(uint64(Edge)<<2)|Band;
+					if (const auto* Found=Patch.Wear.Find(Code)) return *Found;
+					const double T=Band*.25;
+					auto& Buffer=Section.ProcVertexBuffer;
+					const uint32 Mid=Buffer.AddDefaulted();
+					auto& V=Buffer[Mid];
+					const auto& A=Buffer[Patch.Indices.FindChecked(Center)];
+					const auto& B=Buffer[Patch.Indices.FindChecked(Edge)];
+					V.Position=FMath::Lerp(A.Position,B.Position,T);
+					V.Normal=FMath::Lerp(A.Normal,B.Normal,T).GetSafeNormal();
+					V.Tangent=A.Tangent;
+					V.UV0=FMath::Lerp(A.UV0,B.UV0,T);
+					const double S0=FMath::Lerp(M.Stations[Center],M.Stations[Edge],T);
+					const double Seed=S0+M.Deck[Edge].Offset;
+					const double Worn=.5+.22*FMath::Sin(Seed*.56)+.28*FMath::Sin(Seed*.204);
+					const double Tint=Band==2 ? .76+.19*Worn : Band==3 ? .98+.09*Worn : .97-.15*Worn;
+					V.Color=(FMath::Lerp(FLinearColor::FromSRGBColor(A.Color),FLinearColor::FromSRGBColor(B.Color),float(T))*float(Tint)).ToFColor(true);
+					Patch.Wear.Add(Code,Mid);
+					return Mid;
+				};
+				uint32 A=Patch.Indices.FindChecked(Single),B=A;
+				for (int32 Step=1;Step<=4;++Step)
+				{
+					const uint32 C=Sample(Left,Step),D=Sample(Right,Step);
+					Index.Append({A,C,D});
+					if (Step>1) Index.Append({A,D,B});
+					A=C; B=D;
+				}
+			}
+		}
+		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
+		for (auto& Pair:Patches)
+		{
+			auto& Section=Pair.Value.Section;
+			const auto& Key=Pair.Key;
+			auto* C=S.Impl.Part<UProceduralMeshComponent>();
+			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
+			auto* Finish=Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
+			C->SetMaterial(0,Finish ? Finish : S.Impl.Surface);
+			C->SetCastShadow(Saddle::Layer()>=3);
+			C->SetVisibleInRayTracing(false);
+			if (Key.Z&1)
+			{
+				Section.bEnableCollision=true;
+				C->bUseComplexAsSimpleCollision=true;
+				C->SetCollisionObjectType(ECC_WorldStatic);
+				C->SetCollisionResponseToAllChannels(ECR_Ignore);
+				C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+				if (Saddle::SurveyActive()) C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+				Window.Chunks.Add(C);
+			}
+			C->SetProcMeshSection(0,Section);
+			C->RegisterComponent();
+		}
+		UE_LOG(LogTemp,Display,TEXT("Saddle surface chunks=%d corridor=%d"),Patches.Num(),Window.Chunks.Num());
+	}
+
+	static void Timber(FFlintScene& S)
+	{
+		const auto& M=FireTower::Data();
+		TArray<FString> Lines;
+		FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/TEXT("Rails.txt")));
+		S.Layer=ECountyLayer::Wood;
+		for (const auto& Row:Lines)
+		{
+			TArray<FString> A;
+			if (Row.ParseIntoArrayWS(A)!=4) continue;
+			const double From=FCString::Atod(*A[1]),To=FCString::Atod(*A[2]);
+			const double D=(A[0]==TEXT("L") ? -1. : 1.)*FCString::Atod(*A[3]);
+			const int32 Count=FMath::CeilToInt((To-From)/2.25);
+			FVector Prior=FVector::ZeroVector;
+			for (int32 I=0;I<=Count;++I)
+			{
+				const auto K=M.At(FMath::Lerp(From,To,double(I)/Count));
+				FVector Base(K.X-D*K.TY,K.Y+D*K.TX,K.Z);
+				FireTowerData::Hit H{};
+				if (!M.Query(Base.X,Base.Y,H)) break;
+				Base.Z=H.Z;
+				const FVector Top=Base+FVector(0,0,.625);
+				const FLinearColor Wood=FLinearColor(.154f,.087f,.043f)*float(.93+.13*FMath::Cos(I*7.7));
+				S.Box(Base+FVector(0,0,.33),{.164,.173,.92},Wood*.78f,FRotator::NormalizeAxis(FVector(K.TX,K.TY,0).Rotation().Yaw),true,ECountyLayer::Wood);
+				if (I) S.Beam(Prior,Top,.185,.217,Wood,true,ECountyLayer::Wood);
+				if (Saddle::Layer()>=4)
+				{
+					const FVector In=FVector(K.TY,-K.TX,0.)*FMath::Sign(D);
+					S.Layer=ECountyLayer::Metal;
+					S.Rod(Top+In*.091,Top+In*.108,.024,FLinearColor(.21f,.187f,.15f));
+					S.Layer=ECountyLayer::Wood;
+				}
+				if (Saddle::Layer()>=4 && I%5==0)
+					S.Box(Top+FVector(0,0,.149),{.053,.112,.048},FLinearColor(.79f,.63f,.31f),FVector(K.TX,K.TY,0).Rotation().Yaw);
+				Prior=Top;
+			}
+		}
+		S.Layer=ECountyLayer::Base;
+	}
+
+	static void Build(FFlintScene& S,UMaterialInterface* Material)
+	{
+		auto Window=MakeShared<FWindow>();
+		Surface(S,*Window);
+		if (Saddle::Layer()>=1) Timber(S);
+		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
+		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
+		S.Impl.Register(Material);
+		AActor* Owner=&S.Owner();
+		FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(Owner,[Window,Owner](UWorld* World,ELevelTick,float)
+		{
+			if (World!=Owner->GetWorld() || !World->GetFirstPlayerController()) return;
+			if (APawn* Pawn=World->GetFirstPlayerController()->GetPawn())
+				Window->Update(Pawn->GetActorLocation()*.01);
+		});
+	}
+}

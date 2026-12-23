@@ -1,0 +1,413 @@
+// Included at the end of ValleyGroves.cpp to share the County foliage atlas,
+// branch builders, vertex material classes, wind and distance fades.
+#include "Saddle.h"
+#include "CrashBrush.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Misc/FileHelper.h"
+
+namespace SaddleWoods
+{
+	using namespace ValleyGroves;
+	UInstancedStaticMeshComponent* SaddlePlant(FFlintScene& S,FName Name);
+
+	struct FSite
+	{
+		float X,Y,Height,Radius,Yaw,Distance;
+		uint8 Code,Stand,Variant,Patch;
+	};
+	static_assert(sizeof(FSite)==28);
+
+	// Stream the dense crown sprays, brush and forest floor. Their simpler
+	// skyline cores, collision stems and soft brush envelopes stay resident.
+	struct FBatch
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
+		TArray<FTransform> Poses;
+		TArray<FPrimitiveInstanceId> Active;
+	};
+	struct FPatch
+	{
+		TMap<FName,FBatch> Plants;
+		bool bResident=false;
+	};
+	struct FFloor
+	{
+		TMap<FIntPoint,FPatch> Patches;
+		FVector Last=FVector::ZeroVector;
+		int32 Live=0;
+		bool bStarted=false;
+	};
+	static FFloor Floor;
+	constexpr double PatchM=125.;
+
+	void Advance(FVector PositionM)
+	{
+		if (Floor.Patches.IsEmpty() || (Floor.bStarted && FVector::DistSquared2D(Floor.Last,PositionM)<64.)) return;
+		Floor.Last=PositionM;
+		Floor.bStarted=true;
+		int32 Added=0,Removed=0;
+		for (auto& Pair:Floor.Patches)
+		{
+			auto& Patch=Pair.Value;
+			const double X=FMath::Max(0.,FMath::Abs(PositionM.X-(Pair.Key.X+.5)*PatchM)-PatchM*.5);
+			const double Y=FMath::Max(0.,FMath::Abs(PositionM.Y-(Pair.Key.Y+.5)*PatchM)-PatchM*.5);
+			// 145 m grass fade x 1.19 maximum quality. Prewarm beyond that
+			// distance, with a separate retirement threshold to avoid churn.
+			const bool bNeeded=X*X+Y*Y<FMath::Square(Patch.bResident ? 254. : 205.);
+			if (bNeeded==Patch.bResident) continue;
+			for (auto& Entry:Patch.Plants)
+			{
+				FBatch& Batch=Entry.Value;
+				if (auto* Mesh=Batch.Mesh.Get())
+				{
+					if (bNeeded)
+					{
+						Batch.Active=Mesh->AddInstancesById(Batch.Poses,false,false);
+						Added+=Batch.Active.Num();
+					}
+					else
+					{
+						Mesh->RemoveInstancesById(Batch.Active,false);
+						Removed+=Batch.Active.Num();
+						Batch.Active.Empty();
+					}
+				}
+			}
+			Patch.bResident=bNeeded;
+		}
+		Floor.Live+=Added-Removed;
+		if (Added || Removed)
+			UE_LOG(LogTemp,Display,TEXT("Saddle forest detail add=%d release=%d active=%d"),Added,Removed,Floor.Live);
+	}
+
+	enum class ETier { Crown, Thicket, LowBrush, Litter };
+
+	static void Queue(FFlintScene& S,const FPlant& Plant,FTransform Pose,ETier Tier=ETier::Litter)
+	{
+		const FVector P=Pose.GetLocation();
+		const FIntPoint Key(FMath::FloorToInt32(P.X/PatchM),FMath::FloorToInt32(P.Y/PatchM));
+		auto* Group=SaddlePlant(S,Plant.Name);
+		if (!Group)
+		{
+			// Use the same cooked-compatible transient mesh path as anchored
+			// plants. Discard this template before enabling stable ID tracking.
+			S.Plant(Plant.Name,Pose,Plant.Points,Plant.Colors);
+			Group=SaddlePlant(S,Plant.Name);
+			if (!ensure(Group)) return;
+			Group->ClearInstances();
+			Group->SetRemoveSwap();
+			Group->SetMobility(EComponentMobility::Movable);
+			Group->SetCastShadow(Saddle::Layer()>=3 && (Tier==ETier::Crown || Tier==ETier::Thicket));
+			// FFlintScene::Plant owns the distance band. It also reapplies
+			// the rider's foliage range multiplier on graphics preset changes.
+		}
+		else if (Tier!=ETier::Litter)
+		{
+			// FFlintScene::Plant registered the first member as part of template
+			// creation. Retain the same crash envelopes on later patch visits.
+			if (auto* Map=S.Owner().GetWorld()->GetSubsystem<UCrashScenery>())
+				Map->Plant(Plant.Name,Pose,Plant.Points);
+		}
+		auto& Batch=Floor.Patches.FindOrAdd(Key).Plants.FindOrAdd(Plant.Name);
+		Batch.Mesh=Group;
+		Pose.ScaleTranslation(100.);
+		Batch.Poses.Add(Pose);
+	}
+
+	// Compact clumps representing groups of plants within one author-supplied
+	// radius. Colour the interior darker and feather the outer leaf sprays.
+	static void Scrub(FPlant& Plant,int32 Type)
+	{
+		const FLinearColor Hues[]={{.53f,.66f,.31f},{.34f,.54f,.32f},{.64f,.70f,.41f}};
+		for (int32 I=0;I<13;++I)
+		{
+			const FVector D=Horizontal(I*2.4);
+			const FVector Side(-D.Y,D.X,0.);
+			const double R=Plant.Range(.19,.88);
+			const FVector A=D*(.49*R)-Up*.19;
+			const FVector B=D*R+Up*(Plant.Range(.79,1.21)-.47*R*R);
+			const FLinearColor Hue=Hues[Type]*float(Plant.Range(.74,1.15));
+			CountyGroves::Bough(Plant,A,B,Side*.39,I%2,Hue);
+			CountyGroves::Bough(Plant,(A+B)*.38,B+Side*.23,(Side+D)*.25,1,Hue*.88f);
+		}
+	}
+
+	// A small rosette of arching ground leaves and a few angled grasses for
+	// the margins of taller clumps. Offset tufts follow the actual bank.
+	static void Fringe(FPlant& Plant,bool bDry)
+	{
+		const FLinearColor Tint=bDry ? FLinearColor(.69f,.62f,.28f) : FLinearColor(.43f,.68f,.28f);
+		for (int32 I=0;I<10;++I)
+		{
+			const FVector D=Horizontal(I*2.4);
+			const FVector Wing(-D.Y,D.X,Plant.Range(-.43,.43));
+			const FVector Root=D*Plant.Range(.01,.18)-Up*.046;
+			const FVector Tip=Root+D*Plant.Range(.13,.40)+Up*Plant.Range(.18,.54);
+			CountyGroves::Bough(Plant,Root,Tip,Wing*Plant.Range(.12,.30),I%3==0 ? 1 : 3,Tint*float(Plant.Range(.68,1.1)));
+		}
+	}
+
+	static void Talus(FPlant& Plant,bool bMoss)
+	{
+		// Broken limestone, including a dark toe that can bed into the cut.
+		const FLinearColor Base(.23f,.206f,.161f,.32f);
+		FVector Top[7],Foot[7];
+		for (int32 I=0;I<7;++I)
+		{
+			const FVector D=Horizontal(I*UE_TWO_PI/7.);
+			Foot[I]=FVector(D.X,D.Y*.69,-.44);
+			Top[I]=Foot[I]*Plant.Range(.61,.94)+Up*Plant.Range(1.02,1.27);
+		}
+		for (int32 I=0;I<7;++I)
+		{
+			const int32 J=(I+1)%7;
+			Plant.Triangle(Foot[I],Foot[J],Top[I],Base*.51f);
+			Plant.Triangle(Top[I],Foot[J],Top[J],Base*.69f);
+			Plant.Triangle(Top[I],Top[J],Up,bMoss && I<5 ? FLinearColor(.083f,.107f,.031f,.32f) : Base);
+		}
+		// Use the matte, rough relief channel under a mossy upper face.
+		// Broad planes alone can look like featureless grey plastic in shade.
+		for (int32 I=0;I<Plant.Colors.Num();++I)
+			Plant.Colors[I].A=(I%9>=6 && bMoss) ? .32f : .02f;
+	}
+
+	static void Duff(FPlant& Plant)
+	{
+		for (int32 I=0;I<58;++I)
+		{
+			const FVector D=Horizontal(I*2.4);
+			const FVector Width(-D.Y*.029,D.X*.029,0.);
+			const FVector A=Horizontal(Plant.Range(0.,6.28))*Plant.Range(.01,.91)+Up*Plant.Range(.004,.027);
+			const FVector Mid=A+D*.056;
+			const FVector Tip=Mid+D*.063+Up*Plant.Range(.002,.025);
+			const FLinearColor C=FLinearColor(.20f,.11f,.047f)*float(Plant.Range(.27,1.31));
+			Plant.Triangle(A,Mid-Width,Tip,C);
+			Plant.Triangle(A,Tip,Mid+Width,C*.78f);
+		}
+		for (auto& C:Plant.Colors) C.A=.32f;
+	}
+
+	// Carry a low-cost, porous crown beneath detail leaves. Use individual
+	// cutouts instead of a solid shell here. Seen from the seat looking up,
+	// a solid underside reads as a black cone in deep shade.
+	static void Copse(FPlant& Tree,int32 Type)
+	{
+		Tree.Wood(-Up,Up*10.,.21,.088,3);
+		for (auto& C:Tree.Colors) C.A=0.f;
+		const FLinearColor Palette[]={{.46f,.60f,.29f},{.36f,.49f,.31f},{.28f,.42f,.24f}};
+		const double R=Type==2 ? 4.54 : Type==1 ? 5.16 : 6.12;
+		const double H=Type==2 ? 18.7 : Type==1 ? 16.4 : 14.4;
+		for (int32 I=0;I<14;++I)
+		{
+			const FVector D=Horizontal(I*2.4);
+			const double T=(I+Tree.Range(.08,.94))/14.;
+			const double Spread=R*(Type==2 ? 1.-.74*T : .89-.5*T*T);
+			const FVector Base=Up*(H*(.28+.36*T))-D*(Spread*.23);
+			const FVector Tip=D*Spread+Up*(H*(.49+.53*T));
+			const FVector Wing(-D.Y,D.X,Tree.Range(-.52,.52));
+			CountyGroves::Bough(Tree,Base,Tip,Wing*(Spread*.72),Type==2 ? 2 : I%2,Palette[Type]*float(.73+.47*T));
+		}
+	}
+
+	static void Ridge(FPlant& Crown,int32 Type)
+	{
+		// Beyond the individual-trunk reading distance preserve the skyline
+		// with an asymmetrical closed crown, no overlapping masked cards.
+		const FLinearColor Palette[]={{.046f,.087f,.026f},{.057f,.096f,.031f},{.031f,.064f,.031f}};
+		const FVector Tip(.12,-.08,1.);
+		const FVector Foot(0.,0.,.21);
+		FVector Rim[6];
+		for (int32 I=0;I<6;++I)
+			Rim[I]=Horizontal(I*UE_TWO_PI/6.)*Crown.Range(.85,1.18)+
+				Up*(Crown.Range(.50,.72)-(Type==2 ? .13 : 0.));
+		for (int32 I=0;I<6;++I)
+		{
+			const int32 J=(I+1)%6;
+			Crown.Triangle(Rim[I],Rim[J],Tip,Palette[Type],1.17f);
+			Crown.Triangle(Rim[J],Rim[I],Foot,Palette[Type],.48f);
+		}
+		for (auto& C:Crown.Colors) C.A=.32f;
+	}
+
+	void Build(FFlintScene& S)
+	{
+		Floor=FFloor{};
+		TArray<uint8> Bytes;
+		const FString File=Saddle::Directory()/TEXT("Woods.bin");
+		if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num()<12 ||
+			FMemory::Memcmp(Bytes.GetData(),"SGWOODS1",8)!=0)
+		{
+			UE_LOG(LogTemp,Error,TEXT("Missing or invalid Saddle Gap Woods.bin"));
+			return;
+		}
+		uint32 Count;
+		FMemory::Memcpy(&Count,Bytes.GetData()+8,4);
+		if (12+uint64(Count)*sizeof(FSite)!=uint64(Bytes.Num()))
+		{
+			UE_LOG(LogTemp,Error,TEXT("Saddle Gap Woods.bin size mismatch"));
+			return;
+		}
+		FNursery CountyPlants(true,true);
+		CountyGroves::FCountyNursery Woodland;
+		FPlant Sapling(TEXT("ValleyShrubDogwood"),823);
+		Woodland.Grow(CountyPlants,Sapling,County::Showcase());
+		FPlant Mid[]={FPlant(TEXT("CountyCanopyMast"),701),FPlant(TEXT("CountyCanopyTulip"),702),
+			FPlant(TEXT("CountyCanopyNeedle"),703)};
+		FPlant Hills[]={FPlant(TEXT("CountyCanopyGapOak"),751),FPlant(TEXT("CountyCanopyGapTulip"),752),
+			FPlant(TEXT("CountyCanopyGapCedar"),753)};
+		FPlant Brush[]={FPlant(TEXT("ValleyShrubOak"),705),FPlant(TEXT("ValleyShrubCove"),706),
+			FPlant(TEXT("ValleyShrubSumacGap"),707)};
+		for (int32 I=0;I<3;++I)
+		{
+			Copse(Mid[I],I);
+			Ridge(Hills[I],I);
+			Scrub(Brush[I],I);
+		}
+		FPlant Stone(TEXT("ValleyGrassHeavyLimestone"),708),Moss(TEXT("ValleyGrassHeavyMoss"),709);
+		FPlant Green(TEXT("ValleyGrassSorrel"),721),Straw(TEXT("ValleyGrassStraw"),722);
+		Fringe(Green,false);
+		Fringe(Straw,true);
+		FPlant LeavesFloor(TEXT("ValleyGrassDuff"),711),Snag(TEXT("ValleyGrassHeavySnag"),712);
+		FPlant Log(TEXT("ValleyGrassHeavyWindfall"),713),Root(TEXT("ValleyGrassHeavyRoots"),714);
+		Talus(Stone,false);
+		Talus(Moss,true);
+		Duff(LeavesFloor);
+		Snag.Wood(-Up*.47,Up,.95,.71,8);
+		Log.Wood({-1.,0.,.064},{1.,0.,.075},.14,.09,7);
+		Log.Wood({-.27,0.,.064},{.16,-.41,.26},.06,.022,4);
+		for (int32 I=0;I<8;++I)
+			Snag.Triangle(Up,Up+Horizontal(I*UE_TWO_PI/8.)*.71,Up+Horizontal((I+1)*UE_TWO_PI/8.)*.71,{.179f,.121f,.086f});
+		for (int32 I=0;I<5;++I)
+		{
+			const FVector D=Horizontal(I*1.23);
+			Root.Wood(Up*.63,D*.46+Up*.14,.105,.066,5);
+			Root.Wood(D*.46+Up*.14,D-Up*.22,.069,.015,4);
+		}
+		for (FPlant* P:{&Snag,&Log,&Root}) CountyGroves::Classify(*P);
+		int32 Near=0,Intermediate=0,Far=0,Trunks=0,Under=0,Debris=0,Rejected=0,Fringes=0;
+		const auto& Surface=FireTower::Data();
+		for (uint32 I=0;I<Count;++I)
+		{
+			FSite Row;
+			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
+			FireTowerData::Hit Hit;
+			if (!Surface.Query(Row.X,Row.Y,Hit) || Hit.Kind==1 || Hit.Kind==2)
+			{
+				++Rejected;
+				continue;
+			}
+			const FVector P(Row.X,Row.Y,Hit.Z);
+			const FVector Normal(Hit.NX,Hit.NY,Hit.NZ);
+			const FRotator Yaw(0.,Row.Yaw,0.);
+			const double R=Row.Radius,H=Row.Height;
+			const int32 Kind=int32(Row.Code)-32;
+			const bool bYoung=Kind==3 || Kind==4 || Kind==10 || Kind==20;
+			const bool bBrush=bYoung || Kind==2 || (Kind>=5 && Kind<=9) || Kind==19;
+			if (Saddle::Layer()>=4 && Row.Distance<16. && Row.Stand!=19 &&
+				(Kind<0 || bBrush || Row.Distance<6.))
+			{
+				const bool bStem=Kind<0;
+				const bool bDry=Row.Stand==5 || Row.Stand==6;
+				FRandomStream Random(int32(Row.Yaw*256.)+Row.Variant*11);
+				const int32 Tufts=bStem ? 5 : bBrush ? 3 : 2;
+				for (int32 J=0;J<Tufts;++J)
+				{
+					const double Reach=bStem ? 1.48 : bBrush ? R*1.23 : .96;
+					const FVector D=Horizontal(J*2.4+Row.Yaw*UE_DOUBLE_PI/180.);
+					const double Offset=Reach*Random.FRandRange(.33f,1.f);
+					const double Size=Random.FRandRange(.66f,1.48f);
+					if (Row.Distance-Offset<2.72+.57*Size) continue;
+					FVector Q=P+D*Offset;
+					FireTowerData::Hit Soil;
+					if (!Surface.Query(Q.X,Q.Y,Soil) || Soil.Role==FireTowerData::Lane ||
+						Soil.Role==FireTowerData::Shoulder || Soil.NZ<.62) continue;
+					Q.Z=Soil.Z;
+					const FRotator Facing=FRotationMatrix::MakeFromZX(FVector(Soil.NX,Soil.NY,Soil.NZ),D).Rotator();
+					const FPlant& Tuft=bStem && J==0 ? Woodland.Bracken :
+						Random.FRand()<(bDry ? .29f : .07f) ? Straw : Green;
+					Queue(S,Tuft,FTransform(Facing,Q,FVector(Size)));
+					++Fringes;
+				}
+			}
+			auto Plant=[&](const FPlant& Model,FVector Scale)
+			{
+				const FTransform Pose(Yaw,P,Scale);
+				const ETier Tier=Kind<0 ? ETier::Crown : Row.Distance<15. ? ETier::Thicket : ETier::LowBrush;
+				Queue(S,Model,Pose,Tier);
+			};
+			if (Kind<0)
+			{
+				const bool bConifer=Row.Code==7 || Row.Code==8;
+				const int32 Type=bConifer ? 2 : Row.Code==3 || Row.Code==4 || Row.Code==10 ? 1 : 0;
+				if (Row.Distance>245.)
+				{
+					const FPlant& Proxy=Hills[Type];
+					S.Plant(Proxy.Name,FTransform(Yaw,P,FVector(R,R,H)),Proxy.Points,Proxy.Colors);
+					++Far;
+					continue;
+				}
+				// Carry a narrower, shorter crown inside the near foliage,
+				// where its mass deepens interior shade. Keep it present as
+				// sprays fade so a view across the gap never loses tree cover.
+				const bool bDetailed=Row.Distance<=45.;
+				const double Span=R*(bDetailed ? .64 : 1.)/(bConifer ? 4.54 : Type==1 ? 5.16 : 6.12);
+				const double Length=H*(bDetailed ? .87 : 1.)/(bConifer ? 18.7 : Type==1 ? 16.4 : 14.4);
+				const FPlant& Core=Mid[Type];
+				S.Plant(Core.Name,FTransform(Yaw,P,FVector(Span,Span,Length)),Core.Points,Core.Colors);
+				if (bDetailed)
+				{
+					const bool bNear=Row.Distance<=14.;
+					const int32 Species=Row.Code==11 || Row.Code==12 ? 2 : Type;
+					const FPlant& Tree=bConifer ? (bNear ? Woodland.Pine : CountyPlants.Pine) :
+						(bNear ? CountyPlants.NearTrees[Species] : CountyPlants.FarTrees[Species]);
+					const double Width=R/(bConifer ? 5.2 : Species==1 ? 5.5 : 7.1);
+					Plant(Tree,{Width,Width,H/(bConifer ? 20. : Species==1 ? 21. : 18.)});
+					if (Row.Distance<=40.)
+					{
+						const double Diameter=Width*(bConifer || Species==1 ? .49 : .70);
+						S.Obstacle(P+Up*1.8,{Diameter,Diameter,4.2},Row.Yaw,ECountyLayer::Wood);
+						++Trunks;
+					}
+					if (bNear) ++Near; else ++Intermediate;
+				}
+				else ++Far;
+				continue;
+			}
+			if (bBrush)
+			{
+				const int32 Palette=Row.Stand==4 || Row.Stand==7 ? 1 : Kind==19 || Row.Variant<47 ? 2 : 0;
+				if (bYoung && Row.Distance<24.) Plant(Sapling,{R*.40,R*.40,H*.237});
+				else if (Row.Distance<15.) Plant(CountyPlants.Shrubs[Palette%2],{R*.55,R*.55,H*.55});
+				else Plant(Brush[Palette],{R,R,H});
+				++Under;
+				continue;
+			}
+			if (Saddle::Layer()<4) continue;
+			const FRotator Ground=FRotationMatrix::MakeFromZX(Normal,Yaw.Vector()).Rotator();
+			auto Place=[&](const FPlant& Model,FVector Scale)
+			{
+				Queue(S,Model,FTransform(Ground,P,Scale));
+				++Debris;
+			};
+			switch (Kind)
+			{
+			case 1: case 23:
+				Place(Woodland.Bracken,{R*1.23,R*1.23,H*1.71}); break;
+			case 11: case 12: case 18:
+				Place(CountyPlants.Grass[Kind==11 ? 2 : 0],{R*1.23,R*1.23,H*1.47}); break;
+			case 13: case 14:
+				Place(Log,{R,H*3.5,H*3.5}); break;
+			case 15: case 16:
+				Place(Kind==15 ? Stone : Moss,{R,R,H}); break;
+			case 17: Place(Snag,{R,R,H}); break;
+			case 21: Place(LeavesFloor,{R,R,H*12.}); break;
+			case 22: Place(Root,{R,R,H}); break;
+			default: break;
+			}
+		}
+		UE_LOG(LogTemp,Display,TEXT("Saddle forest near=%d middle=%d distant=%d solidTrunks=%d brush=%d detail=%d patches=%d rejected=%d fringes=%d"),
+			Near,Intermediate,Far,Trunks,Under,Debris,Floor.Patches.Num(),Rejected,Fringes);
+	}
+}

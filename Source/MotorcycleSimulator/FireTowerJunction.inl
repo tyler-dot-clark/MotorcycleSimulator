@@ -16,7 +16,7 @@ namespace FireTower
     bool M5()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        static const bool bOn=M6() || (Enabled() && FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM5=")));
+        static const bool bOn=M6() || (!Saddle::Enabled() && Enabled() && FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM5=")));
         return bOn;
 #else
         return false;

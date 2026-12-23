@@ -1,4 +1,5 @@
 #include "FireTower.h"
+#include "Saddle.h"
 #include "RideSupport.h"
 #include "WheelDynamics.h"
 #include "FireTowerLoad.inl"
@@ -20,14 +21,14 @@ namespace FireTower
 
 	bool Enabled()
 	{
-		return FireTowerBridge::Requested();
+		return Saddle::Enabled() || FireTowerBridge::Requested();
 	}
 
 	bool Blended()
 	{
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		static const bool bBlend = Enabled() && FParse::Param(FCommandLine::Get(), TEXT("FireTowerBlend"));
-		return bBlend;
+		return Saddle::Enabled() || bBlend;
 #else
 		return false;
 #endif
@@ -107,7 +108,7 @@ namespace FireTower
 	{
 		static const bool bStream=Enabled() && (M5() || FCString::Strifind(FCommandLine::Get(),TEXT("-FireTowerM3=")) ||
 			FParse::Param(FCommandLine::Get(),TEXT("FireTowerM3")));
-		return bStream;
+		return !Saddle::Enabled() && bStream;
 	}
 	const FString& CellDirectory()
 	{
@@ -126,6 +127,15 @@ namespace FireTower
 		static FireTowerData::Mesh Tile = []
 		{
 			FireTowerData::Mesh Loaded;
+			if (Saddle::Enabled())
+			{
+				if (!Saddle::Load(Loaded))
+				{
+					UE_LOG(LogTemp,Error,TEXT("Invalid Saddle Gap cache at %s"),*Saddle::Directory());
+					return FireTowerData::Mesh{};
+				}
+				return Loaded;
+			}
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			FString Directory;
 			if (Streaming())
@@ -211,7 +221,8 @@ namespace FireTower
 			return;
 		}
 		RideEdge = Index;
-		UE_LOG(LogTemp, Display, TEXT("Fire Tower QT index=%d direction=%d startCm=%s"), Index, Direction(), *LaunchPose.GetLocation().ToString());
+		UE_LOG(LogTemp, Display, TEXT("%s index=%d direction=%d startCm=%s"),
+			Saddle::Enabled() ? *Saddle::Name() : TEXT("Fire Tower QT"), Index, Direction(), *LaunchPose.GetLocation().ToString());
 	}
 
 	bool Ready()
@@ -255,6 +266,12 @@ namespace FireTower
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		if (Road.RoadId)
 		{
+			if (Saddle::Enabled())
+			{
+				Road.SurfaceOwner=Saddle::Cell(P);
+				Road.SurfaceGeneration=1;
+				return;
+			}
 			Road.SurfaceOwner=int32(FireTowerData::Owner(P.X,P.Y));
 			Road.SurfaceGeneration=CellGeneration(Road.SurfaceOwner);
 		}

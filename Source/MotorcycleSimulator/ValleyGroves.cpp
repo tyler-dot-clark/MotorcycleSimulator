@@ -2,6 +2,7 @@
 #include "County.h"
 #include "MotorWorks.h"
 #include "FireTower.h"
+#include "Saddle.h"
 #include "FireTowerM6Flora.inl"
 
 namespace ValleyGroves
@@ -1422,3 +1423,4 @@ void County::BuildForest(FFlintScene& S)
 	UE_LOG(LogTemp,Display,TEXT("County groves close=%d distant=%d brush=%d tufts=%d canopy=%d"),
 		Close.Sites.Num(),Far.Sites.Num(),Brush.Sites.Num(),Grass.Sites.Num()+Extra.Sites.Num(),Hills.Sites.Num());
 }
+#include "SaddleWoods.inl"

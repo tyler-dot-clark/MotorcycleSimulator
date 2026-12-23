@@ -22,6 +22,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "FireTower.h"
+#include "Saddle.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "Misc/FileHelper.h"
 #include "FireTowerMesh.h"
 #include "FireTowerScene.inl"
 #include "FireTowerRoadside.inl"
@@ -97,7 +101,7 @@ struct FFlintImpl
 	void LoadFinishes()
 	{
 		if (!bArt) return;
-		if (FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
+		if (!Saddle::Enabled() && FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
 			Cover.SetNumZeroed(CoverPixels*CoverPixels);
 		const TCHAR* Names[]={TEXT(""),TEXT("Ground"),County::Showcase() ? TEXT("ShowcaseRoad") : TEXT("Asphalt"),
 			County::Showcase() ? TEXT("Verge") : TEXT("Gravel"),TEXT("Rock"),
@@ -254,6 +258,7 @@ struct FFlintImpl
 	}
 };
 
+#include "SaddleScene.inl"
 #include "FireTowerResidentScene.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "FireTowerStream.inl"
@@ -378,7 +383,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		{
 			// Start/end in centimetres. M_Leaves and M_Twigs both consume
 			// PerInstanceFadeAmount, including opaque cores and trunks.
-			if (Key.StartsWith(TEXT("CountyCanopyRidge"))) CountyGraphics::AddPlants(Group,Grass,400000,540000);
+			if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
+			else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
+			else if (Saddle::Enabled() && Key.StartsWith(TEXT("ValleyTree"))) CountyGraphics::AddPlants(Group,false,9200,14500);
+			else if (Key.StartsWith(TEXT("CountyCanopyRidge"))) CountyGraphics::AddPlants(Group,Grass,400000,540000);
 			else if (bCanopy) CountyGraphics::AddPlants(Group,Grass,250000,350000);
 			else if (Grass) CountyGraphics::AddPlants(Group,Grass,9500,14500);
 			else if (bBrush) CountyGraphics::AddPlants(Group,Grass,19500,30500);
@@ -644,6 +652,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		TArray<int32> Indices;
 		auto RegisterSupport=[&]()
 		{
+			if (Saddle::Enabled()) return static_cast<UProceduralMeshComponent*>(nullptr);
 			if (FireTower::Enabled())
 			{
 				// Cook the single ribbon in local coordinates. Each triangle belongs
@@ -699,7 +708,7 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		};
 		if (FireTower::Enabled())
 		{
-			if (!FireTower::Ready() || (FireTower::Data().Tiles.empty() &&
+			if (!FireTower::Ready() || (!Saddle::Enabled() && FireTower::Data().Tiles.empty() &&
 				!FireTowerBridge::BuildSupport(Verts,Indices,FireTower::Data())))
 			{
 				UE_LOG(LogTemp,Error,TEXT("Fire Tower support ribbon unavailable, aborting ride"));
@@ -784,6 +793,12 @@ void CreateFlintScene(AActor& Owner,UStaticMesh* Cube,UStaticMesh* Cylinder,UMat
 		if (!Impl.Foliage)
 		{
 			UE_LOG(LogTemp,Error,TEXT("Valley foliage material missing"));
+			return;
+		}
+		if (Saddle::Enabled())
+		{
+			SaddleScene::Build(S,Material);
+			UE_LOG(LogTemp,Display,TEXT("Saddle scene ready instances=%d build=%.3fs"),Impl.Instances,FPlatformTime::Seconds()-Start);
 			return;
 		}
 		if (FireTower::Enabled())

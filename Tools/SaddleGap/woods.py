@@ -142,6 +142,7 @@ def main():
     p.add_argument('--source', type=Path, default=BASE / 'Flint County')
     p.add_argument('--data', type=Path, default=BASE / 'Data')
     p.add_argument('--backdrop', type=float, default=1300.)
+    p.add_argument('--verify', action='store_true', help='Rebuild in memory and compare without modifying the cache.')
     args = p.parse_args()
     source = load_county(args.source.resolve())
     route = (args.data / 'Route.txt').read_text(encoding='utf-8-sig').splitlines()[0]
@@ -155,8 +156,13 @@ def main():
     rows = np.concatenate(cells)
     audit(rows, axis, shoulder)
     data = struct.pack('<8sI', b'SGWOODS1', len(rows)) + rows.tobytes()
-    args.data.mkdir(parents=True, exist_ok=True)
-    (args.data / 'Woods.bin').write_bytes(data)
+    target = args.data / 'Woods.bin'
+    if args.verify:
+        if target.read_bytes() != data:
+            raise ValueError('Existing forest does not match this bake')
+        print('Reproduced Woods.bin byte for byte')
+    else:
+        target.write_bytes(data)
     print(len(rows), 'placements. SHA256', hashlib.sha256(data).hexdigest())
 
 

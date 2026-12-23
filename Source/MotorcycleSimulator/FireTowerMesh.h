@@ -37,6 +37,7 @@ class Mesh
 {
     friend struct Replay;
     friend struct Resident;
+    friend struct SaddleImport;
     using Index = std::uint32_t;
     static constexpr double Cell = 6.;
     static constexpr double Pad = 1.e-7;

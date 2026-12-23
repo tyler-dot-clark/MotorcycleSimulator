@@ -1,5 +1,6 @@
 #include "County.h"
 #include "FireTower.h"
+#include "Saddle.h"
 #include "MotorWorks.h"
 #include "Algo/BinarySearch.h"
 
@@ -57,7 +58,7 @@ FFlintPoint FCountyEdge::Out(int32 Node,double Distance) const
 
 double FCountyEdge::Grade(double D) const
 {
-	if ((FireTower::Enabled() && Id==TEXT("QT")) || (FireTower::M5() && Id==TEXT("WO-01")))
+	if ((FireTower::Enabled() && (Saddle::Enabled() ? Id==*Saddle::Id() : Id==TEXT("QT"))) || (FireTower::M5() && Id==TEXT("WO-01")))
 	{
 		const FFlintPoint Point=At(D);
 		return FireTower::Locate(Point.P,Point.T,{},true).Grade;

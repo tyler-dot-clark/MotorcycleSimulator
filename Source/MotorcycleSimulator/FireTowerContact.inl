@@ -28,8 +28,8 @@ namespace FireTowerBridge
             return INDEX_NONE;
 
         FCountyEdge Road;
-        Road.Id = TEXT("QT");
-        Road.Name = TEXT("Forest Service Road 2");
+        Road.Id = Saddle::Enabled() ? *Saddle::Id() : TEXT("QT");
+        Road.Name = Saddle::Enabled() ? Saddle::Name() : TEXT("Forest Service Road 2");
         Road.bLot = false;
         Road.bBridge = false;
         for (const auto& K : Data.Samples)
@@ -58,8 +58,8 @@ namespace FireTowerBridge
             Node.Edges.Add(EdgeIndex);
             return Index;
         };
-        Road.A = AddTerminal(TEXT("Q"), TEXT("The Fork"), Road.Samples[0].P);
-        Road.B = AddTerminal(TEXT("T"), TEXT("Fire Tower"), Road.Samples.Last().P);
+        Road.A = Saddle::Enabled() ? AddTerminal(*(Saddle::Id()+TEXT("-A")), *Saddle::Name(), Road.Samples[0].P) : AddTerminal(TEXT("Q"), TEXT("The Fork"), Road.Samples[0].P);
+        Road.B = Saddle::Enabled() ? AddTerminal(*(Saddle::Id()+TEXT("-B")), *Saddle::Name(), Road.Samples.Last().P) : AddTerminal(TEXT("T"), TEXT("Fire Tower"), Road.Samples.Last().P);
         Map.Length += Road.Length;
         return Map.Edges.Add(MoveTemp(Road));
     }
@@ -73,7 +73,7 @@ namespace FireTowerBridge
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || (H.Kind != 1 && H.Kind != 2) ||
             Heading.ContainsNaN() || !(H.NZ > 1.e-8) || !FMath::IsFinite(H.S) ||
             !FMath::IsFinite(H.Offset)) return Road;
-        const bool Branch=H.Road==FireTowerData::WO;
+        const bool Branch=!Saddle::Enabled() && H.Road==FireTowerData::WO;
         const auto& Axis=Branch ? FireTower::Spur():Data;
         if (Branch && (Axis.Samples.empty() || FireTower::SpurEdge()==INDEX_NONE)) return Road;
         Road.Edge = Branch ? FireTower::SpurEdge():EdgeIndex;
@@ -142,13 +142,14 @@ namespace FireTowerBridge
     {
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || Data.Samples.back().S < 24. ||
             !FMath::IsFinite(Distance) || (Direction != 1 && Direction != -1)) return false;
-        const double S = FMath::Clamp(Distance, 2., Data.Samples.back().S - 2.);
+        const double S = Saddle::Enabled() ? FMath::Clamp(Distance,Saddle::MinStation()+2.,Saddle::MaxStation()-2.) :
+            FMath::Clamp(Distance, 2., Data.Samples.back().S - 2.);
         const auto K = Data.At(S);
         const FVector F(K.TX * Direction, K.TY * Direction, 0.);
         const FVector Right(-F.Y, F.X, 0.);
-        FVector P = FVector(K.X, K.Y, K.Z) + Right * 1.75;
+        FVector P = FVector(K.X, K.Y, K.Z) + Right * (Saddle::Enabled() ? .85 : 1.75);
         const auto Ground = Probe(Data, EdgeIndex, P, F, FCountyPosition{});
-        if (!Ground.bValid || Ground.Kind != CountySurface::EKind::Asphalt ||
+        if (!Ground.bValid || Ground.Kind != (Saddle::Enabled() ? CountySurface::EKind::Gravel : CountySurface::EKind::Asphalt) ||
             !Ground.Road.bValid || FMath::Abs(Ground.Road.D - S) > .5) return false;
         P.Z = Ground.Z + .96;
         const FVector Forward(F.X, F.Y, Ground.Road.Grade);
@@ -160,7 +161,7 @@ namespace FireTowerBridge
         FTransform& Out, int32 Direction = 1)
     {
         if (Data.Samples.size() < 2) return false;
-        return Spawn(Data, EdgeIndex, Direction < 0 ? Data.Samples.back().S - 12. : 12.,
+        return Spawn(Data, EdgeIndex, Saddle::Enabled() ? Saddle::StartStation(Direction) : Direction < 0 ? Data.Samples.back().S - 12. : 12.,
             Direction, Out);
     }
 }
