@@ -30,7 +30,10 @@ def layer(site, kind, stems):
     if kind == 'overwood':
         # Existing stems have priority. Keep a loose outer rank of poles
         # before the first mature trunks. Cedar favours abandoned ground.
-        density = np.where(old, .86, returning*.61*pocket)*smooth((d-8.)/9.)
+        density = np.where(old, .86, returning*.61*pocket)*smooth((d-10.)/11.)
+        # Keep a first rank of visible old trunks and leave room below
+        # their crowns for forked understory before the taller back stand.
+        density *= .46+.54*smooth((d-26.)/22.)
         height = np.where(old, 10.+11.*size, 4.+7.*size)
         radius = height*np.where(old, .19+.095*habit, .155+.088*habit)
         code = np.select([returning & (tone < .84), tone < .41, tone < .75], [7, 3, 1], 4)
@@ -39,15 +42,16 @@ def layer(site, kind, stems):
         # Uneven lower crowns fill the bright band between trunks. A
         # mixture of tall open forks and low sweeping limbs keeps parallax.
         density = np.where(old, .32+.57*pocket, returning*(.11+.79*pocket))
-        height = 2.55+3.75*size
-        radius = 1.46+1.55*habit
+        height = (2.55+3.75*size)*(.76+.24*smooth((d-9.)/16.))
+        radius = np.maximum(1.46+1.55*habit,height*.44)
+        density *= .49+.51*smooth((d-8.)/14.)
         code = np.where(tone < .58, 58, 59)
         density[nearest < .82] = 0.
     elif kind == 'tangle':
         density = np.where(old, .13+.72*pocket, returning*.83*pocket)
-        height = .65+1.98*size
-        radius = .74+1.18*habit
-        code = np.where(tone < .57, 60, 38)
+        height = .56+1.66*size
+        radius = np.maximum(.74+1.18*habit,height*.64)
+        code = np.where((tone < .57) | (d < 18.), 60, 38)
     else:
         density = old*(.16+.72*shade)*smooth((7.-nearest)/6.)
         height = .025+.042*size

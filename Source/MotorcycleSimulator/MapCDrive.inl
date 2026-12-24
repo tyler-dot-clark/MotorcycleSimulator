@@ -17,6 +17,7 @@ struct FMapCLap
     FDelegateHandle Encoder;
 };
 FMapCLap Lap;
+bool WoodWarmed=false;
 
 bool MapCPlan()
 {
@@ -272,8 +273,10 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     // Screenshot readback latency must never feed back into the bike.
     // Continuous route 7 capture at 20 Hz of simulation time. Use path
     // distance across the cap, where station and travel direction reverse.
-    auto LivingWindow=[&R,&L](double Lead) -> int32
+    const bool Warmup=L.Wood && !WoodWarmed && FParse::Param(FCommandLine::Get(),TEXT("WoodRepeat"));
+    auto LivingWindow=[&R,&L,Warmup](double Lead) -> int32
     {
+        if (Warmup) return INDEX_NONE;
         if (L.Wood)
         {
             const double Along=L.Meters[L.Index];
@@ -397,15 +400,25 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (!Done && !Failures) return;
     if (L.Encoder.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(L.Encoder);
     if (L.Wood) Saddle::TraceChanges=false;
-    if (L.Wood)
+    if (L.Wood && !Warmup)
         Check(L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
-    else if (L.Living)
+    else if (L.Living && !Warmup)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==6 ? R.CountyPose.RoadId==62 && R.CountyPose.Direction==-1 :
             (L.Route<3 || L.Pad) && R.CountyPose.RoadId==19 && R.CountyPose.Direction==1),TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
+    if (Warmup && !Failures)
+    {
+        // Repeat the same powered route without rebuilding the forest,
+        // reloading the level or restarting the graphics device.
+        UE_LOG(LogTemp,Display,TEXT("Woodland warm traversal passed. Repeating route %d"),L.Route);
+        WoodWarmed=true;
+        Course=FStudyRoute{};
+        Lap=FMapCLap{};
+        return;
+    }
     if (L.Real && !L.Wall.IsEmpty())
     {
         const FString File=FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));

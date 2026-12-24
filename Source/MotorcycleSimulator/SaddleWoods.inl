@@ -180,26 +180,38 @@ namespace SaddleWoods
 	// multi-stem understory tree, a spreading lower crown and thorny scrub.
 	// Normalize once, so clearance, rendered extent and the soft crash
 	// envelope use the same authored dimensions.
-	static void Underwood(FPlant& Plant,int32 Habit)
+	static void Underwood(FPlant& Plant,int32 Habit,bool Detailed)
 	{
 		Plant.bFolded=true;
 		const bool Fork=Habit==0, Thorn=Habit==2;
-		const FLinearColor Leaf=Fork ? FLinearColor(.32f,.49f,.22f) :
-			Thorn ? FLinearColor(.52f,.57f,.22f) : FLinearColor(.27f,.41f,.21f);
-		for (int32 I=0;I<(Thorn ? 7 : 5);++I)
+		const FLinearColor Leaf=Fork ? FLinearColor(.056f,.124f,.023f) :
+			Thorn ? FLinearColor(.086f,.145f,.031f) : FLinearColor(.044f,.093f,.018f);
+		const FVector Bend=Horizontal(Plant.Range(0.,6.28))*Plant.Range(.12,.4);
+		const FVector Elbow=Bend*.28+Up*(Fork ? .41 : .21);
+		if (!Thorn) Plant.Wood(-Up*.09,Elbow,.025,.017,4);
+		const int32 Arms=Detailed ? (Thorn ? 6 : 8) : 5;
+		for (int32 I=0;I<Arms;++I)
 		{
-			const FVector D=Horizontal(I*2.4+Plant.Range(-.32,.32)),Side(-D.Y,D.X,0.);
-			const FVector Base=D*Plant.Range(.02,Thorn ? .42 : .16)-Up*.13;
-			const FVector Stem=D*Plant.Range(.12,Fork ? .42 : .64)+Up*Plant.Range(Fork ? .52 : .19,.88);
-			Plant.Wood(Base,Stem,Thorn ? .021 : .036,.009,3);
-			for (double Sign:{-1.,1.})
+			const double Level=double(I)/Arms;
+			const FVector D=Horizontal(I*2.4+Plant.Range(-.42,.42)),Side(-D.Y,D.X,0.);
+			const FVector Base=Thorn ? D*Plant.Range(.02,.36)-Up*.09 : Elbow;
+			const FVector Tip=Bend*Level+D*(Plant.Range(.44,.83)*(1.-.56*Level))+
+				Up*(Thorn ? Plant.Range(.21,.71) : Elbow.Z+Level*(1.-Elbow.Z)+Plant.Range(-.10,.12));
+			const FVector Twig=FMath::Lerp(Base,Tip,.6)+Up*.09+Side*Plant.Range(-.11,.11);
+			const FLinearColor Hue=Leaf*float((.72+.32*Level)*Plant.Range(.81,1.14));
+			if (Detailed)
 			{
-				const FVector Root=FMath::Lerp(Base,Stem,Plant.Range(Fork ? .63 : .33,.95));
-				const FVector Tip=Stem+D*Plant.Range(.29,.65)+Side*Sign*.32+Up*Plant.Range(-.12,.43);
-				const FLinearColor Hue=Leaf*float(Plant.Range(.68,1.12));
-				CountyGroves::Bough(Plant,Root,Tip,Side*.46+Up*(Sign*.23),I%2,Hue);
-				if (!Thorn)
-					CountyGroves::Bough(Plant,Root,Tip-D*.29+Up*.39,(D+Side*Sign)*.29,1,Hue*.83f);
+				Plant.Wood(Base,Twig,.014,.009,3);
+				Plant.Wood(Twig,Tip,.009,.004,3);
+				CountyGroves::Cluster(Plant,Tip,Plant.Range(.31,.56),Plant.Range(.12,.23),Hue,7);
+			}
+			else
+			{
+				Plant.Wood(Base,Tip,.014,.006,3);
+				const FLinearColor Tint(Hue.R*6.9f,Hue.G*4.36f,Hue.B*11.9f);
+				CountyGroves::Bough(Plant,Tip-D*.51,Tip+D*.39+Up*.11,Side*.41+Up*.15,I%2,Tint);
+				CountyGroves::Bough(Plant,Tip-Side*.45,Tip+Side*.5+Up*.16,D*.29-Up*.19,1,Tint*.86f);
+				if (!Thorn) CountyGroves::Bough(Plant,Twig,Tip+Up*.21,(Side+D)*.26,0,Tint);
 			}
 		}
 		CountyGroves::Classify(Plant);
@@ -454,6 +466,8 @@ namespace SaddleWoods
 		const bool bWoodland=bLiving && IFileManager::Get().FileExists(*Marker);
 		FPlant Layer[]={FPlant(TEXT("ValleyShrubWoodFork"),981),FPlant(TEXT("ValleyShrubWoodLimb"),982),
 			FPlant(TEXT("ValleyShrubWoodThorn"),983)};
+		FPlant FringeLayer[]={FPlant(TEXT("ValleyShrubNearWoodFork"),991),FPlant(TEXT("ValleyShrubNearWoodLimb"),992),
+			FPlant(TEXT("ValleyShrubNearWoodThorn"),993)};
 		if (bWoodland)
 		{
 			TArray<uint8> Header;
@@ -463,7 +477,11 @@ namespace SaddleWoods
 				UE_LOG(LogTemp,Error,TEXT("Invalid Living Landscape 02 population marker"));
 				return;
 			}
-			for (int32 I=0;I<3;++I) Underwood(Layer[I],I);
+			for (int32 I=0;I<3;++I)
+			{
+				Underwood(Layer[I],I,false);
+				Underwood(FringeLayer[I],I,true);
+			}
 			// Distinct instancing keys opt into longer staggered fades. Keep
 			// the ValleyShrub prefix for the material and crash brush path.
 			for (FPlant& Shrub:CountyPlants.Shrubs) Shrub.Name=FName(*(Shrub.Name.ToString()+TEXT("WoodEdge")));
@@ -499,6 +517,13 @@ namespace SaddleWoods
 		{
 			FSite Row;
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
+			if (bLiving && Row.Stand==65 && !bWoodland)
+			{
+				// An incomplete copy must not silently opt into a partial C.
+				if (!Rejected) UE_LOG(LogTemp,Error,TEXT("Missing Living Landscape 02 population marker"));
+				++Rejected;
+				continue;
+			}
 			FireTowerData::Hit Hit;
 			if (!Surface.Query(Row.X,Row.Y,Hit) || Hit.Kind==1 || Hit.Kind==2)
 			{
@@ -622,7 +647,7 @@ namespace SaddleWoods
 			if (bBrush)
 			{
 				const int32 Palette=Row.Stand==4 || Row.Stand==7 ? 1 : Kind==19 || Row.Variant<47 ? 2 : 0;
-				if (bUnderwood) Plant(Layer[Kind-26],{R,R,H});
+				if (bUnderwood) Plant((Row.Distance<15. ? FringeLayer : Layer)[Kind-26],{R,R,H});
 				else if (bYoung && Row.Distance<24.) Plant(Sapling,{R*.40,R*.40,H*.237});
 				else if (Row.Distance<15.) Plant(CountyPlants.Shrubs[Palette%2],{R*.55,R*.55,H*.55});
 				else Plant(Brush[Palette],{R,R,H});

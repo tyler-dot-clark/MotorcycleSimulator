@@ -48,6 +48,7 @@ def check_bakes(edges, baseline, candidate):
     check(added.any() and block[~added].tobytes() == living.plants(baseline).tobytes(),
           'Expected additive treatment with every B record retained')
     extra = block[added]
+    check(set(extra['code']) == {1, 3, 4, 7, 38, 53, 58, 59, 60}, 'Missing or unhandled woodland form')
     check(np.all(np.isfinite([extra[n] for n in ('x', 'y', 'height', 'radius', 'yaw', 'distance')]))
           and (extra['height'] > 0).all() and (extra['radius'] > 0).all(), 'Invalid addition')
     check(set(test_hymnal.cell(roots(extra)*[1, -1])) == {2309}, 'Addition outside study')
