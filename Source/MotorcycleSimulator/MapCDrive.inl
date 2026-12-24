@@ -14,6 +14,8 @@ struct FMapCLap
     bool Real=false, Capture=false, Pad=false, Slow=false, Living=false;
     int32 ClipShots[3]={};
     bool Wood=false, Glance=false;
+    bool Mailbox=false;
+    int32 HeldFrames=0;
     FDelegateHandle Encoder;
 };
 FMapCLap Lap;
@@ -29,6 +31,7 @@ bool MapCPlan()
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
     L.Wood=FParse::Param(Args,TEXT("WoodPass"));
+    L.Mailbox=L.Wood && FParse::Param(Args,TEXT("MailboxPass"));
     L.Glance=L.Wood && FParse::Param(Args,TEXT("WoodGlance"));
     L.Living=L.Wood || FParse::Param(Args,TEXT("LivingPass"));
     if (L.Wood) Saddle::TraceChanges=true;
@@ -280,6 +283,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Wood)
         {
             const double Along=L.Meters[L.Index];
+            if (L.Mailbox) return Along>=574.-Lead && Along<632. ? 0 : INDEX_NONE;
             return Along>=462.-Lead && Along<(L.Glance ? 613. : 974.) ? 0 : INDEX_NONE;
         }
         const auto& Site=R.CountyPose;
@@ -289,7 +293,20 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (Site.Direction<0 && Site.D<=503.+Lead && Site.D>478.) return 2;
         return INDEX_NONE;
     };
-    const int32 Updates=L.Real ? 1 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? 3 : 20);
+    const int32 SampleSteps=L.Mailbox ? 1 : 3;
+    const int32 Updates=L.Real ? 1 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20);
+    // Re-render a stationary eye for a second, then resume the same powered
+    // state. No input or physics steps are injected during the hold.
+    if (L.Mailbox && LivingWindow(0.)==0 && R.CountyPose.D>=445.72 && L.HeldFrames<60)
+    {
+        if (++L.HeldFrames==1 || L.HeldFrames==60)
+        {
+            const FVector Eye=Bike.Helmet->GetComponentLocation()*.01;
+            UE_LOG(LogTemp,Display,TEXT("Mailbox hold %d s=%.4f t=%.4f eye=%s"),L.HeldFrames,R.CountyPose.D,L.Elapsed,*Eye.ToString());
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Mailbox_%02d"),L.HeldFrames),false,false);
+        }
+        return;
+    }
     if (TraceRide)
         R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){RideTrace.Sample(Live,Lap.Frames);};
     for (int32 Batch=0;Batch<Updates && !Failures && !Done;++Batch)
@@ -357,7 +374,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         const int32 Clip=LivingWindow(0.);
         if (Clip!=INDEX_NONE)
         {
-            Check(!FScreenshotRequest::IsScreenshotRequested() && Updates==3,TEXT("Living continuous capture"),L.Elapsed);
+            Check(!FScreenshotRequest::IsScreenshotRequested() && Updates==SampleSteps,TEXT("Living continuous capture"),L.Elapsed);
             if (!Failures)
             {
                 const FString Name=FString::Printf(TEXT("Living_%d_%04d"),Clip,L.ClipShots[Clip]++);
@@ -401,7 +418,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (L.Encoder.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(L.Encoder);
     if (L.Wood) Saddle::TraceChanges=false;
     if (L.Wood && !Warmup)
-        Check(L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
+        Check(L.Mailbox ? L.Shots>=360 && L.HeldFrames==60 : L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
     else if (L.Living && !Warmup)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (!Failures)

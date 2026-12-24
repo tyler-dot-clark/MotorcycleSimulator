@@ -350,8 +350,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		auto* Asset=NewObject<UStaticMesh>(&Impl.Owner,NAME_None,RF_Transient);
 		const bool bFrame=Key.StartsWith(TEXT("SaddleFrameValleyTree"));
 		const bool bFill=Key.StartsWith(TEXT("SaddleFillValleyTree"));
+		const bool bBrushFrame=Key.StartsWith(TEXT("SaddleBrushFrame"));
+		const bool bBrushPart=bBrushFrame || Key.StartsWith(TEXT("SaddleBrushFill"));
 		const bool bDetail=Impl.FineLeaves && (((bFrame || bFill || Key.StartsWith(TEXT("ValleyTree"))) && !Key.Contains(TEXT("ValleyTreeFar")))
-			|| Key.StartsWith(TEXT("ValleyShrub")));
+			|| bBrushPart || Key.StartsWith(TEXT("ValleyShrub")));
 		FStaticMaterial Material(bDetail ? Impl.FineLeaves : Impl.Foliage);
 		// Cooked fast builds resolve section indices by name. An unnamed
 		// polygon group otherwise falls back to the opaque default material.
@@ -376,14 +378,15 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		if (Impl.bArt) Group->SetWorldPositionOffsetDisableDistance(4200);
 		const bool Grass=bGrass;
 		const bool bCanopy=Key.StartsWith(TEXT("CountyCanopy"));
-		if (!Impl.Cover.IsEmpty() && !Grass)
-			Impl.ShadeRadius.Add(Model,Key.StartsWith(TEXT("ValleyShrub")) ? 3.6 : 8.3);
+		// Only the fill owns the original root's baked shade stamp.
+		if (!Impl.Cover.IsEmpty() && !Grass && !bBrushFrame)
+			Impl.ShadeRadius.Add(Model,(bBrushPart || Key.StartsWith(TEXT("ValleyShrub"))) ? 3.6 : 8.3);
 		if (bCanopy || (County::Enabled() && Grass)) Group->SetCastShadow(false);
 		// The inner crown is hidden within the full stand before its first fade
 		// (400 m x 0.51 even on the lowest preset). Keep the distant silhouette.
 		if (Saddle::Enabled() && Key.StartsWith(TEXT("CountyCanopyInner")))
 			Group->InstanceMinDrawDistance=18000;
-		const bool bBrush=Key.StartsWith(TEXT("ValleyShrub"));
+		const bool bBrush=bBrushPart || Key.StartsWith(TEXT("ValleyShrub"));
 		const bool bFar=Key.StartsWith(TEXT("ValleyTreeFar"));
 		if (Impl.bArt)
 		{
@@ -393,6 +396,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			// Only the opt-in Hymnal nursery emits these names. Keep even
 			// the highest tree preset (158 * 1.19 m) inside 205 m minus the
 			// 8 m patch stride and plant bounds. Resolve infill over the core.
+			// A subset of existing clump triangles shares the long crown
+			// pages. 346 m x 1.19 + 8 m stride + bounds stays below 450 m.
+			else if (bBrushFrame) CountyGraphics::AddPlants(Group,false,24200,34600);
 			else if (bBrush && Key.EndsWith(TEXT("WoodFork"))) CountyGraphics::AddPlants(Group,false,12900,15800);
 			else if (bBrush && Key.EndsWith(TEXT("WoodLimb"))) CountyGraphics::AddPlants(Group,false,12100,15500);
 			else if (bBrush && Key.EndsWith(TEXT("WoodYoung"))) CountyGraphics::AddPlants(Group,false,11600,15300);

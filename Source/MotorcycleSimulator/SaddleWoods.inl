@@ -101,12 +101,12 @@ namespace SaddleWoods
 			UE_LOG(LogTemp,Display,TEXT("Saddle forest detail add=%d release=%d active=%d"),Added,Removed,Floor.Live);
 	}
 
-	enum class ETier { Crown, Thicket, LowBrush, Litter };
+	enum class ETier { Crown, Thicket, LowBrush, Litter, BrushFrame, BrushFill };
 
 	static void Queue(FFlintScene& S,const FPlant& Plant,FTransform Pose,ETier Tier=ETier::Litter)
 	{
 		const FVector P=Pose.GetLocation();
-		const int32 PatchM=Tier==ETier::Crown ? CrownM : DetailM;
+		const int32 PatchM=Tier==ETier::Crown || Tier==ETier::BrushFrame ? CrownM : DetailM;
 		const FIntVector Key(FMath::FloorToInt32(P.X/PatchM),FMath::FloorToInt32(P.Y/PatchM),PatchM);
 		auto* Group=SaddlePlant(S,Plant.Name);
 		if (!Group)
@@ -145,7 +145,7 @@ namespace SaddleWoods
 			// FFlintScene::Plant owns the distance band. It also reapplies
 			// the rider's foliage range multiplier on graphics preset changes.
 		}
-		else if (Tier!=ETier::Litter && !(Tier==ETier::Crown && Floor.bSplit))
+		else if (Tier!=ETier::Litter && Tier!=ETier::BrushFrame && Tier!=ETier::BrushFill && !(Tier==ETier::Crown && Floor.bSplit))
 		{
 			// FFlintScene::Plant registered the first member as part of template
 			// creation. Retain the same crash envelopes on later patch visits.
@@ -436,11 +436,11 @@ namespace SaddleWoods
 	{
 		FPlant Frame{TEXT(""),0},Fill{TEXT(""),0};
 
-		explicit FCrown(const FPlant& Tree)
+		explicit FCrown(const FPlant& Tree,bool bBrush=false)
 		{
 			const FString Key=Tree.Name.ToString();
-			Frame.Name=FName(*(TEXT("SaddleFrame")+Key));
-			Fill.Name=FName(*(TEXT("SaddleFill")+Key));
+			Frame.Name=FName(*((bBrush ? TEXT("SaddleBrushFrame") : TEXT("SaddleFrame"))+Key));
+			Fill.Name=FName(*((bBrush ? TEXT("SaddleBrushFill") : TEXT("SaddleFill"))+Key));
 
 			// Sample by leaf position, not generator order (adjacent sprays
 			// often share a fork). Start at the leader, then fill the largest
@@ -459,7 +459,10 @@ namespace SaddleWoods
 				I+=Card;
 			}
 			TBitArray<> Kept(false,Tree.Points.Num());
-			const int32 Count=FMath::Min(Sprays.Num(),Tree.bFolded ? 114 : 52);
+			// Keep a porous silhouette of the same plant beyond the short
+			// detail window. No billboard, extra faces or additional roots.
+			const int32 Count=bBrush ? FMath::Min(12,(Sprays.Num()+1)/2) :
+				FMath::Min(Sprays.Num(),Tree.bFolded ? 114 : 52);
 			for (int32 K=0;K<Count;++K)
 			{
 				const FVector Chosen=Sprays[Next].Center;
@@ -482,7 +485,7 @@ namespace SaddleWoods
 				const int32 Size=Leaf ? Card : 6;
 				check(I+Size<=Tree.Points.Num());
 				const bool Main=Leaf ? bool(Kept[I]) :
-					(Tree.Points[I].SizeSquared2D()<2.25 &&
+					(!bBrush && Tree.Points[I].SizeSquared2D()<2.25 &&
 					 FVector::DistSquared(Tree.Points[I],Tree.Points[I+1])>.01);
 				auto& Part=Main ? Frame : Fill;
 				Part.Points.Append(Tree.Points.GetData()+I,Size);
@@ -612,6 +615,8 @@ namespace SaddleWoods
 		for (FPlant* P:{&Snag,&Log,&Root}) CountyGroves::Classify(*P);
 		int32 Near=0,Intermediate=0,Far=0,Trunks=0,Under=0,Debris=0,Rejected=0,Fringes=0;
 		const auto& Surface=FireTower::Data();
+		const bool bContinuity=bDogwood && Floor.bSplit && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins"));
+		int32 Partitioned=0;
 		for (uint32 I=0;I<Count;++I)
 		{
 			FSite Row;
@@ -668,6 +673,18 @@ namespace SaddleWoods
 			{
 				const FTransform Pose(Yaw,P,Scale);
 				const ETier Tier=Kind<0 ? ETier::Crown : Row.Distance<15. ? ETier::Thicket : ETier::LowBrush;
+				// Only the unshadowed interior of the living woodland. Keep
+				// the entire near edge and all existing shadow casters intact.
+				if (bContinuity && Tier==ETier::LowBrush && bBrush && (Row.Stand==64 || Row.Stand==65))
+				{
+					auto* Split=Crowns.Find(Model.Name);
+					if (!Split) Split=&Crowns.Emplace(Model.Name,FCrown(Model,true));
+					if (Crash) Crash->Plant(Model.Name,Pose,Model.Points);
+					Queue(S,Split->Frame,Pose,ETier::BrushFrame);
+					Queue(S,Split->Fill,Pose,ETier::BrushFill);
+					++Partitioned;
+					return;
+				}
 				Queue(S,Model,Pose,Tier);
 			};
 			if (Kind<0)
@@ -789,6 +806,7 @@ namespace SaddleWoods
 			default: break;
 			}
 		}
+		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);
 		if (bDogwood)
 			UE_LOG(LogTemp,Display,TEXT("Hymnal dogwood fork=%d limb=%d sapling=%d upright=%d triangles=%d"),
 				DogwoodCount[0],DogwoodCount[1],DogwoodCount[2],DogwoodCount[3],Trial[0].Points.Num()/3);
