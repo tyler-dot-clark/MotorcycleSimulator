@@ -300,7 +300,7 @@ class Landscape:
         return rows
 
 
-def generate(a, atlas, guide, xy, source, cues, out):
+def generate(a, atlas, guide, xy, source, cues, out, woodland=False):
     site = Landscape(a,atlas,guide,np.loadtxt(out/'HymnalSites.txt'))
     # TR-07 authored view reservation from the accepted ride. Keep this
     # exception separate from land rules and assert that its use still exists.
@@ -326,4 +326,8 @@ def generate(a, atlas, guide, xy, source, cues, out):
     buttress['x'] += .02
     buttress['code'], buttress['stand'] = 54,64
     print('Living retained, canopy, brush, floor, roots',len(retained),*[len(s) for s in layers],len(buttress))
-    return np.concatenate([retained,*layers,buttress])
+    baseline = np.concatenate([retained,*layers,buttress])
+    if woodland:
+        from woodland_edge import enrich
+        return enrich(site,baseline)
+    return baseline

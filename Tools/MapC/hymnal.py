@@ -288,7 +288,9 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(package, world, out, enabled=True, shuffle=False, crown=False, protect=False, edges=False, living=False):
+def build(package, world, out, enabled=True, shuffle=False, crown=False, protect=False, edges=False, living=False,
+          woodland=False):
+    check(not woodland or living, 'Woodland requires Living cover')
     check(not living or (enabled and crown and protect and edges), 'Living requires the accepted active Edges switches')
     src=package/'Hymnal'
     for folder,manifest in [(world,package/'Notes/Groundwork-inputs.sha256'),(package,package/'Manifest.sha256')]:
@@ -314,7 +316,7 @@ def build(package, world, out, enabled=True, shuffle=False, crown=False, protect
     if enabled:
         report=hymnal_places.apply(package,out)
         (out/'PlaceReport.json').write_text(json.dumps(report,indent=2,sort_keys=True))
-    land(package,a,c,guide,out,points,enabled,living)
+    land(package,a,c,guide,out,points,enabled,living,woodland)
     (out/'Access.json').write_text(json.dumps(sites,sort_keys=True))
     vectors=points[joined[:,1:]]-points[joined[:,0,None]]
     normal=np.cross(vectors[:,0],vectors[:,1])
@@ -336,7 +338,7 @@ def codes_at(data,xy):
     return data.ReadAsArray()[row,col]
 
 
-def land(package,a,c,guide,out,points,enabled,living=False):
+def land(package,a,c,guide,out,points,enabled,living=False,woodland=False):
     from osgeo import gdal
     ground=r.woods
     g=c.Ground()
@@ -446,7 +448,7 @@ def land(package,a,c,guide,out,points,enabled,living=False):
         if living:
             import living_landscape
             block=living_landscape.generate(a,data.ReadAsArray(),guide,points[:,:2],
-                                            block[keep],cues,out)
+                                            block[keep],cues,out,woodland=woodland)
         else:
             block=np.concatenate([block[keep],cues])
     else:
@@ -454,6 +456,8 @@ def land(package,a,c,guide,out,points,enabled,living=False):
     block=np.sort(block,order=['patch','code'])
     print('placements',len(block),'reviewed',len(review),'culled',int((~keep).sum()))
     (out/'Woods.bin').write_bytes(struct.pack('<8sI',b'SGWOODS1',len(block))+block.tobytes())
+    if woodland:
+        (out/'Woodland.bin').write_bytes(struct.pack('<8sI',b'LLWOODS1',len(block)))
 
 
 if __name__=='__main__':
@@ -466,5 +470,7 @@ if __name__=='__main__':
     parser.add_argument('--protect',action='store_true',help='Grade private approaches outside the seal')
     parser.add_argument('--edges',action='store_true',help='Constrain the two sealed lane edges')
     parser.add_argument('--living',action='store_true',help='Apply the opt-in Phase 3 landscape to Edges')
+    parser.add_argument('--woodland',action='store_true',help='Add Living 02 woodland layers to Living 01')
     opts=parser.parse_args()
-    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle,opts.crown,opts.protect,opts.edges,opts.living)
+    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle,opts.crown,opts.protect,opts.edges,opts.living,
+          opts.woodland)

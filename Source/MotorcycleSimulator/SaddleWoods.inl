@@ -176,6 +176,42 @@ namespace SaddleWoods
 		}
 	}
 
+	// Living 02. Reuse the folded branch atlas in three silhouettes: a
+	// multi-stem understory tree, a spreading lower crown and thorny scrub.
+	// Normalize once, so clearance, rendered extent and the soft crash
+	// envelope use the same authored dimensions.
+	static void Underwood(FPlant& Plant,int32 Habit)
+	{
+		Plant.bFolded=true;
+		const bool Fork=Habit==0, Thorn=Habit==2;
+		const FLinearColor Leaf=Fork ? FLinearColor(.32f,.49f,.22f) :
+			Thorn ? FLinearColor(.52f,.57f,.22f) : FLinearColor(.27f,.41f,.21f);
+		for (int32 I=0;I<(Thorn ? 7 : 5);++I)
+		{
+			const FVector D=Horizontal(I*2.4+Plant.Range(-.32,.32)),Side(-D.Y,D.X,0.);
+			const FVector Base=D*Plant.Range(.02,Thorn ? .42 : .16)-Up*.13;
+			const FVector Stem=D*Plant.Range(.12,Fork ? .42 : .64)+Up*Plant.Range(Fork ? .52 : .19,.88);
+			Plant.Wood(Base,Stem,Thorn ? .021 : .036,.009,3);
+			for (double Sign:{-1.,1.})
+			{
+				const FVector Root=FMath::Lerp(Base,Stem,Plant.Range(Fork ? .63 : .33,.95));
+				const FVector Tip=Stem+D*Plant.Range(.29,.65)+Side*Sign*.32+Up*Plant.Range(-.12,.43);
+				const FLinearColor Hue=Leaf*float(Plant.Range(.68,1.12));
+				CountyGroves::Bough(Plant,Root,Tip,Side*.46+Up*(Sign*.23),I%2,Hue);
+				if (!Thorn)
+					CountyGroves::Bough(Plant,Root,Tip-D*.29+Up*.39,(D+Side*Sign)*.29,1,Hue*.83f);
+			}
+		}
+		CountyGroves::Classify(Plant);
+		double Span=.01, Peak=.01;
+		for (const FVector& V:Plant.Points)
+		{
+			Span=FMath::Max(Span,V.Size2D());
+			Peak=FMath::Max(Peak,V.Z);
+		}
+		for (FVector& V:Plant.Points) V*=FVector(1./Span,1./Span,1./Peak);
+	}
+
 	// A small rosette of arching ground leaves and a few angled grasses for
 	// the margins of taller clumps. Offset tufts follow the actual bank.
 	static void Fringe(FPlant& Plant,bool bDry)
@@ -414,6 +450,27 @@ namespace SaddleWoods
 		Fringe(Straw,true);
 		FPlant Meadow(TEXT("ValleyGrassLivingMeadow"),731),Seed(TEXT("ValleyGrassLivingSeed"),732);
 		const bool bLiving=Saddle::HasLivingCover();
+		const FString Marker=Saddle::Directory()/TEXT("Woodland.bin");
+		const bool bWoodland=bLiving && IFileManager::Get().FileExists(*Marker);
+		FPlant Layer[]={FPlant(TEXT("ValleyShrubWoodFork"),981),FPlant(TEXT("ValleyShrubWoodLimb"),982),
+			FPlant(TEXT("ValleyShrubWoodThorn"),983)};
+		if (bWoodland)
+		{
+			TArray<uint8> Header;
+			if (!FFileHelper::LoadFileToArray(Header,*Marker) || Header.Num()!=12 ||
+				FMemory::Memcmp(Header.GetData(),"LLWOODS1",8) || FMemory::Memcmp(Header.GetData()+8,&Count,4))
+			{
+				UE_LOG(LogTemp,Error,TEXT("Invalid Living Landscape 02 population marker"));
+				return;
+			}
+			for (int32 I=0;I<3;++I) Underwood(Layer[I],I);
+			// Distinct instancing keys opt into longer staggered fades. Keep
+			// the ValleyShrub prefix for the material and crash brush path.
+			for (FPlant& Shrub:CountyPlants.Shrubs) Shrub.Name=FName(*(Shrub.Name.ToString()+TEXT("WoodEdge")));
+			for (FPlant& Shrub:Brush) Shrub.Name=FName(*(Shrub.Name.ToString()+TEXT("WoodCore")));
+			Sapling.Name=TEXT("ValleyShrubWoodYoung");
+			UE_LOG(LogTemp,Display,TEXT("Living Landscape 02 woodland active plants=%u"),Count);
+		}
 		if (bLiving)
 		{
 			SeedGrass(Meadow,false);
@@ -454,8 +511,10 @@ namespace SaddleWoods
 			const double R=Row.Radius,H=Row.Height;
 			const int32 Kind=int32(Row.Code)-32;
 			const bool bYoung=Kind==3 || Kind==4 || Kind==10 || Kind==20;
-			const bool bBrush=bYoung || Kind==2 || (Kind>=5 && Kind<=9) || Kind==19;
-			if (Saddle::Layer()>=4 && Row.Distance<16. && Row.Stand!=19 && !(bLiving && Row.Stand==64) &&
+			const bool bAddition=bWoodland && Row.Stand==65;
+			const bool bUnderwood=bAddition && Kind>=26 && Kind<=28;
+			const bool bBrush=bYoung || Kind==2 || (Kind>=5 && Kind<=9) || Kind==19 || bUnderwood;
+			if (Saddle::Layer()>=4 && Row.Distance<16. && Row.Stand!=19 && !(bLiving && Row.Stand==64) && !bAddition &&
 				(Kind<0 || bBrush || Row.Distance<6.))
 			{
 				const bool bStem=Kind<0;
@@ -563,7 +622,8 @@ namespace SaddleWoods
 			if (bBrush)
 			{
 				const int32 Palette=Row.Stand==4 || Row.Stand==7 ? 1 : Kind==19 || Row.Variant<47 ? 2 : 0;
-				if (bYoung && Row.Distance<24.) Plant(Sapling,{R*.40,R*.40,H*.237});
+				if (bUnderwood) Plant(Layer[Kind-26],{R,R,H});
+				else if (bYoung && Row.Distance<24.) Plant(Sapling,{R*.40,R*.40,H*.237});
 				else if (Row.Distance<15.) Plant(CountyPlants.Shrubs[Palette%2],{R*.55,R*.55,H*.55});
 				else Plant(Brush[Palette],{R,R,H});
 				++Under;

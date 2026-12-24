@@ -390,6 +390,15 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			// Start/end in centimetres. M_Leaves and M_Twigs both consume
 			// PerInstanceFadeAmount, including opaque cores and trunks.
 			if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
+			// Only the opt-in Hymnal nursery emits these names. Keep even
+			// the highest tree preset (158 * 1.19 m) inside 205 m minus the
+			// 8 m patch stride and plant bounds. Resolve infill over the core.
+			else if (bBrush && Key.EndsWith(TEXT("WoodFork"))) CountyGraphics::AddPlants(Group,false,12900,15800);
+			else if (bBrush && Key.EndsWith(TEXT("WoodLimb"))) CountyGraphics::AddPlants(Group,false,12100,15500);
+			else if (bBrush && Key.EndsWith(TEXT("WoodYoung"))) CountyGraphics::AddPlants(Group,false,11600,15300);
+			else if (bBrush && Key.EndsWith(TEXT("WoodCore"))) CountyGraphics::AddPlants(Group,false,11200,15000);
+			else if (bBrush && Key.EndsWith(TEXT("WoodThorn"))) CountyGraphics::AddPlants(Group,false,9600,14700);
+			else if (bBrush && Key.EndsWith(TEXT("WoodEdge"))) CountyGraphics::AddPlants(Group,false,10100,14300);
 			else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
 			// A tall verge tree can intercept low sun well beyond the
 			// visible gravel. Carry only its porous frame that far. Keep
