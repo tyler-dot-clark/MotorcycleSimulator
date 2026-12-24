@@ -224,6 +224,87 @@ namespace SaddleWoods
 		for (FVector& V:Plant.Points) V*=FVector(1./Span,1./Span,1./Peak);
 	}
 
+	// Summer flowering dogwood. One instanced mesh per existing habit.
+	// Build opposed branches in shelves with short ascending tips. Keep
+	// each folded spray attached to a woody fork rather than a radial fan.
+	static bool Dogwood(FPlant& Tree,const FPlant& Control,bool bLow)
+	{
+		Tree.bFolded=true;
+		Tree.WoodColor=FLinearColor(.074f,.061f,.048f);
+		const FVector Collar=Up*.06;
+		Tree.Wood(-Up*.095,Collar,.035,.031,6);
+		for (int32 Stem=0;Stem<3;++Stem)
+		{
+			const double Angle=2.094*Stem+Tree.Range(-.35,.35);
+			const FVector Out=Horizontal(Angle);
+			const double Height=(1.-.14*Stem)*(bLow ? .91 : 1.);
+			const FVector Knee=Out*(.09+.054*Stem)+Up*(Height*(bLow ? .24 : .35));
+			Tree.Wood(Collar,Knee,.023,.016,5);
+			FVector Node=Knee;
+			for (int32 Tier=0;Tier<3;++Tier)
+			{
+				const double Level=(Tier+1)/3.;
+				const FVector Next=Knee+Out*(Level*(.16+.083*Stem))+
+					Up*((Height-Knee.Z)*Level)+Horizontal(Angle+Tier*2.)*.055;
+				Tree.Wood(Node,Next,.016-.004*Tier,.012-.004*Tier,4);
+				const double Azimuth=Angle+Tier*1.57+Tree.Range(-.34,.34);
+				for (int32 Side:{-1,1})
+				{
+					const FVector D=Horizontal(Azimuth)*double(Side);
+					const FVector Across(-D.Y,D.X,0.);
+					const FVector Reach=(D+Out*.49)*Tree.Range(.32,.54)*(1.-.22*Tier);
+					const FVector End=Node+Reach+Up*Tree.Range(.082,.184);
+					const FVector Joint=Node+Reach*.48+Up*.042+Across*Tree.Range(-.055,.055);
+					Tree.Wood(Node,Joint,.009,.006,3);
+					Tree.Wood(Joint,End,.006,.003,3);
+					for (int32 Twig:{-1,1})
+					{
+						const FVector Start=Twig<0 ? Joint : End;
+						const FVector Axis=(D+Across*(Twig*.79)+Out*.36).GetSafeNormal();
+						const FVector Tip=Start+Axis*Tree.Range(.108,.22)+Up*Tree.Range(.028,.11);
+						Tree.Wood(Start,Tip,.004,.002,3);
+						const FLinearColor Tint=FLinearColor(.35f,.57f,.284f)*float(
+							Tree.Range(.78,1.08)*(.72+.37*Tip.Z));
+						for (int32 Spray=0;Spray<4;++Spray)
+						{
+							const FVector Ray=Horizontal(FMath::Atan2(Axis.Y,Axis.X)+
+								(Spray-1.5)*.89+Tree.Range(-.22,.22));
+							const FVector Wing(-Ray.Y,Ray.X,Tree.Range(-.86,.86));
+							const FVector Base=FMath::Lerp(Start,Tip,Spray==0 ? .05 : Spray==3 ? .45 : 1.);
+							const FVector LeafTip=Base+Ray*Tree.Range(.19,.33)+Up*Tree.Range(-.096,.104);
+							CountyGroves::Bough(Tree,Base,LeafTip,Wing*Tree.Range(.094,.16),
+								Spray%2,Tint*float(Tree.Range(.87,1.13)));
+						}
+					}
+				}
+				Node=Next;
+			}
+			CountyGroves::Cluster(Tree,Node,.25,.105,{.067f,.146f,.028f},7);
+		}
+
+		// CrashBrush caches the six local extrema by model name. Fit each
+		// half-axis separately to keep the root, top and box fixed. Trim
+		// corners to the control's radial limit, retaining the longer axis.
+		const FBox Target(Control.Points),Source(Tree.Points);
+		double RadiusSq=0.;
+		for (const FVector& V:Control.Points) RadiusSq=FMath::Max(RadiusSq,V.SizeSquared2D());
+		for (FVector& V:Tree.Points)
+		{
+			for (int32 I=0;I<3;++I)
+				V[I]*=(V[I]<0. ? Target.Min[I]/Source.Min[I] : Target.Max[I]/Source.Max[I]);
+			if (V.SizeSquared2D()>RadiusSq)
+			{
+				const int32 I=FMath::Abs(V.X)>FMath::Abs(V.Y) ? 0 : 1;
+				V[1-I]=FMath::Sign(V[1-I])*FMath::Sqrt(FMath::Max(0.,RadiusSq-V[I]*V[I]));
+			}
+			if (V.ContainsNaN()) return false;
+		}
+		const FBox Actual(Tree.Points);
+		if (!Actual.Min.Equals(Target.Min,1.e-6) || !Actual.Max.Equals(Target.Max,1.e-6)) return false;
+		CountyGroves::Classify(Tree);
+		return true;
+	}
+
 	// A small rosette of arching ground leaves and a few angled grasses for
 	// the margins of taller clumps. Offset tufts follow the actual bank.
 	static void Fringe(FPlant& Plant,bool bDry)
@@ -464,6 +545,11 @@ namespace SaddleWoods
 		const bool bLiving=Saddle::HasLivingCover();
 		const FString Marker=Saddle::Directory()/TEXT("Woodland.bin");
 		const bool bWoodland=bLiving && IFileManager::Get().FileExists(*Marker);
+		bool bDogwood=bWoodland && Saddle::IsHymnal() && FParse::Param(FCommandLine::Get(),TEXT("HymnalDogwood"));
+		int32 DogwoodCount[4]={};
+		// Retain each group's original fade suffix and soft brush registration.
+		FPlant Trial[]={FPlant(TEXT("ValleyShrubDogwoodWoodFork"),1709),FPlant(TEXT("ValleyShrubDogwoodWoodLimb"),1703),
+			FPlant(TEXT("ValleyShrubDogwoodWoodYoung"),1711),FPlant(TEXT("ValleyShrubDogwoodWoodEdge"),1717)};
 		FPlant Layer[]={FPlant(TEXT("ValleyShrubWoodFork"),981),FPlant(TEXT("ValleyShrubWoodLimb"),982),
 			FPlant(TEXT("ValleyShrubWoodThorn"),983)};
 		FPlant FringeLayer[]={FPlant(TEXT("ValleyShrubNearWoodFork"),991),FPlant(TEXT("ValleyShrubNearWoodLimb"),992),
@@ -481,6 +567,19 @@ namespace SaddleWoods
 			{
 				Underwood(Layer[I],I,false);
 				Underwood(FringeLayer[I],I,true);
+			}
+			if (bDogwood)
+			{
+				const FPlant* Controls[]={&FringeLayer[0],&FringeLayer[1],&Sapling,&CountyPlants.Shrubs[0]};
+				for (int32 I=0;I<4;++I)
+				{
+					if (!Dogwood(Trial[I],*Controls[I],I==1 || I==3))
+					{
+						UE_LOG(LogTemp,Error,TEXT("Dogwood envelope mismatch %d, keeping Woodland 02"),I);
+						bDogwood=false;
+						break;
+					}
+				}
 			}
 			// Distinct instancing keys opt into longer staggered fades. Keep
 			// the ValleyShrub prefix for the material and crash brush path.
@@ -647,9 +746,19 @@ namespace SaddleWoods
 			if (bBrush)
 			{
 				const int32 Palette=Row.Stand==4 || Row.Stand==7 ? 1 : Kind==19 || Row.Variant<47 ? 2 : 0;
-				if (bUnderwood) Plant((Row.Distance<15. ? FringeLayer : Layer)[Kind-26],{R,R,H});
-				else if (bYoung && Row.Distance<24.) Plant(Sapling,{R*.40,R*.40,H*.237});
-				else if (Row.Distance<15.) Plant(CountyPlants.Shrubs[Palette%2],{R*.55,R*.55,H*.55});
+				// Root distance, never viewer distance. Include the smaller
+				// volunteer saplings and upright scrub, leaving bramble intact.
+				int32 Form=INDEX_NONE;
+				if (bDogwood && Row.Distance<15.)
+				{
+					if (bUnderwood && Kind<28) Form=Kind-26;
+					else if (Row.Stand==64 && Kind==3) Form=2;
+					else if (Row.Stand==64 && Kind==19) Form=3;
+				}
+				if (Form!=INDEX_NONE) ++DogwoodCount[Form];
+				if (bUnderwood) Plant(Form!=INDEX_NONE ? Trial[Form] : (Row.Distance<15. ? FringeLayer : Layer)[Kind-26],{R,R,H});
+				else if (bYoung && Row.Distance<24.) Plant(Form==2 ? Trial[2] : Sapling,{R*.40,R*.40,H*.237});
+				else if (Row.Distance<15.) Plant(Form==3 ? Trial[3] : CountyPlants.Shrubs[Palette%2],{R*.55,R*.55,H*.55});
 				else Plant(Brush[Palette],{R,R,H});
 				++Under;
 				continue;
@@ -680,6 +789,9 @@ namespace SaddleWoods
 			default: break;
 			}
 		}
+		if (bDogwood)
+			UE_LOG(LogTemp,Display,TEXT("Hymnal dogwood fork=%d limb=%d sapling=%d upright=%d triangles=%d"),
+				DogwoodCount[0],DogwoodCount[1],DogwoodCount[2],DogwoodCount[3],Trial[0].Points.Num()/3);
 		// Only change render ordering. All placements and crash registrations
 		// above stay in input order. Do not consume the generation RNG.
 		for (auto& Page:Floor.Patches)

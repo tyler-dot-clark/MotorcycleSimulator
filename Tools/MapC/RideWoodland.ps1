@@ -4,6 +4,7 @@ param(
     [Parameter(ParameterSetName='Ride')][switch]$Before,
     [Parameter(ParameterSetName='Check')][switch]$CheckOnly,
     [Parameter(ParameterSetName='Links')][switch]$Shortcuts,
+    [Parameter(ParameterSetName='Dogwood')][switch]$DogwoodPair,
     [string]$Engine=$env:UE59_ROOT
 )
 $ErrorActionPreference='Stop'
@@ -55,10 +56,16 @@ try {
     }
 } finally {$reader.Dispose()}
 
-# Share a single isolated profile, seeded once from the existing B ride.
+# Each pair shares an isolated profile seeded once from its control.
 $rideProfile="$root\LocalBuilds\HymnalWoodland"
+$seed="$root\LocalBuilds\HymnalLiving\Saved"
+if ($DogwoodPair) {
+    $seed="$rideProfile\Saved"
+    $rideProfile="$root\LocalBuilds\HymnalDogwood"
+    $study="$root\Saved\Land06"
+}
 $first=!(Test-Path -LiteralPath $rideProfile)
-$saved=if ($first) {"$root\LocalBuilds\HymnalLiving\Saved"} else {"$rideProfile\Saved"}
+$saved=if ($first) {$seed} else {"$rideProfile\Saved"}
 $session=(Get-Content -LiteralPath "$saved\EngineAudio\AudioV2Session.txt" -First 1).Trim()
 if ($session -notmatch '^[0-9-]{1,64}$') {throw 'Check local MT-07 audio session.'}
 $bank="EngineAudio\Review\$session\Bank"
@@ -90,15 +97,21 @@ $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -County
 function Get-WoodlandArguments([string]$Data) {
     return '"'+$project+'" '+$flags+' -MT07Session='+$session+' -SaddleGap="'+$Data+'" -UserDir="'+$rideProfile+'"'
 }
-if ($Shortcuts) {
+if ($Shortcuts -or $DogwoodPair) {
     $shell=New-Object -ComObject WScript.Shell
     $rides=[ordered]@{
         'B - Hymnal Lane - Before (Living Landscape 01)'=$living
         'C - Hymnal Lane - After (Woodland 02)'=$woodland
     }
+    if ($DogwoodPair) {
+        New-Item -ItemType Directory -Path $study -Force | Out-Null
+        $candidate='D - Hymnal Lane - Flowering Dogwood'
+        $rides=[ordered]@{'C - Hymnal Lane - Woodland 02'=$woodland; $candidate=$woodland}
+    }
     foreach ($ride in $rides.GetEnumerator()) {
         $path=Join-Path $study ($ride.Key+'.lnk')
         $options=Get-WoodlandArguments $ride.Value
+        if ($DogwoodPair -and $ride.Key -eq $candidate) {$options+=' -HymnalDogwood'}
         if (!(Test-Path -LiteralPath $path)) {
             $link=$shell.CreateShortcut($path)
             $link.TargetPath=$editor

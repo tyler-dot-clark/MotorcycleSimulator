@@ -474,7 +474,17 @@ void MapCViews(AMotorcyclePawn& Bike)
         }
         Site=Lane[View];
         ReviewYaw=Look[View];
-        if (FParse::Param(FCommandLine::Get(),TEXT("WoodViews")))
+        if (FParse::Param(FCommandLine::Get(),TEXT("DogwoodViews")))
+        {
+            // Same road, both directions. Pan across the leading rank as
+            // well as looking ahead. Inspection stations never place trees.
+            static constexpr double Along[]={310.,320.,320.,320.,330.,335.,404.,526.,520.,512.,512.,512.,490.,142.};
+            static constexpr double Right[]={-32.,0.,-46.,18.,30.,-42.,38.,0.,28.,0.,-28.,40.,29.,39.};
+            static_assert(UE_ARRAY_COUNT(Along)==UE_ARRAY_COUNT(Lane) && UE_ARRAY_COUNT(Right)==UE_ARRAY_COUNT(Lane));
+            Site=FSiteView{3,Along[View],View<8 ? 1 : -1};
+            ReviewYaw=Right[View];
+        }
+        else if (FParse::Param(FCommandLine::Get(),TEXT("WoodViews")))
         {
             static constexpr double Along[]={342.,365.,380.,395.,404.,404.,404.,404.,415.,434.,480.,531.,512.,432.};
             static constexpr double Right[]={38.,38.,38.,38.,0.,30.,38.,46.,38.,38.,0.,0.,0.,0.};
