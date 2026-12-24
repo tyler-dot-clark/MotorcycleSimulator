@@ -193,7 +193,8 @@ static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)
 {
 	using namespace FireTowerData;
 	const auto& Info=FaceInfo(uint32(Data.Tags.size()));
-	if (Info.Role>6 || Info.Material>5 || Info.Road>255 ||
+	const bool Timber=Pilot && Info.Material==6 && Info.Role==3 && !Info.Road && !Info.Junction;
+	if (Info.Role>6 || (Info.Material>5 && !Timber) || Info.Road>255 ||
 		F.Kind!=(Info.Role==5 ? 1u : Info.Role==6 ? 2u : Info.Role)) return false;
 	const bool Travel=Info.Role==1;
 	if ((Travel || ((Pilot || HymnalRegion) && Info.Road)) && !ByRoad(Info.Road)) return false;
@@ -201,13 +202,13 @@ static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)
 	if (Info.Role==5 && !Info.Junction) return false;
 	// Preserve the shared travel role in the wheel model, but only a true
 	// segment can become a reset site. Material never grants road identity.
-	const uint8 Role=Info.Role==4 ? uint8(Bank) : Info.Role==5 ? uint8(Lane) :
+	const uint8 Role=Timber ? uint8(TimberCarry) : Info.Role==4 ? uint8(Bank) : Info.Role==5 ? uint8(Lane) :
 		Info.Role==6 ? uint8(Cap) : uint8(Info.Role);
 	Data.Tags.push_back({uint8(Info.Road),Role,uint8(Travel),0});
 	// Kind drives geometric tie-breaking and the existing wheel tyre model.
 	// Asphalt/chip seal and paved curb share firm contact. Dirt and gravel
 	// use loose contact until the simulation supports finer distinctions.
-	F.Kind=Info.Material==1 || Info.Material==4 || Info.Material==5 ? 1 :
+	F.Kind=Timber || Info.Material==1 || Info.Material==4 || Info.Material==5 ? 1 :
 		Info.Material==2 || Info.Material==3 ? 2 : Info.Role==4 ? 3 : 0;
 	return !Travel || F.Kind==1 || F.Kind==2;
 }

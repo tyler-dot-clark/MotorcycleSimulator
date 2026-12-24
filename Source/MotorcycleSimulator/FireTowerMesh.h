@@ -19,7 +19,7 @@ struct Face { std::uint32_t A, B, C, Kind; };
 // QTCELL05 face attributes. Kind remains the actual tire material.
 struct Tag { std::uint8_t Road, Role, Recovery, Reserved; };
 enum : std::uint8_t { NoRoad=0, QT=1, WO=2 };
-enum : std::uint8_t { Ground=0, Lane=1, Shoulder=2, Apron=3, Cap=4, Ditch=5, Bank=6 };
+enum : std::uint8_t { Ground=0, Lane=1, Shoulder=2, Apron=3, Cap=4, Ditch=5, Bank=6, TimberCarry=7 };
 struct Hit
 {
     double Z = 0., NX = 0., NY = 0., NZ = 1.;
@@ -325,16 +325,17 @@ public:
     }
 
     // Uses the same triangles as rendering. Tie at a seam: asphalt, gravel, ground.
-    // No height limit here. The contact model decides if the wheel can reach the hit.
-    bool Query(double x, double y, Hit& out) const
+    // Probe elevation selects the layer at the timber crossing. The contact
+    // model remains responsible for wheel reach on the selected surface.
+    bool Query(double x, double y, Hit& out, double probeZ=std::numeric_limits<double>::infinity()) const
     {
         if (ContactLeaf)
         {
             out = Hit{};
             const Mesh* leaf = std::isfinite(x) && std::isfinite(y) ? ContactLeaf(x,y) : nullptr;
-            return leaf && leaf->Query(x,y,out);
+            return leaf && leaf->Query(x,y,out,probeZ);
         }
-        if (!Tiles.empty()) return Tiles[Owner(x,y)].Query(x,y,out);
+        if (!Tiles.empty()) return Tiles[Owner(x,y)].Query(x,y,out,probeZ);
         out = Hit{};
         if (Starts.empty() || !(x >= X0-Pad && x <= X1+Pad && y >= Y0-Pad && y <= Y1+Pad)) return false;
         const Index k = Coord(y,Y0,Rows) * Columns + Coord(x,X0,Columns);
@@ -353,10 +354,14 @@ public:
             const double eps = -1.e-9*nz;
             if (wb < eps || wc < eps || wa < eps) continue;
             const double uz = b.Z-a.Z, vz = c.Z-a.Z;
+            const double height = a.Z + (wb*uz + wc*vz)/nz;
+            // XY-only surveys see the top. A physical probe farther below
+            // the carry than wheel reach must retain the underlying channel.
+            if (rank==3 && !Tags.empty() && Tags[Ids[id]].Role==TimberCarry && probeZ+.25<height) continue;
             const double nx = uy*vz - uz*vy, ny = uz*vx - ux*vz;
             const double mag = std::sqrt(nx*nx + ny*ny + nz*nz);
             out.NX = nx/mag; out.NY = ny/mag; out.NZ = nz/mag;
-            out.Z = a.Z + (wb*uz + wc*vz)/nz;
+            out.Z = height;
             out.Kind = f.Kind; out.FaceIndex = Parents.empty() ? Ids[id] : Parents[Ids[id]];
             if (!Tags.empty())
             {

@@ -407,12 +407,13 @@ def rebuild(land, world, review, out):
     control, r7 = land/'Control', land/'R7'
     original = {name: test_pilot.digest(package/name) for name in SOURCE}
     expected, baseline = test_pilot.manifest(review), test_pilot.manifest(r7)
+    legacy = not json.loads((r7/'Surface.json').read_text()).get('timber_carry')
     out.mkdir(parents=True, exist_ok=False)
     result = {'review': verify(package, world, control, r7, review),
               'R7_sightlines': sightlines(r7, access.read(package, 'revision'), landscape.read_rows(r7/'Woods.bin'))}
     moved_copy(package, scratch)
     try:
-        pilot.build(scratch, world, control, 'revision', out/'Moved')
+        pilot.build(scratch, world, control, 'revision', out/'Moved', legacy_carry=legacy)
         river_land.build(scratch, world, out/'Moved', out/'MovedLiving')
         result['moved'] = verify(scratch, world, control, out/'Moved', out/'MovedLiving')
         check(result['review']['support']['public_axes'] == result['moved']['support']['public_axes'],
@@ -423,7 +424,7 @@ def rebuild(land, world, review, out):
         print('Local changes', result['locality'])
     finally:
         shutil.copyfile(package/SOURCE[0], scratch/SOURCE[0])
-    pilot.build(scratch, world, control, 'revision', out/'Restored', shuffled=True)
+    pilot.build(scratch, world, control, 'revision', out/'Restored', shuffled=True, legacy_carry=legacy)
     river_land.build(scratch, world, out/'Restored', out/'RestoredLiving')
     check(test_pilot.manifest(out/'Restored') == baseline == test_pilot.manifest(r7), 'R7 replay drift')
     check(test_pilot.manifest(out/'RestoredLiving') == expected == test_pilot.manifest(review), 'B replay drift')

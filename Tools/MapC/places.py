@@ -12,8 +12,11 @@ except ImportError:
     import access
 
 
-def _sample(surface, en):
-    """Barycentric heights on the same triangles as the tires. Work in east/north."""
+CARRY_EAST, CARRY_WEST, CARRY_NORTH = -6971., -6982., -7425.
+
+
+def _sample(surface, en, *, terrain=False):
+    """Top support in east/north metres. Optionally look below the timber."""
     with surface.open('rb') as f:
         magic, count, nv, nf = struct.unpack('<8sIII', f.read(20))
         if magic != b'SADDLE01':
@@ -31,6 +34,21 @@ def _sample(surface, en):
     a, b, c = tris[j].transpose(1, 0, 2)
     norm = np.cross(b-a, c-a)
     h = a[:, 2] - ((en[i]-a[:, :2])*norm[:, :2]).sum(1) / norm[:, 2]
+    # Preserve ambiguity checks within each layer. Only the two explicitly
+    # tagged timber triangles may overlap the bed at different heights.
+    metadata = surface.with_name('FaceInfo.bin')
+    if (terrain or len(i)!=len(en)) and metadata.is_file():
+        info = np.fromfile(metadata, '<u4').reshape(nf,4)
+        deck = (info[near][j]==[0,0,6,3]).all(1)
+        if deck.any():
+            floor = np.full(len(en), -np.inf)
+            np.maximum.at(floor, i[~deck], h[~deck])
+            if (not np.isfinite(floor).all() or
+                    np.any(abs(floor[i[~deck]]-h[~deck])>.003) or
+                    np.any(floor[i[deck]]>h[deck]+1.e-6)):
+                raise ValueError('Invalid ground below timber')
+            mask = ~deck if terrain else deck | ~np.isin(i,i[deck])
+            i,h = i[mask],h[mask]
     answer = np.full(len(en), -np.inf)
     np.maximum.at(answer, i, h)
     if not np.isfinite(answer).all() or np.max(np.abs(answer[i]-h)) > .003:
@@ -107,7 +125,7 @@ def apply(package: Path, case: str, out: Path):
                  sign*3.8, key+str(sign))
 
     # Cross the small drainage on the reserved carry path. No road connection.
-    placements.extend([(10, -6971., -7425., -1., 0.), (11, -6982., -7425., -1., 0.)])
+    placements.extend([(10, CARRY_EAST, CARRY_NORTH, -1., 0.), (11, CARRY_WEST, CARRY_NORTH, -1., 0.)])
 
     reserve = sh.union_all([leave.buffer(3.)]+[nodes[k].buffer(15.) for k in turns])
     rows = []

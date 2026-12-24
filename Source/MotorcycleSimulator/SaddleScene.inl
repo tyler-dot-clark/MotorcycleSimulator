@@ -324,12 +324,13 @@ namespace SaddleScene
 			const bool Apron=Role==FireTowerData::Apron, Rock=Role==FireTowerData::Bank;
 			const bool Network=Saddle::IsNetwork();
 			const bool Pad=Network && Role==FireTowerData::Cap;
-			const bool Corridor=Lane || Shoulder || Apron || Pad;
+			const bool Carry=Role==FireTowerData::TimberCarry;
+			const bool Corridor=Lane || Shoulder || Apron || Pad || Carry;
 			const uint32 MaterialId=Network ? Saddle::FaceInfo(I).Material : 0;
 			const bool Sealed=Network && (MaterialId==1 || MaterialId==4);
 			const bool Curb=Network && MaterialId==5;
 			if (!Saddle::Layer() && Corridor) continue;
-			const auto Finish=Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
+			const auto Finish=Carry ? ECountyLayer::Wood : Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
 			const FVector P=Point(F.A);
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),2*int32(Finish)+int32(Corridor));
@@ -515,6 +516,9 @@ namespace SaddleScene
 			}
 			if (Key.Z&1)
 			{
+				// The planks supply the visible top and shadows. Cook their
+				// continuous support once, without a second coplanar finish.
+				if (Key.Z/2==int32(ECountyLayer::Wood)) Section.bSectionVisible=false;
 				Section.bEnableCollision=true;
 				C->bUseComplexAsSimpleCollision=true;
 				C->SetCollisionObjectType(ECC_WorldStatic);

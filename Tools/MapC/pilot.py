@@ -131,7 +131,7 @@ def fade(d):
     return t*t*(3.-2.*t)
 
 
-def fit(c,limits,paths,records,points,faces,tags,addr,tie,branch):
+def fit(c,limits,paths,records,points,faces,tags,addr,tie,branch,legacy_carry):
     x,y=points[:,:2].T
     center=points[faces,:2].mean(1)
     hard=np.zeros(len(x),bool)
@@ -147,8 +147,9 @@ def fit(c,limits,paths,records,points,faces,tags,addr,tie,branch):
         points[:,2]+=alpha*(heights(p[None,:])[0]-points[:,2])
     # Reserve pedestrian shore access, including the timber span. No route edge.
     carry=(abs(center[:,1]+7425.)<2.)&(center[:,0]<-6870.)&(center[:,0]>-7025.)
-    mid=np.maximum(abs(x+6976.5)-5.6,abs(y+7425.)-2.)
-    points[:,2]+=fade(1.-mid/5.)*(heights(np.array([[-6976.5,-7425.]]))[0]-points[:,2])
+    if legacy_carry:  # Reproduce R7/B only, including the original channel-floor cut.
+        mid=np.maximum(abs(x+6976.5)-5.6,abs(y+7425.)-2.)
+        points[:,2]+=fade(1.-mid/5.)*(heights(np.array([[-6976.5,-7425.]]))[0]-points[:,2])
     base=points[:,2].copy()
     # The first few metres inherit the measured parent tangent and grade.
     road=paths[0][1]
@@ -248,7 +249,35 @@ def region_address(axis,xy,limit):
     return ids,s,d
 
 
-def build(package, world, control, case, out, shuffled=False, id_fixture=False):
+def timber_carry(points, faces, tags, colors):
+    """Seat the 11 m pedestrian span on its two existing metre-grid landings."""
+    from places import CARRY_EAST, CARRY_WEST, CARRY_NORTH
+    x,y,z = points.T
+    lateral = abs(y-CARRY_NORTH)
+    distance = np.maximum(x-CARRY_EAST, CARRY_WEST-x)  # negative inside span
+    banks = z[(distance == 0) & (lateral == 0)]
+    check(len(banks)==2 and np.ptp(banks)<.10, 'Check drainage 11 bearings')
+    top = round(float(max(banks))+.16, 4)
+    local = (distance < 8.) & (lateral < 5.)
+    check(not tags[local[faces].any(1), :3].any(), 'Carry touches another surface')
+    # Blend up over eight metres, flat across both sills. Trim only high
+    # shelves below the stringers. Never raise the channel bed.
+    across = fade((5.-lateral)/3.)
+    approach = distance >= 0.
+    z[approach] += (across*fade(1.-distance/8.)*(top-z))[approach]
+    z[~approach] -= (across*np.maximum(0.,z-(top-.63)))[~approach]
+    check(np.count_nonzero((distance==0)&(lateral<=2.)&(abs(z-top)<1e-8))==10,
+          'Missing level carry posts')
+    # Four independent corners. The original terrain remains below them.
+    # Material 6 distinguishes timber from both road and ground.
+    deck = np.array([[end,CARRY_NORTH+d,top] for end in (CARRY_WEST,CARRY_EAST)
+                     for d in (-1.85,1.85)])
+    span = len(points)+np.array([[0,2,3],[0,3,1]])
+    return (np.vstack([points,deck]), np.vstack([faces,span]),
+            np.vstack([tags,[[0,0,6,r.APRON]]*2]), np.pad(colors,(0,4)))
+
+
+def build(package, world, control, case, out, shuffled=False, id_fixture=False, legacy_carry=False):
     import landscape, places
     report=access.validate(package,world,case)
     records=access.read(package,case)
@@ -281,7 +310,10 @@ def build(package, world, control, case, out, shuffled=False, id_fixture=False):
     if id_fixture:
         entries=[(k,{20:1,21:255}.get(k,key),name) for k,key,name in meta['SegmentKeys']]
         meta['SegmentKeys']=[[k,*v] for k,v in codebook(entries).items()]
-    colors=fit(c,limits,paths,records,points,joined,result,addr,tie,branch)
+    colors=fit(c,limits,paths,records,points,joined,result,addr,tie,branch,legacy_carry)
+    if not legacy_carry:
+        points,joined,result,colors=timber_carry(points,joined,result,colors)
+        summary.update(vertices=len(points),triangles=len(joined),timber_carry=True)
     public=(result[:,0]==LANE)&(result[:,3]==r.LANE)
     delta=points[joined[public,1:]]-points[joined[public,0,None]]
     norm=np.cross(delta[:,0],delta[:,1])
@@ -310,6 +342,7 @@ if __name__=='__main__':
         parser.add_argument(arg,type=Path)
     parser.add_argument('case',choices=access.CASES)
     parser.add_argument('--shuffle',action='store_true')
+    parser.add_argument('--legacy-carry',action='store_true',help='Replay original R7 for comparison')
     parser.add_argument('--id-fixture',action='store_true',help='Development identity stress fixture only')
     args=parser.parse_args()
-    build(args.package,args.world,args.control,args.case,args.output,args.shuffle,args.id_fixture)
+    build(args.package,args.world,args.control,args.case,args.output,args.shuffle,args.id_fixture,args.legacy_carry)

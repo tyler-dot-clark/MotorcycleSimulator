@@ -131,9 +131,51 @@ static void FarmMarker(const FSite& B,int32 Type)
 	}
 }
 
+static void RaisedCarry(const FSite& B,double Run,double Width)
+{
+	// B.P is the finished walking plane. Fit the boards between the same
+	// two bearing lines as the continuous contact rectangle.
+	const auto Wood=ECountyLayer::Wood;
+	const FLinearColor Heart(.145f,.077f,.039f), Sill(.25f,.231f,.192f);
+	const double Pitch=Run/44.;
+	for (int32 I=0;I<44;++I)
+		B.Box((I+.5)*Pitch,0.,-.06,{Pitch,Width,.12},Pine*(.85f+.05f*((I*7)%5)),Wood);
+	for (double Side:{-1.,1.})
+	{
+		// Set stringers on the stepped concrete seats, clear of the bed.
+		const double End=Side<0. ? 0. : Run;
+		B.Box(End-Side*.50,0.,-.53,{1.,Width+.18,.82},Sill,ECountyLayer::Concrete);
+		B.Box(End-Side*1.20,0.,-.75,{.40,Width+.18,.44},Sill,ECountyLayer::Concrete);
+		const double Y=Side*(Width*.5-.08);
+		for (int32 I=0;I<=5;++I)
+			B.Box(.10+(Run-.20)*I/5.,Y,.455,{.15,.15,1.46},Pine,Wood,true);
+		for (double H:{.55,1.15}) B.Box(Run*.5,Y,H,{Run,.13,.12},Pine,Wood,true);
+	}
+	for (double Y:{-1.62,-.54,.54,1.62})
+		B.Box(Run*.5,Y,-.325,{Run-2.,.24,.41},Heart,Wood);
+}
+
 static void CarryBridge(const FSite& B,double Run,double Rise)
 {
-	// Scenic footbridge only. Preserve the carry path and avoid a hidden road.
+	const auto& Mesh=FireTower::Data();
+	FireTowerData::Hit H{};
+	const FVector Mid=B.At(Run*.5,0.,0.);
+	if (Mesh.Query(Mid.X,Mid.Y,H) && H.Role==FireTowerData::TimberCarry)
+	{
+		const auto& Face=Mesh.Faces[H.FaceIndex];
+		const auto& A=Mesh.Vertices[Face.A];
+		const auto& C=Mesh.Vertices[Face.B];
+		const auto& D=Mesh.Vertices[Face.C];
+		const double Width=FMath::Max3(A.Y,C.Y,D.Y)-FMath::Min3(A.Y,C.Y,D.Y);
+		if (FMath::Abs(B.P.Z-H.Z)>.0001 || Rise!=0. || FMath::Abs(Width-3.7)>.001)
+		{
+			UE_LOG(LogTemp,Error,TEXT("Carry bearings disagree with support"));
+			return;
+		}
+		RaisedCarry(B,Run,Width);
+		return;
+	}
+	// Frozen R7 and Living Landscape 03 control.
 	TGuardValue<ECountyLayer> Wood(B.S.Layer,ECountyLayer::Wood);
 	const auto Deck=[&](double U,double Y,double H){ return B.At(U*Run,Y,H+U*Rise); };
 	for (int32 I=0;I<44;++I)
@@ -142,7 +184,7 @@ static void CarryBridge(const FSite& B,double Run,double Rise)
 	{
 		const double Y=1.78*Side;
 		for (int32 I=0;I<=5;++I) B.S.Box(Deck(I*.2,Y,.5),{.156,.156,1.68},Pine);
-		for (double H:{.62,1.24}) B.S.Beam(Deck(0.,Y,H),Deck(1.,Y,H),.12,.14,Pine);
+		for (double Z:{.62,1.24}) B.S.Beam(Deck(0.,Y,Z),Deck(1.,Y,Z),.12,.14,Pine);
 	}
 }
 

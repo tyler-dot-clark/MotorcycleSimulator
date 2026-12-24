@@ -100,7 +100,7 @@ namespace FireTowerBridge
         FVector P, FVector Heading, const FCountyPosition& Last, bool bFootprint = false)
     {
         FireTowerData::Hit H{};
-        if (P.ContainsNaN() || !Data.Query(P.X, P.Y, H) ||
+        if (P.ContainsNaN() || !Data.Query(P.X, P.Y, H, P.Z) ||
             (!bFootprint && FMath::Abs(P.Z - H.Z) > 1.5)) return {};
         return Footprint(Data, EdgeIndex, H, Heading, Last);
     }
@@ -113,7 +113,7 @@ namespace FireTowerBridge
         Out.Kind = Kind::Outside;
         FireTowerData::Hit H{};
         if (EdgeIndex < 0 || P.ContainsNaN() || Heading.ContainsNaN() ||
-            !Data.Query(P.X, P.Y, H) || !FMath::IsFinite(H.Z) || !(H.NZ > 1.e-8))
+            !Data.Query(P.X, P.Y, H, P.Z) || !FMath::IsFinite(H.Z) || !(H.NZ > 1.e-8))
             return Out;
         const FVector N(H.NX, H.NY, H.NZ);
         if (N.ContainsNaN()) return Out;
