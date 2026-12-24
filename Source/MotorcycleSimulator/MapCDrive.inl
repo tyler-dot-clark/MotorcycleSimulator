@@ -11,7 +11,8 @@ struct FMapCLap
     FString Csv;
     int32 Route=1, NextLeg=0, Index=0, Dropped=0, Frames=0, Shots=0;
     double Elapsed=0., LastWall=0., NextShot=0., Worst=0., Peak=0.;
-    bool Real=false, Capture=false, Pad=false, Slow=false;
+    bool Real=false, Capture=false, Pad=false, Slow=false, Living=false;
+    int32 ClipShots[3]={};
 };
 FMapCLap Lap;
 
@@ -24,6 +25,8 @@ bool MapCPlan()
     L.Real=FParse::Param(Args,TEXT("MapCReal"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
+    L.Living=FParse::Param(Args,TEXT("LivingPass"));
+    if (L.Living && (!L.Capture || L.Real || L.Slow || !Saddle::IsHymnal() || L.Route!=7)) return false;
     if (L.Slow && L.Route==4) L.NextShot=790.;
     if (Saddle::IsHymnal())
     {
@@ -259,9 +262,22 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     float Distance=0.f;
     bool Done=false;
     const bool TraceRide=Saddle::IsHymnal() && !L.Capture;
+    // Keep the ordinary powered route. In a capture-only pass render every
+    // three 60 Hz updates (20 fps) through each window and its lead-in.
+    // Screenshot readback latency must never feed back into the bike.
+    auto LivingWindow=[&R](double Lead) -> int32
+    {
+        const auto& Site=R.CountyPose;
+        if (Site.RoadId!=3) return INDEX_NONE;
+        if (Site.Direction>0 && Site.D>=78.-Lead && Site.D<101.) return 0;
+        if (Site.Direction>0 && Site.D>=477.-Lead && Site.D<510.) return 1;
+        if (Site.Direction<0 && Site.D<=503.+Lead && Site.D>478.) return 2;
+        return INDEX_NONE;
+    };
+    const int32 Updates=L.Real ? 1 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? 3 : 20);
     if (TraceRide)
         R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){RideTrace.Sample(Live,Lap.Frames);};
-    for (int32 Batch=0;Batch<(L.Real ? 1:20) && !Failures && !Done;++Batch)
+    for (int32 Batch=0;Batch<Updates && !Failures && !Done;++Batch)
     {
         const FVector P=Bike.GetActorLocation()*.01;
         const int32 Stop=FMath::Min(L.Index+16,L.Points.Num());
@@ -288,7 +304,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
         const float StepDistance=R.Advance(Delta,C,&Course.Events);
         Distance+=StepDistance;
-        if (L.Slow) Bike.UpdateView(Delta,StepDistance);
+        if (L.Slow || L.Living) Bike.UpdateView(Delta,StepDistance);
         Bike.TrackRecovery();
         const auto& Site=R.CountyPose;
         const double Offset=FVector::Dist2D(P,L.Points[L.Index]);
@@ -310,7 +326,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Done=Progress>L.Meters.Last()-2.;
     }
     if (TraceRide) R.ManualRecorder=nullptr;
-    if (!L.Slow) Bike.UpdateView(Dt,Distance);
+    if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
     else
     {
         auto* PC=Bike.GetWorld()->GetFirstPlayerController();
@@ -320,7 +336,25 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     if (TraceRide && L.Real) RideTrace.View(Bike,L.Frames,Dt,int32(R.Clock.DroppedSteps()-L.Dropped));
     Bike.UpdateEnvironment();
-    if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
+    if (L.Living)
+    {
+        const int32 Clip=LivingWindow(0.);
+        if (Clip!=INDEX_NONE)
+        {
+            Check(!FScreenshotRequest::IsScreenshotRequested() && Updates==3,TEXT("Living continuous capture"),L.Elapsed);
+            if (!Failures)
+            {
+                const FString Name=FString::Printf(TEXT("Living_%d_%04d"),Clip,L.ClipShots[Clip]++);
+                const bool Changed=Saddle::ForestFrame==GFrameCounter;
+                UE_LOG(LogTemp,Display,TEXT("Living motion %s t=%.4f station=%.3f dir=%d speed=%.4f frame=%llu mirror=%llu added=%d removed=%d"),
+                    *Name,L.Elapsed,R.CountyPose.D,R.CountyPose.Direction,R.GetSignedSpeedKmh()/3.6,GFrameCounter,Saddle::MirrorFrame,
+                    Changed ? Saddle::ForestAdded:0,Changed ? Saddle::ForestRemoved:0);
+                FScreenshotRequest::RequestScreenshot(Name,false,false);
+                ++L.Shots;
+            }
+        }
+    }
+    else if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
     {
         const FString Name=FString::Printf(TEXT("MapCLap_%d_%04d_%03d"),L.Route,
             int32(FMath::RoundToInt(L.Meters[L.Index])),int32(R.CountyPose.RoadId));
@@ -330,6 +364,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Slow && L.Route==4 && L.NextShot>2230.) L.NextShot=1.e8;
     }
     if (!Done && !Failures) return;
+    if (L.Living)
+        for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :

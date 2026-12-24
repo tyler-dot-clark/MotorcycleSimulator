@@ -454,9 +454,28 @@ void MapCViews(AMotorcyclePawn& Bike)
     if (Frame<20) return;
     FSiteView Site=Sites[View];
     double ReviewYaw=0.;
+    const bool Living=FParse::Param(FCommandLine::Get(),TEXT("LivingViews"));
     if (Saddle::IsPilot() && Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
         Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
-    if (Saddle::IsHymnal())
+    if (Living)
+    {
+        // TR-07 local metres. Stage the bike on its normal side of the lane.
+        // A second view of the same return pose checks the proposed hay glimpse.
+        static constexpr FSiteView Lane[]={
+            {3,77.,1},{3,178.,1},{3,262.,1},{3,320.,1},{3,404.,1},{3,459.,1},{3,526.,1},
+            {3,531.,-1},{3,520.,-1},{3,490.,-1},{3,490.,-1},{3,353.,-1},{3,240.,-1},{3,142.,-1}
+        };
+        static constexpr double Look[]={-32.,35.,24.,0.,38.,0.,0.,0.,28.,0.,29.,0.,-32.,39.};
+        static_assert(UE_ARRAY_COUNT(Lane)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(Look)==UE_ARRAY_COUNT(Lane));
+        if (!Saddle::IsHymnal() || !Saddle::ByRoad(3))
+        {
+            Check(false,TEXT("Living views require active Hymnal"));
+            Finish(); return;
+        }
+        Site=Lane[View];
+        ReviewYaw=Look[View];
+    }
+    else if (Saddle::IsHymnal())
     {
         static constexpr FSiteView H[]={
             {1,175.,1},{1,222.,1},{2,48.,-1},{2,23.,-1},{3,45.,1},{3,99.,1},
@@ -493,9 +512,16 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
-        if (ReviewYaw!=0.)
+        if (!Living && ReviewYaw!=0.)
             Pose.SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(ReviewYaw))*Pose.GetRotation());
         Bike.TestRide().Park(Pose);
+        if (Living)
+        {
+            // Turn the rider's head only. Neither steering nor headlight aim
+            // should follow the gaze, especially for the two 490 m exposures.
+            Bike.TestRide().Commands.LookYaw=FMath::Clamp(float(ReviewYaw)/FMath::Max(Bike.LookYawLimit,1.f),-1.f,1.f);
+            Bike.HeadYaw=Bike.LookYawLimit*Bike.TestRide().Commands.LookYaw;
+        }
     }
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
@@ -517,6 +543,17 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
         const auto Label=FString::Printf(TEXT("Saddle_C1_%02d_FC%04d"),View,Site.Road);
+        if (Living)
+        {
+            auto* Camera=Bike.GetWorld()->GetFirstPlayerController()->PlayerCameraManager.Get();
+            Camera->UpdateCamera(0.f);
+            const auto Eye=Camera->GetCameraLocation()*.01;
+            const auto Aim=Camera->GetCameraRotation();
+            Check(FVector::Dist(Eye,Bike.Helmet->GetComponentLocation()*.01)<.02 &&
+                FMath::Abs(Bike.HeadYaw-ReviewYaw)<.1,TEXT("Living rider pose"),Site.Local,ReviewYaw);
+            UE_LOG(LogTemp,Display,TEXT("Living view %s station=%.1f dir=%d head=%.2f eye=%.4f,%.4f,%.4f aim=%.3f,%.3f,%.3f hour=%.3f"),
+                *Label,Site.Local,Site.Sign,Bike.HeadYaw,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,CountyClock::Hour(Bike.GetWorld()));
+        }
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
         FScreenshotRequest::RequestScreenshot(Label,false,false);
     }
