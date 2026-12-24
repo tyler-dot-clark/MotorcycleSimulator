@@ -13,6 +13,8 @@ struct FMapCLap
     double Elapsed=0., LastWall=0., NextShot=0., Worst=0., Peak=0.;
     bool Real=false, Capture=false, Pad=false, Slow=false, Living=false;
     int32 ClipShots[3]={};
+    bool Wood=false, Glance=false;
+    FDelegateHandle Encoder;
 };
 FMapCLap Lap;
 
@@ -25,7 +27,10 @@ bool MapCPlan()
     L.Real=FParse::Param(Args,TEXT("MapCReal"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
-    L.Living=FParse::Param(Args,TEXT("LivingPass"));
+    L.Wood=FParse::Param(Args,TEXT("WoodPass"));
+    L.Glance=L.Wood && FParse::Param(Args,TEXT("WoodGlance"));
+    L.Living=L.Wood || FParse::Param(Args,TEXT("LivingPass"));
+    if (L.Wood) Saddle::TraceChanges=true;
     if (L.Living && (!L.Capture || L.Real || L.Slow || !Saddle::IsHymnal() || L.Route!=7)) return false;
     if (L.Slow && L.Route==4) L.NextShot=790.;
     if (Saddle::IsHymnal())
@@ -265,8 +270,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     // Keep the ordinary powered route. In a capture-only pass render every
     // three 60 Hz updates (20 fps) through each window and its lead-in.
     // Screenshot readback latency must never feed back into the bike.
-    auto LivingWindow=[&R](double Lead) -> int32
+    // Continuous route 7 capture at 20 Hz of simulation time. Use path
+    // distance across the cap, where station and travel direction reverse.
+    auto LivingWindow=[&R,&L](double Lead) -> int32
     {
+        if (L.Wood)
+        {
+            const double Along=L.Meters[L.Index];
+            return Along>=462.-Lead && Along<(L.Glance ? 613. : 974.) ? 0 : INDEX_NONE;
+        }
         const auto& Site=R.CountyPose;
         if (Site.RoadId!=3) return INDEX_NONE;
         if (Site.Direction>0 && Site.D>=78.-Lead && Site.D<101.) return 0;
@@ -301,6 +313,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Throttle=T<.4 ? 0.f:float(FMath::Clamp(.12+(Target-V)*.15,0.,Target<4. ? .22:.32));
         C.RearBrake=T<1.2 ? .2f:float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
+        if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
         const float StepDistance=R.Advance(Delta,C,&Course.Events);
         Distance+=StepDistance;
@@ -345,6 +358,24 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (!Failures)
             {
                 const FString Name=FString::Printf(TEXT("Living_%d_%04d"),Clip,L.ClipShots[Clip]++);
+                if (L.Wood)
+                {
+                    // Full resolution motion samples. Keep still comparisons lossless.
+                    if (!L.Encoder.IsValid())
+                        L.Encoder=UGameViewportClient::OnScreenshotCaptured().AddLambda(
+                            [](int32 W,int32 H,const TArray<FColor>& Pixels)
+                            {
+                                TArray64<uint8> Bytes;
+                                const FString File=FPaths::ChangeExtension(FScreenshotRequest::GetFilename(),TEXT("jpg"));
+                                if (!FImageUtils::CompressImage(Bytes,TEXT("jpg"),FImageView(Pixels.GetData(),W,H),96) ||
+                                    !FFileHelper::SaveArrayToFile(Bytes,*File))
+                                    UE_LOG(LogTemp,Error,TEXT("Woodland capture failed %s"),*File);
+                            });
+                    const FVector Eye=Bike.Helmet->GetComponentLocation()*.01;
+                    UE_LOG(LogTemp,Display,TEXT("Wood eye %d %.3f %.3f %.3f yaw=%.3f head=%.3f"),
+                        L.Shots,Eye.X,Eye.Y,Eye.Z,Bike.Helmet->GetComponentRotation().Yaw,Bike.HeadYaw);
+                    if (L.Glance) Check(FMath::Abs(Bike.HeadYaw-38.)<.1,TEXT("Wood glance"),Bike.HeadYaw);
+                }
                 const bool Changed=Saddle::ForestFrame==GFrameCounter;
                 UE_LOG(LogTemp,Display,TEXT("Living motion %s t=%.4f station=%.3f dir=%d speed=%.4f frame=%llu mirror=%llu added=%d removed=%d"),
                     *Name,L.Elapsed,R.CountyPose.D,R.CountyPose.Direction,R.GetSignedSpeedKmh()/3.6,GFrameCounter,Saddle::MirrorFrame,
@@ -364,7 +395,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Slow && L.Route==4 && L.NextShot>2230.) L.NextShot=1.e8;
     }
     if (!Done && !Failures) return;
-    if (L.Living)
+    if (L.Encoder.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(L.Encoder);
+    if (L.Wood) Saddle::TraceChanges=false;
+    if (L.Wood)
+        Check(L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
+    else if (L.Living)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&

@@ -474,6 +474,14 @@ void MapCViews(AMotorcyclePawn& Bike)
         }
         Site=Lane[View];
         ReviewYaw=Look[View];
+        if (FParse::Param(FCommandLine::Get(),TEXT("WoodViews")))
+        {
+            static constexpr double Along[]={342.,365.,380.,395.,404.,404.,404.,404.,415.,434.,480.,531.,512.,432.};
+            static constexpr double Right[]={38.,38.,38.,38.,0.,30.,38.,46.,38.,38.,0.,0.,0.,0.};
+            static_assert(UE_ARRAY_COUNT(Along)==UE_ARRAY_COUNT(Lane) && UE_ARRAY_COUNT(Right)==UE_ARRAY_COUNT(Lane));
+            Site=FSiteView{3,Along[View],View<12 ? 1 : -1};
+            ReviewYaw=Right[View];
+        }
     }
     else if (Saddle::IsHymnal())
     {

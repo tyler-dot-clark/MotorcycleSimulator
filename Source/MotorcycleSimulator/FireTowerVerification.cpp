@@ -14,6 +14,7 @@
 #include "CountyClock.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
+#include "ImageUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "FireTower.h"

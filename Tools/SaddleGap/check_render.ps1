@@ -165,7 +165,8 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     }
     if ($file -and !(Get-Item -LiteralPath (Join-Path $saved $file)).Length) {"empty $file"}
     if ($shots) {
-        $images=Get-ChildItem -LiteralPath "$saved\Screenshots" -Recurse -Filter '*.png' -File | Where-Object Length
+        $format=if ($flags -match '\s-WoodPass\b') {'Living_0_*.jpg'} else {'*.png'}
+        $images=Get-ChildItem -LiteralPath "$saved\Screenshots" -Recurse -Filter $format -File | Where-Object Length
         if (@($images).Count -lt $shots) {'missing screenshots'}
     }
     if ($flags -match '\s-csvCaptureFrames=(\d+)') {Get-SaddleProfileIssues $saved ([int]$Matches[1])}
