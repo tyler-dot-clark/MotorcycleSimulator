@@ -16,7 +16,7 @@ $network=$format -in 'MapC01','MapC02','MapC03'
 if ($format -eq 'MapC03') {$Extra+=' -Hymnal'; if(Test-Path "$Data\HymnalSites.txt") {$Extra+=' -HymnalActive'}}
 if ($format -eq 'MapC02') {$Extra+=' -MapCLand'}
 if ($network) {$Extra+=' -MapCRegion'}
-$timeout=if ($Extra -match '\s*-MapCReal\b') {1800} elseif ($sweep) {840} else {300}
+$timeout=if ($Extra -match '\s*-(MapCReal|RiverPass)\b') {1800} elseif ($sweep) {840} else {300}
 # Retain a complete request list, even for an interrupted or failed batch.
 $checks=New-Item -ItemType Directory -Path "$root\Saved\SaddleGap01\Checks" -Force
 $batch=Join-Path $checks.FullName ('{0:yyyyMMdd-HHmmss-fff}-{1}-{2}.json' -f (Get-Date),$PID,$Label)

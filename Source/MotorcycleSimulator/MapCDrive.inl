@@ -14,7 +14,7 @@ struct FMapCLap
     bool Real=false, Capture=false, Pad=false, Slow=false, Living=false;
     int32 ClipShots[3]={};
     bool Wood=false, Glance=false;
-    bool Mailbox=false;
+    bool Mailbox=false, River=false;
     int32 HeldFrames=0;
     FDelegateHandle Encoder;
 };
@@ -33,9 +33,15 @@ bool MapCPlan()
     L.Wood=FParse::Param(Args,TEXT("WoodPass"));
     L.Mailbox=L.Wood && FParse::Param(Args,TEXT("MailboxPass"));
     L.Glance=L.Wood && FParse::Param(Args,TEXT("WoodGlance"));
+    L.River=FParse::Param(Args,TEXT("RiverPass"));
     L.Living=L.Wood || FParse::Param(Args,TEXT("LivingPass"));
     if (L.Wood) Saddle::TraceChanges=true;
     if (L.Living && (!L.Capture || L.Real || L.Slow || !Saddle::IsHymnal() || L.Route!=7)) return false;
+    if (L.River)
+    {
+        if (!L.Capture || L.Real || L.Slow || L.Living || !Saddle::IsPilot() || L.Route!=4) return false;
+        L.Living=true;
+    }
     if (L.Slow && L.Route==4) L.NextShot=790.;
     if (Saddle::IsHymnal())
     {
@@ -280,6 +286,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     auto LivingWindow=[&R,&L,Warmup](double Lead) -> int32
     {
         if (Warmup) return INDEX_NONE;
+        if (L.River)
+        {
+            const double Along=L.Meters[L.Index];
+            if (Along>=887.-Lead && Along<1109.) return 0;
+            if (Along>=1260.-Lead && Along<1546.) return 1;
+            if (Along>=1860.-Lead && Along<2110.) return 2;
+            return INDEX_NONE;
+        }
         if (L.Wood)
         {
             const double Along=L.Meters[L.Index];
@@ -378,7 +392,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (!Failures)
             {
                 const FString Name=FString::Printf(TEXT("Living_%d_%04d"),Clip,L.ClipShots[Clip]++);
-                if (L.Wood)
+                if (L.Wood || L.River)
                 {
                     // Full resolution motion samples. Keep still comparisons lossless.
                     if (!L.Encoder.IsValid())

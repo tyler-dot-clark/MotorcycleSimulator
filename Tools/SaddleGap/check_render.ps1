@@ -165,8 +165,15 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     }
     if ($file -and !(Get-Item -LiteralPath (Join-Path $saved $file)).Length) {"empty $file"}
     if ($shots) {
-        $format=if ($flags -match '\s-WoodPass\b') {'Living_0_*.jpg'} else {'*.png'}
+        $format=if ($flags -match '\s-WoodPass\b') {'Living_0_*.jpg'}
+            elseif ($flags -match '\s-RiverPass\b') {'Living_?_*.jpg'}
+            else {'*.png'}
         $images=Get-ChildItem -LiteralPath "$saved\Screenshots" -Recurse -Filter $format -File | Where-Object Length
+        if ($flags -match '\s-RiverPass\b') {
+            $expected=[regex]::Matches($body,'Living motion (Living_[012]_\d{4}) ') | ForEach-Object { $_.Groups[1].Value }
+            if (@($expected).Count -ne $shots -or @($images).Count -ne $shots -or
+                (Compare-Object $expected $images.BaseName)) {'incomplete river motion sequence'}
+        }
         if (@($images).Count -lt $shots) {'missing screenshots'}
     }
     if ($flags -match '\s-csvCaptureFrames=(\d+)') {Get-SaddleProfileIssues $saved ([int]$Matches[1])}

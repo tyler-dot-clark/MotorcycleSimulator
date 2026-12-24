@@ -550,6 +550,19 @@ void MapCViews(AMotorcyclePawn& Bike)
         ReviewYaw=Yaw[View];
         if (!Saddle::ByRoad(3)) Site={1,90.+View*24.,1};
     }
+    else if (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("RiverViews")))
+    {
+        // Station and glance only. Use the ordinary parked helmet on both bakes.
+        static constexpr FSiteView River[]={
+            {201,270.,-1},{201,45.,-1},{202,54.,1},{202,83.,1},{202,142.,1},
+            {202,152.,1},{202,238.,1},{202,365.,1},{202,398.,1},{202,515.,1},
+            {202,552.,1},{202,183.,-1},{202,34.,-1},{63,113.,1}
+        };
+        static constexpr double Look[]={0.,0.,0.,-64.,47.,62.,0.,-38.,-57.,0.,0.,-58.,0.,12.};
+        static_assert(UE_ARRAY_COUNT(River)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(River)==UE_ARRAY_COUNT(Look));
+        Site=River[View];
+        ReviewYaw=Look[View];
+    }
     else if (FParse::Param(FCommandLine::Get(),TEXT("LandViews")))
     {
         // World matched FC-0062 views from both directions and rider views on the new road.
