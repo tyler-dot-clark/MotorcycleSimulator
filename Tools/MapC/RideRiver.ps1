@@ -73,9 +73,14 @@ if (!$CheckOnly -and $first) {
     $count=0
     foreach ($item in $items) {
         if (!(Test-Path -LiteralPath "$saved\$item")) {continue}
-        Copy-Item -LiteralPath "$saved\$item" -Destination "$destination\$item" -Recurse
-        foreach ($file in Get-ChildItem -LiteralPath "$saved\$item" -File -Recurse) {
-            $relative=$file.FullName.Substring($saved.Length+1)
+        # Start in the same light and quality as the latest approved E ride.
+        $source=$saved
+        if ($item -eq 'County\Graphics.json' -and (Test-Path -LiteralPath "$root\LocalBuilds\HymnalMargins\Saved\$item")) {
+            $source="$root\LocalBuilds\HymnalMargins\Saved"
+        }
+        Copy-Item -LiteralPath "$source\$item" -Destination "$destination\$item" -Recurse
+        foreach ($file in Get-ChildItem -LiteralPath "$source\$item" -File -Recurse) {
+            $relative=$file.FullName.Substring($source.Length+1)
             if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne
                 (Get-FileHash -LiteralPath "$destination\$relative").Hash) {
                 throw "Profile copy mismatch in $relative"
