@@ -165,6 +165,49 @@ void MapCSurvey(AMotorcyclePawn& Bike)
             UE_LOG(LogTemp,Display,TEXT("Bellflower private faces=%d collision rays=%d"),Work,Rays);
             return;
         }
+        if (FParse::Param(FCommandLine::Get(),TEXT("CarryCheck")))
+        {
+            const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("CarryBaseline"));
+            const double Top=Legacy ? 191.9151 : 194.1571;
+            for (double Y:{-1.85,0.,1.85})
+            {
+                double Low=1.e6,High=-1.e6,Grade=0.,Previous=0.;
+                for (int32 I=-300;I<=300;++I)
+                {
+                    const double X=.05*I;
+                    FVector P(-6976.5+X,7425.+Y,195.);
+                    const auto H=CountySurface::Query(P,FVector::ForwardVector,{});
+                    Check(H.bValid && !H.Road.bValid && !H.Road.Recovery,TEXT("Carry remains private"),X,Y);
+                    Low=FMath::Min(Low,H.Z);
+                    High=FMath::Max(High,H.Z);
+                    if (I>-300) Grade=FMath::Max(Grade,FMath::Abs(H.Z-Previous)/.05);
+                    P.Z=Previous=H.Z;
+                    if (FMath::Abs(I)<=110)
+                    {
+                        Check(FMath::Abs(P.Z-Top)<.0001 && (Legacy || H.Road.MaterialId==6),
+                            TEXT("Carry deck profile"),X,Y);
+                        if (!Legacy && I%5==0)
+                            Ray(P-FVector(X*.0001,Y*.001,0.)); // avoid exact triangle boundary in Chaos
+                    }
+                    if (!Legacy)
+                    {
+                        for (double Sign:{-1.,1.})
+                        {
+                            FWheelContact Tires;
+                            CountySurface::FHit Front,Rear;
+                            CountySurface::Sample(P,FVector(Sign,0.,0.),{},Tires,Front,Rear);
+                            Check(Tires.Front && Tires.Rear && FMath::Abs(Tires.SlopeSin)<.045,
+                                TEXT("Carry continuous two-wheel support"),X,Y);
+                        }
+                    }
+                }
+                Check(Legacy ? Grade>.60 : Grade<.045,TEXT("Carry bank grade"),Y,Grade);
+                UE_LOG(LogTemp,Display,TEXT("Carry offset=%.2f range=%.5f..%.5f grade=%.5f worstRayMm=%.4f"),
+                    Y,Low,High,Grade,WorstMm);
+            }
+            const auto Bed=CountySurface::Query(FVector(-6976.5,7425.,192.),FVector::ForwardVector,{});
+            Check(Bed.bValid && FMath::Abs(Bed.Z-191.9151)<.001,TEXT("Carry underdeck bed"),Bed.Z);
+        }
         const auto* Branch=Saddle::ByRoad(202);
         for (int32 I=0;I<550;++I)
         {
@@ -307,6 +350,47 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
     Phase=2;
 }
 
+// Automation only. Stage on the existing carry, then advance the normal
+// manual drivetrain with bar and clutch input, without road or reset rights.
+void CarryPass(AMotorcyclePawn& Bike,double Sign)
+{
+    auto& R=Bike.TestRide();
+    FVector Start(-6976.5-Sign*18.,7425.,195.);
+    const FVector F(Sign,0.,0.);
+    Start.Z=CountySurface::Query(Start,F,{}).Z+.96;
+    R.Reset(FTransform(F.Rotation(),Start*100.));
+    R.Manual.Reset();
+    FRiderCommands C{};
+    FRiderBuffer Events{};
+    C.bValid=C.bSteeringValid=C.bMeasuredBars=true;
+    C.Sequence=1;
+    C.SampleTimeSeconds=FPlatformTime::Seconds();
+    Events.Accept(C,C.SampleTimeSeconds,true);
+    double Along=-18.,Peak=0.;
+    int32 OnDeck=0;
+    for (int32 I=0;I<1200 && !Failures && Along<15.;++I)
+    {
+        const auto P=Bike.GetActorLocation()*.01;
+        const double V=R.GetSignedSpeedKmh()/3.6,T=I/60.;
+        const FVector Look=FVector(P.X+Sign*4.,7425.,P.Z)-P;
+        C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(
+            2.*Look.Dot(Bike.GetActorRightVector())*WheelDynamics::WheelbaseM/Look.SizeSquared2D())));
+        if (I==10) Events.Buttons(2,FPlatformTime::Seconds());
+        C.Clutch=float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),.50));
+        C.Throttle=T<.4 ? 0.f : float(FMath::Clamp(.12+(3.3-V)*.15,0.,.30));
+        C.RearBrake=T<1.2 ? .2f : float(FMath::Clamp((V-3.45)*.36,0.,.38));
+        R.Advance(1.f/60,C,&Events);
+        Along=(P.X+6976.5)*Sign;
+        Peak=FMath::Max(Peak,V);
+        if (R.FrontPatch.Road.MaterialId==6 && R.RearPatch.Road.MaterialId==6) ++OnDeck;
+        Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact && !R.IsFallen() && !R.IsBlocked() &&
+            !R.CountyPose.bValid && FMath::Abs(P.Y-7425.)<.6,TEXT("Powered carry support"),Along,V);
+    }
+    Check(Along>=15. && OnDeck>80 && R.Shaft().bRunning,TEXT("Complete carry pass"),Along,OnDeck);
+    UE_LOG(LogTemp,Display,TEXT("Carry powered sign=%.0f end=%.3f bothOnDeck=%d peakMps=%.2f failures=%d"),
+        Sign,Along,OnDeck,Peak,Failures);
+}
+
 void MapCCheck(AMotorcyclePawn& Bike,float Dt)
 {
     if (Frame<60) return;
@@ -380,6 +464,14 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
             UE_LOG(LogTemp,Display,TEXT("Pilot checked approach and 2401 lane probes"));
         }
         MapCSurvey(Bike);
+        if (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryCheck")) &&
+            !FParse::Param(FCommandLine::Get(),TEXT("CarryBaseline")))
+        {
+            const FTransform Workshop=Bike.GetActorTransform();
+            for (double Sign:{-1.,1.}) if (!Failures) CarryPass(Bike,Sign);
+            // Release tests below require the original workshop cell to be local.
+            Bike.TestRide().Reset(Workshop);
+        }
         Saddle::EndSurvey();
         if (!Failures) MapCCycle(Bike,1905,*Saddle::ByRoad(61));
         if (Saddle::IsPilot() && !Failures) MapCCycle(Bike,1805,*Saddle::ByRoad(202));
@@ -476,6 +568,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     double ReviewYaw=0.;
     const bool Living=FParse::Param(FCommandLine::Get(),TEXT("LivingViews"));
     const bool Margins=Living && FParse::Param(FCommandLine::Get(),TEXT("MarginViews"));
+    const bool Carry=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryViews"));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
     struct FInspection { double Along,Right,Height,Yaw,Pitch; };
@@ -550,6 +643,10 @@ void MapCViews(AMotorcyclePawn& Bike)
         ReviewYaw=Yaw[View];
         if (!Saddle::ByRoad(3)) Site={1,90.+View*24.,1};
     }
+    else if (Carry)
+    {
+        Site={63,View==12 ? 127. : 113.,View==13 ? -1 : 1};
+    }
     else if (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("RiverViews")))
     {
         // Station and glance only. Use the ordinary parked helmet on both bakes.
@@ -610,6 +707,22 @@ void MapCViews(AMotorcyclePawn& Bike)
         const auto P=StudyPoint(Deck,Station,Camera.Right)+FVector::UpVector*Camera.Height;
         const auto Yaw=StudyAxis(Deck,Station,Site.Sign).Rotation().Yaw;
         Bike.Helmet->SetWorldLocationAndRotation(P*100.,FRotator(Camera.Pitch,Yaw+Camera.Yaw,0.));
+    }
+    if (Carry && View<12)
+    {
+        // Absolute elevations keep the inspection lens independent of the defect.
+        struct FCarryLens { double East,South,Z,Yaw,Pitch; };
+        static constexpr FCarryLens Views[]={
+            {16.,0.,195.56,180.,-10.},{-16.,0.,195.60,0.,-10.},
+            {8.,.3,195.54,180.,-18.},{-8.,-.3,195.58,0.,-18.},
+            {0.,9.,195.5,-90.,-13.},{0.,-9.,195.5,90.,-13.},
+            {0.,6.,193.12,-90.,2.},{0.,-6.,193.12,90.,2.},
+            {9.,6.,196.,-147.,-17.},{-9.,-6.,196.,33.,-17.},
+            {0.,0.,210.,180.,-90.},{30.,0.,195.8,180.,-6.}
+        };
+        const auto& C=Views[View];
+        Bike.Helmet->SetWorldLocationAndRotation(FVector(-6976.5+C.East,7425.+C.South,C.Z)*100.,
+            FRotator(C.Pitch,C.Yaw,0.));
     }
     const bool bMeasure=View<4 && FParse::Param(FCommandLine::Get(),TEXT("LandPace"));
     if (bMeasure)
