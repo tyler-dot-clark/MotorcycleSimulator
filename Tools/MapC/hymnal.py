@@ -288,7 +288,8 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(package, world, out, enabled=True, shuffle=False, crown=False, protect=False, edges=False):
+def build(package, world, out, enabled=True, shuffle=False, crown=False, protect=False, edges=False, living=False):
+    check(not living or (enabled and crown and protect and edges), 'Living requires the accepted active Edges switches')
     src=package/'Hymnal'
     for folder,manifest in [(world,package/'Notes/Groundwork-inputs.sha256'),(package,package/'Manifest.sha256')]:
         for line in manifest.read_text(encoding='utf8').splitlines():
@@ -313,7 +314,7 @@ def build(package, world, out, enabled=True, shuffle=False, crown=False, protect
     if enabled:
         report=hymnal_places.apply(package,out)
         (out/'PlaceReport.json').write_text(json.dumps(report,indent=2,sort_keys=True))
-    land(package,a,c,guide,out,points,enabled)
+    land(package,a,c,guide,out,points,enabled,living)
     (out/'Access.json').write_text(json.dumps(sites,sort_keys=True))
     vectors=points[joined[:,1:]]-points[joined[:,0,None]]
     normal=np.cross(vectors[:,0],vectors[:,1])
@@ -322,6 +323,11 @@ def build(package, world, out, enabled=True, shuffle=False, crown=False, protect
                    by_material=np.bincount(result[:,2]).tolist(),
                    sha256={f.name:digest(f) for f in sorted(out.iterdir())})
     (out/'Surface.json').write_text(json.dumps(summary,indent=2))
+    if living:
+        check(summary['sha256']['Surface.bin']=='6c2c57a8ba167c1e06fee9ce89f4000c2a76af9d0da72b2e04020fac45212132',
+              'The approved Edges surface changed')
+        manifest=''.join(f'{digest(f)}  {f.name}\n' for f in sorted(out.iterdir()))
+        (out/'Living.sha256').write_text(manifest,encoding='ascii')
     print(out,len(points),len(joined),summary['by_role'])
 
 
@@ -330,7 +336,7 @@ def codes_at(data,xy):
     return data.ReadAsArray()[row,col]
 
 
-def land(package,a,c,guide,out,points,enabled):
+def land(package,a,c,guide,out,points,enabled,living=False):
     from osgeo import gdal
     ground=r.woods
     g=c.Ground()
@@ -365,7 +371,7 @@ def land(package,a,c,guide,out,points,enabled):
         if records:
             blocks.extend(records)
     block=np.concatenate(blocks)
-    if enabled:
+    if enabled and not living:
         # Recover the mixed wood edge where the Groundwork open-field
         # cohort missed the later woodland plan. Retain original stems.
         rng=np.random.default_rng(701)
@@ -437,7 +443,12 @@ def land(package,a,c,guide,out,points,enabled):
             cues[i]=(ex,-ny,[19.,16.,13.,6.][i],size,43*i,tree.query([ex,-ny])[0],
                      [1,2,3,2][i],3,13*i,int((-ny%1000)//125)*8+int((ex%1000)//125))
         keep[ids]&=good
-        block=np.concatenate([block[keep],cues])
+        if living:
+            import living_landscape
+            block=living_landscape.generate(a,data.ReadAsArray(),guide,points[:,:2],
+                                            block[keep],cues,out)
+        else:
+            block=np.concatenate([block[keep],cues])
     else:
         block=block[keep]
     block=np.sort(block,order=['patch','code'])
@@ -454,5 +465,6 @@ if __name__=='__main__':
     parser.add_argument('--crown',action='store_true',help='Constrain the surveyed ridge in both meshes')
     parser.add_argument('--protect',action='store_true',help='Grade private approaches outside the seal')
     parser.add_argument('--edges',action='store_true',help='Constrain the two sealed lane edges')
+    parser.add_argument('--living',action='store_true',help='Apply the opt-in Phase 3 landscape to Edges')
     opts=parser.parse_args()
-    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle,opts.crown,opts.protect,opts.edges)
+    build(opts.package,opts.world,opts.out,not opts.off,opts.shuffle,opts.crown,opts.protect,opts.edges,opts.living)

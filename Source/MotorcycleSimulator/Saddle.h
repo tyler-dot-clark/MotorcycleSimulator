@@ -35,6 +35,9 @@ namespace Saddle
 	bool IsNetwork();
 	bool IsPilot();
 	bool IsHymnal();
+	bool HasLivingCover();
+	bool IsShadeTree(float X,float Y);
+	void ApplyLivingCover(uint32 Vertex,FLinearColor& Color,FVector2D& Ground);
 	uint8 Cover(uint32 Vertex);
 	uint32 PlaceRoad(FName Place);
 	const TArray<FRoad>& Roads();

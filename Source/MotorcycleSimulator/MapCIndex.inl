@@ -7,6 +7,19 @@ static TMap<int32,int32> PatchNodes;
 static bool Network=false, Pilot=false, HymnalRegion=false;
 bool IsHymnal() { return HymnalRegion; }
 static TArray<uint8> LandCover;
+// Optional MapC03 visual attributes. Never read by contact, recovery or navigation.
+static TArray<uint8> LivingCover;
+static TSet<FVector2f> ShadeTrees;
+bool HasLivingCover() { return HymnalRegion && !LivingCover.IsEmpty(); }
+bool IsShadeTree(float X,float Y) { return ShadeTrees.Contains(FVector2f(X,Y)); }
+void ApplyLivingCover(uint32 Vertex,FLinearColor& Color,FVector2D& Ground)
+{
+	if (!HasLivingCover()) return;
+	const uint8* V=LivingCover.GetData()+16+4*Vertex;
+	if (!V[3]) return; // Outside the trial
+	Color=FLinearColor(V[0]/255.f,V[1]/255.f,V[2]/255.f);
+	Ground.X=V[3]/255.;
+}
 static TMap<FName,uint32> PlaceRoads;
 bool IsPilot() { return Pilot; }
 uint8 Cover(uint32 Vertex) { return (Pilot || HymnalRegion) ? LandCover[Vertex] : 0; }
@@ -33,6 +46,8 @@ int32 JunctionNode(int32 Junction)
 // MapC02 separates stable segment and place identity from the local contact byte.
 static bool ReadKeys(const FireTowerData::Mesh& Data)
 {
+	LivingCover.Reset();
+	ShadeTrees.Reset();
 	if (!Pilot && !HymnalRegion)
 	{
 		for (auto& R:Segments) R.SourceId=R.Road;
@@ -46,6 +61,27 @@ static bool ReadKeys(const FireTowerData::Mesh& Data)
 		!FFileHelper::LoadFileToArray(LandCover,*(Directory()/TEXT("Cover.bin"))) ||
 		size_t(LandCover.Num())!=Data.Vertices.size() || Keys.Num()!=Segments.Num() || (Pilot && Sites.Num()!=2)) return false;
 	for (uint8 Use:LandCover) if (Use>7) return false;
+	const FString File=Directory()/TEXT("Living.bin");
+	if (HymnalRegion && IFileManager::Get().FileExists(*File))
+	{
+		TArray<uint8> Buffer;
+		if (!FFileHelper::LoadFileToArray(Buffer,*File) || Buffer.Num()<16 ||
+			FMemory::Memcmp(Buffer.GetData(),"LLCOVER2",8)!=0) return false;
+		uint32 Count=0, Trees=0;
+		FMemory::Memcpy(&Count,Buffer.GetData()+8,4);
+		FMemory::Memcpy(&Trees,Buffer.GetData()+12,4);
+		if (Count!=Data.Vertices.size() || 16ull+4ull*Count+8ull*Trees!=uint64(Buffer.Num())) return false;
+		for (uint32 I=0;I<Trees;++I)
+		{
+			float XY[2];
+			FMemory::Memcpy(XY,Buffer.GetData()+16+4*Count+8*I,8);
+			if (!FMath::IsFinite(XY[0]) || !FMath::IsFinite(XY[1])) return false;
+			ShadeTrees.Add(FVector2f(XY[0],XY[1]));
+		}
+		if (uint32(ShadeTrees.Num())!=Trees) return false;
+		LivingCover=MoveTemp(Buffer);
+		UE_LOG(LogTemp,Display,TEXT("Living Landscape cover loaded vertices=%u"),Count);
+	}
 	TSet<uint32> Sources;
 	TSet<FString> Labels;
 	for (const auto& Line:Keys)

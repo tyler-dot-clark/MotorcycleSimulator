@@ -191,6 +191,32 @@ namespace SaddleWoods
 		}
 	}
 
+	// A tapered field tuft, bent awns and an occasional head of ripe seed.
+	// Radius and height are scaled by the local maintenance and soil rules.
+	static void SeedGrass(FPlant& Plant,bool bRipe)
+	{
+		const FLinearColor Stem=bRipe ? FLinearColor(.49f,.41f,.17f) : FLinearColor(.24f,.35f,.081f);
+		for (int32 I=0;I<53;++I)
+		{
+			const FVector D=Horizontal(I*2.4);
+			const FVector Wing(-D.Y,D.X,0.);
+			const FVector Foot=D*Plant.Range(.04,.77)-Up*.09;
+			const FVector Tip=Foot+D*Plant.Range(.02,.21)+Up*Plant.Range(.34,.99);
+			const FVector W=Wing*Plant.Range(.006,.019);
+			const FVector Bend=Foot*.43+Tip*.57+Up*.064;
+			const FLinearColor Hue=Stem*float(Plant.Range(.68,1.19));
+			Plant.Triangle(Foot-W,Foot+W,Bend+W*.61,Hue*.75f);
+			Plant.Triangle(Foot-W,Bend+W*.61,Bend-W*.61,Hue*.80f);
+			Plant.Triangle(Bend-W*.61,Bend+W*.61,Tip,Hue);
+			if (I%6==0)
+			{
+				const FVector Head=Tip+Up*.13+D*.048;
+				Plant.Triangle(Tip-W*.73,Tip+W*.73,Head,{.58f,.467f,.201f});
+			}
+		}
+		CountyGroves::Classify(Plant,true);
+	}
+
 	static void Talus(FPlant& Plant,bool bMoss)
 	{
 		// Broken limestone, including a dark toe that can bed into the cut.
@@ -386,6 +412,13 @@ namespace SaddleWoods
 		FPlant Green(TEXT("ValleyGrassSorrel"),721),Straw(TEXT("ValleyGrassStraw"),722);
 		Fringe(Green,false);
 		Fringe(Straw,true);
+		FPlant Meadow(TEXT("ValleyGrassLivingMeadow"),731),Seed(TEXT("ValleyGrassLivingSeed"),732);
+		const bool bLiving=Saddle::HasLivingCover();
+		if (bLiving)
+		{
+			SeedGrass(Meadow,false);
+			SeedGrass(Seed,true);
+		}
 		FPlant LeavesFloor(TEXT("ValleyGrassDuff"),711),Snag(TEXT("ValleyGrassHeavySnag"),712);
 		FPlant Log(TEXT("ValleyGrassHeavyWindfall"),713),Root(TEXT("ValleyGrassHeavyRoots"),714);
 		Talus(Stone,false);
@@ -422,7 +455,7 @@ namespace SaddleWoods
 			const int32 Kind=int32(Row.Code)-32;
 			const bool bYoung=Kind==3 || Kind==4 || Kind==10 || Kind==20;
 			const bool bBrush=bYoung || Kind==2 || (Kind>=5 && Kind<=9) || Kind==19;
-			if (Saddle::Layer()>=4 && Row.Distance<16. && Row.Stand!=19 &&
+			if (Saddle::Layer()>=4 && Row.Distance<16. && Row.Stand!=19 && !(bLiving && Row.Stand==64) &&
 				(Kind<0 || bBrush || Row.Distance<6.))
 			{
 				const bool bStem=Kind<0;
@@ -468,7 +501,8 @@ namespace SaddleWoods
 				// Carry a narrower, shorter crown inside the near foliage,
 				// where its mass deepens interior shade. Keep it present as
 				// sprays fade so a view across the gap never loses tree cover.
-				const bool bDetailed=Row.Distance<=45.;
+				const bool bOpen=bLiving && !bConifer && Saddle::IsShadeTree(Row.X,Row.Y);
+				const bool bDetailed=Row.Distance<=45. || bOpen;
 				const double Span=R*(bDetailed ? .64 : 1.)/(bConifer ? 4.54 : Type==1 ? 5.16 : 6.12);
 				const double Length=H*(bDetailed ? .87 : 1.)/(bConifer ? 18.7 : Type==1 ? 16.4 : 14.4);
 				const FPlant& Core=Mid[Type];
@@ -484,12 +518,25 @@ namespace SaddleWoods
 					Silhouette.Points,Silhouette.Colors);
 				if (bDetailed)
 				{
-					const bool bNear=Row.Distance<=14.;
+					const bool bNear=Row.Distance<=14. || bOpen;
 					const int32 Species=Row.Code==11 || Row.Code==12 ? 2 : Type;
 					const FPlant& Tree=bConifer ? (bNear ? Woodland.Pine : CountyPlants.Pine) :
-						(bNear ? CountyPlants.NearTrees[Species] : CountyPlants.FarTrees[Species]);
-					const double Width=R/(bConifer ? 5.2 : Species==1 ? 5.5 : 7.1);
-					const FVector Scale(Width,Width,H/(bConifer ? 20. : Species==1 ? 21. : 18.));
+						bOpen ? Woodland.OpenNear[Species] : (bNear ? CountyPlants.NearTrees[Species] : CountyPlants.FarTrees[Species]);
+					double Width=R/(bConifer ? 5.2 : Species==1 ? 5.5 : 7.1);
+					double Tall=H/(bConifer ? 20. : Species==1 ? 21. : 18.);
+					if (bOpen)
+					{
+						// Retain the authored envelope even with a low, spreading fork.
+						double Reach=.01, Peak=.01;
+						for (const FVector& V:Tree.Points)
+						{
+							Reach=FMath::Max(Reach,V.Size2D());
+							Peak=FMath::Max(Peak,V.Z);
+						}
+						Width=R/Reach;
+						Tall=H/Peak;
+					}
+					const FVector Scale(Width,Width,Tall);
 					if (Floor.bSplit)
 					{
 						auto* Split=Crowns.Find(Tree.Name);
@@ -542,6 +589,9 @@ namespace SaddleWoods
 			case 17: Place(Snag,{R,R,H}); break;
 			case 21: Place(LeavesFloor,{R,R,H*12.}); break;
 			case 22: Place(Root,{R,R,H}); break;
+			case 24: case 25:
+				if (bLiving && Row.Stand==64) Place(Kind==24 ? Meadow : Seed,{R,R,H});
+				break;
 			default: break;
 			}
 		}

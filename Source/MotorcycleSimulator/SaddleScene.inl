@@ -284,6 +284,7 @@ namespace SaddleScene
 						Color=Palette[Use]*float(.72+.38*Variation+.15*Hay);
 						V.UV1.X=Use>=6 ? .85:.042;
 					}
+					Saddle::ApplyLivingCover(Id,Color,V.UV1);
 				}
 				else if (Apron)
 				{
