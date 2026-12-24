@@ -15,7 +15,8 @@ from crown_metric import basis
 
 
 class Surface:
-    def __init__(self, path):
+    def __init__(self, path, full_grid=False):
+        self.stride = 1 if full_grid else 2
         with path.open('rb') as f:
             magic, ns, nv, nf = struct.unpack('<8sIII', f.read(20))
             if magic != b'SADDLE01':
@@ -36,7 +37,10 @@ class Surface:
         # inboard of the mirrors. Real time UI is absent in these captures.
         rot = basis(*look[:3])
         focal = 960 / np.tan(np.radians(look[3]/2))
-        y,x = np.mgrid[120:540:2,590:1330:2]
+        # Optional native pixels for investigating sparse masks. Preserve
+        # the same 4 px inset and default audit, including its coverage gate.
+        stride = self.stride
+        y,x = np.mgrid[120:540:stride,590:1330:stride]
         rays = rot[0]+((x+.5-960)/focal)[...,None]*rot[1]-((y+.5-540)/focal)[...,None]*rot[2]
         depths = np.full(y.shape, 80.)
         owner = np.full(y.shape,-1)
@@ -49,8 +53,8 @@ class Surface:
         for i in np.flatnonzero(keep):
             rect = np.s_[:,:]
             if d[:,i].min()>0:
-                px = (370+focal*r[:,i]/d[:,i])/2
-                py = (420-focal*u[:,i]/d[:,i])/2
+                px = (370+focal*r[:,i]/d[:,i])/stride
+                py = (420-focal*u[:,i]/d[:,i])/stride
                 rect = np.s_[max(0,int(py.min())):int(py.max())+1,max(0,int(px.min())):int(px.max())+1]
             try:
                 weights = rays[rect] @ np.linalg.inv(verts[i])
@@ -61,7 +65,7 @@ class Surface:
             update = hit & (dist<depths[rect])
             depths[rect][update] = dist[update]
             owner[rect][update] = ids[i]
-        ok = binary_erosion((owner>=0)&self.lane[owner],iterations=2)
+        ok = binary_erosion((owner>=0)&self.lane[owner],iterations=4//stride)
         vec = eye + depths[ok][:,None]*rays[ok] - lamp
         tri = self.tri[owner[ok]]
         n = np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
@@ -170,8 +174,9 @@ if __name__ == '__main__':
     parser.add_argument('--poses',type=int,default=8)
     parser.add_argument('--stations', type=float, nargs='+',default=[])
     parser.add_argument('--moving',action='store_true')
+    parser.add_argument('--full-grid',action='store_true',help='Supplemental native pixel check for a sparse band')
     opts=parser.parse_args()
-    road=Surface(opts.surface)
+    road=Surface(opts.surface,opts.full_grid)
     rows=list(moving(opts.folder,road) if opts.moving else compare(opts.folder,road,opts.poses,opts.stations))
     with opts.output.open('w', newline='') as out:
         writer=csv.DictWriter(out,fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
