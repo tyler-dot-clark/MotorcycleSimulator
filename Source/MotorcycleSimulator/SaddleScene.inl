@@ -18,7 +18,110 @@ namespace SaddleScene
 		FProcMeshSection Section;
 		TMap<uint32,uint32> Indices;
 		TMap<uint64,uint32> Wear;
+		TArray<int32> Replaced;
+		TMap<ECountyLayer,FProcMeshSection> Cuts;
 	};
+
+	// Tools/MapC/road_skin.py. An optional, sorted set of render-only splits
+	// bound to this exact mesh and face table. B,C are parent barycentrics.
+	struct FSkinPoint { float B,C,Distance; };
+	struct FSkinTriangle { uint32 Face,Finish; FSkinPoint Point[3]; };
+	static bool LoadSkin(TArray<FSkinTriangle>& Skin,uint32 Faces)
+	{
+		FString Path;
+		TArray<uint8> Bytes,Source;
+		constexpr int32 Header=24;
+		static_assert(sizeof(FSkinTriangle)==44);
+		if (!FParse::Value(FCommandLine::Get(),TEXT("RoadSkin="),Path) ||
+			!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<=Header ||
+			FMemory::Memcmp(Bytes.GetData(),"ROADCUT1",8)) return false;
+		uint32 Info[4];
+		FMemory::Memcpy(Info,Bytes.GetData()+8,sizeof(Info));
+		auto Matches=[&](const TCHAR* File,uint32 Hash)
+		{
+			return FFileHelper::LoadFileToArray(Source,*(Saddle::Directory()/File)) &&
+				FCrc::MemCrc32(Source.GetData(),Source.Num())==Hash;
+		};
+		if (uint64(Info[2])*sizeof(FSkinTriangle)!=uint64(Bytes.Num()-Header) ||
+			FCrc::MemCrc32(Bytes.GetData()+Header,Bytes.Num()-Header)!=Info[3] ||
+			!Matches(TEXT("Surface.bin"),Info[0]) || !Matches(TEXT("FaceInfo.bin"),Info[1])) return false;
+		Skin.SetNumUninitialized(Info[2]);
+		FMemory::Memcpy(Skin.GetData(),Bytes.GetData()+Header,Bytes.Num()-Header);
+		uint32 Last=0;
+		double Area=0.;
+		for (const auto& Cut:Skin)
+		{
+			if (Cut.Face<Last || Cut.Face>=Faces || (Cut.Finish!=0 && Cut.Finish!=2 && Cut.Finish!=4)) return false;
+			if (&Cut!=Skin.GetData() && Cut.Face!=Last)
+			{
+				if (FMath::Abs(Area-1.)>.00002) return false;
+				Area=0.;
+			}
+			Last=Cut.Face;
+			for (const auto& P:Cut.Point)
+				if (!(P.B>=0 && P.C>=0 && P.B+P.C<=1.000001f && P.Distance>=0 && P.Distance<1000)) return false;
+			const auto& [A,B,C]=Cut.Point;
+			const double Fraction=(double(B.B)-A.B)*(double(C.C)-A.C)-(double(B.C)-A.C)*(double(C.B)-A.B);
+			if (Fraction<=0.) return false;
+			Area+=Fraction;
+		}
+		return FMath::Abs(Area-1.)<.00002;
+	}
+
+	static void SplitFace(FPatch& Patch,const FSkinTriangle& Cut,FVector Origin,bool bOriginalTurf)
+	{
+		const ECountyLayer Finish=Cut.Finish==4 ? ECountyLayer::Asphalt :
+			Cut.Finish==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
+		auto& Out=Patch.Cuts.FindOrAdd(Finish);
+		const auto& Base=Patch.Section;
+		const auto& A=Base.ProcVertexBuffer[Base.ProcIndexBuffer.Last(2)];
+		const auto& B=Base.ProcVertexBuffer[Base.ProcIndexBuffer.Last()];
+		const auto& C=Base.ProcVertexBuffer[Base.ProcIndexBuffer.Last(1)];
+		// Source triangles are emitted A,C,B in Unreal. No displacement or
+		// extra layer, even where two roads and the verge share one vertex.
+		for (const int32 Corner:{0,2,1})
+		{
+			const auto& K=Cut.Point[Corner];
+			const double X=K.B,Y=K.C,W=1.-X-Y;
+			Out.ProcIndexBuffer.Add(Out.ProcVertexBuffer.Num());
+			auto& V=Out.ProcVertexBuffer.AddDefaulted_GetRef();
+			V.Position=W*A.Position+X*B.Position+Y*C.Position;
+			Out.SectionLocalBox+=V.Position;
+			V.Normal=(W*A.Normal+X*B.Normal+Y*C.Normal).GetSafeNormal();
+			V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,V.Normal).GetSafeNormal(),false);
+			V.UV0=W*A.UV0+X*B.UV0+Y*C.UV0;
+			const FVector Q=Origin+V.Position*.01;
+			const double Variation=.5+.26*FMath::Sin(Q.X*.73+Q.Y*.19)+.24*FMath::Cos(Q.Y*.59-Q.X*.39);
+			if (Cut.Finish==4)
+			{
+				// Use only the edge portion of the existing asphalt shader.
+				// Stay clear of its center seam and paired wheelpaths throughout
+				// wide areas. The first few centimetres pick up broken dust.
+				V.UV1=FVector2D(8.14-FMath::Min(double(K.Distance),1.),8.);
+				V.Color=FLinearColor(.092f,.086f,.083f).ToFColor(true);
+			}
+			else if (Cut.Finish==2)
+			{
+				const double Outer=FMath::SmoothStep(.38,.69,double(K.Distance));
+				const auto Tint=FMath::Lerp(FLinearColor(.146f,.078f,.042f),FLinearColor(.154f,.152f,.062f),float(Outer));
+				V.Color=(Tint*float(.87+.18*Variation+.05*FMath::Cos(Q.X*.091+Q.Y*.16)+.05)).ToFColor(true);
+				V.UV1=FVector2D::ZeroVector;
+			}
+			else
+			{
+				const double Width=.34+.08*FMath::Sin(Q.X*3.+Q.Y*2.)+.06*Variation;
+				const float Turf=float(FMath::SmoothStep(.025,Width,double(K.Distance)));
+				const float Value=float(.78+.39*Variation);
+				const auto Field=bOriginalTurf ? FLinearColor::FromSRGBColor(A.Color)*float(W)+
+					FLinearColor::FromSRGBColor(B.Color)*float(X)+FLinearColor::FromSRGBColor(C.Color)*float(Y) :
+					FLinearColor(.126f,.175f,.058f)*Value;
+				V.Color=FMath::Lerp(FLinearColor(.165f,.094f,.046f)*Value,Field,Turf).ToFColor(true);
+				V.UV1=bOriginalTurf ? W*A.UV1+X*B.UV1+Y*C.UV1 :
+					FVector2D(.066+.2*Variation,FMath::Clamp((1.-V.Normal.Z)*3.8,0.,1.));
+				V.UV1.X=FMath::Lerp(.63,V.UV1.X,double(Turf));
+			}
+		}
+	}
 	struct FRelief
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
@@ -201,6 +304,17 @@ namespace SaddleScene
 				Banks.Add(Sign*J,FCString::Atoi(*Fields[5]));
 		}
 		TMap<FIntVector,FPatch> Patches;
+		TArray<FSkinTriangle> Skin;
+		int32 Cursor=0;
+		if (Saddle::IsHymnal() && Saddle::Layer() && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")))
+		{
+			if (!LoadSkin(Skin,uint32(M.Faces.size())))
+			{
+				UE_LOG(LogTemp,Error,TEXT("Missing or invalid RoadSkin, retaining original materials"));
+				Skin.Reset();
+			}
+			else UE_LOG(LogTemp,Display,TEXT("Hymnal margins triangles=%d"),Skin.Num());
+		}
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
@@ -305,6 +419,14 @@ namespace SaddleScene
 				V.Color=Color.ToFColor(true);
 			};
 			Add(F.A); Add(F.C); Add(F.B);
+			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
+			{
+				Patch.Replaced.Add(Section.ProcIndexBuffer.Num()-3);
+				do
+				{
+					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground);
+				} while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I));
+			}
 			if (!Network && Lane && Saddle::Layer()>=4)
 			{
 				// The source half-lane is one triangle across. Add colour samples
@@ -379,7 +501,40 @@ namespace SaddleScene
 				if (Saddle::SurveyActive()) C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 				Window.Chunks.Add(C);
 			}
-			C->SetProcMeshSection(0,Section);
+			// Keep the exact original query vertices, indices and chunk window.
+			// Only the replacement sections are visible at a cut. None cook.
+			if (Pair.Value.Replaced.IsEmpty()) C->SetProcMeshSection(0,Section);
+			else
+			{
+				int32 Slot=0;
+				if (Section.bEnableCollision)
+				{
+					Section.bSectionVisible=false;
+					C->SetProcMeshSection(Slot++,Section);
+					Section.bEnableCollision=false;
+					Section.bSectionVisible=true;
+				}
+				auto& Ids=Section.ProcIndexBuffer;
+				int32 Read=0,Write=0;
+				for (const int32 Index:Pair.Value.Replaced)
+				{
+					while (Read<Index) Ids[Write++]=Ids[Read++];
+					Read+=3;
+				}
+				while (Read<Ids.Num()) Ids[Write++]=Ids[Read++];
+				Ids.SetNum(Write);
+				if (Write)
+				{
+					C->SetMaterial(Slot,Finish ? Finish : S.Impl.Surface);
+					C->SetProcMeshSection(Slot++,Section);
+				}
+				for (auto& Part:Pair.Value.Cuts)
+				{
+					auto* Layer=Part.Key==ECountyLayer::Gravel ? Gravel : S.Impl.Layers[int32(Part.Key)];
+					C->SetMaterial(Slot,Layer ? Layer : S.Impl.Surface);
+					C->SetProcMeshSection(Slot++,Part.Value);
+				}
+			}
 			C->RegisterComponent();
 		}
 		UE_LOG(LogTemp,Display,TEXT("Saddle surface chunks=%d corridor=%d"),Patches.Num(),Window.Chunks.Num());

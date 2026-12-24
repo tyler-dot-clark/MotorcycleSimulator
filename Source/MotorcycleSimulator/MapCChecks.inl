@@ -27,6 +27,26 @@ void MapCSurvey(AMotorcyclePawn& Bike)
     };
     if (Saddle::IsHymnal())
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("MarginWitness")))
+        {
+            // Offline seam audit witnesses on the approved deck. The visual
+            // experiment must not silently change these contact mismatches.
+            struct FWitness { double East,South; bool Sealed; };
+            static constexpr FWitness Samples[]={
+                {-2557.655373,11032.877477,false},{-2556.758011,11033.445691,true},
+                {-2502.114022,11539.554018,false},{-2486.536147,11557.505068,true}
+            };
+            for (const auto& Test:Samples)
+            {
+                FVector P(Test.East,Test.South,0.);
+                const auto H=CountySurface::Query(P,FVector::ForwardVector,{});
+                Check(H.bValid && (Test.Sealed ? H.Kind==Kind::Asphalt && H.Grip==1. :
+                    H.Kind==Kind::Gravel && H.Grip==.66),TEXT("Hymnal margin contact drift"),P.X,P.Y);
+                P.Z=H.Z;
+                Ray(P);
+                UE_LOG(LogTemp,Display,TEXT("Margin witness east=%.6f north=%.6f grip=%.2f"),P.X,-P.Y,H.Grip);
+            }
+        }
         for (const auto& Road:Saddle::Roads())
         {
             for (int32 Sign:{-1,1})
@@ -455,6 +475,19 @@ void MapCViews(AMotorcyclePawn& Bike)
     FSiteView Site=Sites[View];
     double ReviewYaw=0.;
     const bool Living=FParse::Param(FCommandLine::Get(),TEXT("LivingViews"));
+    const bool Margins=Living && FParse::Param(FCommandLine::Get(),TEXT("MarginViews"));
+    // Park clear of the subject and examine seams from a low oblique
+    // inspection camera as well as the unaltered helmet on both roads.
+    struct FInspection { double Along,Right,Height,Yaw,Pitch; };
+    static constexpr FInspection Lens[]={
+        {234.,1.3,1.52,28.,-11.},{11.,-1.3,1.52,-28.,-11.},
+        {18.,-1.3,1.52,0.,-12.},{3.6,1.25,1.51,22.,-16.},
+        {4.,3.8,.60,24.,-9.},{10.,2.,.49,-18.,-8.},{8.,-1.8,.65,18.,-11.},
+        {},{531.,1.35,1.51,7.,-12.},{534.,2.1,.51,7.,-8.},
+        {548.,4.1,.51,4.,-7.},{553.,-1.,1.51,-23.,-16.},
+        {553.,5.,.53,9.,-7.},{545.,-.75,1.51,0.,-13.}
+    };
+    static_assert(UE_ARRAY_COUNT(Lens)==UE_ARRAY_COUNT(Sites));
     if (Saddle::IsPilot() && Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
         Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
     if (Living)
@@ -474,7 +507,20 @@ void MapCViews(AMotorcyclePawn& Bike)
         }
         Site=Lane[View];
         ReviewYaw=Look[View];
-        if (FParse::Param(FCommandLine::Get(),TEXT("DogwoodViews")))
+        if (Margins)
+        {
+            Site=View==0 ? FSiteView{1,175.,1} : View==1 ? FSiteView{2,48.,-1} :
+                FSiteView{3,View<7 ? 23. : 526.,View==2 || View==5 || View==6 || View>=10 ? -1 : 1};
+            ReviewYaw=0.;
+        }
+        else if (FParse::Param(FCommandLine::Get(),TEXT("StandViews")))
+        {
+            static constexpr double Along[]={385.,404.,420.,430.,440.,445.72,452.,460.,472.,486.,526.,520.,490.,142.};
+            static_assert(UE_ARRAY_COUNT(Along)==UE_ARRAY_COUNT(Lane));
+            Site=FSiteView{3,Along[View],View<11 ? 1 : -1};
+            ReviewYaw=View==1 ? 38. : View==11 ? 28. : View==12 ? 29. : View==13 ? 39. : 0.;
+        }
+        else if (FParse::Param(FCommandLine::Get(),TEXT("DogwoodViews")))
         {
             // Same road, both directions. Pan across the leading rank as
             // well as looking ahead. Inspection stations never place trees.
@@ -543,6 +589,15 @@ void MapCViews(AMotorcyclePawn& Bike)
     }
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
+    if (Margins && Lens[View].Height>0.)
+    {
+        const auto& Camera=Lens[View];
+        const auto& Deck=FireTower::Data();
+        const double Station=Road->Begin+Camera.Along;
+        const auto P=StudyPoint(Deck,Station,Camera.Right)+FVector::UpVector*Camera.Height;
+        const auto Yaw=StudyAxis(Deck,Station,Site.Sign).Rotation().Yaw;
+        Bike.Helmet->SetWorldLocationAndRotation(P*100.,FRotator(Camera.Pitch,Yaw+Camera.Yaw,0.));
+    }
     const bool bMeasure=View<4 && FParse::Param(FCommandLine::Get(),TEXT("LandPace"));
     if (bMeasure)
     {

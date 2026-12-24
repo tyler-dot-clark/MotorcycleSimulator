@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName='Check')][switch]$CheckOnly,
     [Parameter(ParameterSetName='Links')][switch]$Shortcuts,
     [Parameter(ParameterSetName='Dogwood')][switch]$DogwoodPair,
+    [Parameter(ParameterSetName='Margins')][switch]$MarginsPair,
     [string]$Engine=$env:UE59_ROOT
 )
 $ErrorActionPreference='Stop'
@@ -64,6 +65,18 @@ if ($DogwoodPair) {
     $rideProfile="$root\LocalBuilds\HymnalDogwood"
     $study="$root\Saved\Land06"
 }
+if ($MarginsPair) {
+    $seed="$root\LocalBuilds\HymnalDogwood\Saved"
+    $rideProfile="$root\LocalBuilds\HymnalMargins"
+    $study="$root\Saved\Land07"
+    $skin=(Resolve-Path -LiteralPath "$study\RoadSkin.bin").Path
+    $reader=[IO.BinaryReader]::new([IO.File]::OpenRead($skin))
+    try {
+        if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(8)) -cne 'ROADCUT1') {throw 'Missing road skin header.'}
+        $reader.BaseStream.Position=16
+        if ((24+44*$reader.ReadUInt32()) -ne $reader.BaseStream.Length) {throw 'Truncated road skin.'}
+    } finally {$reader.Dispose()}
+}
 $first=!(Test-Path -LiteralPath $rideProfile)
 $saved=if ($first) {$seed} else {"$rideProfile\Saved"}
 $session=(Get-Content -LiteralPath "$saved\EngineAudio\AudioV2Session.txt" -First 1).Trim()
@@ -97,7 +110,7 @@ $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -County
 function Get-WoodlandArguments([string]$Data) {
     return '"'+$project+'" '+$flags+' -MT07Session='+$session+' -SaddleGap="'+$Data+'" -UserDir="'+$rideProfile+'"'
 }
-if ($Shortcuts -or $DogwoodPair) {
+if ($Shortcuts -or $DogwoodPair -or $MarginsPair) {
     $shell=New-Object -ComObject WScript.Shell
     $rides=[ordered]@{
         'B - Hymnal Lane - Before (Living Landscape 01)'=$living
@@ -108,10 +121,19 @@ if ($Shortcuts -or $DogwoodPair) {
         $candidate='D - Hymnal Lane - Flowering Dogwood'
         $rides=[ordered]@{'C - Hymnal Lane - Woodland 02'=$woodland; $candidate=$woodland}
     }
+    if ($MarginsPair) {
+        New-Item -ItemType Directory -Path $study -Force | Out-Null
+        $candidate='E - Hymnal Lane - Woodland and road edges'
+        $rides=[ordered]@{'D - Hymnal Lane - Dogwood control'=$woodland; $candidate=$woodland}
+    }
     foreach ($ride in $rides.GetEnumerator()) {
         $path=Join-Path $study ($ride.Key+'.lnk')
         $options=Get-WoodlandArguments $ride.Value
         if ($DogwoodPair -and $ride.Key -eq $candidate) {$options+=' -HymnalDogwood'}
+        if ($MarginsPair) {
+            $options+=' -HymnalDogwood'
+            if ($ride.Key -eq $candidate) {$options+=' -HymnalMargins -RoadSkin="'+$skin+'"'}
+        }
         if (!(Test-Path -LiteralPath $path)) {
             $link=$shell.CreateShortcut($path)
             $link.TargetPath=$editor
