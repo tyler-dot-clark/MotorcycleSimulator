@@ -377,6 +377,14 @@ namespace SaddleScene
 					const double Ridge=.5+.5*FMath::Cos(A.X*.091+A.Y*.16);
 					Color=FMath::Lerp(FLinearColor(.255f,.193f,.137f),FLinearColor(.146f,.078f,.042f),float(Edge))
 						*float(.87+.18*Variation+.10*Ridge);
+					// Boathouse pad and private gravel share a wear field at
+					// their joins. Keep gravel UVs, face ownership and grip.
+					if (Saddle::IsPilot() && Saddle::HasLivingCover() && MaterialId==2 &&
+						(Saddle::FaceInfo(I).Road==0 || Saddle::FaceInfo(I).Road==202))
+					{
+						FVector2D Soil=FVector2D::ZeroVector;
+						Saddle::ApplyLivingCover(Id,Color,Soil);
+					}
 					V.UV1=FVector2D::ZeroVector;
 				}
 				if (Network && (Apron || Role==FireTowerData::Ground))

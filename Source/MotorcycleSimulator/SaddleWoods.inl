@@ -548,7 +548,8 @@ namespace SaddleWoods
 		const bool bLiving=Saddle::HasLivingCover();
 		const FString Marker=Saddle::Directory()/TEXT("Woodland.bin");
 		const bool bWoodland=bLiving && IFileManager::Get().FileExists(*Marker);
-		bool bDogwood=bWoodland && Saddle::IsHymnal() && FParse::Param(FCommandLine::Get(),TEXT("HymnalDogwood"));
+		const bool bRiver=bWoodland && Saddle::IsPilot();
+		bool bDogwood=bRiver || (bWoodland && Saddle::IsHymnal() && FParse::Param(FCommandLine::Get(),TEXT("HymnalDogwood")));
 		int32 DogwoodCount[4]={};
 		// Retain each group's original fade suffix and soft brush registration.
 		FPlant Trial[]={FPlant(TEXT("ValleyShrubDogwoodWoodFork"),1709),FPlant(TEXT("ValleyShrubDogwoodWoodLimb"),1703),
@@ -615,7 +616,7 @@ namespace SaddleWoods
 		for (FPlant* P:{&Snag,&Log,&Root}) CountyGroves::Classify(*P);
 		int32 Near=0,Intermediate=0,Far=0,Trunks=0,Under=0,Debris=0,Rejected=0,Fringes=0;
 		const auto& Surface=FireTower::Data();
-		const bool bContinuity=bDogwood && Floor.bSplit && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins"));
+		const bool bContinuity=bDogwood && Floor.bSplit && (bRiver || FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")));
 		int32 Partitioned=0;
 		for (uint32 I=0;I<Count;++I)
 		{

@@ -146,6 +146,8 @@ static void CarryBridge(const FSite& B,double Run,double Rise)
 	}
 }
 
+#include "RiverPlaces.inl"
+
 static void Boathouse(FFlintScene& S)
 {
 	TArray<TArray<double>> Rows,Crops;
@@ -168,6 +170,7 @@ static void Boathouse(FFlintScene& S)
 			CarryBridge(B,A[1]-Rows.Last()[1],Rows.Last()[3]-A[3]);
 		else if (Type>=4 && Type<=9) FarmMarker(B,Type);
 	}
+	if (Saddle::HasLivingCover()) RiverDetails(S);
 	// Grounded canopy strips, clustered into the same 160 m batches as terrain.
 	// These stand for crop cover, never a wall or a traversable traffic lane.
 	S.bCastLandscapeShadows=false;

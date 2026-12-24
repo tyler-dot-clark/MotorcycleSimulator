@@ -10,7 +10,7 @@ static TArray<uint8> LandCover;
 // Optional MapC03 visual attributes. Never read by contact, recovery or navigation.
 static TArray<uint8> LivingCover;
 static TSet<FVector2f> ShadeTrees;
-bool HasLivingCover() { return HymnalRegion && !LivingCover.IsEmpty(); }
+bool HasLivingCover() { return (HymnalRegion || Pilot) && !LivingCover.IsEmpty(); }
 bool IsShadeTree(float X,float Y) { return ShadeTrees.Contains(FVector2f(X,Y)); }
 void ApplyLivingCover(uint32 Vertex,FLinearColor& Color,FVector2D& Ground)
 {
@@ -62,7 +62,8 @@ static bool ReadKeys(const FireTowerData::Mesh& Data)
 		size_t(LandCover.Num())!=Data.Vertices.size() || Keys.Num()!=Segments.Num() || (Pilot && Sites.Num()!=2)) return false;
 	for (uint8 Use:LandCover) if (Use>7) return false;
 	const FString File=Directory()/TEXT("Living.bin");
-	if (HymnalRegion && IFileManager::Get().FileExists(*File))
+	const bool bRiver=Pilot && IFileManager::Get().FileExists(*(Directory()/TEXT("RiverDetails.txt")));
+	if (bRiver || (HymnalRegion && IFileManager::Get().FileExists(*File)))
 	{
 		TArray<uint8> Buffer;
 		if (!FFileHelper::LoadFileToArray(Buffer,*File) || Buffer.Num()<16 ||
