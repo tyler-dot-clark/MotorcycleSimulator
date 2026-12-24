@@ -491,6 +491,20 @@ namespace SaddleScene
 			C->SetCastShadow(Cast && !LocalCaster);
 			if (LocalCaster) Window.CasterPatches.Emplace(C,Section,FVector(Key.X*Side,Key.Y*Side,0.));
 			C->SetVisibleInRayTracing(false);
+			if (Cast && !(Key.Z&1) && !Pair.Value.Replaced.IsEmpty())
+			{
+				// Each material section would submit the full relief bounds
+				// to VSM marking. Keep one original caster under the same
+				// window. The coplanar material cuts only receive shadows.
+				C->SetCastHiddenShadow(true);
+				C->SetHiddenInGame(true);
+				C->SetProcMeshSection(0,Section);
+				C->RegisterComponent();
+				C=S.Impl.Part<UProceduralMeshComponent>();
+				C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
+				C->SetCastShadow(false);
+				C->SetVisibleInRayTracing(false);
+			}
 			if (Key.Z&1)
 			{
 				Section.bEnableCollision=true;
