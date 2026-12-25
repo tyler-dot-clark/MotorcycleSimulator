@@ -2,6 +2,8 @@
 #include "Waterfront.h"
 #include "Materials/Material.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "ProfilingDebugging/TraceAuxiliary.h"
 #include "AssistedRide.h"
 #include "BikeVisuals.h"
 #include "CountyGraphics.h"

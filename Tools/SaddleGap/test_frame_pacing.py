@@ -1,6 +1,6 @@
 """Small clock and interval fixtures. Run directly with Python 3."""
 import unittest
-from frame_pacing import summarize, clock
+from frame_pacing import summarize, clock, verify_ledger
 
 
 def lap(times, totals, final):
@@ -39,6 +39,15 @@ class PacingTests(unittest.TestCase):
                               ('0.48', '1.48'), ('executed=8', 'executed=9')]:
             with self.assertRaises(ValueError):
                 clock([logs[0], logs[1].replace(before, after)])
+
+    def test_route_ledger(self):
+        ledger = dict(initial=10, final=12, requested=120, executed=118, lost=2,
+                      startFrac=.1, endFrac=.7, seconds=1.005)
+        meta = dict(final_drops=2, game_s=1.005)
+        self.assertEqual(verify_ledger(ledger, meta, 12), 118)
+        for key in ("initial", "final", "requested", "executed", "lost", "seconds", "endFrac"):
+            with self.assertRaises(ValueError):
+                verify_ledger(dict(ledger, **{key: ledger[key]+1}), meta, 12)
 
 
 if __name__ == '__main__':

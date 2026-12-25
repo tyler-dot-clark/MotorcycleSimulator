@@ -2,7 +2,8 @@
 param([string[]]$Runs=@('Check','Views'),[string]$Data='Saved\SaddleGap01\SaddleR07',
     [string]$Engine=$env:UE59_ROOT,[int]$Seconds=18,
     [ValidatePattern('^[A-Za-z0-9_]*$')][string]$Label='',
-    [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal)
+    [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal,
+    [switch]$NoDevicePoll)
 $ErrorActionPreference='Stop'
 if (!$Engine) {$Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'}
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -30,7 +31,8 @@ $entries=@(foreach ($run in $Runs) {
         Direction=if ($Matches[5]) {'-FireTowerDown'} else {''}
         Log=$null;ExitCode=$null}
 })
-$plan=@{Requested=$Runs.Count;Runs=$entries}
+$pollDevice=(!$NoDevicePoll -and $null -ne (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue))
+$plan=@{Requested=$Runs.Count;Runs=$entries;DevicePolling=$pollDevice}
 $launchFailure=$null
 Write-Host "Rendering manifest $batch"
 $lock=[IO.File]::Open((Join-Path $root 'Saved\MotorcycleSimulator.lock'),'OpenOrCreate','ReadWrite','None')
@@ -84,7 +86,7 @@ try {
         $deadline=(Get-Date).AddSeconds($timeout)
         while (!$proc.WaitForExit(1000)) {
             if ((Get-Date) -gt $deadline) {throw "Timeout in $run, inspect PID $($proc.Id)"}
-            if (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue) {
+            if ($pollDevice) {
                 & nvidia-smi.exe --query-gpu=timestamp,memory.used,utilization.gpu --format=csv,noheader,nounits |
                     Add-Content -LiteralPath (Join-Path $folder 'device.csv')
             }

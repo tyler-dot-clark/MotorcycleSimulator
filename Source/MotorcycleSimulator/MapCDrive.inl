@@ -15,6 +15,12 @@ struct FMapCLap
     int32 ClipShots[3]={};
     bool Wood=false, Glance=false;
     bool Mailbox=false, River=false;
+    FSimulationTime Before;
+    double FractionBefore=0.;
+    // Opt-in only. Preserve all snapshot I/O in the diagnostic timings.
+    bool TraceHitches=false, CapturedSmall=false, HadFocus=false;
+    int32 TraceFrame=0, SnapshotCount=0;
+    double NextSnapshot=0.;
     int32 HeldFrames=0;
     FDelegateHandle Encoder;
 };
@@ -248,6 +254,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 TEXT("MapCLap powered start support"));
         }
         L.Dropped=R.Clock.DroppedSteps();
+        if (L.Real)
+        {
+            L.Before=R.Clock.Total;
+            L.FractionBefore=R.Clock.Fraction;
+            L.TraceHitches=FParse::Param(FCommandLine::Get(),TEXT("MapCPacingTrace"));
+            L.HadFocus=FApp::HasFocus();
+        }
         if (Saddle::IsHymnal() && !L.Capture)
         {
             RideTrace.Samples.Reserve(32768);
@@ -270,8 +283,40 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.Meters[L.Index],int32(R.CountyPose.RoadId),R.CountyPose.D,R.GetSignedSpeedKmh()/3.6,Ms,
             FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
             FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),int32(R.Clock.DroppedSteps()-L.Dropped),R.CountyPose.SurfaceOwner);
+        if (L.TraceHitches)
+        {
+            if (L.HadFocus!=FApp::HasFocus())
+            {
+                L.HadFocus=FApp::HasFocus();
+                UE_LOG(LogTemp,Display,TEXT("Pacing focus=%d row=%d"),int32(L.HadFocus),L.Frames);
+            }
+            // Keep one periodic spike and up to three severe stalls. Allow
+            // 12 recovery frames and a cooldown so writing cannot retrigger.
+            const bool Small=!L.CapturedSmall && L.Elapsed>55. && Ms>=24.;
+            if (!L.TraceFrame && L.SnapshotCount<4 && Now>=L.NextSnapshot &&
+                (Small || Ms>=65.))
+            {
+                TRACE_CPUPROFILER_EVENT_SCOPE(FlintPacingTrigger);
+                L.TraceFrame=L.Frames;
+                if (Ms<65.) L.CapturedSmall=true;
+                UE_LOG(LogTemp,Display,TEXT("Pacing trigger row=%d ms=%.4f ue=%llu focus=%d"),
+                    L.Frames,Ms,GFrameCounter,int32(L.HadFocus));
+            }
+            if (L.TraceFrame && L.Frames>=L.TraceFrame+12)
+            {
+                const FString Path=FPaths::ProjectSavedDir()/FString::Printf(TEXT("Pacing-%d.utrace"),L.TraceFrame);
+                const double Start=FPlatformTime::Seconds();
+                const bool Saved=FTraceAuxiliary::WriteSnapshot(*Path);
+                L.NextSnapshot=FPlatformTime::Seconds()+10.;
+                UE_LOG(LogTemp,Display,TEXT("Pacing snapshot row=%d trigger=%d saved=%d writeMs=%.3f"),
+                    L.Frames,L.TraceFrame,int32(Saved),1000.*(FPlatformTime::Seconds()-Start));
+                ++L.SnapshotCount;
+                L.TraceFrame=0;
+            }
+        }
     }
     L.LastWall=Now;
+    TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintLapUpdate,L.TraceHitches);
     ++L.Frames;
     const float Delta=L.Real ? Dt : 1.f/60;
     float Distance=0.f;
@@ -349,7 +394,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
         if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
-        const float StepDistance=R.Advance(Delta,C,&Course.Events);
+        float StepDistance;
+        {
+            TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintPoweredContact,L.TraceHitches);
+            StepDistance=R.Advance(Delta,C,&Course.Events);
+        }
         Distance+=StepDistance;
         if (L.Slow || L.Living) Bike.UpdateView(Delta,StepDistance);
         Bike.TrackRecovery();
@@ -382,7 +431,10 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             Bike.Helmet->GetComponentLocation())<2.,TEXT("Land rider camera"));
     }
     if (TraceRide && L.Real) RideTrace.View(Bike,L.Frames,Dt,int32(R.Clock.DroppedSteps()-L.Dropped));
-    Bike.UpdateEnvironment();
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintEnvironmentUpdate,L.TraceHitches);
+        Bike.UpdateEnvironment();
+    }
     if (L.Living)
     {
         const int32 Clip=LivingWindow(0.);
@@ -452,6 +504,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     if (L.Real && !L.Wall.IsEmpty())
     {
+        const FSimulationTime& After=R.Clock.Total;
+        const uint64 Due=After.Requested-L.Before.Requested;
+        const uint64 DoneSteps=After.Executed-L.Before.Executed;
+        const uint64 Lost=After.Discarded-L.Before.Discarded;
+        const double Seconds=After.Wall-L.Before.Wall;
+        const double Accounted=(double(Due)+R.Clock.Fraction-L.FractionBefore)*FEngineModel::StepSeconds;
+        Check(Due==DoneSteps+Lost && FMath::Abs(Seconds-Accounted)<1.e-6 &&
+            FMath::Abs(Seconds-L.Elapsed)<1.e-6,TEXT("MapCLap real-time ledger"));
+        UE_LOG(LogTemp,Display,TEXT("Pacing ledger initial=%llu final=%llu requested=%llu executed=%llu lost=%llu seconds=%.9f startFrac=%.9f endFrac=%.9f"),
+            L.Before.Discarded,After.Discarded,Due,DoneSteps,Lost,Seconds,L.FractionBefore,R.Clock.Fraction);
         const FString File=FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));
         Check(FFileHelper::SaveStringToFile(L.Csv,*(FPaths::ProjectSavedDir()/File),
             FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("MapCLap pace CSV"));

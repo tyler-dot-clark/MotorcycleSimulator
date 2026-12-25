@@ -80,6 +80,20 @@ def summarize(rows, complete):
     return result, losses, spans
 
 
+def verify_ledger(field, meta, lifetime):
+    initial, final, due, executed, lost = (int(field[k]) for k in
+                                          ("initial", "final", "requested", "executed", "lost"))
+    require(0 <= initial <= final <= lifetime and
+            final - initial == lost == meta["final_drops"], "route drop counter mismatch")
+    require(due == executed + lost, "route requested step discrepancy")
+    begin, end = float(field["startFrac"]), float(field["endFrac"])
+    require(0 <= begin < 1 and 0 <= end < 1, "invalid route residue")
+    seconds = float(field["seconds"])
+    require(abs((due + end - begin)/120 - seconds) < 1e-6 and
+            abs(seconds - meta["game_s"]) < .00051, "route time discrepancy")
+    return executed
+
+
 def audit(folder, output=None):
     lines = (folder/"run.log").read_text(encoding="utf-8", errors="replace").splitlines()
     start = next(s for s in lines if "MapCLap start route=3 " in s)
@@ -95,6 +109,10 @@ def audit(folder, output=None):
     meta, losses, spans = summarize(rows, complete)
     lifetime = sum(int(s["discarded"]) for s in phases)
     require(lifetime >= int(complete["dropped"]), "route exceeds lifetime losses")
+    ledger = next((fields(s) for s in lines if "Pacing ledger " in s), None)
+    if ledger:
+        meta["executed_steps"] = verify_ledger(ledger, meta, lifetime)
+        meta["ledger"] = ledger
     meta.update(label=folder.name.split("-")[-1], peak_mib=float(complete["peakMiB"]),
                 peak_mps=float(complete["peakMps"]), error_m=float(complete["maxErrorM"]),
                 init_warm_drops=[int(s["discarded"]) for s in phases],
@@ -107,7 +125,9 @@ def audit(folder, output=None):
         output.mkdir(parents=True, exist_ok=True)
         events = []
         for s in lines:
-            if "Saddle forest detail" in s or "Capture End" in s or "Capture Stop" in s:
+            if any(key in s for key in ("Saddle forest detail", "Saddle window", "Capture End",
+                                       "Capture Stop", "Pacing trigger", "Pacing focus",
+                                       "Pacing snapshot", "LogGarbage:")) and s.startswith("[20"):
                 ts = dt.datetime.strptime(s.split("]")[0][1:], "%Y.%m.%d-%H.%M.%S:%f")
                 events.append(((ts-zero).total_seconds(), s.split(": ")[-1]))
         ends = list(itertools.accumulate(r["wallMs"]/1000 for r in rows))
