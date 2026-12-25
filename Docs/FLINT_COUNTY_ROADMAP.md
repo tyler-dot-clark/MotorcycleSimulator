@@ -2,7 +2,7 @@
 
 **Map C · Hidden Basin · 24 × 24 km · Northern Alabama**
 
-**Version 1.0 · December 23, 2026 · Direction owned by Tyler Clark**
+**Version 1.1 · December 24, 2026 · Direction owned by Tyler Clark**
 
 A rider leaves Motor Works, spots canoe racks through a break in the trees and follows the lane down to the river. On the way back, they recognize the old loading apron before they see the sign. They take the long way home because they want to see where another road goes.
 
@@ -13,16 +13,16 @@ That ride is the goal for our first finished neighborhood. Carry what works ther
 | Phase | Standing | What moves us forward |
 | --- | --- | --- |
 | 1 · County planning and engineering flexibility | Foundation in use | Keep proving that local edits stay local. |
-| 2 · The ordinary roads of Flint County | In progress · immediate dependency | Check access around Motor Works, Canoe Landing and the first mile north. |
-| 3 · Property boundaries and environmental rules | **Primary focus** | Make the land legible from the saddle, starting with Hymnal Lane. |
-| 4 · Motor Works and Canoe Landing | First full neighborhood planned | Bring buildings, working properties and the river together in one ride. |
+| 2 · The ordinary roads of Flint County | Bounded access review delivered | Retain the eight holds. Proposed roads remain unapproved. |
+| 3 · Property boundaries and environmental rules | Patterns in use | Preserve the Hymnal and Boathouse comparisons and close outstanding verification gaps. |
+| 4 · Motor Works and Canoe Landing | **Primary focus · 4.1 only** | Make the waterfront a destination on the existing carry. |
 | 5 · Expand across the county | Deferred | Old Mill Creek goes first after the neighborhood passes review. |
 
-### Next assignment to propose
+### Owner decision · December 24, 2026
 
-Trace how people reach each occupied or working site around Motor Works, Canoe Landing and the first mile north. Mark existing access to keep or revise, missing links to propose, and decisions to defer. Record which sites depend on an unapproved road and which places should stay roadless. Return a marked plan and a short decision list. Leave the live road network unchanged.
+Tyler approved Phase 4 after riding [Farm Lane](BOATHOUSE_LIVING_LANDSCAPE.md) and riding both over and under the [corrected crossing](CANOE_CROSSING.md). Preserve both rides. The dry channel beneath the timber belongs in [4.1](CANOE_LANDING_WATERFRONT.md). Only that assignment is authorized.
 
-Use that review to guide the Phase 3 *Living Landscape* trial. Prove a small set of repeatable patterns before dressing the whole neighborhood. Finish additional patterns as new districts need them. A complete survey of every lot in the county can wait.
+Carry forward Phase 3 obligations. Sampled clearance and equipment paths still need equipment validation. The sparse Farm Lane headlight band needed a denser sample. Keep the periodic frame hitch, streaming continuity, shadow and headlight checks open for wider testing. A personal ride does not certify every approach, hardware profile or packaged build. Keep roadless sites, unresolved access dependencies and the original First Saturday regression route intact.
 
 ## How the three references work together
 
@@ -71,6 +71,8 @@ Use the improved Hymnal Lane ride as the control. Keep its road geometry and han
 **Move to Phase 4** once a rider can distinguish the land uses without labels and the same rules work at a contrasting site near Boathouse Lane. Check both directions in daylight and at night, then inspect the pattern from above. Verify that sightlines, working entrances and public turnarounds survive regeneration. Compare matched frame times, memory, shadow transitions, tree detail and headlight response against the control. Record any tests still missing.
 
 ## Phase 4 — Motor Works and Canoe Landing
+
+Proposed sequence for Tyler to authorize individually, beginning with **4.1 The Waterfront**, followed by 4.2 Canoe Landing, 4.3 Motor Works, 4.4 The Neighborhood, 4.5 The First Mile North and 4.6 Neighborhood acceptance.
 
 Build the first production-quality neighborhood around two distinct businesses.
 
