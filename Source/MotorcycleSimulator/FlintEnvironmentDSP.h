@@ -23,9 +23,27 @@ namespace FlintEnvironment
 		float Pavement=0, Gravel=0, Grass=0, Scuff=0, SoftScuff=0, GravelScuff=0;
 	};
 
+	// Distances to the wet margins in metres. Leave a little low wash at
+	// the landing apron. The small channel is only audible up close.
+	struct FBankLevels
+	{
+		float River=0, Creek=0, RiverPan=0, CreekPan=0;
+		static FBankLevels FromMargins(double MainM,double BrookM,float MainPan,float BrookPan)
+		{
+			auto Reach=[](double M,double Range)
+			{
+				const float X=float(std::fmin(1.,std::fmax(0.,M/Range)));
+				return 1.f-X*X*(3.f-2.f*X);
+			};
+			return {.69f*Reach(MainM,55.)+.31f*Reach(MainM,216.),
+				.70f*Reach(BrookM,19.)+.30f*Reach(BrookM,41.),.23f*MainPan,.38f*BrookPan};
+		}
+	};
+
 	struct FFrame
 	{
 		FTread Tire[2];
+		FBankLevels Banks;
 		FlintWildlife::FHabitat Habitat;
 		FlintMix::FChirpInput Chirp;
 		float Volume=0, Forest=0, Water=0, Air=0, Scrape=0, GrassDrag=0;
@@ -76,6 +94,44 @@ namespace FlintEnvironment
 			Upper+=High*(In-Upper);
 			Lower+=Low*(Upper-Lower);
 			return Upper-Lower;
+		}
+	};
+
+	// Two perspectives on the same private stereo field recording. The river
+	// keeps its slower wash. A second, offset playhead lifts the ripples for
+	// the smaller channel without phase-locking the beds on the bridge.
+	struct FBankVoices
+	{
+		FRandom Random{0x395ab9u};
+		FSwell Wash, Eddy;
+		FBand Gravel[2];
+		float Deep[2]={};
+		double Cursor=-1.;
+
+		void Add(const FBankLevels& Gain,const std::int16_t* Take,int Frames,
+			const float (&Stream)[2],float Dt,float Ratio,float (&Out)[2])
+		{
+			if (Gain.River<=0.f && Gain.Creek<=0.f) return;
+			const float Flow=Wash.Next(Random,Dt,4.7f), Pulse=Eddy.Next(Random,Dt,.34f);
+			if (Cursor<0.) Cursor=.37*Frames;
+			const int Frame=int(Cursor), Next=Frame+1==Frames ? 0 : Frame+1;
+			const float Fade=float(Cursor-Frame);
+			for (int Ch=0;Ch<2;++Ch)
+			{
+				const float Side=Ch ? 1.f : -1.f;
+				// Correct the slight right bias of the take before panning.
+				const float Balance=Ch ? .90f : 1.12f;
+				Deep[Ch]+=.13f*Ratio*(Stream[Ch]-Deep[Ch]);
+				const float Main=(.79f*Deep[Ch]+.21f*Stream[Ch])*(.46f+.15f*Flow);
+				const float A=Take[2*Frame+Ch], B=Take[2*Next+Ch];
+				const float Wet=(A+Fade*(B-A))/32768.f;
+				const float Rill=Gravel[Ch].Next(Wet,.109f*Ratio,.49f*Ratio);
+				const float Brook=(.10f*Wet+.84f*Rill)*(.83f+.34f*Pulse);
+				Out[Ch]=Balance*(Main*Gain.River*(1.f+Side*Gain.RiverPan)
+					+Brook*Gain.Creek*(1.f+Side*Gain.CreekPan));
+			}
+			Cursor+=(1.106+.025*Flow)*Ratio;
+			while (Cursor>=Frames) Cursor-=Frames;
 		}
 	};
 
@@ -400,6 +456,7 @@ namespace FlintEnvironment
 		FRandom Tufts{0x6a20013u};
 		FEar Ears[2]{{{3423u}},{{96283u}}};
 		FHelmetAir Helmet;
+		FBankVoices Banks;
 		FPatch Patches[2]{{{925321u}},{{431913u}}};
 		FCall Call;
 		FStrike Strike;
@@ -516,6 +573,10 @@ namespace FlintEnvironment
 				Ease(G.Habitat.Birds,T.Habitat.Birds,8.f*Dt);
 				Ease(G.Habitat.Insects,T.Habitat.Insects,8.f*Dt);
 				Ease(G.Water,T.Water,7.f*Dt);
+				Ease(G.Banks.River,T.Banks.River,6.f*Dt);
+				Ease(G.Banks.Creek,T.Banks.Creek,9.f*Dt);
+				Ease(G.Banks.RiverPan,T.Banks.RiverPan,14.f*Dt);
+				Ease(G.Banks.CreekPan,T.Banks.CreekPan,14.f*Dt);
 				Ease(G.Air,T.Air,32.f*Dt);
 				Ease(G.Exposure,T.Exposure,24.f*Dt);
 				Ease(G.Turbulence,T.Turbulence,24.f*Dt);
@@ -597,8 +658,11 @@ namespace FlintEnvironment
 				if (PreviewBirds && Call.Wait>1.f) Call.Wait=.8f;
 				float Air[2]={};
 				if (!G.PreviousWind) Helmet.Next(G.Air,G.Exposure,G.Turbulence,Dt,Ratio,Air);
-				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded,Air[0]);
-				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded,Air[1]);
+				float Shore[2]={};
+				if (Recorded) Banks.Add(G.Banks,River,RiverFrames,Stream,Dt,Ratio,Shore);
+				const float WaterLevel=FlintMix::Level(G.Levels,ELayer::Water);
+				const float L=Ears[0].Bed(G,Dt,Ratio,Branches,Stream[0],Recorded,Air[0])+Shore[0]*WaterLevel;
+				const float R=Ears[1].Bed(G,Dt,Ratio,Branches,Stream[1],Recorded,Air[1])+Shore[1]*WaterLevel;
 				Out[I]=Left.Process(L+Front+.78f*Rear+Body+Tire+Song*(1.f-Call.Pan)+Night[0])*G.Volume;
 				Out[I+1]=Right.Process(R+.78f*Front+Rear+Body+Tire+Song*(1.f+Call.Pan)+Night[1])*G.Volume;
 				// Multiple 200% layers can coincide with a severe impact. Keep

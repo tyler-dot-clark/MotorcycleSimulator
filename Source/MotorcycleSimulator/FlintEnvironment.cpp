@@ -1,6 +1,7 @@
 #include "FlintEnvironment.h"
 #include "FireTower.h"
 #include "RiderAirflow.h"
+#include "Waterfront.h"
 
 #include "AssistedRide.h"
 #include "CrashSound.h"
@@ -656,6 +657,37 @@ struct FFlintEnvironmentSession
 	FlintWildlife::FHabitat Perches;
 	bool bSurveyed=false;
 
+#if WITH_DEV_AUTOMATION_TESTS
+	FlintEnvironment::FBankLevels LastBanks{-1.f,-1.f};
+#endif
+	void PublishBanks(FlintEnvironment::FFrame& T)
+	{
+		const auto& H=T.Habitat;
+		double MainM, BrookM;
+		FVector2D Main=FVector2D::ZeroVector, Brook=FVector2D::ZeroVector;
+		if (!Waterfront::Distances(FVector(H.Listener.X,H.Listener.Y,0.),MainM,BrookM,&Main,&Brook)) return;
+		// Broaden the apparent source across each channel. Crossing
+		// the centreline takes the pan smoothly through the middle.
+		auto Pan=[&H](const FVector2D& Offset,double Spread)
+		{
+			return float((H.Right.X*Offset.X+H.Right.Y*Offset.Y)/
+				FMath::Sqrt(Offset.SizeSquared()+Spread*Spread));
+		};
+		T.Banks=FlintEnvironment::FBankLevels::FromMargins(MainM,BrookM,Pan(Main,13.),Pan(Brook,2.));
+#if WITH_DEV_AUTOMATION_TESTS
+		static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
+		const auto& B=T.Banks;
+		if (Review && (FMath::Abs(B.River-LastBanks.River)>.1f || FMath::Abs(B.Creek-LastBanks.Creek)>.1f ||
+			B.River*FMath::Abs(B.RiverPan-LastBanks.RiverPan)>.08f || B.Creek*FMath::Abs(B.CreekPan-LastBanks.CreekPan)>.08f))
+		{
+			LastBanks=B;
+			UE_LOG(LogTemp,Display,TEXT("WaterAudio take=%d riverM=%.2f gain=%.3f pan=%.3f creekM=%.2f gain=%.3f pan=%.3f bus=%.3f"),
+				!Bus->River.IsEmpty(),MainM,B.River,B.RiverPan,BrookM,B.Creek,B.CreekPan,
+				T.Audible ? T.Volume*FlintMix::Level(T.Levels,FlintMix::ELayer::Water) : 0.f);
+		}
+#endif
+	}
+
 	void PublishWildlife(AMotorcyclePawn& Bike,FlintWildlife::FHabitat& Habitat)
 	{
 		const FVector P=Bike.GetActorLocation()*.01;
@@ -720,6 +752,7 @@ struct FFlintEnvironmentSession
 	void Publish(AMotorcyclePawn& Bike,const UAssistedRide& Ride,FlintEnvironment::FFrame& T)
 	{
 		PublishWildlife(Bike,T.Habitat);
+		if (FireTower::Enabled()) PublishBanks(T);
 		const auto& Contact=Ride.CrashSound;
 		if (Restarts!=Bike.GetResetCount() || Revision!=Contact.Generation)
 		{
