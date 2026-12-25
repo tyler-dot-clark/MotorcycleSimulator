@@ -236,7 +236,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Sequence=1;
         C.SampleTimeSeconds=Now;
         Course.Events.Accept(C,Now,true);
-        if (L.Route==6 || Saddle::IsHymnal())
+        if (L.Route==6 || Saddle::IsHymnal() || (L.Route==3 && L.Real))
         {
             // Reset clears contacts. A fast render frame may be shorter than
             // the 120 Hz physics step. Establish support at rest before timing.
@@ -245,7 +245,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             R.Advance(1.f/60,C,&Course.Events);
             Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
                 R.FrontPatch.Kind==Kind::Asphalt && R.RearPatch.Kind==Kind::Asphalt,
-                TEXT("Boathouse powered start support"));
+                TEXT("MapCLap powered start support"));
         }
         L.Dropped=R.Clock.DroppedSteps();
         if (Saddle::IsHymnal() && !L.Capture)
