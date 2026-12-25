@@ -229,6 +229,8 @@ namespace MapCPlaces
 	}
 
 	#include "BoathousePlaces.inl"
+	#include "WaterfrontScene.inl"
+	#include "Riparian.inl"
 	#include "HymnalPlaces.inl"
 
 	static void Build(FFlintScene& S)
@@ -258,7 +260,13 @@ namespace MapCPlaces
 			if (A[0]==Saddle::PlaceRoad(TEXT("place:motor_works"))) Workshop(Site(A,1),A[6]);
 			if (A[0]==Saddle::PlaceRoad(TEXT("place:canoe_landing"))) Landing(Site(A,1),A[6]);
 		}
-		Water(S,River);
+		if (Waterfront::Channels().IsEmpty()) Water(S,River);
+		else
+		{
+			Flow(S);
+			Riparian(S);
+			BankCradle(S);
+		}
 		if (Saddle::IsPilot()) Boathouse(S);
 		UE_LOG(LogTemp,Display,TEXT("Map C sites pads=%d closures=%d river sections=%d"),Pads.Num(),Closures.Num(),River.Num());
 	}

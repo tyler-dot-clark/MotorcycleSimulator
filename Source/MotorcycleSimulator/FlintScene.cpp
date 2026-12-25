@@ -1,4 +1,5 @@
 #include "FlintScene.h"
+#include "Waterfront.h"
 #include "AtlasSurvey.h"
 #include "CrashBrush.h"
 #include "Valley.h"

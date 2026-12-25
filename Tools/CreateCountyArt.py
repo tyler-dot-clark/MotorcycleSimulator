@@ -439,8 +439,67 @@ return float3(result,result,result);
     s.save()
 
 
+def waterfront():
+    """Opaque depth reconstruction for the streamed Map C landscape.
+    UV0 = cross-current and downstream metres. UV1 = bed depth and creek weight.
+    Keep the gravel fixed to the world. Only wave slopes and refraction move.
+    """
+    s = Surface("Waterfront")
+    bed = s.coord(1)
+    clock = s.node(u.MaterialExpressionTime)
+    eye = s.node(u.MaterialExpressionCameraVectorWS)
+    wake = s.node(u.MaterialExpressionVectorParameter)
+    wake.set_editor_property("parameter_name", "Disturbance")
+    waves = s.math("Flow along reach, cross wind and local wake", """
+float2 q=UV;
+float2 xy=P.xy*.01;
+float small=Bed.y;
+float d=max(Bed.x,0.);
+float2 r=xy-Center.xy;
+float radius=length(r);
+float wake=Center.z*exp(-radius*1.36)*sin(radius*23.-T*13.);
+float f=sin(xy.x*.63+cos(xy.y*.84)+xy.y*.33);
+float speed=lerp(.24,.47,small);
+float2 p=q-float2(.012,speed)*T;
+float a=sin(4.7*p.x+8.2*p.y+1.7*f+sin(q.y*2.1+.4*T));
+float b=cos(9.8*p.x-14.2*p.y+cos(p.x*2.8+p.y*3.1));
+float c=sin(q.x*3.3+q.y*5.8+T*1.6+sin(q.x*2.5+q.y*.5));
+float v=cos(p.y*31.+p.x*6.2+b*1.8+sin(p.x*2.9));
+float nearFactor=1.-smoothstep(.035,.29,length(ddx(xy))+length(ddy(xy)));
+float ripple=.6+.34*f+.15*c;
+float riffle=small*smoothstep(.12,.91,f)*(1.-smoothstep(.14,.35,d));
+float2 slopes=(.013+.009*small+.025*riffle)*ripple*float2(b+c,a-b*.5+v*.43);
+slopes+=wake*.14*r/max(.08,radius);
+return float3(slopes*(.16+.84*nearFactor),nearFactor*(.06*riffle*saturate(a+v-.45)+.14*abs(wake)));
+""", 3, -1100, UV=s.uv, Bed=bed, T=clock, P=s.pos, Center=wake)
+    uv = s.math("Wet gravel refraction", """
+float2 x=P.xy*.01+W.xy*min(.55,2.*max(0.,Bed.x));
+return float2(.85*x.x+.53*x.y,.85*x.y-.53*x.x)*.66;
+""", 2, -850, P=s.pos, W=waves, Bed=bed)
+    gravel, = s.scan("gravel_ground_01", uv, ("diff",))
+    s.output("BASE_COLOR", s.math("Alluvium, bank shadows and suspended silt", """
+float2 x=P.xy*.01;
+float d=max(Bed.x,0.);
+float g=saturate(dot(Grain.rgb,float3(.82,1.2,.65)));
+float soft=.5+.25*sin(.51*x.x+.28*x.y)+.25*sin(.73*x.y-.41*x.x);
+float3 stones=lerp(float3(.043,.029,.016),float3(.21,.164,.094),g);
+float3 pool=lerp(float3(.016,.047,.033),float3(.039,.061,.034),soft);
+float view=saturate(dot(Eye.xyz,normalize(float3(W.xy,1.))));
+float3 body=lerp(pool,stones,exp(-d*1.68/max(.32,view)));
+return body+W.z*float3(.43,.43,.39);
+""", P=s.pos, Bed=bed, Eye=eye, W=waves, Grain=gravel))
+    s.output("NORMAL", s.math("Ripple slopes", "return normalize(float3(W.xy,1.));", W=waves))
+    s.output("SPECULAR", s.math("Water and wet mud", "return .14+.13*smoothstep(0.,.15,Bed.x);", 1, Bed=bed))
+    s.output("ROUGHNESS", s.math("Sheen", """
+return .12+.044*Bed.y+.28*(1.-smoothstep(0.,.22,Bed.x))+.4*W.z;
+""", 1, Bed=bed, W=waves))
+    s.save()
+
+
 args = u.SystemLibrary.get_command_line()
-if "-CountyGravelOnly" in args:
+if "-CountyWaterfrontOnly" in args:
+    waterfront()
+elif "-CountyGravelOnly" in args:
     solid("Gravel","gravel_ground_01",3.4,3.1)
 elif "-CountyLampOnly" in args:
     headlight()
@@ -477,7 +536,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in u.SystemLibrary.get_command_line() for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly")):
+if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

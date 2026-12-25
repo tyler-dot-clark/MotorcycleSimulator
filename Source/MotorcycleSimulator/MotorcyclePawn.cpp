@@ -1,4 +1,5 @@
 #include "MotorcyclePawn.h"
+#include "Waterfront.h"
 #include "CountyClock.h"
 
 #include "AssistedRide.h"
@@ -67,7 +68,10 @@ void AMotorcyclePawn::BeginPlay()
 		else Start=SafePose=FCounty::Get().Spawn(0,25.);
 		Ride->bCounty=true;
 		Ride->EnableGrades();
-		Ride->Reset(Start);
+		// Preview only on initial entry. Home and safe recovery remain on FC-0063.
+		FTransform Initial=Start;
+		Waterfront::ReviewPose(Initial);
+		Ride->Reset(Initial);
 	}
 	else if (bFlint && FFlintRoute::Get().bValley)
 	{

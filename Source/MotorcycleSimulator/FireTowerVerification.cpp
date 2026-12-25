@@ -1,4 +1,6 @@
 #include "PracticeGameMode.h"
+#include "Waterfront.h"
+#include "Materials/Material.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssistedRide.h"
 #include "BikeVisuals.h"

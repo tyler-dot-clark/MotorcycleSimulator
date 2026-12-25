@@ -207,6 +207,83 @@ void MapCSurvey(AMotorcyclePawn& Bike)
             }
             const auto Bed=CountySurface::Query(FVector(-6976.5,7425.,192.),FVector::ForwardVector,{});
             Check(Bed.bValid && FMath::Abs(Bed.Z-191.9151)<.001,TEXT("Carry underdeck bed"),Bed.Z);
+            if (FParse::Param(FCommandLine::Get(),TEXT("WaterCheck")))
+            {
+                Waterfront::FWater Water;
+                double River,Creek;
+                const FVector Pier(-6976.5,7425.,192.);
+                Check(Waterfront::Distances(Pier,River,Creek) && Creek==0. && River>42.,TEXT("Creek audio zone"));
+                Check(Waterfront::Sample(Pier,Water) && Water.Id==11 && FMath::Abs(Water.Surface-192.1843)<.002 &&
+                    FMath::Abs(Water.Depth-.2692)<.002,TEXT("Shallow column"),Water.Surface,Water.Depth);
+                UE_LOG(LogTemp,Display,TEXT("WaterCheck deck=%.5f channel=%.5f bed=%.5f depth=%.5f riverGap=%.2f"),
+                    Top,Water.Surface,Bed.Z,Water.Depth,River);
+                Check(Waterfront::Distances({-7024.,7425.,190.},River,Creek) && River<2. && Creek>35.,TEXT("River audio zone"));
+                Check(!Waterfront::Sample({-6870.,7425.,195.},Water),TEXT("Dry apron"));
+                // Ordinary unaddressed ground is not cooked into the visibility
+                // corridor. Intersect the actual render sections independently.
+                TArray<FVector> BedTriangles,WaterTriangles;
+                for (TActorIterator<AActor> It(Bike.GetWorld());It;++It)
+                {
+                    TInlineComponentArray<UProceduralMeshComponent*> Parts(*It);
+                    for (auto* Part:Parts)
+                    {
+                        if (!Part->Bounds.GetBox().ExpandBy(550.).IsInside(Pier*100.)) continue;
+                        for (int Slot=0;Slot<Part->GetNumSections();++Slot)
+                        {
+                            const auto* MeshPart=Part->GetProcMeshSection(Slot);
+                            if (!MeshPart || !MeshPart->bSectionVisible) continue;
+                            const auto* Finish=Part->GetMaterial(Slot);
+                            const bool Wet=Finish && Finish->GetMaterial()->GetName()==TEXT("M_Waterfront");
+                            if (Wet) Check(Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
+                                !MeshPart->bEnableCollision,TEXT("Decorative channel"));
+                            auto& Vertices=Wet ? WaterTriangles:BedTriangles;
+                            const FTransform World=Part->GetComponentTransform();
+                            const auto& Ix=MeshPart->ProcIndexBuffer;
+                            for (int J=0;J+2<Ix.Num();J+=3)
+                            {
+                                const FVector A=World.TransformPosition(MeshPart->ProcVertexBuffer[Ix[J]].Position)*.01;
+                                if (FVector::DistSquared(A,Pier)>81.) continue;
+                                Vertices.Add(A);
+                                for (int K=1;K<=2;++K)
+                                    Vertices.Add(World.TransformPosition(MeshPart->ProcVertexBuffer[Ix[J+K]].Position)*.01);
+                            }
+                        }
+                    }
+                }
+                auto OnFace=[](const TArray<FVector>& Triangles,FVector P)
+                {
+                    for (int J=0;J<Triangles.Num();J+=3)
+                        if (FVector::DistSquared(P,FMath::ClosestPointOnTriangleToPoint(
+                            P,Triangles[J],Triangles[J+1],Triangles[J+2]))<1.e-6) return true;
+                    return false;
+                };
+                for (int I=-80;I<=80;++I)
+                {
+                    const double Y=I*.05;
+                    FVector P(-6976.5954+.27262*Y,7425.+Y,192.);
+                    const auto Soil=CountySurface::Query(P,FVector::RightVector,{});
+                    P.Z=Soil.Z;
+                    Check(Soil.bValid && !Soil.Road.bValid && !Soil.Road.Recovery && Waterfront::Sample(P,Water) &&
+                        Water.Id==11 && FMath::Abs(Soil.Z+Water.Depth-Water.Surface)<.001,TEXT("Independent creek support"),Y,Soil.Z);
+                    for (double Sign:{-1.,1.})
+                    {
+                        FWheelContact Tires;
+                        CountySurface::FHit Front,Rear;
+                        CountySurface::Sample(P,FVector(.27262,1.,0.).GetSafeNormal()*Sign,{},Tires,Front,Rear);
+                        Check(Tires.Front && Tires.Rear && Front.Z<Water.Surface && Rear.Z<Water.Surface,
+                            TEXT("Both tires below water"),Y,Sign);
+                    }
+                    if (I%8==0)
+                    {
+                        FCollisionQueryParams Params(SCENE_QUERY_STAT(Shallows),true,&Bike);
+                        const FVector Surface(P.X,P.Y,Water.Surface);
+                        Check(OnFace(BedTriangles,P) && OnFace(WaterTriangles,Surface),
+                            TEXT("Rendered bed and water within 1 mm"),Y);
+                        Check(!Bike.GetWorld()->LineTraceTestByChannel(Surface*100.+FVector(0,0,6),
+                            Surface*100.-FVector(0,0,6),ECC_Visibility,Params),TEXT("No water plane"),Y);
+                    }
+                }
+            }
         }
         const auto* Branch=Saddle::ByRoad(202);
         for (int32 I=0;I<550;++I)
@@ -352,11 +429,13 @@ void MapCDrive(AMotorcyclePawn& Bike,float Dt)
 
 // Automation only. Stage on the existing carry, then advance the normal
 // manual drivetrain with bar and clutch input, without road or reset rights.
-void CarryPass(AMotorcyclePawn& Bike,double Sign)
+void CarryPass(AMotorcyclePawn& Bike,double Sign,bool Under=false)
 {
     auto& R=Bike.TestRide();
-    FVector Start(-6976.5-Sign*18.,7425.,195.);
-    const FVector F(Sign,0.,0.);
+    const FVector Origin(Under ? -6976.5954:-6976.5,7425.,Under ? 192.:195.);
+    const FVector F=Under ? FVector(.27262,1.,0.).GetSafeNormal()*Sign : FVector(Sign,0.,0.);
+    const double Target=Under ? 3.8:15.;
+    FVector Start=Origin-F*(Under ? 4.5:18.);
     Start.Z=CountySurface::Query(Start,F,{}).Z+.96;
     R.Reset(FTransform(F.Rotation(),Start*100.));
     R.Manual.Reset();
@@ -368,11 +447,11 @@ void CarryPass(AMotorcyclePawn& Bike,double Sign)
     Events.Accept(C,C.SampleTimeSeconds,true);
     double Along=-18.,Peak=0.;
     int32 OnDeck=0;
-    for (int32 I=0;I<1200 && !Failures && Along<15.;++I)
+    for (int32 I=0;I<1200 && !Failures && Along<Target;++I)
     {
         const auto P=Bike.GetActorLocation()*.01;
         const double V=R.GetSignedSpeedKmh()/3.6,T=I/60.;
-        const FVector Look=FVector(P.X+Sign*4.,7425.,P.Z)-P;
+        const FVector Look=Origin+F*((P-Origin).Dot(F)+4.)-P;
         C.BarDegrees=float(FMath::RadiansToDegrees(FMath::Atan(
             2.*Look.Dot(Bike.GetActorRightVector())*WheelDynamics::WheelbaseM/Look.SizeSquared2D())));
         if (I==10) Events.Buttons(2,FPlatformTime::Seconds());
@@ -380,13 +459,26 @@ void CarryPass(AMotorcyclePawn& Bike,double Sign)
         C.Throttle=T<.4 ? 0.f : float(FMath::Clamp(.12+(3.3-V)*.15,0.,.30));
         C.RearBrake=T<1.2 ? .2f : float(FMath::Clamp((V-3.45)*.36,0.,.38));
         R.Advance(1.f/60,C,&Events);
-        Along=(P.X+6976.5)*Sign;
+        Along=(P-Origin).Dot(F);
         Peak=FMath::Max(Peak,V);
+        if (Under)
+        {
+            Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact && !R.IsFallen() && !R.IsBlocked() &&
+                !R.CountyPose.bValid && P.Z<193.45 && FMath::Abs(((P-Origin)^F).Z)<.55,
+                TEXT("Powered creek support"),Along,P.Z);
+            continue;
+        }
         if (R.FrontPatch.Road.MaterialId==6 && R.RearPatch.Road.MaterialId==6) ++OnDeck;
         Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact && !R.IsFallen() && !R.IsBlocked() &&
             !R.CountyPose.bValid && FMath::Abs(P.Y-7425.)<.6,TEXT("Powered carry support"),Along,V);
     }
-    Check(Along>=15. && OnDeck>80 && R.Shaft().bRunning,TEXT("Complete carry pass"),Along,OnDeck);
+    if (Under)
+    {
+        Check(Along>=Target && R.Shaft().bRunning,TEXT("Complete underpass"),Along);
+        UE_LOG(LogTemp,Display,TEXT("WaterCheck powered under sign=%.0f end=%.3f peakMps=%.2f failures=%d"),Sign,Along,Peak,Failures);
+        return;
+    }
+    Check(Along>=Target && OnDeck>80 && R.Shaft().bRunning,TEXT("Complete carry pass"),Along,OnDeck);
     UE_LOG(LogTemp,Display,TEXT("Carry powered sign=%.0f end=%.3f bothOnDeck=%d peakMps=%.2f failures=%d"),
         Sign,Along,OnDeck,Peak,Failures);
 }
@@ -469,6 +561,8 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
         {
             const FTransform Workshop=Bike.GetActorTransform();
             for (double Sign:{-1.,1.}) if (!Failures) CarryPass(Bike,Sign);
+            if (FParse::Param(FCommandLine::Get(),TEXT("WaterCheck")))
+                for (double Sign:{-1.,1.}) if (!Failures) CarryPass(Bike,Sign,true);
             // Release tests below require the original workshop cell to be local.
             Bike.TestRide().Reset(Workshop);
         }
@@ -555,6 +649,7 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
 double LandPrevious=0.;
 TArray<double> LandTimes;
 // Development helmet poses. Source FC stations, never used to steer.
+double WaterGame=0.,WaterRender=0.,WaterGpu=0.;
 void MapCViews(AMotorcyclePawn& Bike)
 {
     struct FSiteView { uint32 Road; double Local; int32 Sign; };
@@ -569,6 +664,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Living=FParse::Param(FCommandLine::Get(),TEXT("LivingViews"));
     const bool Margins=Living && FParse::Param(FCommandLine::Get(),TEXT("MarginViews"));
     const bool Carry=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryViews"));
+    const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
     struct FInspection { double Along,Right,Height,Yaw,Pitch; };
@@ -643,7 +739,7 @@ void MapCViews(AMotorcyclePawn& Bike)
         ReviewYaw=Yaw[View];
         if (!Saddle::ByRoad(3)) Site={1,90.+View*24.,1};
     }
-    else if (Carry)
+    else if (Carry || Shore)
     {
         Site={63,View==12 ? 127. : 113.,View==13 ? -1 : 1};
     }
@@ -686,10 +782,20 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
-        if (!Living && ReviewYaw!=0.)
+        if (Shore && View<7)
+        {
+            static constexpr double East[]={-6989.,-6962.,-7020.,-6989.,-6976.5,-7020.,-7007.};
+            static constexpr double Heading[]={180.,180.,143.,0.,180.,-137.,0.};
+            const FVector P(East[View],7425.,195.);
+            const auto Ground=CountySurface::Query(P,FVector::ForwardVector,{});
+            Check(Ground.bValid,TEXT("Waterfront camera support"),P.X);
+            Pose=FTransform(FRotator(0.,Heading[View],0.),FVector(P.X,P.Y,Ground.Z+.96)*100.);
+            ReviewYaw=View==4 ? 69.:0.;
+        }
+        if (!Living && !Shore && ReviewYaw!=0.)
             Pose.SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(ReviewYaw))*Pose.GetRotation());
         Bike.TestRide().Park(Pose);
-        if (Living)
+        if (Living || Shore)
         {
             // Turn the rider's head only. Neither steering nor headlight aim
             // should follow the gaze, especially for the two 490 m exposures.
@@ -724,15 +830,34 @@ void MapCViews(AMotorcyclePawn& Bike)
         Bike.Helmet->SetWorldLocationAndRotation(FVector(-6976.5+C.East,7425.+C.South,C.Z)*100.,
             FRotator(C.Pitch,C.Yaw,0.));
     }
+    if (Shore && View>=7 && View<13)
+    {
+        struct FLens { double X,Y,Z,Yaw,Pitch; };
+        static constexpr FLens ShoreLens[]={
+            {-6975.,7431.,193.22,-105.,-5.},{-6978.4,7418.,193.46,74.,-8.},
+            {-6973.7,7422.1,195.68,-144.,-30.},{-7029.,7428.,191.46,-12.,4.},
+            {-7013.,7425.,195.45,180.,-14.},{-7001.,7425.,253.,180.,-90.}
+        };
+        const auto& L=ShoreLens[View-7];
+        Bike.Helmet->SetWorldLocationAndRotation(FVector(L.X,L.Y,L.Z)*100.,FRotator(L.Pitch,L.Yaw,0.));
+    }
     const bool bMeasure=View<4 && FParse::Param(FCommandLine::Get(),TEXT("LandPace"));
     if (bMeasure)
     {
         const double Now=FPlatformTime::Seconds();
         if (Wait>=35 && Wait<135) LandTimes.Add(1000.*(Now-LandPrevious));
+        if (Shore && Wait>=35 && Wait<135)
+        {
+            WaterGame+=FPlatformTime::ToMilliseconds(GGameThreadTime);
+            WaterRender+=FPlatformTime::ToMilliseconds(GRenderThreadTime);
+            WaterGpu+=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+        }
         LandPrevious=Now;
         if (Wait==135 && View==3)
         {
             LandTimes.Sort();
+            if (Shore) UE_LOG(LogTemp,Display,TEXT("WaterViews mean game=%.3f render=%.3f gpu=%.3f"),
+                WaterGame/400.,WaterRender/400.,WaterGpu/400.);
             UE_LOG(LogTemp,Display,TEXT("LandPace frames=%d p50=%.3f p95=%.3f p99=%.3f max=%.3f"),
                 LandTimes.Num(),LandTimes[199],LandTimes[379],LandTimes[395],LandTimes.Last());
         }
