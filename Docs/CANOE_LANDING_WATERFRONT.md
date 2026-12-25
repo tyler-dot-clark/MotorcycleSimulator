@@ -109,3 +109,49 @@ The first waterfront render took 6.70 ms GPU on average and the denser far bank 
 WA4 / WB4 and WA5 / WB5 passed the same 48,263 and 73,521 checks respectively. These were accelerated powered drives, unsuitable for real-time frame claims. Day and golden-hour routes covered 3,005.43 and 4,332.95 m with zero dropped steps. Matched routes retained peak speeds, tracking errors and forest detail update counts (115 and 186). Peak process memory changed from 3,703 to 3,812 MiB on route 4 and 3,649 to 3,824 MiB on route 5. Across all 14 matched Farm Lane views the largest frame-average absolute RGB difference was 0.76 on a 255 scale. Parked views do not rule out every moving transition.
 
 A first accelerated control run finished its driving checks but exited before the 6,000-frame shadow recording ended. Its short profile failed. The complete real-time comparison uses 5,500 shadow samples from each run and separate timing CSVs spanning the full drives. The MSVC version preference and Fab ToolsetRegistry dependency warnings remain.
+
+## Motor Works round trip
+
+Both original real-time runs traversed 3,252.81 m and 11 legs, turned at the apron and returned. Maximum speed was 9.248 m/s and peak tracking error was 0.410 m on both. These do not time a motorcycle descending the pedestrian carry. The parked comparison and separate powered checks cover the waterfront and crossing.
+
+| Run | Frames | Median / p95 / p99 ms | Worst ms | Mean game / render / GPU ms | Frames >16.67 / >33.33 ms | Dropped simulation steps |
+| --- | ---: | --- | ---: | --- | --- | ---: |
+| WRideA · corrected control | 57,661 | 7.71 / 12.18 / 13.63 | 263.75 | 4.67 / 8.34 / 6.89 | 21 / 6 | 23 |
+| WRideB · waterfront | 59,442 | 7.67 / 11.31 / 12.62 | 657.54 | 4.52 / 8.10 / 6.98 | 41 / 7 | 56 |
+| FC-0063 only · control | 6,757 | 8.19 / 12.21 / 13.67 | 32.76 | 4.71 / 8.71 / 7.57 | 2 / 0 | 0 |
+| FC-0063 only · waterfront | 6,780 | 8.45 / 11.29 / 12.56 | 34.95 | 4.61 / 8.68 / 7.80 | 1 / 1 | 0 |
+
+- WRideA passed 115,326 checks in 482.324 seconds and WRideB passed 118,888 in 482.590 seconds. Both had zero marking and page pool flags in the first 5,500 shadow frames. Peak process memory went from 3,614 to 3,803 MiB and whole-device usage from 3,586 to 3,629 MiB. Forest updates numbered 130 and 131. Both changed surface cells at 453.67 and 2,451.46 m.
+- Both had a stall at frame 5,441 when the shadow CSV recording ended. The worst review stall happened later on FC-0062 at 2,245.07 m into the return loop, still in cell 1905. In the 2,220–2,270 m interval the control peaked at 14.06 ms. The review lost 55 steps there with game and render counters reaching 658.82 and 356.71 ms while GPU time peaked at 12.63 ms. This is a real interruption. Proximity to a forest update alone cannot identify the cause. The data supports a 60 FPS budget for typical frames, with occasional stalls still unresolved.
+
+## Launch and repeatability checks
+
+Trial1 through Trial5 opened the five actual Windows shortcuts in order. Every window responded, logged the manual MT-07 in helmet view with the new water material, local engine recording, V2 and stereo river enabled, and exited normally. Trial1 used the workshop. Trials 2, 4 and 5 used the shore at east −6,989 m, south 7,425 m. Trial3 started on the east side of the bridge at east −6,962 m, south 7,425 m. The clock presets produced noon, noon, noon, 18:00 and 22:00. The preview log gives the initial off-road position. The safe road pose remains the recovery reference.
+
+The five launches and matched measurements preceded one test-only change. Omitting `-CsvFrames` for another real-time check (WRepeat) exposed a first-frame assertion at 0 m. The harness checked contact 6 ms after reset, before the first 120 Hz physics step. [MapCDrive](../Source/MotorcycleSimulator/MapCDrive.inl) now uses the existing two-step stationary tire check for real-time route 3 before starting the clock. No live ride code, movement tuning or rendering settings changed. The incremental rebuild ran six successful actions.
+
+WRepeat2 completed all 11 legs and 120,037 checks in 482.662 s with the same speed, distance and maximum tracking error. It used the revised test warmup without the shadow CSV profiler. Across 60,016 measured frames the median, p95 and p99 were 7.78, 10.69 and 11.92 ms. Mean game, render and GPU times were 4.33, 8.02 and 7.09 ms. Peak process and device memory were 3,820 and 3,663 MiB. The repeat had 131 forest updates and 18 frames over 16.67 ms, three over 33.33 ms. FC-0063 lost zero steps and peaked at 35.20 ms.
+
+The 50 m interval around the first return stall now peaked at 13.34 ms with no lost steps. Instead the bike hit two long frames at 736.29 m on FC-0020 (367.34 and 374.86 ms), with 66 steps lost on the loop. The stall moved and persisted without the profiler. Neither a location-specific cause nor a change in hitch frequency can be inferred from these runs. Treat the severe stalls as an open performance risk. Before increasing the workload, compare repeated warm runs of both builds with synchronized thread, storage and GPU traces. Check the ordinary periodic game-thread spikes separately. Do not lower the approved settings to mask either problem.
+
+## Review limits and remaining dependencies
+
+- Tyler should judge the launch sightline and working space, both directions through the timber, visible flow, shallow ripple response, mirrors and moving woodland, dusk and night visibility, and the engine-off mix on his controller. The geometry checks do not certify overhead clearance for the motorcycle and rider. No independent physics validation, full product regression, cooked build or second PC test was run.
+- Water is visual and supplies depth queries. A rider entering deep water can still receive bed support. There is no new flooding, buoyancy, swimming, engine shutdown or special crash behavior. The local reaches do not prove county-scale streaming. Review memory, boundary continuity and residency before extending them.
+- Proposed next content assignment after Tyler's acceptance is **4.2 Canoe Landing**. Use the existing apron, reserved site and launch as fixed access constraints. Check that a rider arriving from Motor Works can identify the business, stop on gravel and find the carry without a prompt. Keep the creek visible and repeat the ride, contact and sound checks. Motor Works, neighborhood integration, the first mile north and neighborhood acceptance remain later decisions. No phase beyond 4.1 was started.
+
+## Local checkpoints
+
+Branch `codex/flint-county-waterfront` starts at `277ba5f` on `codex/canoe-landing-crossing`. Tyler Clark is the reviewer.
+
+| Commit | Scope |
+| --- | --- |
+| `3a929ea` | Phase approval, accepted feedback and design decisions |
+| `20cb0f9` | Survey, local terrain changes, launch and replay tests |
+| `3d780cd` | Channel queries and stereo audio |
+| `c729f9c` | Renderer, mesh resolution and independent crossing checks |
+| `e62bda1` | Shore dressing, role validation and replacement instructions |
+| `c80bc6a` | Local launcher generator, comparison and evidence |
+| `eb01f54` | Real-time test contact warmup |
+
+The last documentation checkpoint records the timed rides and launcher results. The private review files live only in the owner workspace.
