@@ -26,6 +26,7 @@ struct FMapCLap
 };
 FMapCLap Lap;
 bool WoodWarmed=false;
+#include "PaddlesDrive.inl"
 
 bool MapCPlan()
 {
@@ -40,12 +41,17 @@ bool MapCPlan()
     L.Mailbox=L.Wood && FParse::Param(Args,TEXT("MailboxPass"));
     L.Glance=L.Wood && FParse::Param(Args,TEXT("WoodGlance"));
     L.River=FParse::Param(Args,TEXT("RiverPass"));
+    Visit.Active=FParse::Param(Args,TEXT("PaddlesVisit"));
+    Visit.Miss=FParse::Param(Args,TEXT("PaddlesMiss"));
+    if (Visit.Miss && !Visit.Active) return false;
+    // Never mix a parking maneuver into a scored real-time comparison.
+    if (Visit.Active && (L.Route!=3 || !Saddle::IsPilot() || L.Real || L.Slow || L.Wood)) return false;
     L.Living=L.Wood || FParse::Param(Args,TEXT("LivingPass"));
     if (L.Wood) Saddle::TraceChanges=true;
     if (L.Living && (!L.Capture || L.Real || L.Slow || !Saddle::IsHymnal() || L.Route!=7)) return false;
     if (L.River)
     {
-        if (!L.Capture || L.Real || L.Slow || L.Living || !Saddle::IsPilot() || L.Route!=4) return false;
+        if (!L.Capture || L.Real || L.Slow || L.Living || !Saddle::IsPilot() || (!Visit.Active && L.Route!=4)) return false;
         L.Living=true;
     }
     if (L.Slow && L.Route==4) L.NextShot=790.;
@@ -121,6 +127,8 @@ bool MapCPlan()
     for (int32 I=0;I<L.Legs.Num();++I)
     {
         const int32 Leg=L.Legs[I], Sign=Leg<0 ? -1:1;
+        // Direct visitors have already turned around inside the yard.
+        if (Visit.Active && !Visit.Miss && Leg==-63) continue;
         const auto* Road=Saddle::ByRoad(FMath::Abs(Leg));
         if (!Road) return false;
         const bool PadEnd=Saddle::IsHymnal() && Road->Road==3;
@@ -174,6 +182,12 @@ bool MapCPlan()
                 const double T=J/60.;
                 Add(FMath::Lerp(FMath::Lerp(From,Pivot,T),FMath::Lerp(Pivot,To,T),T),3.2);
             }
+        }
+        if (Visit.Active && Leg==63) Visit.Fork=L.Meters.Last()-8.;
+        if (Visit.Active && Leg==(Visit.Miss ? -63 : 63))
+        {
+            Visit.Detour(L,Add,Point,Road->Begin,Start,Road->Begin+8.,Sign);
+            continue;
         }
         for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
         {
@@ -261,9 +275,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.TraceHitches=FParse::Param(FCommandLine::Get(),TEXT("MapCPacingTrace"));
             L.HadFocus=FApp::HasFocus();
         }
-        if (Saddle::IsHymnal() && !L.Capture)
+        if ((Saddle::IsHymnal() || Visit.Active) && !L.Capture)
         {
-            RideTrace.Samples.Reserve(32768);
+            RideTrace.Samples.Reserve(Visit.Active ? 73728 : 32768);
             if (L.Real) RideTrace.Views.Reserve(32768);
         }
         if (L.Real)
@@ -321,16 +335,17 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const float Delta=L.Real ? Dt : 1.f/60;
     float Distance=0.f;
     bool Done=false;
-    const bool TraceRide=Saddle::IsHymnal() && !L.Capture;
+    const bool TraceRide=(Saddle::IsHymnal() || Visit.Active) && !L.Capture;
     // Keep the ordinary powered route. In a capture-only pass render every
     // three 60 Hz updates (20 fps) through each window and its lead-in.
     // Screenshot readback latency must never feed back into the bike.
     // Continuous route 7 capture at 20 Hz of simulation time. Use path
     // distance across the cap, where station and travel direction reverse.
     const bool Warmup=L.Wood && !WoodWarmed && FParse::Param(FCommandLine::Get(),TEXT("WoodRepeat"));
-    auto LivingWindow=[&R,&L,Warmup](double Lead) -> int32
+    auto LivingWindow=[this,&R,&L,Warmup](double Lead) -> int32
     {
         if (Warmup) return INDEX_NONE;
+        if (Visit.Active) return Visit.Window(L.Meters[L.Index],Lead);
         if (L.River)
         {
             const double Along=L.Meters[L.Index];
@@ -392,6 +407,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Throttle=T<.4 ? 0.f:float(FMath::Clamp(.12+(Target-V)*.15,0.,Target<4. ? .22:.32));
         C.RearBrake=T<1.2 ? .2f:float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
+        if (Visit.Active) Visit.Controls(C,Progress,T,V,Bike.LookYawLimit);
         if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
         float StepDistance;
@@ -401,6 +417,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
         Distance+=StepDistance;
         if (L.Slow || L.Living) Bike.UpdateView(Delta,StepDistance);
+        const auto PriorSafe=Visit.Active ? Bike.GetSafePose() : FTransform::Identity;
         Bike.TrackRecovery();
         const auto& Site=R.CountyPose;
         const double Offset=FVector::Dist2D(P,L.Points[L.Index]);
@@ -413,9 +430,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 L.NextLeg+1,L.Legs[L.NextLeg],Progress,Site.D,V,Site.SurfaceOwner);
             ++L.NextLeg;
         }
-        Check(Site.bValid && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
+        const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
+            Site.bValid && (T<7. || V>.10);
+        Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
-            Offset<2.25 && (T<7. || V>.10) && T<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
+            Offset<2.25 && T<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
         if (Failures)
             UE_LOG(LogTemp,Error,TEXT("MapCLap failed road=%d station=%.3f valid=%d node=%d v=%.3f target=%.3f bar=%.3f gear=%d rpm=%.1f pos=%s"),
                 int32(Site.RoadId),Site.D,int32(Site.bValid),Site.Node,V,Target,C.BarDegrees,R.GetGear(),R.GetRpm(),*P.ToString());
@@ -487,11 +506,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Check(L.Mailbox ? L.Shots>=360 && L.HeldFrames==60 : L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
     else if (L.Living && !Warmup)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
+    if (Visit.Active && !Failures) VisitorResult(int32(R.Clock.DroppedSteps()-L.Dropped));
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==6 ? R.CountyPose.RoadId==62 && R.CountyPose.Direction==-1 :
-            (L.Route<3 || L.Pad) && R.CountyPose.RoadId==19 && R.CountyPose.Direction==1),TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
+            (L.Route<3 || L.Pad || (Visit.Active && !Visit.Miss)) &&
+            R.CountyPose.RoadId==19 && R.CountyPose.Direction==1),TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
     if (Warmup && !Failures)
     {
         // Repeat the same powered route without rebuilding the forest,
