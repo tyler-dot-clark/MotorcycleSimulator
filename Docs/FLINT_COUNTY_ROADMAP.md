@@ -15,12 +15,14 @@ That ride is the goal for our first finished neighborhood. Carry what works ther
 | 1 · County planning and engineering flexibility | Foundation in use | Keep proving that local edits stay local. |
 | 2 · The ordinary roads of Flint County | Bounded access review delivered | Retain the eight holds. Proposed roads remain unapproved. |
 | 3 · Property boundaries and environmental rules | Patterns in use | Preserve the Hymnal and Boathouse comparisons and close outstanding verification gaps. |
-| 4 · Motor Works and Canoe Landing | **Primary focus · 4.1 only** | Make the waterfront a destination on the existing carry. |
+| 4 · Motor Works and Canoe Landing | **Primary focus · 4.2 only** | Connect the visitor yard at Paddles & Bait to the accepted waterfront. |
 | 5 · Expand across the county | Deferred | Old Mill Creek goes first after the neighborhood passes review. |
 
 ### Owner decision · December 24, 2026
 
-Tyler approved Phase 4 after riding [Farm Lane](BOATHOUSE_LIVING_LANDSCAPE.md) and riding both over and under the [corrected crossing](CANOE_CROSSING.md). Preserve both rides. The dry channel beneath the timber belongs in [4.1](CANOE_LANDING_WATERFRONT.md). Only that assignment is authorized.
+Tyler approved Phase 4 after riding [Farm Lane](BOATHOUSE_LIVING_LANDSCAPE.md) and riding both over and under the [corrected crossing](CANOE_CROSSING.md). Preserve both rides. [4.1](CANOE_LANDING_WATERFRONT.md) supplied the waterfront.
+
+Tyler rode the [frame-pacing comparison](WATERFRONT_FRAME_PACING.md) at 1bdc62d and accepted 4.1 for continued development. Six measured warm runs discarded no driving steps. The rare unexplained freeze remains open. He authorized [4.2 Paddles & Bait at Canoe Landing](CANOE_LANDING_PADDLES_AND_BAIT.md) to give that trip a working destination. No planned work was displaced. Phase 4.3 and later require separate approval.
 
 Carry forward Phase 3 obligations. Sampled clearance and equipment paths still need equipment validation. The sparse Farm Lane headlight band needed a denser sample. Keep the periodic frame hitch, streaming continuity, shadow and headlight checks open for wider testing. A personal ride does not certify every approach, hardware profile or packaged build. Keep roadless sites, unresolved access dependencies and the original First Saturday regression route intact.
 
@@ -77,7 +79,7 @@ Proposed sequence for Tyler to authorize individually, beginning with **4.1 The 
 Build the first production-quality neighborhood around two distinct businesses.
 
 - **Flint County Motor Works** occupies a converted agricultural warehouse. Preserve the loading apron, usable training yard, workshop access and visitor parking.
-- **Canoe Landing** runs a seasonal river business on the east bank. Connect the rental building, storage, boat racks and trailer parking to a clear route where someone could carry a canoe to visible water.
+- **Canoe Landing** is the community. **Paddles & Bait** is its seasonal outfitter on the east bank. Connect the rental building, storage, boat racks and trailer loading to a clear route where someone could carry a canoe to visible water.
 - **The first mile north** should feel inhabited. Let houses, farms, ditches, culverts, power lines, signs and nighttime landmarks follow actual access and use. Leave room for a long view.
 
 Give the rider a reason to use a skill from the yard. A low-speed turn into the landing, a stop on gravel and the ride back onto pavement should feel like one continuous trip with consistent grip cues.
