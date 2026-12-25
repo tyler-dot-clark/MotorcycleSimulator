@@ -496,8 +496,32 @@ return .12+.044*Bed.y+.28*(1.-smoothstep(0.,.22,Bed.x))+.4*W.z;
     s.save()
 
 
+def painted_board():
+    """Neutral lit master. The review site's own graphics stay outside Content."""
+    s = Surface("PaintedBoard")
+    art = s.node(u.MaterialExpressionTextureSampleParameter2D, -1270)
+    art.set_editor_property("parameter_name", "Lettering")
+    art.set_editor_property("texture", assets.load_asset(root+"/Scans/wood_planks_grey_diff_1k"))
+    grain, normal, rough = s.scan("wood_planks_grey", s.uv_math("return UV.xy*float2(.61,.76);", UV=s.uv))
+    s.output("BASE_COLOR", s.math("Paint over sawn wood", """
+float l=dot(Grain.rgb,float3(.299,.587,.114));
+float seam=smoothstep(.025,.19,l);
+return saturate(Art.rgb*(.76+.18*seam+.36*l)+.004);
+""", Art=art, Grain=grain))
+    s.output("NORMAL", s.math("Shallow grain", "return normalize(float3(N.xy*.18,1.));", N=normal))
+    s.output("ROUGHNESS", s.math("Dry paint", "return .68+.23*R.r;", 1, R=rough))
+    bounce = s.node(u.MaterialExpressionVectorParameter)
+    bounce.set_editor_property("parameter_name", "SkyBounce")
+    bounce.set_editor_property("default_value", u.LinearColor(0, 0, 0, 1))
+    s.output("EMISSIVE_COLOR", s.math("Diffuse sky return on shaded paint",
+             "return Art.rgb*Bounce.rgb*(.8+.4*Grain.r);", Art=art, Bounce=bounce, Grain=grain))
+    s.save()
+
+
 args = u.SystemLibrary.get_command_line()
-if "-CountyWaterfrontOnly" in args:
+if "-CountyBoardOnly" in args:
+    painted_board()
+elif "-CountyWaterfrontOnly" in args:
     waterfront()
 elif "-CountyGravelOnly" in args:
     solid("Gravel","gravel_ground_01",3.4,3.1)
@@ -536,7 +560,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly")):
+if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

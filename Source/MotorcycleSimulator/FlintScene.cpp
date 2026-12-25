@@ -1,4 +1,7 @@
 #include "FlintScene.h"
+#include "CountyFixtures.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
 #include "Waterfront.h"
 #include "AtlasSurvey.h"
 #include "CrashBrush.h"

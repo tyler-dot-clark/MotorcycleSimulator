@@ -108,7 +108,9 @@ namespace MapCPlaces
 		}
 	}
 
-	static void Landing(const FSite& Site,double Radius)
+	#include "PaddlesPlace.inl"
+
+	static void Landing(const FSite& Site,double Radius,bool Outfitter)
 	{
 		auto& S=Site.S;
 		TGuardValue<bool> Shade(S.bCastLandscapeShadows,true);
@@ -131,6 +133,13 @@ namespace MapCPlaces
 			Canoe(B,.47,I ? Fir : Ember);
 			Canoe(B,1.086,I ? Ember : FLinearColor(.044f,.274f,.42f));
 			Canoe(B,1.702,I ? FLinearColor(.94f,.55f,.045f) : Fir);
+			if (Outfitter && I==1)
+			{
+				// A real tag hanging from the outside post, off the pickup track.
+				const FSite Tag{S,B.At(1.42,.54,1.32),-B.R,B.T};
+				Tag.Box(-.083,0.,0.,{.046,.205,.146},Pine,Timber);
+				PaddlesSign(Tag,7,-.11,0.,0.,.18,.12);
+			}
 		}
 		FVector Anchor=Site.At(5.7,-Radius-1.4,0.);
 		FireTowerData::Hit H;
@@ -141,8 +150,12 @@ namespace MapCPlaces
 			Board.Box(0.,Y,1.04,{.157,.157,2.58},Pine,Timber,true);
 		Board.Box(-.13,0.,1.71,{.139,3.88,1.23},Fir,Timber,true);
 		Board.Box(-.21,0.,1.13,{.04,3.85,.061},Ember);
-		Board.Letter(-.23,0.,1.96,.429,TEXT("CANOE LANDING"),Cream);
-		Board.Letter(-.23,0.,1.512,.274,TEXT("RENTALS   /   FLINT RIVER"),Cream);
+		if (Outfitter) PaddlesSign(Board,0,-.214,0.,1.745,3.88,.776);
+		else
+		{
+			Board.Letter(-.23,0.,1.96,.429,TEXT("CANOE LANDING"),Cream);
+			Board.Letter(-.23,0.,1.512,.274,TEXT("RENTALS   /   FLINT RIVER"),Cream);
+		}
 	}
 
 	static void Barricade(const FSite& B,double Width)
@@ -255,10 +268,11 @@ namespace MapCPlaces
 			UE_LOG(LogTemp,Display,TEXT("Bellflower closures=%d roads=%d"),Closures.Num(),Saddle::Roads().Num());
 			return;
 		}
+		const bool Outfitter=Saddle::IsPilot() && PaddlesBuild(S);
 		for (const auto& A:Pads)
 		{
 			if (A[0]==Saddle::PlaceRoad(TEXT("place:motor_works"))) Workshop(Site(A,1),A[6]);
-			if (A[0]==Saddle::PlaceRoad(TEXT("place:canoe_landing"))) Landing(Site(A,1),A[6]);
+			if (A[0]==Saddle::PlaceRoad(TEXT("place:canoe_landing"))) Landing(Site(A,1),A[6],Outfitter);
 		}
 		if (Waterfront::Channels().IsEmpty()) Water(S,River);
 		else
