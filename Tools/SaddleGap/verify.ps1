@@ -76,6 +76,13 @@ try {
                 if ($hour -eq '22') {$sky='-SaddleFixedNight'}
             }
         }
+        # On a real-time lap the default CSV end waits for disk finalization
+        # mid-ride. Keep the complete shadow profile and its existing checks.
+        # An explicit csv.BlockOnCaptureEnd 1 reproduces the original control.
+        if ($CsvFrames -gt 0 -and $Extra -match '(?:^|\s)-MapCReal(?:\s|$)' -and
+            $Commands -notmatch 'csv\.BlockOnCaptureEnd\b') {
+            $flags=$flags.TrimEnd('"')+',csv.BlockOnCaptureEnd 0"'
+        }
         if ($Commands) {$flags=$flags.TrimEnd('"')+','+$Commands+'"'}
         if ($CsvFrames) {$flags+=" -csvCategories=VSM,GPU -csvGpuStats -csvCaptureFrames=$CsvFrames"}
         $options='"'+$project+'" '+$flags+' -SaddleGap="'+$path+'" -UserDir="'+$folder+'" -abslog="'+$log+'" '+
