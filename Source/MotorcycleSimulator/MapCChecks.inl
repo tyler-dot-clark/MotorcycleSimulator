@@ -483,6 +483,8 @@ void CarryPass(AMotorcyclePawn& Bike,double Sign,bool Under=false)
         Sign,Along,OnDeck,Peak,Failures);
 }
 
+#include "PaddlesChecks.inl"
+
 void MapCCheck(AMotorcyclePawn& Bike,float Dt)
 {
     if (Frame<60) return;
@@ -514,6 +516,7 @@ void MapCCheck(AMotorcyclePawn& Bike,float Dt)
             Saddle::SurveyActive(),TEXT("MapC Workshop departure with -FireTowerDown -SaddleCheck"));
         if (Saddle::IsPilot())
         {
+            if (FParse::Param(FCommandLine::Get(),TEXT("PaddlesCheck"))) PaddlesSurvey(Bike);
             const auto* East=Saddle::ByRoad(201);
             const auto* Branch=Saddle::ByRoad(202);
             if (!East || !Branch) { Check(false,TEXT("Missing pilot edges")); Finish(); return; }
@@ -665,6 +668,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Margins=Living && FParse::Param(FCommandLine::Get(),TEXT("MarginViews"));
     const bool Carry=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryViews"));
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
+    const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
     struct FInspection { double Along,Right,Height,Yaw,Pitch; };
@@ -739,7 +743,7 @@ void MapCViews(AMotorcyclePawn& Bike)
         ReviewYaw=Yaw[View];
         if (!Saddle::ByRoad(3)) Site={1,90.+View*24.,1};
     }
-    else if (Carry || Shore)
+    else if (Carry || Shore || Shop)
     {
         Site={63,View==12 ? 127. : 113.,View==13 ? -1 : 1};
     }
@@ -782,6 +786,32 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
+        if (Shop)
+        {
+            // Same helmet and absolute staging on both Land10 and the reviewed site.
+            struct FVisit { double E,S,Yaw; };
+            static constexpr FVisit LensAt[]={
+                {-6688.,7403.,161.},{-6726.,7406.,164.},{-6750.,7408.,146.},
+                {-6776.,7411.,96.},{-6778.,7424.,67.},{-6771.,7435.,43.},
+                {-6753.,7435.,80.},{-6747.,7445.,98.},{-6757.,7446.,87.},
+                {-6779.,7469.,153.},{-6778.,7432.,168.},{-6801.,7415.,7.},
+                {-6854.,7423.,148.},{-6778.,7424.,67.}
+            };
+            static_assert(UE_ARRAY_COUNT(LensAt)==UE_ARRAY_COUNT(Sites));
+            // Fixed survey witnesses only. These are never consumed for placement.
+            static constexpr FVisit Service[]={
+                {-6774.,7436.,29.},{-6768.,7441.,29.},{-6752.,7438.,86.},{-6761.,7444.,124.},
+                {-6768.,7447.,191.},{-6786.,7434.,260.},{-6843.,7431.,161.},
+                {-6886.,7416.,317.},{-6874.,7414.,283.},{-6777.,7469.,87.},
+                {-6729.,7461.,182.},{-6749.,7476.,271.},{-6777.,7422.,271.},{-6788.,7414.,21.}
+            };
+            static_assert(UE_ARRAY_COUNT(Service)==UE_ARRAY_COUNT(Sites));
+            const auto& V=FParse::Param(FCommandLine::Get(),TEXT("PaddlesDetails")) ? Service[View] : LensAt[View];
+            const auto Ground=CountySurface::Query(FVector(V.E,V.S,198.),FVector::ForwardVector,{});
+            Check(Ground.bValid,TEXT("Outfitter camera support"),V.E);
+            Pose=FTransform(FRotator(0.,V.Yaw,0.),FVector(V.E,V.S,Ground.Z+.96)*100.);
+            CastChecked<ARiderController>(Bike.GetController())->bHighBeam=View==13;
+        }
         if (Shore && View<7)
         {
             static constexpr double East[]={-6989.,-6962.,-7020.,-6989.,-6976.5,-7020.,-7007.};

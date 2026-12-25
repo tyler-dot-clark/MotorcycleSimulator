@@ -148,6 +148,13 @@ namespace Waterfront
 	bool ReviewPose(FTransform& Pose)
 	{
 		if (!Saddle::IsPilot()) return false;
+		if (FParse::Param(FCommandLine::Get(),TEXT("PaddlesReturn")))
+		{
+			const auto* Lane=Saddle::ByRoad(63);
+			if (!Lane || !FireTower::Spawn(Lane->Begin+113.,-1,Pose)) return false;
+			UE_LOG(LogTemp,Display,TEXT("Paddles return preview FC-0063 station 113"));
+			return true;
+		}
 		const bool Bridge=FParse::Param(FCommandLine::Get(),TEXT("CreekStart"));
 		if (!Bridge && !FParse::Param(FCommandLine::Get(),TEXT("ShoreStart"))) return false;
 		if (Channels().IsEmpty()) return false;
