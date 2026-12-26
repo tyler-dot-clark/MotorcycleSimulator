@@ -498,6 +498,8 @@ namespace SaddleWoods
 		}
 	};
 
+	#include "Farm3ECover.inl"
+
 	void Build(FFlintScene& S)
 	{
 		Floor=FFloor{};
@@ -710,7 +712,11 @@ namespace SaddleWoods
 				// On the flat valley floor individual trunks remain visible against
 				// the sky. Keep the porous stand instead of the solid highland hull.
 				static const FName Valley[]={TEXT("CountyCanopyValleyOak"),TEXT("CountyCanopyValleyTulip"),TEXT("CountyCanopyValleyCedar")};
-				S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,FVector(Span,Span,Length)),Core.Points,Core.Colors);
+				FVector CrownScale(Span,Span,Length);
+				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				if (bRiver && !bDetailed && Farm3EActive()) CrownScale=Farm3ECover::Silhouette(Row,Span,Length);
+				#endif
+				S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,CrownScale),Core.Points,Core.Colors);
 				// Geometry beyond the nearest road must depend on camera distance too.
 				// Preserve a crown at each source location across every switchback.
 				const FPlant& Silhouette=Hills[Type];
@@ -807,6 +813,9 @@ namespace SaddleWoods
 			default: break;
 			}
 		}
+		#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
+		#endif
 		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);
 		if (bDogwood)
 			UE_LOG(LogTemp,Display,TEXT("Hymnal dogwood fork=%d limb=%d sapling=%d upright=%d triangles=%d"),

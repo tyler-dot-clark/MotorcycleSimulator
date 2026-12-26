@@ -3,7 +3,7 @@ param([string[]]$Runs=@('Check','Views'),[string]$Data='Saved\SaddleGap01\Saddle
     [string]$Engine=$env:UE59_ROOT,[int]$Seconds=18,
     [ValidatePattern('^[A-Za-z0-9_]*$')][string]$Label='',
     [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal,
-    [switch]$NoDevicePoll)
+    [switch]$NoDevicePoll,[switch]$Farm3ESeed)
 $ErrorActionPreference='Stop'
 if (!$Engine) {$Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'}
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -58,15 +58,29 @@ try {
         $sky=if ($hour -eq '12') {'-CountyDaylight'} elseif ($hour -eq '18') {'-GoldenHour'} else {"-AfterDarkHour=$hour"}
         if ($Personal) {
             $old=Join-Path $root 'LocalBuilds\SaddleGap01\Saved'
+            if ($Farm3ESeed) {
+                $old=Join-Path $root "Saved\ArtLab01\Seed"
+                foreach ($record in Get-Content "$old.sha256") {
+                    if ((Get-FileHash -LiteralPath (Join-Path $old $record.Substring(66))).Hash -ne $record.Substring(0,64)) {throw "Farm comparison profile mismatch"}
+                }
+                Write-Host "Farm profile $((Get-FileHash -LiteralPath "$old.sha256").Hash)"
+                Copy-Item "$old.sha256" "$folder\Seed.sha256"
+                (Get-FileHash "$root\Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll").Hash | Set-Content "$folder\DLL.sha256" -Encoding ASCII
+            }
             New-Item -ItemType Directory -Path "$folder\Saved\Automation" -Force | Out-Null
             foreach ($item in 'County','Tuning','Controllers','EngineAudio','MenuMusic','FlintEnvironment','ImpactAudio','Config') {
                 if (Test-Path -LiteralPath "$old\$item") {Copy-Item -LiteralPath "$old\$item" -Destination "$folder\Saved" -Recurse}
             }
             Copy-Item -LiteralPath "$old\County\Graphics.json" -Destination "$folder\Saved\Automation\CountyGraphics.json"
-            $lnk=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $root 'Ultimate Flint County - Saddle Gap.lnk'))
+            if ($Farm3ESeed) {
+                $lnk=@{Arguments="-MT07Session="+(Get-Content -LiteralPath "$old\EngineAudio\AudioV2Session.txt" -Raw).Trim()}
+            } else {
+                $lnk=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $root 'Ultimate Flint County - Saddle Gap.lnk'))
+            }
             if ($lnk.Arguments -notmatch '-MT07Session=([0-9-]+)') {throw 'Missing audio session'}
             $flags=$flags.Replace('-nosound -RenderOffscreen -windowed',"-fullscreen -LiveTest -CountyReloadGraphics -MT07AudioV2 -ImpactAudition -MT07Session=$($Matches[1])").Replace(',r.VSync 0,t.MaxFPS 0','')
             $sky=''
+            if ($Farm3ESeed -and $hour -eq '6') {$sky='-AfterDarkHour=6'}
             if ($hour -in '12','18','22') {
                 $copy="$folder\Saved\Automation\CountyGraphics.json"
                 $profile=Get-Content -Raw -LiteralPath $copy | ConvertFrom-Json

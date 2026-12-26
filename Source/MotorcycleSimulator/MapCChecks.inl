@@ -669,7 +669,8 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Carry=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryViews"));
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
-    const bool Fields=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews"));
+    const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
+    const bool Fields=Tour || (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews")));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
     struct FInspection { double Along,Right,Height,Yaw,Pitch; };
@@ -748,6 +749,24 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         Site={63,View==12 ? 127. : 113.,View==13 ? -1 : 1};
     }
+    else if (Tour)
+    {
+        static constexpr FSiteView Route[]={
+            {201,19.,-1},{202,11.,-1},{202,83.,1},{202,142.,-1},
+            {202,365.,1},{202,398.,-1},{202,539.,1},{202,515.,-1},
+            {19,285.,-1},{20,115.,1},{63,97.,1},{63,113.,-1},{64,90.,1},{19,270.,1}
+        };
+        static constexpr double Look[]={27.,0.,-46.,-33.,-37.,48.,-46.,15.,0.,0.,-15.,22.,0.,0.};
+        static constexpr FSiteView Branches[]={
+            {18,65.,1},{18,112.,-1},{65,69.,1},{65,134.,-1},{68,82.,1},{68,141.,-1},
+            {21,228.,1},{21,340.,-1},{62,110.,1},{22,117.,1},{22,151.,-1},
+            {61,99.,1},{61,94.,-1},{64,157.,-1}
+        };
+        static_assert(UE_ARRAY_COUNT(Branches)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(Route)==UE_ARRAY_COUNT(Sites));
+        const bool Alternate=FParse::Param(FCommandLine::Get(),TEXT("FarmBranches"));
+        Site=Alternate ? Branches[View] : Route[View];
+        ReviewYaw=Alternate ? 0. : Look[View];
+    }
     else if (Fields)
     {
         // Ordinary helmet and independent gaze from public Farm Lane. Last
@@ -797,7 +816,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         // The public turning disk intentionally excludes recovery spawns.
         // Stage those test-only sightlines from its surveyed centerline.
-        if (Fields && Road && Site.Local>552.)
+        if (Fields && Road && (Site.Local>552. || (Tour && Site.Local<25.)))
         {
             const auto& Deck=FireTower::Data();
             const double S=Road->Begin+Site.Local;
@@ -875,7 +894,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     }
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
-    if (Fields && View>=10)
+    if (Fields && !Tour && View>=10)
     {
         static constexpr double Lenses[][3]={{-6231.,6478.,-125.},{-6255.,6491.,-110.},
                                                {-6144.,6250.,-69.},{-6105.,6253.,-80.}};
@@ -961,7 +980,7 @@ void MapCViews(AMotorcyclePawn& Bike)
         {
             const bool High=CastChecked<ARiderController>(Bike.GetController())->bHighBeam;
             Check(High==FParse::Param(FCommandLine::Get(),TEXT("CropHigh")),TEXT("Crop witness beam"));
-            UE_LOG(LogTemp,Display,TEXT("Crop inspection=%d high=%d"),int32(View>=10),int32(High));
+            UE_LOG(LogTemp,Display,TEXT("Crop inspection=%d high=%d"),int32(!Tour && View>=10),int32(High));
         }
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
         FScreenshotRequest::RequestScreenshot(Label,false,false);

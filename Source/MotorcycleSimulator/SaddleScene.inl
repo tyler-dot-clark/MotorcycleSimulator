@@ -10,6 +10,7 @@ namespace SaddleWoods
 }
 
 #include "MapCPlaces.inl"
+#include "Farm3ESurface.inl"
 
 namespace SaddleScene
 {
@@ -342,6 +343,8 @@ namespace SaddleScene
 				UE_LOG(LogTemp,Display,TEXT("%s margins triangles=%d"),Landing ? TEXT("Landing") : TEXT("Hymnal"),Skin.Num());
 			}
 		}
+		Farm3E::FSurface Art;
+		Art.Prepare(Landing && !Skin.IsEmpty());
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
@@ -361,6 +364,14 @@ namespace SaddleScene
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
 			const FVector P=Point(F.A);
 			const bool Stand=Curb && Parking.Contains(P,Point(F.B),Point(F.C));
+			if (Art.Travel)
+			{
+				const auto& Info=Saddle::FaceInfo(I);
+				if (Info.Role==1) ++Art.Counts.FindOrAdd(Info.Road);
+				if (Info.Role==5) ++Art.Nodes;
+				if (!Info.Road && !Info.Junction && Info.Material==2) ++Art.Drives;
+				if (Art.Pasture && Finish==ECountyLayer::Ground) ++Art.Fields;
+			}
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
 				2*(Stand ? ParkingLayer : int32(Finish))+int32(Corridor));
 			auto& Patch=Patches.FindOrAdd(Key);
@@ -456,6 +467,7 @@ namespace SaddleScene
 					V.UV0=FVector2D(Local(A.X*.63+A.Y*.77,X*.63+Y*.77,4.2),Local(-A.Z,-P.Z,4.2));
 				}
 				V.Color=Color.ToFColor(true);
+				if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
 			};
 			Add(F.A); Add(F.C); Add(F.B);
 			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
@@ -514,6 +526,7 @@ namespace SaddleScene
 			}
 		}
 		Parking.Report();
+		Art.Report();
 		auto* Terminal=Landing && !Skin.IsEmpty() && County::Showcase() ?
 			LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_LandingSeal.M_LandingSeal")) : nullptr;
 		if (Landing)
@@ -521,6 +534,7 @@ namespace SaddleScene
 			UE_LOG(LogTemp,Display,TEXT("Landing rendered cuts=%d terminal=%s"),Cursor,*GetNameSafe(Terminal));
 		}
 		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
+		if (Art.Travel) Gravel=Art.Travel;
 		for (auto& Pair:Patches)
 		{
 			auto& Section=Pair.Value.Section;
@@ -529,6 +543,8 @@ namespace SaddleScene
 			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
 			auto* Finish=Key.Z/2==ParkingLayer ? Parking.Material :
 				Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
+			if (Art.Travel && Key.Z/2==int32(ECountyLayer::Asphalt)) Finish=Art.Travel;
+			if (Art.Pasture && Key.Z/2==int32(ECountyLayer::Ground)) Finish=Art.Pasture;
 			C->SetMaterial(0,Finish ? Finish : S.Impl.Surface);
 			// Lane, flush shoulders and the feathered transition share the
 			// ground plane. Keep them as receivers. Cuts and banks cast.
@@ -596,6 +612,9 @@ namespace SaddleScene
 				{
 					auto* Layer=Part.Key==ECountyLayer::Gravel ? Gravel : S.Impl.Layers[int32(Part.Key)];
 					if (Terminal && Part.Key==ECountyLayer::Asphalt) Layer=Terminal;
+					if (Art.Pasture && Part.Key==ECountyLayer::Ground) Layer=Art.Pasture;
+					if (Art.Travel && Part.Key==ECountyLayer::Gravel)
+						for (auto& V:Part.Value.ProcVertexBuffer) V.UV2=FVector2D(-4.,0.);
 					C->SetMaterial(Slot,Layer ? Layer : S.Impl.Surface);
 					C->SetProcMeshSection(Slot++,Part.Value);
 				}

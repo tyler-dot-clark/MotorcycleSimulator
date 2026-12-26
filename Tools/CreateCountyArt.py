@@ -582,7 +582,12 @@ return saturate(Art.rgb*(.76+.18*seam+.36*l)+.004);
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyLandingOnly" in args:
+if "-Farm3EOnly" in args:
+    from pathlib import Path
+    import runpy
+    recipe = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Tools/MapC/farm3e_art.py"
+    runpy.run_path(str(recipe))["build"](Surface)
+elif "-CountyLandingOnly" in args:
     asphalt(True, True)
 elif "-CountyParkingOnly" in args:
     kickstand()
@@ -627,7 +632,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly","-CountyLandingOnly")):
+if not any(flag in args for flag in ("-Farm3EOnly","-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly","-CountyLandingOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

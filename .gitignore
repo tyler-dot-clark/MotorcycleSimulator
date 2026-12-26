@@ -83,4 +83,5 @@ Backups/
 *.exp
 *.opendb
 Thumbs.db
+/Content/County/M_Farm3E*.uasset
 .DS_Store

@@ -1,0 +1,117 @@
+// Private to the streamed scene. Use the class boundary in the approved
+// face table, never a distance guessed from the nearest junction centre.
+namespace Farm3E
+{
+	struct FSurface
+	{
+		UMaterialInterface* Travel=nullptr;
+		UMaterialInterface* Pasture=nullptr;
+		TArray<TPair<FVector2D,FVector2D>> Seam;
+		TMap<uint32,int32> Counts;
+		int32 Fields=0,Drives=0,Nodes=0;
+
+		void Prepare(bool ValidSkin)
+		{
+			#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			Stage=0;
+			const TCHAR* Args=FCommandLine::Get();
+			if (!FParse::Param(Args,TEXT("FlintCountyFarm3E"))) return;
+			auto Reject=[](const TCHAR* Why){UE_LOG(LogTemp,Display,TEXT("Farm3E active=0 fallback=%s"),Why);};
+			if (!ValidSkin || !Saddle::IsPilot() || !County::Showcase() ||
+				!Saddle::HasLivingCover() || Saddle::Roads().Num()!=13 || !FParse::Param(Args,TEXT("PaddlesParking")))
+				return Reject(TEXT("requires Yard07 showcase and accepted skin"));
+			TArray<uint8> Buffer;
+			auto Match=[&](const FString& Path,uint32 Crc){
+				return FFileHelper::LoadFileToArray(Buffer,*Path) && FCrc::MemCrc32(Buffer.GetData(),Buffer.Num())==Crc;
+			};
+			FString Skin;
+			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,0xf21f6ac6u)) return Reject(TEXT("skin"));
+			const struct {const TCHAR* Name; uint32 Crc;} Inputs[]={
+				{TEXT("Roads.txt"),0x2e9fe1d8u},{TEXT("FarmSites.txt"),0x0b84c58bu},
+				{TEXT("Cover.bin"),0xaf82c3ffu},{TEXT("Living.bin"),0x06d5d8b0u},
+				{TEXT("FieldRows.txt"),0x8a4b20b9u},{TEXT("Paddles.txt"),0x37557c94u}};
+			for (const auto& Entry:Inputs)
+				if (!Match(Saddle::Directory()/Entry.Name,Entry.Crc)) return Reject(Entry.Name);
+
+			const auto& M=FireTower::Data();
+			TMap<uint64,uint32> Seen;
+			auto XY=[&](uint32 Id){const auto& V=M.Vertices[Id];return FVector2D(V.X,V.Y);};
+			for (int32 I=0;I<int32(M.Faces.size());++I)
+			{
+				const auto& Info=Saddle::FaceInfo(I);
+				if (Info.Role!=5) continue;
+				const auto& F=M.Faces[I];
+				const uint32 Id[]={F.A,F.B,F.C};
+				for (int32 J=0;J<3;++J)
+				{
+					const uint32 A=Id[J],B=Id[(J+1)%3];
+					const uint64 Key=(uint64(FMath::Min(A,B))<<32)|FMath::Max(A,B);
+					if (const auto* Previous=Seen.Find(Key))
+					{
+						if ((*Previous==2)!=(Info.Material==2)) Seam.Emplace(XY(A),XY(B));
+					}
+					else Seen.Add(Key,Info.Material);
+				}
+			}
+			if (Seam.Num()!=11) return Reject(TEXT("contact edges"));
+			int32 Mode=3;
+			if (FParse::Param(Args,TEXT("CountyTest")))
+			{
+				FParse::Value(Args,TEXT("FarmStudy="),Mode);
+			}
+			auto Load=[](const TCHAR* Name){
+				const FString Path=FString(TEXT("/Game/County/"))+Name;
+				return FPackageName::DoesPackageExist(Path) ?
+					LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name)) : nullptr;
+			};
+			auto* RoadArt=Load(Mode==0 ? TEXT("M_Farm3EMissingProbe") : TEXT("M_Farm3ELane"));
+			auto* CoverArt=Load(TEXT("M_Farm3EField"));
+			if (!RoadArt || !CoverArt) return Reject(TEXT("optional county materials"));
+			Stage=FMath::Clamp(Mode,1,3);
+			Travel=RoadArt;
+			if (Stage>=2) Pasture=CoverArt;
+			#endif
+		}
+
+		void Dress(FProcMeshVertex& V,const FVector& P,const Saddle::FSurfaceInfo& Info,uint32 Id,bool Sealed) const
+		{
+			if (!Info.Material)
+			{
+				const uint8 Use=Saddle::Cover(Id);
+				V.UV2=FVector2D(Use==5 ? 1. : 0.,Use);
+				return;
+			}
+			if (Info.Material>4) return;
+			double Distance=4.;
+			if (Info.Role==5)
+			{
+				const FVector2D Q(P.X,P.Y);
+				for (const auto& E:Seam)
+				{
+					const auto D=E.Value-E.Key;
+					const double U=FMath::Clamp(FVector2D::DotProduct(Q-E.Key,D)/D.SizeSquared(),0.,1.);
+					Distance=FMath::Min(Distance,(Q-E.Key-D*U).Size());
+				}
+			}
+			if (const auto* Road=Saddle::ByRoad(Info.Road))
+			{
+				const auto& M=FireTower::Data();
+				const double Offset=M.Deck[Id].Offset;
+				const double Station=M.Stations[Id]-Road->Begin;
+				const double Width=Station>=-.01 && Station<=Road->Length+.01 ? Road->HalfWidth : 0.;
+				V.UV1=FVector2D(Offset,Width);
+			}
+			V.UV2=FVector2D(Sealed ? Distance : -Distance,Info.Material==3 ? 1. : 0.);
+		}
+
+		void Report() const
+		{
+			if (!Travel) return;
+			for (const auto& R:Saddle::Roads())
+				UE_LOG(LogTemp,Display,TEXT("Farm3E road=%u owner=%s laneFaces=%d metres=%.4f"),
+					R.Road,*R.SegmentKey,Counts.FindRef(R.Road),R.Length);
+			UE_LOG(LogTemp,Display,TEXT("Farm3E active=1 roads=%d sites=21 stage=%d seams=%d junctionFaces=%d privateFaces=%d groundFaces=%d"),
+				Counts.Num(),Stage,Seam.Num(),Nodes,Drives,Fields);
+		}
+	};
+}

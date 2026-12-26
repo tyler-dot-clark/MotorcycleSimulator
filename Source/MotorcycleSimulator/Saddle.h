@@ -1,6 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
 
+// Set once when binding a verified Yard07 scene on the game thread.
+namespace Farm3E { inline int32 Stage=0; }
+inline bool Farm3EActive() { return Farm3E::Stage==3; }
+
 namespace FireTowerData { class Mesh; }
 struct FCounty;
 

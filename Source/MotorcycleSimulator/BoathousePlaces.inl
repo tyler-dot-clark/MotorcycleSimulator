@@ -94,7 +94,7 @@ static void HayBarn(const FSite& B)
 	B.Box(0.,0.,9.94,{2.3,2.48,.23},Slate,Tin);
 }
 
-static void FarmMarker(const FSite& B,int32 Type)
+static void FarmMarker(const FSite& B,int32 Type,bool ZincLeaf=false)
 {
 	const auto Timber=ECountyLayer::Wood;
 	const auto Tin=ECountyLayer::Metal;
@@ -123,7 +123,7 @@ static void FarmMarker(const FSite& B,int32 Type)
 		for (double H:{.54,1.06})
 			B.Box(0.,Sign*1.38,H,{.098,2.76,.154},Pine,Timber,true);
 		// The steel leaf sits open parallel to the track.
-		if (Sign>0.)
+		if (Sign>0. && !ZincLeaf)
 		{
 			for (double H:{.4,.71,1.02,1.33}) B.Box(1.48,.12,H,{2.96,.083,.078},OxideGate,Tin,true);
 			B.Box(2.94,.12,.871,{.08,.08,1.04},OxideGate,Tin,true);
@@ -190,6 +190,9 @@ static void CarryBridge(const FSite& B,double Run,double Rise)
 
 #include "RiverPlaces.inl"
 #include "BoathouseCrops.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Farm3EPlaces.inl"
+#endif
 
 static void Boathouse(FFlintScene& S)
 {
@@ -202,6 +205,12 @@ static void Boathouse(FFlintScene& S)
 	}
 	TGuardValue<ECountyLayer> BaseLayer(S.Layer,ECountyLayer::Base);
 	TGuardValue<bool> Shadow(S.bCastLandscapeShadows,true);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	const bool FinishSites=Farm3EActive();
+	int32 Row=0,Applied=0,Parts=0;
+#else
+	constexpr bool FinishSites=false;
+#endif
 	for (const auto& A:Rows)
 	{
 		const FVector T(A[4],A[5],0.);
@@ -211,8 +220,23 @@ static void Boathouse(FFlintScene& S)
 		else if (Type==3) HayBarn(B);
 		else if (Type==10 && Rows.Last()[0]==11.)
 			CarryBridge(B,A[1]-Rows.Last()[1],Rows.Last()[3]-A[3]);
-		else if (Type>=4 && Type<=9) FarmMarker(B,Type);
+		else if (Type>=4 && Type<=9) FarmMarker(B,Type,FinishSites);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (FinishSites)
+		{
+			const int32 Count=Farm3EPlaces::Dress(B,Type);
+			++Row;
+			if (Count>0) ++Applied;
+			Parts+=Count;
+			UE_LOG(LogTemp,Display,TEXT("Farm3E site=%d type=%d parts=%d role=%s"),
+				Row,Type,Count,Farm3EPlaces::Role(Type));
+		}
+#endif
 	}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	if (FinishSites)
+		UE_LOG(LogTemp,Display,TEXT("Farm3E sites=%d applied=%d parts=%d retained=%d"),Rows.Num(),Applied,Parts,Rows.Num()-Applied);
+#endif
 	if (Saddle::HasLivingCover()) RiverDetails(S);
 	// Grounded canopy strips, clustered into the same 160 m batches as terrain.
 	// These stand for crop cover, never a wall or a traversable traffic lane.
