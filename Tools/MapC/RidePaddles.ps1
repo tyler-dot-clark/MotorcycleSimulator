@@ -1,5 +1,6 @@
 # Personal Development Editor -game comparison. Never edit an existing ride.
-param([string]$Engine=$env:UE59_ROOT, [switch]$CheckOnly, [string]$Bake='Yard07')
+param([string]$Engine=$env:UE59_ROOT, [switch]$CheckOnly, [string]$Bake='Yard07',
+      [string]$SurfaceSkin)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (!$Engine) {$Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'}
@@ -20,6 +21,14 @@ foreach ($file in 'Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll','Content
 $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -dx12 -noraytracing -nosplash -game -NoLiveCoding -SkipTitle -fullscreen -MT07AudioV2 -ImpactAudition -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0"'
 $flags+=' -DisablePython'
 $links="$study\Rides"
+if ($SurfaceSkin) {
+    $skin=(Resolve-Path -LiteralPath $SurfaceSkin).Path
+    foreach ($name in 'Kickstand','LandingSeal') {
+        if (!(Test-Path -LiteralPath "$root\Content\County\M_$name.uasset")) {throw "Build $name first"}
+    }
+    $links="$root\Saved\Land12\Rides"
+    $flags+=' -PaddlesParking -PaddlesMargins -RoadSkin="'+$skin+'"'
+}
 if (!$CheckOnly -and !(Test-Path -LiteralPath $links)) {
     New-Item -ItemType Directory -Path $links | Out-Null
 }
@@ -34,6 +43,10 @@ foreach ($ride in $rides.GetEnumerator()) {
     $light=$ride.Value[0]
     $seed="$root\LocalBuilds\WaterfrontPacing$light\Saved"
     $profile="$root\LocalBuilds\PaddlesBait$light"
+    if ($SurfaceSkin) {
+        if (Test-Path -LiteralPath "$profile\Saved\County\Player.json") {$seed="$profile\Saved"}
+        $profile="$root\LocalBuilds\LandingSurfaces$light"
+    }
     $saved="$profile\Saved"
     if (!(Test-Path -LiteralPath $profile) -and !$CheckOnly) {
         New-Item -ItemType Directory -Path "$saved\County" | Out-Null
