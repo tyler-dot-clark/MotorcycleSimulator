@@ -165,3 +165,108 @@ The existing local `Saved/Land10/test_water_audio.exe` on the new personal River
 The four numbered shortcuts under `Saved/Land11/Rides` were first checked by the script, then each actually opened and closed via its own game window. All four reached responsive manual MT-07 gameplay, loaded 32 anchors, enabled V2 and the local recording, and reported stereo river, 100% TAA and live mirrors. All exited 0. Local evidence is in `Saved/Land11/Tested1.log` through `Tested4.log`. The first start was Motor Works, the second FC-0063 at station 113 facing the return, and both evening arrivals used the same eastern approach at station 1476. The shop logged open at 12 and closed at 18 and 22. The five original frame-pacing links remain separate.
 
 Changes are on `codex/canoe-landing-paddles-and-bait` only. Checkpoints are 92e54a5 (scope), 2f2bb3e (powered visitors), 72aa144 (generation, private grade and GIS trial), 41bc7d6 (shop and lettering) and 251d49a (inspection, trailer survey and local launches), followed by this evidence. No push, PR, tag, release, merge, sprint change or approval for 4.3. The ride is ready for Tyler's review on this PC. No cooked package, other device, human controller session, physical tow validation or personal listening approval is claimed.
+
+## Phase 4.2 surface review · local comparison
+
+Tyler reviews the cleanup on `codex/canoe-landing-surfaces` from 1b8646c. The preceding handoff describes A. The rendering changes are opt-in. To switch back, close B and open the same numbered shortcut in A. Both use the original Yard07 contact data.
+
+| Ride | Folder | What to try |
+| --- | --- | --- |
+| A · archived | `Saved/Land11/Rides` | Look for two lines across the slab and triangular bites along the grass. |
+| B · cleanup | `Saved/Land12/Rides` | Start with 1, ride past Rentals, circle the public turn, turn right into the gravel, stop on the firm strip, then turn out and ride home. |
+| B · short repeats | Same folder | 2 returns from the landing. 3 and 4 approach from the fork in late light and at night. |
+
+### Decisions and corrections
+
+- **Parking · d634bcd.** The 12 test-only envelopes each emitted two white beams. B omits all 24. All eight car and four bike spaces remain in the study. Only the 488 concrete faces inside the HARD frame receive the new finish (43.2 m²). Keep the grade, shared heights and grip. Scanned gravel at the margin, warm cement, filtered cross joints at three metres and two faint rubber arcs supply the parking cue without new signs. The frame, extents and heading come from Paddles.txt. Replacing M_Kickstand requires local signed metres on UV1 and half extents on UV2, independent of collision.
+- **Clay to grass · 51c0c5a.** In region.stitch a triangle's center votes on membership. The original rim deviates 0.631 m inward and 0.635 m outward from the 13 m disk. The 1,002 role 6, material 2 faces span IDs 30002–397014, with 2,289 of 3,006 zero corner offsets. The lane-offset clay formula also produced dark parallel wings over the pad. See `Saved/Land12/Turn/B/Source.csv` for individual IDs and weights, Source.png and Weights.png for the control, Cuts.png and Wear.png for the candidate. The yellow line is the survey. The new finish follows the terminal frame, swept wheel paths and aggregate falloff into worn turf. No overlay or planting changes.
+- **End of pavement · same turnaround commit.** FC-0063's actual lane ends square across four metres with an 18 cm shoulder. Preserve every sealed face, shoulder contact, camber and recovery point. The first tint-only pass still looked sawn off. A dedicated M_LandingSeal variant of the current road shader carries the gravel scan across a broken lip. A second look at dusk prompted narrower irregular scuffs along the sides that die out before the unchanged road. UV2.x is distance inward from the weathered end in metres. The original shader remains available if the local finish is absent.
+- **Contact limitation.** The existing outside gravel footprint falls short by 5.137 m² and extends beyond the disk by 8.633 m². B intentionally preserves that coarse physical boundary. Within the worn margin, 5.305 m² of visual gravel covers grass contact and 8.792 m² of worn turf covers gravel contact. Peak radial difference is 0.6351 m. The asphalt and kickstand breaks coincide with their physical boundaries. Altering the outer grip mesh would require Tyler's separate handling decision and repeat off-edge wheel and recovery tests. No public or private route, carry, sign, rack, building, scenery, light or other neighborhood was moved.
+
+### Regeneration
+
+Use the existing **Source and rebuild** procedure with fresh destinations for the yard and relocation. Keep the accepted yard read-only. Example from the root with the same QGIS Python and kit variables, choosing unused output names on each repeat.
+
+```powershell
+$deck='Saved/Land11/Yard07'
+$out='Saved/Land12/Turn'
+New-Item -ItemType Directory -Force $out
+& $q -B Tools/MapC/landing_skin.py $kit $deck "$out/Landing.bin"
+& $q -B Tools/MapC/test_landing_skin.py $deck "$out/Checks" --compare $kit "$out/Landing.bin"
+# After test_paddles.py --trial Saved/Land12/Relocation
+$t='Saved/Land12/Relocation'
+& $q -B Tools/MapC/landing_skin.py "$t/MovedStudy" "$t/Moved" "$out/Moved.bin"
+& $q -B Tools/MapC/test_landing_skin.py $deck "$out/Comparison" --compare $kit "$out/Landing.bin" --trial $t "$out/Moved.bin"
+./Tools/VerifyFireTowerM5.ps1 -Stage Build
+./Tools/MapC/RidePaddles.ps1 -SurfaceSkin "$out/Landing.bin"
+./Tools/MapC/RidePaddles.ps1 -SurfaceSkin "$out/Landing.bin" -CheckOnly
+```
+
+When roads change regenerate their upstream bake first. Use the new deck for both generation and launch (`-Bake` names a Land11 folder). Check terminal station and radius against the GIS reservation before accepting any change. Use a fresh local review path for changed launches. The launcher refuses to overwrite mismatched existing links. `-PaddlesParking` and `-PaddlesMargins -RoadSkin="absolute file"` independently select the two finishes. The latter verifies CRCs for Surface.bin, FaceInfo.bin and the sorted ROADCUT1 payload. Each trial should log both the expected loaded triangle count and the same consumed count. The original Hymnal switch and decoder stay separate. Only when reauthoring the included materials run UE 5.9 UnrealEditor-Cmd against this project with `-run=pythonscript -script=<absolute Tools/CreateCountyArt.py> -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -AllowCommandletRendering -RenderOffscreen -noraytracing -unattended -nop4 -nosound -nosplash -NoLiveCoding` and one of `-CountyParkingOnly` or `-CountyLandingOnly` per invocation. Use the existing project scans.
+
+On the owner PC all 41 files in Rebuilt and Relocation/Restored matched Yard07 byte-for-byte. The copied BAY1 and ENTRY move left 30 unrelated placements stable. Re-indexing changed 44 cut parent slots but all 9,522 sorted spatial, material and weight rows agreed after regeneration. The approved, repeated and restored skin begins SHA-256 `0fb72555f8f15a77`. Across 1,462 parents the maximum fractional area residual was 5.76e-8, symmetric difference 5.21e-8 and computed plane residual below 3.7e-14 m. These are offline double precision checks. The original contact data alone drives the tires and query collision.
+
+
+### Verification on the owner's PC
+
+Local test harness 81e64e6, kickstand finish d634bcd, turnaround 51c0c5a, launcher 7102537. UE 5.9 MotorcycleSimulatorEditor Win64 Development, DX12, 1920 × 1080 personal profile, TAA 100%, trees/grass/shadows 2, live 576 × 176 mirrors at 30 Hz, recorded V2 and stereo river. The compiler rejected an unbraced logging macro during integration. Corrected it and rebuilt. The final incremental build completed four actions, DLL SHA-256 begins `92684e69c21c`. The newer MSVC 14.52 and existing Fab/ToolsetRegistry warnings remain. Both dedicated material authoring runs completed with zero errors and warnings. No updates to the engine, external assets or private files.
+
+Repeat with the verified yard and the same personal test runner as above. For A set `$flags='-DisablePython'` and use unique labels. Keep the numbered launchers separate from automation copies.
+
+```powershell
+$skin=(Resolve-Path "$out/Landing.bin").Path
+$flags='-DisablePython -PaddlesParking -PaddlesMargins -RoadSkin="'+$skin+'"'
+$p=@{Personal=$true; Data=$deck}
+$run='./Tools/SaddleGap/verify.ps1'
+$visit="$flags -MapCDrive -MapCRoute=3 -PaddlesVisit"
+& $run @p -Runs Check4-12-Down -Extra "$flags -MapCCheck -CarryCheck -WaterCheck -PaddlesCheck -PaddlesLock" -Label CSCheck2
+& $run @p -Runs Check4-12-Down -Extra $visit -Label CSDirect
+& $run @p -Runs Check4-12-Down -Extra "$visit -PaddlesMiss" -Label CSMiss
+& $run @p -Runs Check4-12-Down -Extra "$visit -PaddlesMiss -MapCShots -RiverPass" -Label CSFinalMotion
+& $run @p -Runs Views4-12-Down -Extra "$flags -PaddlesViews -PaddlesSurfaces -LandPace" -CsvFrames 750 -Label CSFinal
+& $run @p -Runs Views4-18-Down,Views4-22-Down -Extra "$flags -PaddlesViews -PaddlesSurfaces" -Label CSFinal
+```
+
+- **Views.** CSOriginal captured the original shop ride before source edits. CSBefore and CSFinal use 14 fixed helmet poses in MapCChecks.inl at each of noon, 18 and 22. Examples in east/south metres and yaw are the west-facing strip (−6761, 7441.5, 180°), approach (−6854, 7421.6, 171°), return (−6875, 7427, −12°) and grass beside the racks (−6855, 7414, 146°). The final poses show no painted ticks or triangular notches. Concrete joints are intentionally subdued in full sun. The seal is still identifiable under low beam. The moonlit edges beyond low beam remain dark. Nothing changed global exposure. The noon profile of 750 frames recorded zero VSM marking and page-pool flags. Evening and night were log and image checks only.
+- **Motion.** CSFilmA and CSFinalMotion passed 69,931 checks each and produced identical logged camera samples at 1,845 instants per ride. Local `Saved/Land12/Review.html` links all 3,774 original stills and motion frames. The 301, 943 and 601 frame sequences cover the fork, missed turn with the public semicircle, and parking through rejoin. Silent 20 Hz simulation captures are independent of frame pacing. `Saved/Land12/Compare.png` shows three A/B pairs.
+- **Contact.** CSDirect passed 60,948 checks over 3,122.84 m and CSMiss passed 65,551 over 3,323.34 m. Both accelerated 120 Hz rides had zero lost steps, two stops, public recovery, loaded independent front/rear transitions (31 split entry and 27 exit samples on the strip) and no lost wheel support through the yard. Maximum wheel-height increments 2.115 and 3.686 mm. Grip measured 0.66 gravel and 1.00 firm. CSCheck2 passed 31,352 checks including water, carry, both full-lock exits at ±35°, 4,292 trailer poses, 248,936 support probes, no misses or blockers. Maximum full-lock increments were 0.641 and 0.240 mm with 61 split samples per direction. These tests used the same executable and contact data as the final pass. The last asset-only iteration changed lateral grit in M_LandingSeal.
+- **Tire and river audio.** The wheel assertions verify the loaded surface inputs used by FlintEnvironment::Contact. A separate local DSP test (`Saved/Land12/tire.cpp`, MSVC C++17, default unity tire levels, 2.4 m/s and normalized load) exercised loose, split, firm, split, loose and stopped states at 44.1, 48 and 96 kHz. At 48 kHz steady RMS was 0.00514 on loose, 0.00448 split and 0.00140 firm, decaying to silence at rest. Peak across rates was below 0.035. The existing test_water_audio executable passed with the comparison profile at all three rates. This does not establish how the complete mix sounds to Tyler.
+- **Hymnal.** The previously accepted test_road_skin replay matched across 9,019 parents. test_hymnal_traction passed with all 25 files unchanged. The archived Woodland deck and RoadSkin.bin with HymnalDogwood and HymnalMargins passed CSHymnal (Check4-12, MapCCheck MarginWitness, 50,167 checks) and CSOriginalE (Views4-12, LivingViews MarginViews, 28 checks). The separate Hymnal path loaded 11,362 triangles.
+- **Review shortcuts.** Both sets passed the link and file checks. All four B links were individually opened, verified responsive in manual MT-07 gameplay with the expected time, M_Kickstand, M_LandingSeal and local audio, then closed normally. These are personal Editor game rides. Tyler's controller and listening verdicts remain open. No cooked package, full release regression, physical trailer or hardware validation.
+
+### Real-time surface comparison
+
+Both paths ran under 7102537. Use the flags and runner above, omit both surface switches and the skin path for A and leave captures off. For each pair, set `$id` to a fresh trial name and `$flags` to the corresponding A or B configuration. Use the first command for noon and the second for the separate 18:00 diagnostic.
+
+```powershell
+$real="$flags -MapCDrive -MapCRoute=3 -MapCReal"
+& $run @p -Runs Check4-12-Down -Extra $real -Label "CSP$id"
+& $run @p -Runs Check4-18-Down -Extra "$real -PaddlesVisit -PaddlesMiss -PaddlesPace" -Label "CSP${id}Gold"
+```
+
+The 3,252.81 m noon Route 3 protocol follows [Waterfront frame pacing](WATERFRONT_FRAME_PACING.md). Each row is a fresh process. CSP logs and wall interval CSVs are in `Saved/SaddleGap01/Runs`. The local audit `Saved/Land12/metrics.py` uses Tools/SaddleGap/frame_pacing.py, checks live mirrors, recorded audio, river and selected finishes, and writes noon results under `Saved/Land12/Pace`. Percentiles use nearest rank. Peak MiB is whole-process peak physical memory from the MapCLap completion sample of `FPlatformMemory::GetStats().PeakUsedPhysical`. Initial discards precede the test clock. No warm or driving steps were lost on any of the eight noon trips.
+
+| Trip in order | p50 / p95 / p99 / max wall ms | >16.67 ms | Init discards | Peak MiB |
+| --- | --- | ---: | ---: | ---: |
+| A00 warm | 8.099 / 11.539 / 12.736 / 19.731 | 2 | 34 | 3846.5 |
+| B00 warm | 8.068 / 11.676 / 12.927 / 17.494 | 1 | 43 | 3854.6 |
+| A01 | 8.129 / 11.567 / 12.727 / 26.372 | 2 | 35 | 3842.5 |
+| B01 | 8.013 / 11.280 / 12.496 / 23.772 | 2 | 36 | 3885.5 |
+| B02 | 8.079 / 11.612 / 12.770 / 18.480 | 2 | 39 | 3851.7 |
+| A02 | 8.007 / 11.379 / 12.439 / 16.459 | 0 | 38 | 3806.6 |
+| A03 | 7.975 / 11.270 / 12.499 / 25.914 | 14 | 40 | 3831.8 |
+| B03 | 7.851 / 11.646 / 13.341 / 27.723 | 47 | 41 | 3865.2 |
+
+Scored median p99 was 12.499 ms A and 12.770 ms B (+0.271 ms), within 16.67 ms in every run. Median peak memory rose 33.4 MiB. No hitches above 100 ms or shadow overflow warnings. The final pair had more long frames. In B03, 42 of 47 above budget were on roads 62 and 201 beyond 2,200 m. In the landing window [1216,1490) m there were two on each side of the last pair and none on the other four visits. GPU p99 there was 11.27 / 10.86 / 11.52 ms A and 11.14 / 10.89 / 11.03 ms B. The small wall-time difference changed sign across pairs. No repeatable site hitch or increased GPU cost was isolated to either finish. Keep the off-site tail under observation. This sample cannot rule out rare stalls.
+
+### Moving golden hour
+
+CSPAGold and CSPBGold ran the separate 3,323.34 m missed visit at 18:00 with two stops, a full turnaround and the return to pavement. The overall p99 was 12.241 / 12.775 ms, max 25.202 / 30.146 ms, peak 3857.9 / 3780.7 MiB and initial discards 43 / 41. Both lost zero warm and driving steps, had zero hitches above 100 ms, zero unsupported steps and no reported shadow overflows. The maximum wheel step was 3.6802 mm on both. The 8 / 11 whole-trip intervals over 16.67 ms include travel outside the three windows. Select rows with speed above 1 m/s and route station in metres including the lower and excluding the upper limit.
+
+| Section | A / B moving frames | A / B p99 ms | A / B max ms | A / B above 16.67 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Fork 1156–1216 | 1600 / 1587 | 12.582 / 12.845 | 17.636 / 16.547 | 1 / 0 |
+| Public turn 1308–1385 | 2241 / 2210 | 12.223 / 12.358 | 14.742 / 14.207 | 0 / 0 |
+| Parking 1457–1513 | 2172 / 2184 | 13.232 / 12.670 | 22.343 / 14.995 | 2 / 0 |
+
+The prior stationary fork overrun did not reproduce at p99 in this moving pair. A stationary low-sun hold remains a separate risk. Before considering any change to the accepted lighting, repeat the earlier fixed pose after a full warm loop and check the same view against 16.67 ms. Runtime warning checks alone cannot rule out transient shadow pressure. The two surface corrections are ready for Tyler's local ride. Keep the original branch, launchers and GIS sources in place pending review. No phase change or publication.
