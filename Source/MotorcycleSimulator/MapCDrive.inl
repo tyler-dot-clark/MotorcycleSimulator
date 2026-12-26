@@ -44,8 +44,10 @@ bool MapCPlan()
     Visit.Active=FParse::Param(Args,TEXT("PaddlesVisit"));
     Visit.Miss=FParse::Param(Args,TEXT("PaddlesMiss"));
     if (Visit.Miss && !Visit.Active) return false;
-    // Never mix a parking maneuver into a scored real-time comparison.
-    if (Visit.Active && (L.Route!=3 || !Saddle::IsPilot() || L.Real || L.Slow || L.Wood)) return false;
+    // Keep the diagnostic visit separate from the standard real-time lap.
+    const bool SitePace=FParse::Param(Args,TEXT("PaddlesPace"));
+    if (SitePace && (!Visit.Miss || !L.Real || L.Capture)) return false;
+    if (Visit.Active && (L.Route!=3 || !Saddle::IsPilot() || (L.Real && !SitePace) || L.Slow || L.Wood)) return false;
     L.Living=L.Wood || FParse::Param(Args,TEXT("LivingPass"));
     if (L.Wood) Saddle::TraceChanges=true;
     if (L.Living && (!L.Capture || L.Real || L.Slow || !Saddle::IsHymnal() || L.Route!=7)) return false;
@@ -187,6 +189,7 @@ bool MapCPlan()
         if (Visit.Active && Leg==(Visit.Miss ? -63 : 63))
         {
             Visit.Detour(L,Add,Point,Road->Begin,Start,Road->Begin+8.,Sign);
+            UE_LOG(LogTemp,Display,TEXT("Paddles distances fork=%.3f turn=%.3f exit=%.3f"),Visit.Fork,Visit.Turn,Visit.Exit);
             continue;
         }
         for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
@@ -345,7 +348,12 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     auto LivingWindow=[this,&R,&L,Warmup](double Lead) -> int32
     {
         if (Warmup) return INDEX_NONE;
-        if (Visit.Active) return Visit.Window(L.Meters[L.Index],Lead);
+        if (Visit.Active)
+        {
+            // Include the complete nose, semicircle and return to the shop.
+            if (Visit.Miss && L.Meters[L.Index]>=Visit.Turn-160.-Lead && L.Meters[L.Index]<Visit.Turn-47.) return 1;
+            return Visit.Window(L.Meters[L.Index],Lead);
+        }
         if (L.River)
         {
             const double Along=L.Meters[L.Index];

@@ -806,11 +806,23 @@ void MapCViews(AMotorcyclePawn& Bike)
                 {-6729.,7461.,182.},{-6749.,7476.,271.},{-6777.,7422.,271.},{-6788.,7414.,21.}
             };
             static_assert(UE_ARRAY_COUNT(Service)==UE_ARRAY_COUNT(Sites));
-            const auto& V=FParse::Param(FCommandLine::Get(),TEXT("PaddlesDetails")) ? Service[View] : LensAt[View];
+            // Regression witnesses in east/south metres. Use the parked bike's
+            // normal helmet and low beam, including the view from the grass.
+            static constexpr FVisit Surfaces[]={
+                {-6761.,7441.5,180.},{-6778.,7441.5,0.},{-6771.,7434.,77.},
+                {-6771.,7441.5,180.},{-6767.,7441.,-70.},
+                {-6846.,7420.,170.},{-6854.,7421.6,171.},{-6863.,7423.,170.},
+                {-6875.,7427.,-12.},{-6854.,7434.,-150.},{-6855.,7414.,146.},
+                {-6884.,7425.,-9.},{-6871.,7440.,-88.},{-6851.,7429.,169.}
+            };
+            static_assert(UE_ARRAY_COUNT(Surfaces)==UE_ARRAY_COUNT(Sites));
+            const bool Inspect=FParse::Param(FCommandLine::Get(),TEXT("PaddlesSurfaces"));
+            const auto& V=Inspect ? Surfaces[View] :
+                FParse::Param(FCommandLine::Get(),TEXT("PaddlesDetails")) ? Service[View] : LensAt[View];
             const auto Ground=CountySurface::Query(FVector(V.E,V.S,198.),FVector::ForwardVector,{});
             Check(Ground.bValid,TEXT("Outfitter camera support"),V.E);
             Pose=FTransform(FRotator(0.,V.Yaw,0.),FVector(V.E,V.S,Ground.Z+.96)*100.);
-            CastChecked<ARiderController>(Bike.GetController())->bHighBeam=View==13;
+            CastChecked<ARiderController>(Bike.GetController())->bHighBeam=!Inspect && View==13;
         }
         if (Shore && View<7)
         {

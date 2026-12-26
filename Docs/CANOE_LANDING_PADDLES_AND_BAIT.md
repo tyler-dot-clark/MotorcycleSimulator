@@ -1,5 +1,14 @@
 # Paddles & Bait at Canoe Landing
 
+## Surface cleanup · Phase 4.2 decision check
+
+Tyler Clark reviews this two-surface visual defect correction against 1b8646c and Yard07. Both owner drafts were available. Dependencies are the R2 kit, ReviewBanks, the accepted contact mesh and the personal comparison profiles.
+
+- Design philosophy, Make practice useful out in the county. Let the concrete edge and worn end of blacktop predict the two grip changes without lane paint or prompts. Check each wheel on the way out too.
+- World Bible, Canoe Landing. Keep the seasonal outfitter's kickstand strip distinct from the community turnaround. Preserve the rack view, carry, trailer access, work court, water and sign.
+- Roadmap, Where we are and Phase 4. Limit this to surface presentation from GIS. Keep identities, grades, collision, recovery and the previous rides. No roads, Motor Works changes, assets from outside the project or 4.3.
+- Acceptance requires matched stopped and moving helmet views, deterministic regeneration and relocation, independent grip, clearance and return checks, warm paired Route 3 timing and separate moving low-sun measurements with the same settings. Success enables a local comparison ride only.
+
 ## Design decision check
 
 Tyler Clark reviews Phase 4.2 on the accepted 1bdc62d ride. This feature depends on the corrected carry, separate water channels, Land10 ReviewBanks, the R2 design and the frame-pacing launcher. Both private references were available.

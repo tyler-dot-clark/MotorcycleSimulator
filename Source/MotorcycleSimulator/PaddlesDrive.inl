@@ -6,6 +6,7 @@ struct FPaddlesVisit
     double Fork=0., Turn=0., GravelBrake=0., FirmBrake=0., Exit=0.;
     double Hold=0., Restart=-100., YardError=0., PeakBars=0.;
     int32 Stops=0, LastPair=INDEX_NONE, SplitIn=0, SplitOut=0, FirmPairs=0;
+    int32 StripIn=0, StripOut=0;
     bool Braking=false, PassedPad=false, Rejoined=false;
 
     // Replace just the excursion from FC-0063. The signed edge list,
@@ -113,6 +114,14 @@ bool VisitorContact(AMotorcyclePawn& Bike,double Progress,double T,double V,doub
         }
         Visit.YardError=FMath::Max(Visit.YardError,Offset);
         Visit.PeakBars=FMath::Max(Visit.PeakBars,FMath::Abs(Bars));
+        if (P.Y>7436. && !Lap.Capture)
+        {
+            const double Loose=R.WheelSetup().LooseGrip;
+            Check(PaddlesTread(W.Front,F.Kind,Loose) && PaddlesTread(W.Rear,B.Kind,Loose),
+                TEXT("Strip independent grip and tire sound inputs"),Progress,V);
+            if (F.Kind==Kind::Asphalt && B.Kind==Kind::Gravel) ++Visit.StripIn;
+            if (F.Kind==Kind::Gravel && B.Kind==Kind::Asphalt) ++Visit.StripOut;
+        }
         if (P.Y<7421.)
         {
             if (F.Kind==Kind::Gravel && B.Kind==Kind::Asphalt) ++Visit.SplitIn;
@@ -154,6 +163,11 @@ bool VisitorContact(AMotorcyclePawn& Bike,double Progress,double T,double V,doub
 
 void VisitorResult(int32 Dropped)
 {
+    if (!Lap.Capture)
+    {
+        Check(Visit.StripIn && Visit.StripOut,TEXT("Strip split contacts"),Visit.StripIn,Visit.StripOut);
+        UE_LOG(LogTemp,Display,TEXT("Paddles strip grip and tread split in=%d out=%d"),Visit.StripIn,Visit.StripOut);
+    }
     Check(Dropped==0 && Visit.PassedPad==Visit.Miss && Visit.Stops==2 && Visit.SplitIn>0 && Visit.SplitOut>0 &&
         Visit.FirmPairs>0 && Visit.Rejoined,TEXT("Paddles complete visit"),Visit.Stops,Visit.YardError);
     double WorstStep=0.,WorstPitch=0.,WorstChord=0.;

@@ -1,3 +1,65 @@
+// FlintEnvironment::Contact consumes the two wheel surfaces separately. Check
+// its live inputs, including load, rather than inferring both from the chassis.
+static bool PaddlesTread(const FWheelEnd& Tire,Kind Patch,double Loose)
+{
+    if (!Tire.bContact || Tire.LoadN<=0.) return false;
+    if (Patch==Kind::Asphalt)
+        return Tire.Surface==EWheelSurface::Asphalt && FMath::Abs(Tire.SurfaceGrip-1.)<.0001;
+    return Patch==Kind::Gravel && Tire.Surface==EWheelSurface::Gravel &&
+        FMath::Abs(Tire.SurfaceGrip-.66*Loose)<.0001;
+}
+
+// Fixed survey witness only. Start on HARD in either direction, slip the
+// clutch and hold the measured bar stop until both tires are in the aisle.
+void PaddlesLockExit(AMotorcyclePawn& Bike,double Sign)
+{
+    auto& R=Bike.TestRide();
+    const FVector Forward(-Sign,0.,0.);
+    FVector Start(-6769.,7441.,197.);
+    Start.Z=CountySurface::Query(Start,Forward,{}).Z+.96;
+    R.Reset(FTransform(Forward.Rotation(),Start*100.));
+    R.Manual.Reset();
+    FRiderCommands C{};
+    FRiderBuffer Events{};
+    C.bValid=C.bSteeringValid=C.bMeasuredBars=true;
+    C.Sequence=1;
+    C.SampleTimeSeconds=FPlatformTime::Seconds();
+    Events.Accept(C,C.SampleTimeSeconds,true);
+    C.BarDegrees=float(35.*Sign);
+    int32 Firm=0,Split=0,Loose=0;
+    double Peak=0.,PeakStep=0.,LastF=0.,LastB=0.;
+    for (int32 I=0;I<960 && !Failures && Loose<12;++I)
+    {
+        const double V=R.GetSignedSpeedKmh()/3.6,T=I/120.;
+        if (I==20) Events.Buttons(2,FPlatformTime::Seconds());
+        C.Clutch=float(FMath::Max(FMath::Clamp(1.-(T-.65)/2.2,0.,1.),.56));
+        C.Throttle=T<.4 ? 0.f : float(FMath::Clamp(.12+(1.8-V)*.15,0.,.22));
+        C.RearBrake=T<1.2 ? .2f : float(FMath::Clamp((V-1.95)*.36,0.,.38));
+        R.Advance(1.f/120,C,&Events);
+        const auto& F=R.FrontPatch;
+        const auto& B=R.RearPatch;
+        if (I) PeakStep=FMath::Max(PeakStep,FMath::Max(FMath::Abs(F.Z-LastF),FMath::Abs(B.Z-LastB)));
+        LastF=F.Z;
+        LastB=B.Z;
+        Check(!R.IsBlocked() && !R.IsFallen() && !R.IsStranded() && R.Shaft().bRunning &&
+            PaddlesTread(R.Wheels().Front,F.Kind,R.WheelSetup().LooseGrip) &&
+            PaddlesTread(R.Wheels().Rear,B.Kind,R.WheelSetup().LooseGrip),
+            TEXT("Powered full-lock support and tread"),Sign,T);
+        if (V<.3) continue;
+        const double Angle=FMath::RadiansToDegrees(R.Balance().BarRad);
+        Check(FMath::Abs(Angle-C.BarDegrees)<.01,TEXT("Actual steering stop"),Angle,T);
+        Peak=FMath::Max(Peak,V);
+        if (F.Kind==Kind::Asphalt && B.Kind==Kind::Asphalt) ++Firm;
+        if (F.Kind==Kind::Gravel && B.Kind==Kind::Asphalt) ++Split;
+        if (F.Kind==Kind::Gravel && B.Kind==Kind::Gravel) ++Loose;
+    }
+    const auto EndPoint=Bike.GetActorLocation()*.01;
+    Check(Firm && Split && Loose==12 && EndPoint.Y<7439.1 && PeakStep<.02,
+        TEXT("Full-lock departure into aisle"),Sign,EndPoint.Y);
+    UE_LOG(LogTemp,Display,TEXT("Paddles lock=%.0f firm=%d split=%d gravel=%d peakMps=%.3f maxWheelMm=%.3f end=%s failures=%d"),
+        C.BarDegrees,Firm,Split,Loose,Peak,1000.*PeakStep,*EndPoint.ToString(),Failures);
+}
+
 // Review-only probe. No simulated traffic. Sweep the complete study envelope
 // over the runtime support mesh against the same blockers as recovery.
 void PaddlesSurvey(AMotorcyclePawn& Bike)
@@ -67,4 +129,10 @@ void PaddlesSurvey(AMotorcyclePawn& Bike)
     UE_LOG(LogTemp,Display,TEXT("Paddles trial poses=%d stops=%d probes=%d missing=%d blocked=%d relief=%.4f tongue=%.4f articulation=%.3f"),
         Data.Num()-1,Load,Probes,Missing,Blocked,PeakRelief,Low,PeakHitchAngle);
     Check(Load>0 && !Missing && !Blocked && Low>.12 && PeakHitchAngle<50.,TEXT("Static towing trial"),Low,Blocked);
+    if (FParse::Param(FCommandLine::Get(),TEXT("PaddlesLock")))
+    {
+        const auto Workshop=Bike.GetActorTransform();
+        for (double Sign:{-1.,1.}) if (!Failures) PaddlesLockExit(Bike,Sign);
+        Bike.TestRide().Reset(Workshop);
+    }
 }
