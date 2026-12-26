@@ -2,6 +2,8 @@
 
 ## ArtLab comparison · Phase 4.2 decision check
 
+See the [ArtLab ride, placement and timing report](BOATHOUSE_ARTLAB.md) for the separate local comparison.
+
 Tyler Clark reviews a bounded visual experiment from c400c8a. Both owner drafts were available.
 
 - Design philosophy, Give every road a reason to exist. Compare the approach to the barn and the reverse view after turning. Let the rider recognize two crops without prompts. Keep signs and the way home clear.
