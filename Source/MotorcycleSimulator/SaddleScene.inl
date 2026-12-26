@@ -304,6 +304,8 @@ namespace SaddleScene
 				Banks.Add(Sign*J,FCString::Atoi(*Fields[5]));
 		}
 		TMap<FIntVector,FPatch> Patches;
+		MapCPlaces::FPaddlesParking Parking;
+		constexpr int32 ParkingLayer=int32(ECountyLayer::Count);
 		TArray<FSkinTriangle> Skin;
 		int32 Cursor=0;
 		if (Saddle::IsHymnal() && Saddle::Layer() && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")))
@@ -333,7 +335,9 @@ namespace SaddleScene
 			const auto Finish=Carry ? ECountyLayer::Wood : Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
 			const FVector P=Point(F.A);
-			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),2*int32(Finish)+int32(Corridor));
+			const bool Stand=Curb && Parking.Contains(P,Point(F.B),Point(F.C));
+			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
+				2*(Stand ? ParkingLayer : int32(Finish))+int32(Corridor));
 			auto& Patch=Patches.FindOrAdd(Key);
 			auto& Section=Patch.Section;
 			auto Add=[&](uint32 Id)
@@ -370,6 +374,7 @@ namespace SaddleScene
 				{
 					V.UV1=FVector2D::ZeroVector;
 					Color=FLinearColor(.32f,.31f,.285f);
+					if (Stand) Parking.Coordinates(V,A);
 				}
 				else if (Lane || Shoulder || Pad)
 				{
@@ -483,6 +488,7 @@ namespace SaddleScene
 				}
 			}
 		}
+		Parking.Report();
 		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
 		for (auto& Pair:Patches)
 		{
@@ -490,7 +496,8 @@ namespace SaddleScene
 			const auto& Key=Pair.Key;
 			auto* C=S.Impl.Part<UProceduralMeshComponent>();
 			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
-			auto* Finish=Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
+			auto* Finish=Key.Z/2==ParkingLayer ? Parking.Material :
+				Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
 			C->SetMaterial(0,Finish ? Finish : S.Impl.Surface);
 			// Lane, flush shoulders and the feathered transition share the
 			// ground plane. Keep them as receivers. Cuts and banks cast.

@@ -496,6 +496,52 @@ return .12+.044*Bed.y+.28*(1.-smoothstep(0.,.22,Bed.x))+.4*W.z;
     s.save()
 
 
+def kickstand():
+    """Finish the surveyed concrete only. No extra face or height offset."""
+    s = Surface("Kickstand")
+    # UV0 follows the adjoining gravel. UV1 is signed distance in the
+    # authored strip frame, UV2 its half extent, both in metres.
+    p, half = s.coord(1), s.coord(2)
+    c, n, r = s.scan("rough_concrete", s.uv_math("return P.xy/2.7;", P=p))
+    g, gn, gr = s.scan("gravel_ground_01", s.uv_math("return UV.xy/3.4;", UV=s.uv))
+    wear = s.math("Loose aggregate, contraction cuts and turning scuffs", """
+float2 p=LocalM.xy;
+float2 rim=Extent.xy-abs(p);
+float grit=saturate(.5+3.2*(G.g-.19));
+float dust=.5+.27*sin(p.x*2.3+p.y*1.8)+.23*cos(p.y*6.7-p.x*3.4);
+float edge=min(rim.x,rim.y);
+float scatter=1.-smoothstep(.015,.19+.21*dust,edge+.12*(grit-.5));
+// Cross cuts every ~3 m. Filter the narrow groove at grazing angles.
+float width=2.*Extent.x;
+float panel=width/max(1.,round(width/3.));
+float x=p.x+Extent.x;
+float joint=abs(x-round(x/panel)*panel);
+float aa=clamp(fwidth(x),.002,.2);
+float cut=(1.-smoothstep(.003,.007+aa,joint))*min(1.,.012/aa);
+cut=(.49*cut+.12*(1.-smoothstep(.003,.033,joint)))*step(.2*panel,rim.x);
+// Intermittent rubber arcs where riders pull in and turn out into the aisle.
+float2 q=p/Extent.xy;
+float a=abs(length(p-Extent.xy*float2(.43,-1.24))-3.25);
+float b=abs(length(p-Extent.xy*float2(-.69,-1.10))-2.62);
+float rubber=(1.-smoothstep(.025,.21,a))*smoothstep(-.49,.33,q.x)
+            +(1.-smoothstep(.02,.14,b))*(1.-smoothstep(-.50,.12,q.x));
+return float3(scatter*(.43+.50*grit),cut,saturate(rubber)*(.35+.65*dust));
+""", 3, -805, LocalM=p, Extent=half, G=g)
+    s.output("BASE_COLOR", s.math("Warm cement and tracked river dust", """
+float3 slab=float3(.308,.275,.229)*(.21+.79*clamp(C.rgb*1.66,.22,2.2));
+float3 shale=float3(.226,.158,.098)*(.21+.79*clamp(G.rgb*3.1,.22,2.2));
+return lerp(slab*(1.-Wear.y-.17*Wear.z),shale,Wear.x);
+""", C=c, G=g, Wear=wear))
+    s.output("NORMAL", s.math("Cement grain and loose pebbles", """
+float2 relief=lerp(N.xy*.52,(GN.xy-float2(.400,-.396))*.63,Wear.x);
+return normalize(float3(relief,1.));
+""", N=n, GN=gn, Wear=wear))
+    s.output("ROUGHNESS", s.math("Dust and polished arcs", """
+return saturate(.36+.53*lerp(R.r,GR.r,Wear.x)-.065*Wear.z);
+""", 1, R=r, GR=gr, Wear=wear))
+    s.save()
+
+
 def painted_board():
     """Neutral lit master. The review site's own graphics stay outside Content."""
     s = Surface("PaintedBoard")
@@ -519,7 +565,9 @@ return saturate(Art.rgb*(.76+.18*seam+.36*l)+.004);
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyBoardOnly" in args:
+if "-CountyParkingOnly" in args:
+    kickstand()
+elif "-CountyBoardOnly" in args:
     painted_board()
 elif "-CountyWaterfrontOnly" in args:
     waterfront()
@@ -560,7 +608,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly")):
+if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

@@ -187,11 +187,10 @@ static void PaddlesRepair(const FSite& B,double Depth,double Width)
 	B.Box(0.,0.,5.82,{Depth+1.05,.217,.137},Fir,Metal);
 }
 
-static bool PaddlesBuild(FFlintScene& S)
+static bool PaddlesAnchors(TMap<FString,FPaddlesAnchor>& Rows)
 {
 	TArray<FString> Lines;
 	if (!FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/TEXT("Paddles.txt")))) return false;
-	TMap<FString,FPaddlesAnchor> Rows;
 	for (const FString& Line:Lines)
 	{
 		TArray<FString> V;
@@ -201,6 +200,78 @@ static bool PaddlesBuild(FFlintScene& S)
 		const FVector U=FRotator(0.,A[3],0.).Vector();
 		Rows.Add(V[0],FPaddlesAnchor{{A[0],A[1],A[2]},U,FVector(-U.Y,U.X,0.),A[4],A[5]});
 	}
+	return true;
+}
+
+// Surveyed concrete is already flush. Give only those faces the finish,
+// using the same frame as the grader in Tools/MapC/paddles.py.
+struct FPaddlesParking
+{
+	FPaddlesAnchor Strip{};
+	UMaterialInterface* Material=nullptr;
+	int32 Faces=0;
+	double Area=0.;
+
+	static bool Requested()
+	{
+		return Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesParking"));
+	}
+
+	FPaddlesParking()
+	{
+		if (!Requested() || !FApp::CanEverRender()) return;
+		TMap<FString,FPaddlesAnchor> Rows;
+		if (!PaddlesAnchors(Rows)) return;
+		const auto* Hard=Rows.Find(TEXT("HARD"));
+		if (!Hard || Hard->W<=0. || Hard->H<=0.) return;
+		Strip=*Hard;
+		Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Kickstand.M_Kickstand"));
+	}
+
+	FVector2D Local(FVector P) const
+	{
+		const FVector D=P-Strip.P;
+		return {D.Dot(Strip.T),D.Dot(Strip.R)};
+	}
+
+	bool Contains(FVector A,FVector B,FVector C)
+	{
+		if (!Material) return false;
+		// Allow 1 mm for rounding the surveyed heading and dimensions.
+		for (FVector V:{A,B,C})
+		{
+			const FVector2D Q=Local(V);
+			if (FMath::Abs(Q.X)>Strip.W*.5+.001 || FMath::Abs(Q.Y)>Strip.H*.5+.001) return false;
+		}
+		++Faces;
+		Area+=.5*FMath::Abs(FVector::CrossProduct(B-A,C-A).Z);
+		return true;
+	}
+
+	void Coordinates(FProcMeshVertex& V,FVector P) const
+	{
+		V.UV1=Local(P);
+		V.UV2=FVector2D(Strip.W*.5,Strip.H*.5);
+	}
+
+	void Report() const
+	{
+		if (!Requested() || !FApp::CanEverRender()) return;
+		if (!Material || !Faces || FMath::Abs(Area-Strip.W*Strip.H)>.01)
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Incomplete Paddles parking finish faces=%d area=%.4f"),Faces,Area);
+		}
+		else
+		{
+			UE_LOG(LogTemp,Display,TEXT("Paddles parking finish=%s faces=%d area=%.4f"),*Material->GetName(),Faces,Area);
+		}
+	}
+};
+
+static bool PaddlesBuild(FFlintScene& S)
+{
+	TMap<FString,FPaddlesAnchor> Rows;
+	if (!PaddlesAnchors(Rows)) return false;
 	for (auto* Name:{TEXT("REF0066"),TEXT("GARAGE"),TEXT("BAY1"),TEXT("BAY2"),TEXT("FORK"),TEXT("ENTRY"),
 		TEXT("ROOF"),TEXT("SILL"),TEXT("TASK"),TEXT("WINDOW"),TEXT("ICE"),TEXT("HATCH"),TEXT("DOOR"),TEXT("RAIL"),TEXT("STOCK")})
 		if (!Rows.Contains(Name)) return false;
@@ -219,7 +290,10 @@ static bool PaddlesBuild(FFlintScene& S)
 		const auto& Board=Rows.FindChecked(I==1 ? TEXT("FORK"):TEXT("ENTRY"));
 		PaddlesBoard({S,Board.P,Board.R,-Board.T},I==1 ? 3:2,Board.W,Board.H);
 	}
-	// Faded corner ticks sit on the actual finished grade. No wheel barriers.
+	UE_LOG(LogTemp,Display,TEXT("Paddles outfitter anchors=%d hour=%.2f closed=%d"),Rows.Num(),Hour,int32(Closed));
+	// All twelve envelopes are clearance studies. Keep the old paint
+	// exclusively for the existing control shortcuts.
+	if (FPaddlesParking::Requested()) return true;
 	TGuardValue<bool> NoTickShadow(S.bCastLandscapeShadows,false);
 	for (const auto& Row:Rows)
 	{
@@ -238,6 +312,5 @@ static bool PaddlesBuild(FFlintScene& S)
 			}
 		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("Paddles outfitter anchors=%d hour=%.2f closed=%d"),Rows.Num(),Hour,int32(Closed));
 	return true;
 }
