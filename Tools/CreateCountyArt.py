@@ -89,8 +89,8 @@ class Surface:
         u.log("County surface ready " + self.name)
 
 
-def asphalt(fine=False):
-    s = Surface("ShowcaseRoad" if fine else "Asphalt")
+def asphalt(fine=False, landing=False):
+    s = Surface("LandingSeal" if landing else ("ShowcaseRoad" if fine else "Asphalt"))
     lane = s.coord(1)
     a, n, r = s.scan("asphalt_04", s.uv_math("return P.xy*.0035;", P=s.pos))
     b, m2, r2 = s.scan("asphalt_02", s.uv_math("return float2(dot(P.xy,float2(.83,.56)),dot(P.xy,float2(-.56,.83)))*.00121;", P=s.pos))
@@ -140,8 +140,25 @@ float irregular=.039*sin(dot(world,float2(2.83,1.55)))+.011*cos(dot(world,float2
 float margin=step(.5,Lane.y)*smoothstep(-.046,.127,x-Lane.y-.115+irregular+.125*(grit-.5));
 float band=1.-smoothstep(.006,.039,abs(x-Lane.y+.209+.055*spots+irregular));
 road*=1.-.29*band*step(.5,Lane.y)*Wear.x;
-return lerp(road,Dust.rgb*float3(.78,.735,.67),.68*margin);
+road=lerp(road,Dust.rgb*float3(.78,.735,.67),.68*margin);
 """
+        if landing:
+            # The scanned stones cross the seam at the gravel's actual scale.
+            # Sidewall fretting dies away with the terminal treatment.
+            extra["EdgeM"] = s.coord(2)
+            extra["Pebble"], = s.scan("gravel_ground_01", s.uv_math("return UV.xy/3.4;",UV=s.uv), ("diff",))
+            paint_code += """
+float endM=EdgeM.x;
+float sideM=Lane.y-abs(Lane.x);
+float crumble=.043*sin(dot(world,float2(2.34,3.74)))+.028*cos(dot(world,float2(7.4,-5.6)));
+float inward=min(endM,sideM-.033+crumble+.065*smoothstep(.1,2.2,endM));
+float runoff=.07*sin(dot(world,float2(5.6,-2.1)))+.035*cos(dot(world,float2(14.2,19.5)));
+float loose=inward+runoff+.18*spots-.16*(Pebble.g-.19);
+float scatter=(1.-smoothstep(-.08,.30,loose))*(1.-smoothstep(7.,13.,endM));
+float3 gritBed=float3(.184,.111,.063)*(.21+.79*clamp(Pebble.rgb*3.1,.22,2.2));
+road=lerp(road,gritBed,scatter*.92);
+"""
+        paint_code += "return road;"
     else:
         paint_code += "return lerp(pavement,lerp(.076*asphalt,stripe,.22+.78*chip),paint);"
     s.output("BASE_COLOR", s.math("Patched bitumen, embedded gravel, chipped paint", paint_code,
@@ -565,7 +582,9 @@ return saturate(Art.rgb*(.76+.18*seam+.36*l)+.004);
 
 
 args = u.SystemLibrary.get_command_line()
-if "-CountyParkingOnly" in args:
+if "-CountyLandingOnly" in args:
+    asphalt(True, True)
+elif "-CountyParkingOnly" in args:
     kickstand()
 elif "-CountyBoardOnly" in args:
     painted_board()
@@ -608,7 +627,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly")):
+if not any(flag in args for flag in ("-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly","-CountyLandingOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)

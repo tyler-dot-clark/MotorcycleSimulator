@@ -68,7 +68,7 @@ namespace SaddleScene
 		return FMath::Abs(Area-1.)<.00002;
 	}
 
-	static void SplitFace(FPatch& Patch,const FSkinTriangle& Cut,FVector Origin,bool bOriginalTurf)
+	static void SplitFace(FPatch& Patch,const FSkinTriangle& Cut,FVector Origin,bool bOriginalTurf,bool bLanding)
 	{
 		const ECountyLayer Finish=Cut.Finish==4 ? ECountyLayer::Asphalt :
 			Cut.Finish==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
@@ -92,7 +92,27 @@ namespace SaddleScene
 			V.UV0=W*A.UV0+X*B.UV0+Y*C.UV0;
 			const FVector Q=Origin+V.Position*.01;
 			const double Variation=.5+.26*FMath::Sin(Q.X*.73+Q.Y*.19)+.24*FMath::Cos(Q.Y*.59-Q.X*.39);
-			if (Cut.Finish==4)
+			if (bLanding && Cut.Finish==4)
+			{
+				// Carry the actual lane, wheelpaths and seam all the way into
+				// the loose grit tracked across the surveyed end of the seal.
+				V.UV1=W*A.UV1+X*B.UV1+Y*C.UV1;
+				V.UV2=FVector2D(K.Distance,0.);
+				const float Dust=1.f-FMath::SmoothStep(0.f,.58f,K.Distance);
+				V.Color=FMath::Lerp(FLinearColor(.092f,.086f,.083f),
+					FLinearColor(.218f,.148f,.097f)*float(.89+.21*Variation),Dust).ToFColor(true);
+			}
+			else if (bLanding && Cut.Finish==2)
+			{
+				// Distance here encodes the surveyed sweep's compaction.
+				const auto Clay=FMath::Lerp(FLinearColor(.151f,.126f,.064f),
+					FLinearColor(.157f,.086f,.047f),FMath::SmoothStep(0.f,.41f,K.Distance));
+				const auto Worn=FMath::Lerp(Clay,FLinearColor(.253f,.187f,.131f),
+					FMath::SmoothStep(.36f,.96f,K.Distance));
+				V.Color=(Worn*float(.86+.24*Variation)).ToFColor(true);
+				V.UV1=FVector2D::ZeroVector;
+			}
+			else if (Cut.Finish==4)
 			{
 				// Use only the edge portion of the existing asphalt shader.
 				// Stay clear of its center seam and paired wheelpaths throughout
@@ -109,13 +129,14 @@ namespace SaddleScene
 			}
 			else
 			{
-				const double Width=.34+.08*FMath::Sin(Q.X*3.+Q.Y*2.)+.06*Variation;
+				const double Width=(bLanding ? .76 : .34)+.08*FMath::Sin(Q.X*3.+Q.Y*2.)+.06*Variation;
 				const float Turf=float(FMath::SmoothStep(.025,Width,double(K.Distance)));
 				const float Value=float(.78+.39*Variation);
 				const auto Field=bOriginalTurf ? FLinearColor::FromSRGBColor(A.Color)*float(W)+
 					FLinearColor::FromSRGBColor(B.Color)*float(X)+FLinearColor::FromSRGBColor(C.Color)*float(Y) :
 					FLinearColor(.126f,.175f,.058f)*Value;
-				V.Color=FMath::Lerp(FLinearColor(.165f,.094f,.046f)*Value,Field,Turf).ToFColor(true);
+				const auto Dirt=bLanding ? FLinearColor(.151f,.126f,.064f) : FLinearColor(.165f,.094f,.046f);
+				V.Color=FMath::Lerp(Dirt*Value,Field,Turf).ToFColor(true);
 				V.UV1=bOriginalTurf ? W*A.UV1+X*B.UV1+Y*C.UV1 :
 					FVector2D(.066+.2*Variation,FMath::Clamp((1.-V.Normal.Z)*3.8,0.,1.));
 				V.UV1.X=FMath::Lerp(.63,V.UV1.X,double(Turf));
@@ -308,14 +329,18 @@ namespace SaddleScene
 		constexpr int32 ParkingLayer=int32(ECountyLayer::Count);
 		TArray<FSkinTriangle> Skin;
 		int32 Cursor=0;
-		if (Saddle::IsHymnal() && Saddle::Layer() && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")))
+		const bool Landing=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesMargins"));
+		if (Saddle::Layer() && (Landing || (Saddle::IsHymnal() && FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")))))
 		{
 			if (!LoadSkin(Skin,uint32(M.Faces.size())))
 			{
 				UE_LOG(LogTemp,Error,TEXT("Missing or invalid RoadSkin, retaining original materials"));
 				Skin.Reset();
 			}
-			else UE_LOG(LogTemp,Display,TEXT("Hymnal margins triangles=%d"),Skin.Num());
+			else
+			{
+				UE_LOG(LogTemp,Display,TEXT("%s margins triangles=%d"),Landing ? TEXT("Landing") : TEXT("Hymnal"),Skin.Num());
+			}
 		}
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
@@ -438,7 +463,7 @@ namespace SaddleScene
 				Patch.Replaced.Add(Section.ProcIndexBuffer.Num()-3);
 				do
 				{
-					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground);
+					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground,Landing);
 				} while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I));
 			}
 			if (!Network && Lane && Saddle::Layer()>=4)
@@ -489,6 +514,12 @@ namespace SaddleScene
 			}
 		}
 		Parking.Report();
+		auto* Terminal=Landing && !Skin.IsEmpty() && County::Showcase() ?
+			LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_LandingSeal.M_LandingSeal")) : nullptr;
+		if (Landing)
+		{
+			UE_LOG(LogTemp,Display,TEXT("Landing rendered cuts=%d terminal=%s"),Cursor,*GetNameSafe(Terminal));
+		}
 		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
 		for (auto& Pair:Patches)
 		{
@@ -564,6 +595,7 @@ namespace SaddleScene
 				for (auto& Part:Pair.Value.Cuts)
 				{
 					auto* Layer=Part.Key==ECountyLayer::Gravel ? Gravel : S.Impl.Layers[int32(Part.Key)];
+					if (Terminal && Part.Key==ECountyLayer::Asphalt) Layer=Terminal;
 					C->SetMaterial(Slot,Layer ? Layer : S.Impl.Surface);
 					C->SetProcMeshSection(Slot++,Part.Value);
 				}
