@@ -795,7 +795,19 @@ void MapCViews(AMotorcyclePawn& Bike)
     FTransform Pose;
     if (!Wait)
     {
-        if (!Road || !FireTower::Spawn(Road->Begin+Site.Local,Site.Sign,Pose))
+        // The public turning disk intentionally excludes recovery spawns.
+        // Stage those test-only sightlines from its surveyed centerline.
+        if (Fields && Road && Site.Local>552.)
+        {
+            const auto& Deck=FireTower::Data();
+            const double S=Road->Begin+Site.Local;
+            const auto F=StudyAxis(Deck,S,Site.Sign);
+            const auto P=StudyPoint(Deck,S);
+            const auto Ground=CountySurface::Query(P,F,{});
+            Check(Ground.bValid,TEXT("Farm pad camera support"),Site.Local);
+            Pose=FTransform(F.Rotation(),FVector(P.X,P.Y,Ground.Z+.96)*100.);
+        }
+        else if (!Road || !FireTower::Spawn(Road->Begin+Site.Local,Site.Sign,Pose))
         {
             Check(false,TEXT("Map C view staging"),Site.Road,Site.Local);
             Finish(); return;

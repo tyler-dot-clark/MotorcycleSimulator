@@ -189,6 +189,7 @@ static void CarryBridge(const FSite& B,double Run,double Rise)
 }
 
 #include "RiverPlaces.inl"
+#include "BoathouseCrops.inl"
 
 static void Boathouse(FFlintScene& S)
 {
@@ -216,6 +217,10 @@ static void Boathouse(FFlintScene& S)
 	// Grounded canopy strips, clustered into the same 160 m batches as terrain.
 	// These stand for crop cover, never a wall or a traversable traffic lane.
 	S.bCastLandscapeShadows=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	TBitArray<> Covered;
+	CropTrial::Build(S,Crops,Covered);
+#endif
 	FVector Prior[3]{};
 	double Last=-1.;
 	FVector Lateral=FVector::ZeroVector;
@@ -232,7 +237,11 @@ static void Boathouse(FFlintScene& S)
 			Lateral=FVector(P.Y-Next[2],Next[1]-P.X,0.).GetSafeNormal2D()*(Corn ? 1.09 : 1.55);
 		}
 		FVector Rib[3]={P-Lateral-FVector(0.,0.,.18),P+FVector(0.,0.,(Corn ? 1.54 : .86)+V),P+Lateral-FVector(0.,0.,.18)};
-		if (A[0]==Last)
+		if (A[0]==Last
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			&& (!Covered.Num() || !Covered[I])
+#endif
+		)
 		{
 			const auto Crop=(Corn ? FLinearColor(.193f,.282f,.056f) : FLinearColor(.126f,.186f,.061f))*float(1.+V);
 			for (int32 J=0;J<2;++J) S.Quad(Prior[J],Rib[J],Rib[J+1],Prior[J+1],Crop);
