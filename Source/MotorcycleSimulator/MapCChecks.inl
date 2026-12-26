@@ -669,6 +669,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Carry=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CarryViews"));
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
+    const bool Fields=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews"));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
     struct FInspection { double Along,Right,Height,Yaw,Pitch; };
@@ -746,6 +747,20 @@ void MapCViews(AMotorcyclePawn& Bike)
     else if (Carry || Shore || Shop)
     {
         Site={63,View==12 ? 127. : 113.,View==13 ? -1 : 1};
+    }
+    else if (Fields)
+    {
+        // Ordinary helmet and independent gaze from public Farm Lane. Last
+        // four are inspection lenses, never spawns or public access.
+        static constexpr FSiteView Farm[]={
+            {202,365.,1},{202,422.,1},{202,504.,1},{202,540.,1},{202,552.,1},
+            {202,570.,1},{202,588.,1},{202,583.,-1},{202,552.,-1},{202,422.,-1},
+            {202,540.,1},{202,540.,1},{202,588.,1},{202,588.,1}
+        };
+        static constexpr double Look[]={-38.,-45.,0.,-63.,-64.,0.,16.,64.,0.,46.,0.,0.,0.,0.};
+        static_assert(UE_ARRAY_COUNT(Farm)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(Look)==UE_ARRAY_COUNT(Sites));
+        Site=Farm[View];
+        ReviewYaw=Look[View];
     }
     else if (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("RiverViews")))
     {
@@ -834,10 +849,11 @@ void MapCViews(AMotorcyclePawn& Bike)
             Pose=FTransform(FRotator(0.,Heading[View],0.),FVector(P.X,P.Y,Ground.Z+.96)*100.);
             ReviewYaw=View==4 ? 69.:0.;
         }
-        if (!Living && !Shore && ReviewYaw!=0.)
+        if (Fields) CastChecked<ARiderController>(Bike.GetController())->bHighBeam=FParse::Param(FCommandLine::Get(),TEXT("CropHigh"));
+        if (!Living && !Shore && !Fields && ReviewYaw!=0.)
             Pose.SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(ReviewYaw))*Pose.GetRotation());
         Bike.TestRide().Park(Pose);
-        if (Living || Shore)
+        if (Living || Shore || Fields)
         {
             // Turn the rider's head only. Neither steering nor headlight aim
             // should follow the gaze, especially for the two 490 m exposures.
@@ -847,6 +863,15 @@ void MapCViews(AMotorcyclePawn& Bike)
     }
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
+    if (Fields && View>=10)
+    {
+        static constexpr double Lenses[][3]={{-6231.,6478.,-125.},{-6255.,6491.,-110.},
+                                               {-6144.,6250.,-69.},{-6105.,6253.,-80.}};
+        const auto& L=Lenses[View-10];
+        const auto Ground=CountySurface::Query(FVector(L[0],L[1],200.),FVector::ForwardVector,{});
+        Check(Ground.bValid,TEXT("Crop inspection support"),L[0],L[1]);
+        Bike.Helmet->SetWorldLocationAndRotation(FVector(L[0],L[1],Ground.Z+1.45)*100.,FRotator(-7.,L[2],0.));
+    }
     if (Margins && Lens[View].Height>0.)
     {
         const auto& Camera=Lens[View];
@@ -909,7 +934,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
         const auto Label=FString::Printf(TEXT("Saddle_C1_%02d_FC%04d"),View,Site.Road);
-        if (Living)
+        if (Living || Fields)
         {
             auto* Camera=Bike.GetWorld()->GetFirstPlayerController()->PlayerCameraManager.Get();
             Camera->UpdateCamera(0.f);
@@ -919,6 +944,12 @@ void MapCViews(AMotorcyclePawn& Bike)
                 FMath::Abs(Bike.HeadYaw-ReviewYaw)<.1,TEXT("Living rider pose"),Site.Local,ReviewYaw);
             UE_LOG(LogTemp,Display,TEXT("Living view %s station=%.1f dir=%d head=%.2f eye=%.4f,%.4f,%.4f aim=%.3f,%.3f,%.3f hour=%.3f"),
                 *Label,Site.Local,Site.Sign,Bike.HeadYaw,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,CountyClock::Hour(Bike.GetWorld()));
+        }
+        if (Fields)
+        {
+            const bool High=CastChecked<ARiderController>(Bike.GetController())->bHighBeam;
+            Check(High==FParse::Param(FCommandLine::Get(),TEXT("CropHigh")),TEXT("Crop witness beam"));
+            UE_LOG(LogTemp,Display,TEXT("Crop inspection=%d high=%d"),int32(View>=10),int32(High));
         }
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
         FScreenshotRequest::RequestScreenshot(Label,false,false);

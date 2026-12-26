@@ -1,5 +1,14 @@
 # Boathouse Lane · Living Landscape 03
 
+## ArtLab comparison · Phase 4.2 decision check
+
+Tyler Clark reviews a bounded visual experiment from c400c8a. Both owner drafts were available.
+
+- Design philosophy, Give every road a reason to exist. Compare the approach to the barn and the reverse view after turning. Let the rider recognize two crops without prompts. Keep signs and the way home clear.
+- World Bible, Reading Hidden Basin and Roads. Keep the existing working flats, equipment gaps and private tracks distinct from the public gravel turn. Retain the field paths and farm identities from the approved GIS bake.
+- [Roadmap](FLINT_COUNTY_ROADMAP.md), Where we are and Phases 3 and 4. Preserve Living Landscape, Yard07 and the Land12 cleanup in both rides. Only B may change selected canopy sections. Keep imported art outside the simulator. No changes to access, collision, ownership, physics, scenery elsewhere, phase or release.
+- Compare matched day, dusk, night and moving helmet views. Check roots, placement repeatability, missing art, recovery, both routes, frame pacing, memory, and the three shortcuts. Success enables Tyler's review of the samples and independent imports in the separate lab.
+
 ## Design decision check · before planning
 
 Local Phase 3 comparison from f33d378. Tyler Clark reviews the ride. Both private drafts were available.
