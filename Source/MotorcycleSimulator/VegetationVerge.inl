@@ -84,6 +84,11 @@ static void ShadePockets(FFlintScene& S,const FGuard& Guard,const TArray<uint8>&
 	for (auto& F:Forms)
 	{
 		if (!F.Group) continue;
+		if (Detail05.bEnabled)
+		{
+			Detail05.Queue(F.Group,F.Poses,FVergeDetail::Accent);
+			continue;
+		}
 		F.Group->AddInstances(F.Poses,false,false,false);
 		UE_LOG(LogTemp,Display,TEXT("Veg04 FarmLane accent=%s material=%s far=%s live=%d"),
 			*F.Group->GetStaticMesh()->GetPathName(),*F.Group->GetMaterial(0)->GetPathName(),

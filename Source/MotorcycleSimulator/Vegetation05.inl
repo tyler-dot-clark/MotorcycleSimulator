@@ -1,0 +1,216 @@
+// Included inside SaddleWoods, Development Editor only. Keep the skyline on
+// screen. Stream only the movable ISM copies, never the authoritative roots.
+struct FVergeDetail
+{
+	enum ELayer { Tips, Accent, Stem, Layers };
+	static constexpr int32 CellM=64;
+	static constexpr int32 Budget=192,StemM=620;
+	struct FPage
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Near,Far;
+		TArray<FTransform> Poses,Distant;
+		TArray<FPrimitiveInstanceId> Ids;
+		FVector2D Center;
+		ELayer Layer=Tips;
+		double LoadM=0.;
+		bool bNear=false;
+	};
+	TArray<FPage> Pages;
+	TMap<FIntPoint,TArray<int32>> Grid;
+	TSet<int32> Active;
+	TArray<int32> Changes;
+	FVector Last=FVector::ZeroVector;
+	bool bEnabled=false,bAudit=false,bStarted=false,bPending=false;
+	int32 Live[Layers]={},Total[Layers]={},Copies=0;
+	uint32 Digest=0;
+
+	static FIntPoint Cell(FVector P)
+	{
+		return {FMath::FloorToInt32(P.X/CellM),FMath::FloorToInt32(P.Y/CellM)};
+	}
+
+	void Start()
+	{
+		bEnabled=Vegetation04::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("Vegetation05"));
+		bAudit=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+		if (bEnabled && bAudit && FParse::Param(FCommandLine::Get(),TEXT("VergeScale"))) Copies=4;
+	}
+
+	// Each source component owns one form, material, shadow and quality band.
+	// The order within a page is stable even after ISM remove-swap.
+	void Queue(UInstancedStaticMeshComponent* Mesh,const TArray<FTransform>& Poses,ELayer Layer,
+		UInstancedStaticMeshComponent* Far=nullptr,double HeightM=0.)
+	{
+		if (Poses.IsEmpty()) return;
+		Mesh->SetRemoveSwap();
+		// 1.19 is the maximum CountyGraphics band. Include mesh extent,
+		// mirrors, a movement stride and ample time to drain the queue.
+		const double Radius=Layer==Stem ? StemM : Layer==Tips ? 345. : 200.;
+		const int32 First=Pages.Num();
+		TMap<FIntPoint,int32> Current;
+		for (int32 Copy=0;Copy<=Copies;++Copy)
+		{
+			// QA only. Repeat the actual detail distribution in remote cells.
+			// No duplication of permanent scenery or collision in the ride.
+			for (auto Pose:Poses)
+			{
+				if (Copy) Pose.AddToTranslation(FVector(800000.+(Copy-1)*300.,(Copy-1)*500.,0.));
+				const FIntPoint Key=Cell(Pose.GetLocation()*.01);
+				auto& Index=Current.FindOrAdd(Key,INDEX_NONE);
+				if (Index==INDEX_NONE || Pages[Index].Poses.Num()>=64)
+				{
+					Index=Pages.AddDefaulted();
+					auto& Page=Pages[Index];
+					Page.Layer=Layer;
+					Page.Near=Mesh;
+					// Stress copies measure detail residency in isolation.
+					if (!Copy) Page.Far=Far;
+					Page.LoadM=Radius;
+					Page.Center=FVector2D(Key.X+.5,Key.Y+.5)*CellM;
+					Grid.FindOrAdd(Key).Add(Index);
+				}
+				auto& Page=Pages[Index];
+				Page.Poses.Add(Pose);
+				if (Page.Far.IsValid())
+				{
+					// At >620 m the original masked crown stays in place. Its
+					// subpixel support uses the engine cylinder and same bark.
+					const auto Scale=Pose.GetScale3D();
+					const double Height=HeightM*Scale.Z*.74;
+					Page.Distant.Emplace(Pose.GetRotation(),Pose.GetLocation()+FVector(0.,0.,Height*50.),
+						FVector(.38*Scale.X,.38*Scale.Y,Height));
+				}
+			}
+		}
+		for (int32 I=First;I<Pages.Num();++I)
+		{
+			auto& Page=Pages[I];
+			if (auto* Proxy=Page.Far.Get()) Page.Ids=Proxy->AddInstancesById(Page.Distant,false,false);
+		}
+		Total[Layer]+=Poses.Num();
+		if (bAudit)
+			UE_LOG(LogTemp,Display,TEXT("V05 source=%s layer=%d authored=%d material=%s pages=%d lods=%d tris=%d"),
+				*Mesh->GetStaticMesh()->GetName(),int32(Layer),Poses.Num(),*GetPathNameSafe(Mesh->GetMaterial(0)),
+				Pages.Num()-First,Mesh->GetStaticMesh()->GetNumLODs(),Mesh->GetStaticMesh()->GetNumTriangles(0));
+	}
+
+	static double Distance2(const FPage& Page,FVector P)
+	{
+		const auto Offset=(Page.Center-FVector2D(P.X,P.Y)).GetAbs();
+		return FVector2D(FMath::Max(0.,Offset.X-CellM*.5),FMath::Max(0.,Offset.Y-CellM*.5)).SizeSquared();
+	}
+
+	void Tick(FVector P)
+	{
+		if (!bEnabled || Pages.IsEmpty()) return;
+		const double Travel2=FVector::DistSquared2D(Last,P);
+		if (bStarted && !bPending && Travel2<64.) return;
+		const double StartTime=FPlatformTime::Seconds();
+		const bool Jump=!bStarted || Travel2>40.*40.;
+		Last=P;
+		bStarted=true;
+		Changes.Reset();
+		const auto Key=Cell(P);
+		// Search a fixed neighbourhood, then only live pages for retirement.
+		constexpr int32 Reach=1+StemM/CellM;
+		for (int32 X=Key.X-Reach;X<=Key.X+Reach;++X)
+			for (int32 Y=Key.Y-Reach;Y<=Key.Y+Reach;++Y)
+				if (const auto* List=Grid.Find({X,Y}))
+					for (int32 I:*List)
+						if (!Pages[I].bNear && Distance2(Pages[I],P)<=FMath::Square(Pages[I].LoadM)) Changes.Add(I);
+		for (int32 I:Active)
+			if (Distance2(Pages[I],P)>FMath::Square(Pages[I].LoadM+72.)) Changes.Add(I);
+
+		int32 Added=0,Removed=0,Cost=0;
+		bPending=false;
+		for (int32 I:Changes)
+		{
+			auto& Page=Pages[I];
+			auto* Mesh=Page.Near.Get();
+			if (!Mesh) continue;
+			auto* Far=Page.Far.Get();
+			const int32 Count=Page.Poses.Num(),Writes=Count*(Far ? 2:1);
+			// On travel rebuild in the same tick before the destination renders.
+			if (!Jump && Cost+Writes>Budget) { bPending=true; break; }
+			Cost+=Writes;
+			if (Page.bNear)
+			{
+				Mesh->RemoveInstancesById(Page.Ids,false);
+				Page.Ids.Reset();
+				if (Far) Page.Ids=Far->AddInstancesById(Page.Distant,false,false);
+				Active.Remove(I);
+				Live[Page.Layer]-=Count;
+				Removed+=Count;
+			}
+			else
+			{
+				if (Far) Far->RemoveInstancesById(Page.Ids,false);
+				Page.Ids=Mesh->AddInstancesById(Page.Poses,false,false);
+				Active.Add(I);
+				Live[Page.Layer]+=Count;
+				Added+=Count;
+			}
+			Page.bNear=!Page.bNear;
+			Digest^=GetTypeHash(I+1)*2654435761u;
+		}
+		if (bAudit && (Jump || Cost))
+		{
+			const double Ms=1000.*(FPlatformTime::Seconds()-StartTime);
+			UE_LOG(LogTemp,Display,TEXT("V05 update jump=%d x=%.1f y=%.1f add=%d release=%d writes=%d tips=%d accents=%d trunks=%d pending=%d digest=%08x ms=%.4f"),
+				Jump,P.X,P.Y,Added,Removed,Cost,Live[Tips],Live[Accent],Live[Stem],bPending,Digest,Ms);
+		}
+	}
+
+	// Isolated stress probe only. Exercise the real ISM ID map, including
+	// swapped indices, with no simulated ride or relocation of the player.
+	void Audit()
+	{
+		if (!Copies || Pages.IsEmpty()) return;
+		const auto* Lane=Saddle::ByRoad(202);
+		if (!Lane) return;
+		const auto Q=FireTower::Data().At(Lane->Begin+142.);
+		const FVector Home(Q.X,Q.Y,Q.Z);
+		const FVector Dense=Home+FVector(8000.,0.,0.);
+		const FVector Empty=Home-FVector(8000.,0.,0.);
+		const FVector Stops[]={Home,Dense,Empty,Home};
+		int32 Errors=0;
+		uint32 Initial=0;
+		for (int32 Step=0;Step<4;++Step)
+		{
+			Tick(Stops[Step]);
+			TMap<UInstancedStaticMeshComponent*,int32> Expected;
+			int32 Verified=0;
+			for (const auto& Page:Pages)
+			{
+				auto* NearMesh=Page.Near.Get();
+				auto* FarMesh=Page.Far.Get();
+				Expected.FindOrAdd(NearMesh);
+				if (FarMesh) Expected.FindOrAdd(FarMesh);
+				auto* Mesh=Page.bNear ? NearMesh:FarMesh;
+				const auto& Poses=Page.bNear ? Page.Poses:Page.Distant;
+				if (Page.Ids.Num()!=Poses.Num()) { ++Errors; continue; }
+				if (!Mesh) continue;
+				Expected.FindChecked(Mesh)+=Poses.Num();
+				for (int32 I=0;I<Poses.Num();++I)
+				{
+					FTransform Actual;
+					if (!Mesh->IsValidId(Page.Ids[I]) ||
+						!Mesh->GetInstanceTransform(Mesh->GetInstanceIndexForId(Page.Ids[I]),Actual) ||
+						!Actual.GetLocation().Equals(Poses[I].GetLocation(),.15) ||
+						!Actual.GetRotation().Equals(Poses[I].GetRotation(),.001) ||
+						!Actual.GetScale3D().Equals(Poses[I].GetScale3D(),.001)) ++Errors;
+					else ++Verified;
+				}
+			}
+			for (const auto& Pair:Expected)
+				if (!Pair.Key || Pair.Key->GetInstanceCount()!=Pair.Value) ++Errors;
+			if (!Step) Initial=Digest;
+			if ((Step==2 && Active.Num()) || (Step==3 && Initial!=Digest)) ++Errors;
+			UE_LOG(LogTemp,Display,TEXT("V05 stress step=%d verified=%d errors=%d residentMiB=%.2f"),
+				Step,Verified,Errors,FPlatformMemory::GetStats().UsedPhysical/1048576.);
+		}
+		if (Errors) UE_LOG(LogTemp,Error,TEXT("V05 detail residency mismatch"));
+	}
+};
+static FVergeDetail Detail05;

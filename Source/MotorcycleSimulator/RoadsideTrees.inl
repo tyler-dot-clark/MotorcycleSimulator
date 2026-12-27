@@ -199,12 +199,25 @@ struct FRoadsideTrees
 			for (int32 J=0;J<2;++J)
 			{
 				if (Poses[I][J].IsEmpty()) continue;
+				if (Detail05.bEnabled)
+				{
+					Detail05.Queue(Groups[I][J],Poses[I][J],FVergeDetail::Tips);
+					Count+=Poses[I][J].Num();
+					continue;
+				}
 				Groups[I][J]->AddInstances(Poses[I][J],false,false,false);
 				Count+=Groups[I][J]->GetInstanceCount();
 			}
 			UE_LOG(LogTemp,Display,TEXT("Roadside tree form=%d skyline=%d casting=%d"),
 				I,Poses[I][0].Num(),Poses[I][1].Num());
 		}
-		UE_LOG(LogTemp,Display,TEXT("Roadside trees submitted=%d suppressedStone=%d"),Count,RemovedStones);
+		if (Detail05.bEnabled)
+		{
+			UE_LOG(LogTemp,Display,TEXT("Roadside trees authored=%d suppressedStone=%d"),Count,RemovedStones);
+		}
+		else
+		{
+			UE_LOG(LogTemp,Display,TEXT("Roadside trees submitted=%d suppressedStone=%d"),Count,RemovedStones);
+		}
 	}
 };

@@ -30,6 +30,28 @@ This writes only the private `M_RoadsideBoughVolume` candidate. A missing candid
 
 Use the same FarmViews and RoadsideViews test with `-TreeStreakViews -LandPace` on B and C. For the reversal use B with `-TreeStreakViews -TreeStreakFlip`. Check the live Crown batch and stem messages, matching camera poses, tree counts, both mirrors and the gate opening. The fixed data row in the log probe is diagnostic only. The scripted camera approaches the tree, pans and retraces the path. Its four settled timing windows do not measure sustained riding performance.
 
+## Vegetation 05 · Local streaming comparison
+
+Tyler reviews the two existing Phase 4.2 windows. Use C at `af57686` with the
+private volume material. Add only `-Vegetation05` to that ride for the candidate.
+Exit and start C for rollback. Keep the same seed, personal profile and lighting.
+No assets are regenerated. The switch is inactive without Vegetation 04 and
+the crown correction in the Development Editor.
+
+The C placement pass still chooses every form, root and transform. Only its
+render submissions change. The masked oak and pine cards and all Roadside
+cores stay in place. The 64 m grid preloads scanned tips at 345 m and
+accents at 200 m, beyond their existing highest quality draw bands. Detailed
+pilot trunks load at 620 m. Farther away the same crown gets a slender bark
+support. The swap happens in one update. Nothing in the grid owns contact,
+collision, access or the camera.
+
+Retain each group another 72 m on departure, including behind the mirrors.
+Ordinary movement checks every 8 m and permits 192 instance writes per tick.
+Initial placement and jumps over 40 m repopulate synchronously. Profile those
+separately. Shared assets, silhouettes and authored transforms still cost
+memory as the map grows.
+
 ## Focused checks
 
 Compare RoadsideViews at noon, including the reverse view on Farm Lane, the open field by the shop and the unchanged Canoe Landing control. Confirm matched poses, profile and binary. Verify that the original tree count equals retained trees plus replacement crowns. Check the gate lines, mirror, shadows and sky gaps.

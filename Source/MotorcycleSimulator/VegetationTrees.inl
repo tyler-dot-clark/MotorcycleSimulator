@@ -1,5 +1,5 @@
 // Included in SaddleWoods after the original #04 study. Keep separate from
-// the source plant and crash registries. One permanent pair per tree form.
+// the source plant and crash registries. V05 keeps the original crown cards.
 struct FVergePilot
 {
 	struct FBatch
@@ -31,6 +31,7 @@ struct FVergePilot
 		double Radius=0.,Height=0.;
 	};
 	FTree Trees[8];
+	UInstancedStaticMeshComponent* FarStem=nullptr;
 	Vegetation04::FWindow Areas[2];
 	int32 Original[2]={},Replaced[2]={},Fallback[2]={};
 	bool bEnabled=false;
@@ -51,6 +52,15 @@ struct FVergePilot
 		Areas[0].Bind(FireTower::Data(),false);
 		Areas[1].Bind(FireTower::Data(),true);
 		auto* OakBark=Oaks.Shade->GetStaticMesh()->GetMaterial(0);
+		if (Detail05.bEnabled && OakBark)
+		{
+			if (auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+			{
+				FarStem=FOakStudy::Group(S,Shape,true,false,true);
+				FarStem->SetMaterial(0,OakBark);
+			}
+			else UE_LOG(LogTemp,Warning,TEXT("V05 missing distant support, retaining detailed trunks"));
+		}
 		for (int32 I=0;I<8;++I)
 		{
 			const int32 Id=I<4 ? 56:72;
@@ -116,7 +126,13 @@ struct FVergePilot
 	void Finish()
 	{
 		if (!bEnabled) return;
-		for (auto& T:Trees) { T.Trunk.Submit(); T.Branches.Submit(); }
+		for (auto& T:Trees)
+		{
+			if (FarStem)
+				Detail05.Queue(T.Trunk.Component,T.Trunk.Poses,FVergeDetail::Stem,FarStem,T.Height);
+			else T.Trunk.Submit();
+			T.Branches.Submit();
+		}
 		for (int32 I=0;I<2;++I)
 			UE_LOG(LogTemp,Display,TEXT("Veg04 site=%s source04=%d replacements=%d fallback=%d"),
 				I ? TEXT("Workshop"):TEXT("FarmLane"),Original[I],Replaced[I],Fallback[I]);

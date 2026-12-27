@@ -54,6 +54,7 @@ namespace SaddleWoods
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	static const FName ShadeOak(TEXT("Farm3EOakShade")),StandOak(TEXT("Farm3EOakStand"));
 	static int32 ResidentOaks=0;
+	#include "Vegetation05.inl"
 #endif
 	// Keep short grass and brush pages fine. Distribute tall shadows over
 	// a wider block so a GPU workgroup doesn't see an entire nearby grove
@@ -62,6 +63,9 @@ namespace SaddleWoods
 
 	void Advance(FVector PositionM)
 	{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		Detail05.Tick(PositionM);
+#endif
 		if (Floor.Patches.IsEmpty() || (Floor.bStarted && FVector::DistSquared2D(Floor.Last,PositionM)<64.)) return;
 		Floor.Last=PositionM;
 		Floor.bStarted=true;
@@ -538,6 +542,10 @@ namespace SaddleWoods
 	void Build(FFlintScene& S)
 	{
 		Floor=FFloor{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		Detail05=FVergeDetail{};
+		Detail05.Start();
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
 		Saddle::ResidentBlocks=0;
 		Floor.bSplit=!(FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
@@ -901,6 +909,12 @@ namespace SaddleWoods
 		RoadTrees.Finish();
 		Oaks.Report();
 		if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
+		if (Detail05.bEnabled)
+		{
+			UE_LOG(LogTemp,Display,TEXT("V05 authored tips=%d accents=%d trunks=%d extraCopies=%d pages=%d cells=%d"),
+				Detail05.Total[0],Detail05.Total[1],Detail05.Total[2],Detail05.Copies,Detail05.Pages.Num(),Detail05.Grid.Num());
+			Detail05.Audit();
+		}
 		#endif
 		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);
 		if (bDogwood)

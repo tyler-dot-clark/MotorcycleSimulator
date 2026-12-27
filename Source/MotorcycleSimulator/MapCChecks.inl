@@ -712,6 +712,14 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
     const bool CrownViews=Tour && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
+    // One locked woodland comparison, independent of the saved clock and
+    // of how long the editor takes to load or prepare the detail window.
+    const bool DawnVerge=Tour && FParse::Param(FCommandLine::Get(),TEXT("VergeDawn"));
+    if (DawnVerge)
+    {
+        View=5;
+        if (!Wait) CountyClock::Seek(Bike.GetWorld(),6.5);
+    }
     const bool Air=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmAir"));
     const bool Barn=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmBarn"));
     const bool Fields=Tour || (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews")));
@@ -1117,6 +1125,6 @@ void MapCViews(AMotorcyclePawn& Bike)
     if (Wait>CaptureAt+3 && !FScreenshotRequest::IsScreenshotRequested())
     {
         Wait=0;
-        if (++View==UE_ARRAY_COUNT(Sites)) Finish();
+        if (DawnVerge || ++View==UE_ARRAY_COUNT(Sites)) Finish();
     }
 }
