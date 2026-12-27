@@ -80,6 +80,22 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
                 } elseif ($flags -match '\s-MapCCheck\b') {
                     $count=if ($pilot) {3} else {2}
                     if ($body -notmatch "MapCCheck crossings=2 recoveries=4 junction=1 shoulder=1 releases=$count failures=0\b") {'incomplete Map C checks'}
+                } elseif ($flags -match '\s-MapCDrive\b' -and $flags -match '\s-MapCRoute=11\b') {
+                    $real=[int]($flags -match '\s-MapCReal\b')
+                    $sections=[regex]::Matches($body,"MapCLap complete route=11 real=$real .* legs=1 .* shots=(\d+) .* failures=0\b")
+                    if (!$pilot -or $sections.Count -ne 4) {'incomplete verge passes'}
+                    $ids=-19,19,202,-202
+                    foreach ($i in 0..3) {
+                        if ($body -notmatch "Verge pass=$i signedRoad=$($ids[$i]) ") {"wrong verge pass $i"}
+                        if ($real -and $body -notmatch "MapCLap pace frames=[1-9].* csv=MapCLap_11_$i\.csv") {"missing timing $i"}
+                    }
+                    if ($flags -match '\s-MapCShots\b') {
+                        foreach ($section in $sections) {
+                            $count=[int]$section.Groups[1].Value
+                            if ($count -lt 9) {'incomplete verge captures'}
+                            $shots+=$count
+                        }
+                    }
                 } elseif ($flags -match '\s-MapCDrive\b' -and $flags -match '\s-MapCRoute=([1-9]|10)\b') {
                     $route=$Matches[1]
                     $legs=if ($route -eq '3') {10} elseif ($route -eq '5') {12} else {6}

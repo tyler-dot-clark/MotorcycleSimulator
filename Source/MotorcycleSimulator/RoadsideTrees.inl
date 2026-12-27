@@ -3,6 +3,7 @@
 // must never draw underneath these trees. Keep the original brush volumes.
 struct FRoadsideTrees
 {
+	FVergePilot Pilot;
 	UStaticMesh* Source=nullptr;
 	enum { Open, Stand, Broad, Column, Taper, Forms };
 	UInstancedStaticMeshComponent* Groups[Forms][2]={};
@@ -82,6 +83,7 @@ struct FRoadsideTrees
 	void Begin(FFlintScene& S,const FOakStudy& Oaks)
 	{
 		Source=Oaks.Shade->GetStaticMesh();
+		Pilot.Begin(S,Oaks);
 		// The lowest scan LOD retains only 0.4% of the original triangles.
 		// Nest porous clusters within its limbs so the leaf mass survives
 		// reduction. Local dimensions match the metre-scale source oak.
@@ -138,6 +140,7 @@ struct FRoadsideTrees
 		const int32 Form=Chosen ? (bOpen ? Open:Stand) : Pine ? Taper : Tall ? Column : Broad;
 		const uint32 Seed=Farm3ECover::SeedAt(0x61637265u+Row.Code,Row.X,Row.Y);
 		const double R=Chosen ? *Chosen : Row.Radius;
+		if (Pilot.Replace(Row,P,R,bOpen)) return;
 		const double Limit=Chosen ? (bOpen ? 1.78:2.12) :
 			(Pine ? 3.01 : Tall ? 2.62 : 2.08)*(.85+.15*((Seed>>12)%157)/156.);
 		const double H=FMath::Min(double(Row.Height),Limit*R);
@@ -158,6 +161,7 @@ struct FRoadsideTrees
 	void Finish()
 	{
 		if (!Source) return;
+		Pilot.Finish();
 		int32 Count=0;
 		for (int32 I=0;I<Forms;++I)
 		{

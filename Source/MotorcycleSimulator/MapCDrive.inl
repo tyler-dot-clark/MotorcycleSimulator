@@ -27,6 +27,11 @@ struct FMapCLap
     FDelegateHandle Encoder;
 };
 FMapCLap Lap;
+// Route 11 is four short, independent powered approaches. No time or
+// contacts during repositioning are counted as riding between the sites.
+struct FVergePass { int32 SignedRoad; double LocalM; };
+static constexpr FVergePass VergePasses[]={{-19,322.},{19,240.},{202,101.},{-202,183.}};
+int32 VergePassIndex=0;
 bool WoodWarmed=false;
 #include "PaddlesDrive.inl"
 
@@ -90,6 +95,25 @@ bool MapCPlan()
             return true;
         }
         else return false;
+    }
+    else if (Saddle::IsPilot() && L.Route==11)
+    {
+        if (L.Real && L.Capture) return false;
+        const auto Pass=VergePasses[VergePassIndex];
+        const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+        if (!Road) return false;
+        const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
+        L.Legs={Pass.SignedRoad};
+        for (int32 I=0;I<=328;++I)
+        {
+            const double Local=Pass.LocalM+Sign*I*.25;
+            if (Local<0. || Local>Road->Length) return false;
+            const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*.60);
+            L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
+            L.Points.Add(Point);
+            L.Limit.Add(8.);
+        }
+        return true;
     }
     else if (L.Route==1) L.Legs={-19,20,61,21,62,19};
     else if (L.Route==2) L.Legs={-19,-62,-21,-61,-20,19};
@@ -235,7 +259,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const double Now=FPlatformTime::Seconds();
     if (!L.Frames)
     {
-        if (!Saddle::IsNetwork() || !MapCPlan() || (!Saddle::IsHymnal() &&
+        if (!Saddle::IsNetwork() || !MapCPlan() || (L.Route!=11 && !Saddle::IsHymnal() &&
             (R.CountyPose.RoadId!=19 || R.CountyPose.Direction!=-1 ||
             (L.Route!=6 && FVector::Dist2D(Bike.GetActorLocation()*.01,L.Points[0])>.5))))
         {
@@ -244,6 +268,19 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             return;
         }
         Bike.SetActorTickEnabled(false);
+        if (L.Route==11)
+        {
+            const auto Pass=VergePasses[VergePassIndex];
+            const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+            FTransform Pose;
+            if (!Road || !FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1 : -1,Pose))
+            {
+                Check(false,TEXT("Verge pass staging"),Pass.SignedRoad,Pass.LocalM);
+                Finish(); return;
+            }
+            R.Reset(Pose);
+            UE_LOG(LogTemp,Display,TEXT("Verge pass=%d signedRoad=%d startM=%.2f"),VergePassIndex,Pass.SignedRoad,Pass.LocalM);
+        }
         if (L.Route==6)
         {
             const auto* Road=Saddle::ByRoad(-L.Legs[0]);
@@ -273,15 +310,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Sequence=1;
         C.SampleTimeSeconds=Now;
         Course.Events.Accept(C,Now,true);
-        if (L.Route==6 || Saddle::IsHymnal() || (L.Route==3 && L.Real))
+        if (L.Route==6 || L.Route==11 || Saddle::IsHymnal() || (L.Route==3 && L.Real))
         {
             // Reset clears contacts. A fast render frame may be shorter than
             // the 120 Hz physics step. Establish support at rest before timing.
             C.Clutch=1.f;
             C.RearBrake=.2f;
             R.Advance(1.f/60,C,&Course.Events);
+            const auto StartKind=L.Route==11 && FMath::Abs(L.Legs[0])==202 ? Kind::Gravel : Kind::Asphalt;
             Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
-                R.FrontPatch.Kind==Kind::Asphalt && R.RearPatch.Kind==Kind::Asphalt,
+                R.FrontPatch.Kind==StartKind && R.RearPatch.Kind==StartKind,
                 TEXT("MapCLap powered start support"));
         }
         L.Dropped=R.Clock.DroppedSteps();
@@ -397,7 +435,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         return INDEX_NONE;
     };
     const int32 SampleSteps=L.Mailbox ? 1 : 3;
-    const int32 Updates=L.Real ? 1 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20);
+    const int32 Updates=L.Real ? 1 : (L.Route==11 && L.Capture ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
     // Re-render a stationary eye for a second, then resume the same powered
     // state. No input or physics steps are injected during the hold.
     if (L.Mailbox && LivingWindow(0.)==0 && R.CountyPose.D>=445.72 && L.HeldFrames<60)
@@ -546,11 +584,12 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     else if (L.Capture && L.Meters[L.Index]>=L.NextShot && !FScreenshotRequest::IsScreenshotRequested())
     {
-        const FString Name=FString::Printf(TEXT("MapCLap_%d_%04d_%03d"),L.Route,
+        const FString Name=L.Route==11 ? FString::Printf(TEXT("Verge_%d_%03d"),VergePassIndex,L.Shots) :
+            FString::Printf(TEXT("MapCLap_%d_%04d_%03d"),L.Route,
             int32(FMath::RoundToInt(L.Meters[L.Index])),int32(R.CountyPose.RoadId));
         FScreenshotRequest::RequestScreenshot(Name,false,false);
         ++L.Shots;
-        L.NextShot+=L.Slow ? 12. : 55.;
+        L.NextShot+=L.Route==11 ? 8. : L.Slow ? 12. : 55.;
         if (L.Slow && L.Route==4 && L.NextShot>2230.) L.NextShot=1.e8;
     }
     if (!Done && !Failures) return;
@@ -564,6 +603,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
+            L.Route==11 ? R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==6 ? R.CountyPose.RoadId==62 && R.CountyPose.Direction==-1 :
             (L.Route<3 || L.Pad || (Visit.Active && !Visit.Miss)) &&
             R.CountyPose.RoadId==19 && R.CountyPose.Direction==1),TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
@@ -589,7 +629,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             FMath::Abs(Seconds-L.Elapsed)<1.e-6,TEXT("MapCLap real-time ledger"));
         UE_LOG(LogTemp,Display,TEXT("Pacing ledger initial=%llu final=%llu requested=%llu executed=%llu lost=%llu seconds=%.9f startFrac=%.9f endFrac=%.9f"),
             L.Before.Discarded,After.Discarded,Due,DoneSteps,Lost,Seconds,L.FractionBefore,R.Clock.Fraction);
-        const FString File=FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));
+        const FString File=L.Route==11 ? FString::Printf(TEXT("MapCLap_11_%d.csv"),VergePassIndex) :
+            FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));
         Check(FFileHelper::SaveStringToFile(L.Csv,*(FPaths::ProjectSavedDir()/File),
             FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("MapCLap pace CSV"));
         L.Wall.Sort();
@@ -605,5 +646,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
+    if (L.Route==11 && !Failures && ++VergePassIndex<int32(UE_ARRAY_COUNT(VergePasses)))
+    {
+        Course=FStudyRoute{};
+        Lap=FMapCLap{};
+        return;
+    }
     Finish();
 }

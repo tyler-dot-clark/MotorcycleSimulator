@@ -1,6 +1,7 @@
 // Included at the end of ValleyGroves.cpp to share the County foliage atlas,
 // branch builders, vertex material classes, wind and distance fades.
 #include "Saddle.h"
+#include "Vegetation04.h"
 #include "CrashBrush.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"

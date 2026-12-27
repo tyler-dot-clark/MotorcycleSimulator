@@ -11,7 +11,7 @@ struct FOakStudy
 	uint32 Digest=0;
 	bool bInventory=false;
 
-	static UInstancedStaticMeshComponent* Group(FFlintScene& S,UStaticMesh* Asset,bool bOpen,bool bSkyline=false)
+	static UInstancedStaticMeshComponent* Group(FFlintScene& S,UStaticMesh* Asset,bool bOpen,bool bSkyline=false,bool bResident=false)
 	{
 		auto* ISM=NewObject<UInstancedStaticMeshComponent>(&S.Owner(),NAME_None,RF_Transient);
 		ISM->SetupAttachment(S.Owner().GetRootComponent());
@@ -29,8 +29,11 @@ struct FOakStudy
 		ISM->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
 		// Roadside has a permanent porous heart and a separate distant
 		// fork. Retire the high-cost scanned tips before they alias.
-		if (bSkyline) CountyGraphics::AddPlants(ISM,false,13700,22800);
-		else CountyGraphics::AddPlants(ISM,false,19100,28700);
+		if (!bResident)
+		{
+			if (bSkyline) CountyGraphics::AddPlants(ISM,false,13700,22800);
+			else CountyGraphics::AddPlants(ISM,false,19100,28700);
+		}
 		ISM->RegisterComponent();
 		return ISM;
 	}
@@ -149,5 +152,6 @@ struct FOakStudy
 				OpenCount,StandCount,Pages.Num(),Digest,Shade->GetStaticMesh()->GetNumLODs());
 	}
 };
+#include "VegetationTrees.inl"
 #include "RoadsideTrees.inl"
 #endif

@@ -47,6 +47,7 @@ namespace Farm3ECover
 	};
 
 	#include "RoadsideGrass.inl"
+	#include "VegetationVerge.inl"
 
 	// Skip unknown revisions rather than inferring uses from colour. The
 	// owner switch validates the accepted input manifest before entry.
@@ -160,6 +161,7 @@ namespace Farm3ECover
 			Guard.Add(X+DX,Y+DY,DX+Tail,DY+Tail);
 		}
 
+		ShadePockets(S,Guard,Bytes,Count);
 		FStudyPlants Study;
 		// The original county nursery was already queued independently.
 		if (!Study.Start(S))

@@ -1,5 +1,6 @@
 // Private to the streamed scene. Use the class boundary in the approved
 // face table, never a distance guessed from the nearest junction centre.
+#include "Vegetation04.h"
 namespace Farm3E
 {
 	struct FSurface
@@ -19,6 +20,9 @@ namespace Farm3E
 			return {FMath::FloorToInt32(P.X/3.),FMath::FloorToInt32(P.Y/3.)};
 		}
 		int32 Fields=0,Drives=0,Nodes=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		Vegetation04::FWindow LeafEdge;
+#endif
 
 		void Prepare(bool ValidSkin)
 		{
@@ -195,6 +199,7 @@ namespace Farm3E
 			Stage=FMath::Clamp(Mode,1,3);
 			Travel=RoadArt;
 			if (Stage>=2) Pasture=CoverArt;
+			if (Vegetation04::Enabled()) LeafEdge.Bind(FireTower::Data(),false);
 			#endif
 		}
 
@@ -205,6 +210,19 @@ namespace Farm3E
 			{
 				const uint8 Use=Saddle::Cover(Id);
 				V.UV2=FVector2D(Use==5 ? 1. : 0.,Use);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				// UV1 controls #07 in the existing Roadside field blend. Limit
+				// leaf patches to unmanaged ground, leaving road UVs untouched.
+				if (LeafEdge.bValid && Use<=2)
+				{
+					const double W=LeafEdge.Weight(P.X,P.Y);
+					if (W>0.)
+					{
+						const double Shade=.51+.26*FMath::Sin(.43*P.X-.17*P.Y)+.23*FMath::Cos(.39*P.Y+.08*P.X);
+						V.UV1.X=FMath::Max(V.UV1.X,.57*W*Shade);
+					}
+				}
+#endif
 				return;
 			}
 			if (Info.Material>4) return;
