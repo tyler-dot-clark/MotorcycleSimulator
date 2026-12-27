@@ -501,6 +501,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     for (int32 Batch=0;Batch<Updates && !Failures && !Done;++Batch)
     {
         const FVector P=Bike.GetActorLocation()*.01;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // FarmClip compresses 3 or 20 simulated frames into one render.
+        // Service the intermediate forest ticks at their actual positions.
+        // The world supplies the remaining tick. Real-time runs never batch.
+        if (L.FarmClip && Batch>0 && Saddle::Layer()>=2 && !Saddle::HoldWindow)
+            SaddleWoods::Advance(P);
+#endif
         const int32 Stop=FMath::Min(L.Index+16,L.Points.Num());
         for (int32 J=L.Index+1;J<Stop;++J)
             if (FVector::DistSquared2D(P,L.Points[J])<FVector::DistSquared2D(P,L.Points[L.Index])) L.Index=J;

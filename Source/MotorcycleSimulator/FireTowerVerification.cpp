@@ -39,7 +39,11 @@
 #include "UnrealClient.h"
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-namespace SaddleWoods { bool TreeStop06(int32 Step,FVector& Eye,bool Inspect,int32& Errors); }
+namespace SaddleWoods
+{
+	void Advance(FVector PositionM);
+	bool TreeStop06(int32 Step,FVector& Eye,bool Inspect,int32& Errors);
+}
 #endif
 struct FFireTowerVerification
 {
