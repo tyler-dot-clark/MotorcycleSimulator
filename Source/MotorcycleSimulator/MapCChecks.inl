@@ -711,6 +711,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
+    const bool CrownViews=Tour && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
     const bool Air=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmAir"));
     const bool Barn=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmBarn"));
     const bool Fields=Tour || (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews")));
@@ -834,6 +835,27 @@ void MapCViews(AMotorcyclePawn& Bike)
             ReviewYaw=Glance[View];
         }
         if (FParse::Param(FCommandLine::Get(),TEXT("FarmFittings"))) ReviewYaw=0.;
+        if (CrownViews)
+        {
+            // Settle on the gravel pad first. Then move the test rider along
+            // the surveyed lane, pan across the same stand and retrace it.
+            static constexpr FSiteView CrownPath[]={
+                {202,561.,1},{202,539.,1},{202,92.,1},{19,296.,-1},
+                {202,554.,1},{202,557.,1},{202,560.,1},{202,563.,1},
+                {202,563.,1},{202,563.,1},{202,563.,1},
+                {202,560.,1},{202,557.,1},{202,554.,1}
+            };
+            static constexpr double Head[]={-34.,0.,-24.,0.,-20.,-24.,-28.,-34.,-46.,-55.,-34.,-28.,-24.,-20.};
+            static_assert(UE_ARRAY_COUNT(CrownPath)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(Head)==UE_ARRAY_COUNT(Sites));
+            Site=CrownPath[View];
+            ReviewYaw=Head[View];
+            if (View>=5)
+            {
+                const double T=FMath::Clamp(double(Wait)/60.,0.,1.);
+                Site.Local=FMath::Lerp(CrownPath[View-1].Local,Site.Local,T);
+                ReviewYaw=FMath::Lerp(Head[View-1],ReviewYaw,T);
+            }
+        }
     }
     else if (Fields)
     {
@@ -880,7 +902,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     }
     const auto* Road=Saddle::ByRoad(Site.Road);
     FTransform Pose;
-    if (!Wait)
+    if (!Wait || (CrownViews && View>=5 && Wait<=60))
     {
         // The public turning disk intentionally excludes recovery spawns.
         // Stage those test-only sightlines from its surveyed centerline.
@@ -986,6 +1008,11 @@ void MapCViews(AMotorcyclePawn& Bike)
             // should follow the gaze, especially for the two 490 m exposures.
             Bike.TestRide().Commands.LookYaw=FMath::Clamp(float(ReviewYaw)/FMath::Max(Bike.LookYawLimit,1.f),-1.f,1.f);
             Bike.HeadYaw=Bike.LookYawLimit*Bike.TestRide().Commands.LookYaw;
+            if (CrownViews)
+            {
+                Bike.HeadPitch=View==3 ? 0.f : View==1 || View==2 ? 4.f : 9.f;
+                Bike.TestRide().Commands.LookPitch=Bike.HeadPitch/FMath::Max(Bike.LookPitchLimit,1.f);
+            }
         }
     }
     Bike.UpdateView(1.f/60,0.f);
@@ -1061,7 +1088,7 @@ void MapCViews(AMotorcyclePawn& Bike)
                 LandTimes.Num(),LandTimes[199],LandTimes[379],LandTimes[395],LandTimes.Last());
         }
     }
-    const int32 CaptureAt=bMeasure ? 138 : 45;
+    const int32 CaptureAt=bMeasure ? 138 : CrownViews && View>=5 ? 68 : 45;
     if (++Wait==CaptureAt)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));

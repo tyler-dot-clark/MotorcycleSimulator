@@ -4,6 +4,8 @@
 struct FRoadsideTrees
 {
 	FVergePilot Pilot;
+	TArray<FVector2D> LaneSamples;
+	bool bCrownReview=false;
 	UStaticMesh* Source=nullptr;
 	enum { Open, Stand, Broad, Column, Taper, Forms };
 	UInstancedStaticMeshComponent* Groups[Forms][2]={};
@@ -84,6 +86,22 @@ struct FRoadsideTrees
 	{
 		Source=Oaks.Shade->GetStaticMesh();
 		Pilot.Begin(S,Oaks);
+		bCrownReview=FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
+		// Only retained crowns within sight of Farm Lane (including the public
+		// turnaround) or the Workshop window. Never extend the planting zones.
+		if (Pilot.bEnabled && (FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) ||
+			(bCrownReview && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFlip")))))
+		{
+			if (const auto* Lane=Saddle::ByRoad(202))
+			{
+				const auto& Land=FireTower::Data();
+				for (double D=0.;D<Lane->Length+40.;D+=40.)
+				{
+					const auto Q=Land.At(Lane->Begin+FMath::Min(D,double(Lane->Length)));
+					LaneSamples.Emplace(Q.X,Q.Y);
+				}
+			}
+		}
 		// The lowest scan LOD retains only 0.4% of the original triangles.
 		// Nest porous clusters within its limbs so the leaf mass survives
 		// reduction. Local dimensions match the metre-scale source oak.
@@ -148,7 +166,20 @@ struct FRoadsideTrees
 		const double Narrow=Chosen ? 1. : .90+.10*(Seed%103)/102.;
 		const FVector Scale(W,Narrow*W,H/9.7481);
 		const auto& Core=Hearts[Form==Taper ? 2 : Form==Column ? 1:0];
-		S.Plant(Core.Name,FTransform(FRotator(0.,Row.Yaw,0.),P-Up*.09,Scale),Core.Points,Core.Colors);
+		FName Batch=NAME_None;
+		if (!LaneSamples.IsEmpty() && (Pilot.Areas[1].Weight(P.X,P.Y)>0. ||
+			LaneSamples.ContainsByPredicate([&](const FVector2D& Q) { return (Q-FVector2D(P.X,P.Y)).SizeSquared()<125.*125.; })))
+			Batch=FName(*(Core.Name.ToString()+TEXT("Study")));
+		S.Plant(Core.Name,FTransform(FRotator(0.,Row.Yaw,0.),P-Up*.09,Scale),Core.Points,Core.Colors,Batch);
+		// Individual verification only, on the locked Woods.bin index from the
+		// turnaround photo. Never use a row index to choose the material.
+		if (bCrownReview && Index==24608)
+		{
+			const auto* Tips=Groups[Form][Row.Distance<=60. || bOpen ? 1:0];
+			UE_LOG(LogTemp,Display,TEXT("Crown stem=%u root=%.3f,%.3f,%.3f h=%.2f batch=%s tips=%s leaf=%s minLOD=%d lods=%d"),
+				Index,P.X,P.Y,P.Z,H,*(Batch.IsNone() ? Core.Name:Batch).ToString(),
+				*Tips->GetStaticMesh()->GetName(),*GetPathNameSafe(Tips->GetMaterial(1)),int32(Tips->MinLOD),Tips->GetStaticMesh()->GetNumLODs());
+		}
 		Poses[Form][Row.Distance<=60. || bOpen ? 1:0].Emplace(FRotator(0.,Row.Yaw,0.),P*100.-Up*9.,Scale);
 		if (Chosen)
 		{

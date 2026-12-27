@@ -14,6 +14,22 @@ The licensed study packages are private and absent from Git. Check the local ass
 
 The two tapered windows follow FC-0202 and FC-0019. Tree selection runs before the Roadside core and tip submission, separately from collision. The pilot keeps the small tree batches resident. Farm Lane adds #07 litter variation and local #58, #59 and #71 pockets with the existing clearance rules.
 
+## C · Tree streak correction
+
+Start with B at `09fa4f5`. Add only `-TreeStreakFix` for C. Use the same profile and world. Omit this switch to restore B. The original A and B materials and shortcuts remain in place.
+
+The tall tree across the turnaround fence is a retained Roadside form. All three frequencies of its inner crown had the same flat projection. Reversing that projection reversed the stripes. C uses smooth three-dimensional value noise in world metres. It preserves the original mask logic, distance response and scanned branch layer. Only the inner render batch changes for retained stems within 125 m of the Farm Lane samples or inside the Workshop window. No new roots or collision bodies are created. Inspect more distant trees separately before considering any wider adoption.
+
+Build MotorcycleSimulatorEditor Win64 Development. With the original local Roadside material available and Unreal closed, run from the repository root with UE59_ROOT set to the engine installation.
+
+```powershell
+& "$env:UE59_ROOT/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$PWD/MotorcycleSimulator.uproject" -run=pythonscript "-script=$PWD/Tools/MapC/tree_streaks.py" -unattended -nosound -NoLiveCoding -AllowCommandletRendering -NoSplash
+```
+
+This writes only the private `M_RoadsideBoughVolume` candidate. A missing candidate falls back to the original with a warning. For the isolated diagnostic, add `-TreeStreakFlip` to the commandlet to create a separate Flip material. Never regenerate the entire county material set for this check.
+
+Use the same FarmViews and RoadsideViews test with `-TreeStreakViews -LandPace` on B and C. For the reversal use B with `-TreeStreakViews -TreeStreakFlip`. Check the live Crown batch and stem messages, matching camera poses, tree counts, both mirrors and the gate opening. The fixed data row in the log probe is diagnostic only. The scripted camera approaches the tree, pans and retraces the path. Its four settled timing windows do not measure sustained riding performance.
+
 ## Focused checks
 
 Compare RoadsideViews at noon, including the reverse view on Farm Lane, the open field by the shop and the unchanged Canoe Landing control. Confirm matched poses, profile and binary. Verify that the original tree count equals retained trees plus replacement crowns. Check the gate lines, mirror, shadows and sky gaps.

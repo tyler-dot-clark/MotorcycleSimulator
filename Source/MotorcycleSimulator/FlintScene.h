@@ -32,7 +32,8 @@ struct FFlintScene
 	bool Settlement(FVector P) const; // reserved building lots
 	void Reserve(FVector P, double Radius); // marks building lot for tree exclusion
 	void GroundTile(FIntPoint Index, int32 Width, int32 Height, struct FProcMeshSection&& Section);
-	void Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors);
+	void Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors,
+		FName RenderGroup=NAME_None);
 	void Box(FVector P, FVector Size, FLinearColor Color, double Yaw = 0., bool bBlock = false,ECountyLayer Contact=ECountyLayer::Base);
 	void Obstacle(FVector P,FVector Size,double Yaw=0.,ECountyLayer Contact=ECountyLayer::Base);
 	void Beam(FVector A, FVector B, double Width, double Height, FLinearColor Color, bool bBlock = false,ECountyLayer Contact=ECountyLayer::Base); // local Y width, Z height

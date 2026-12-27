@@ -269,14 +269,17 @@ struct FFlintImpl
 #endif
 
 // One transient mesh per botanical variant. Each occurrence then costs a transform.
-void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors)
+void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<FVector>& Vertices, const TArray<FLinearColor>& Colors,
+	FName RenderGroup)
 {
 	// Loose brush and broad meadow patches are also emitted outside the nursery.
 	if (County::Enabled() && !FireTower::Enabled() && Works::Clear(Transform.GetLocation(),2.)) return;
 #if WITH_EDITOR
 	if(Impl.Survey) Impl.Survey->Tree(Model,Transform,Vertices);
 #endif
-	auto*& Group=Impl.Plants.FindOrAdd(Model);
+	// Only split the render batch. Survey, shade stamps and crash registration
+	// continue to use the original model and transform.
+	auto*& Group=Impl.Plants.FindOrAdd(RenderGroup.IsNone() ? Model : RenderGroup);
 	if (!Group)
 	{
 		check(Vertices.Num()==Colors.Num() && Vertices.Num()%3==0);
@@ -362,7 +365,20 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		if (Key.StartsWith(TEXT("ValleyGrassClip")) && FPackageName::DoesPackageExist(TEXT("/Game/County/M_RoadsideBlade")))
 			PlantMaterial=CountyGraphics::LeafMaterial(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideBlade.M_RoadsideBlade")));
 		if (Key.StartsWith(TEXT("CountyCanopyRoadside")) && FPackageName::DoesPackageExist(TEXT("/Game/County/M_RoadsideBough")))
+		{
 			PlantMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideBough.M_RoadsideBough"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			if (!RenderGroup.IsNone())
+			{
+				const FString Name=FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFlip")) ?
+					TEXT("M_RoadsideBoughFlip"):TEXT("M_RoadsideBoughVolume");
+				const FString Path=TEXT("/Game/County/")+Name;
+				auto* Alt=FPackageName::DoesPackageExist(Path) ? LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name)):nullptr;
+				if (Alt) PlantMaterial=Alt;
+				else UE_LOG(LogTemp,Warning,TEXT("Missing %s, using Roadside control"),*Name);
+			}
+#endif
+		}
 		FStaticMaterial Material(PlantMaterial);
 		// Cooked fast builds resolve section indices by name. An unnamed
 		// polygon group otherwise falls back to the opaque default material.
@@ -383,6 +399,12 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			UE_LOG(LogTemp,Error,TEXT("Invalid foliage mesh or material section for %s"),*Key);
 		Group=Impl.Part<UInstancedStaticMeshComponent>();
 		Group->SetStaticMesh(Asset);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Key.StartsWith(TEXT("CountyCanopyRoadside")) && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews")))
+			UE_LOG(LogTemp,Display,TEXT("Crown batch=%s live=%s lods=%d material=%s"),
+				*(RenderGroup.IsNone() ? Model:RenderGroup).ToString(),*Group->GetStaticMesh()->GetPathName(),
+				Group->GetStaticMesh()->GetNumLODs(),*GetPathNameSafe(Group->GetMaterial(0)));
+#endif
 		Group->SetVisibleInRayTracing(false);
 		if (Impl.bArt) Group->SetWorldPositionOffsetDisableDistance(4200);
 		const bool Grass=bGrass;
