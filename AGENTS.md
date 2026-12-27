@@ -2,6 +2,26 @@
 
 This is a personal UE 5.9 first-person motorcycle simulator. Never present it as a substitute for real-world motorcycle training.
 
+## Development modes
+
+Use **Interactive** unless the current assignment explicitly selects a different mode. Follow its specific requirements. Do not carry test matrices forward from completed assignments. These time targets guide planning. Always preserve required correctness, vehicle dynamics, collision, contact, controller and release checks.
+
+- **Interactive** aims for useful feedback in 10–15 minutes where practical and 2–5 minutes of focused testing for ordinary changes. Share useful intermediate results immediately. Keep reports short. Explain any substantial expected overrun before starting discretionary expensive work. Skip comprehensive benchmarks during creative iteration. Continue authorized independent work without waiting for routine decisions.
+- **Integration** aims for 5–15 minutes of focused verification where practical. Check combined systems, dependencies, affected routes and neighboring functionality. Run relevant functional and regression checks and targeted performance comparisons when justified.
+- **Overnight** covers comprehensive regression, repeated warmed benchmarks, broad visual surveys, asset audits, optimization and detailed engineering documentation. Package only with explicit authorization. Mode selection never grants permission to purchase, push, merge, publish or release.
+
+### Visual work and Ready to Ride
+
+State the intended result, actual source assets, proposed substitutes and technical limits early. Use requested assets where available. When direction is uncertain, prove a representative area first. Compare matched rider-height views, check actual runtime mesh and material bindings where applicable and inspect the images yourself at native resolution. Include a location away from the showcase for county-wide work. Investigate negligible or worse results before claiming improvement. Share useful preliminary evidence immediately, ahead of complete surveys, benchmarks or formal reports. Give Tyler an opportunity to redirect major subjective choices before costly expansion. Continue routine decisions independently.
+
+**Ready to Ride** is an intermediate milestone. Once playable and appropriate basic integrity checks pass, immediately share the applicable shortcut, label the development build preliminary and identify outstanding verification. Leave the simulator available to Tyler. Avoid long discretionary queues in Interactive mode. Continue independent work without interfering with personal sessions. Never terminate Tyler's simulator or discard personal changes.
+
+### Choosing evidence
+
+Use the [risk and preview guide](Docs/DEVELOPMENT_WORKFLOW.md) to choose focused checks by changed behavior and dependencies. Reuse evidence only when the relevant inputs match, including visual packages, materials, world data, settings and test configuration. A matching commit or DLL alone cannot establish visual equivalence.
+
+Before an expensive benchmark, record the question, candidate identity, whether it is settled, estimated duration and decision the result informs. Reconsider queued work if the candidate or instructions change. Retain earlier evidence under its original revision. Track first useful preview, Ready to Ride, testing time and total elapsed time separately when relevant.
+
 ## Default to local contributor work
 
 Follow the [contribution guide](CONTRIBUTING.md). Work on one agreed brief in an isolated feature branch. Keep agent work local. A contributor may explicitly request a named branch push to their own fork or a draft PR. Neither action grants permission to merge, publish to Tyler's repository, tag, release or retry publication.
