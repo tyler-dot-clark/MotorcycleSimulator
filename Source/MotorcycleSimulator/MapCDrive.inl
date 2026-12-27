@@ -16,6 +16,7 @@ struct FMapCLap
     bool Wood=false, Glance=false;
     bool Mailbox=false, River=false;
     bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
+    bool PaceClock=false, Metrics=false;
     FString ContactLedger;
     FSimulationTime Before;
     double FractionBefore=0.;
@@ -60,6 +61,9 @@ bool MapCPlan()
     FParse::Value(Args,TEXT("MapCRoute="),L.Route);
     const bool Alternate=FParse::Param(Args,TEXT("MapCLine"));
     L.Real=FParse::Param(Args,TEXT("MapCReal"));
+    L.Metrics=L.Real && FParse::Param(Args,TEXT("PaceMetrics"));
+    L.PaceClock=L.Real && ((L.Route==11 && LightingPace()) || FParse::Param(Args,TEXT("PaceClock")));
+    const bool FastRoad=L.Real && (L.Route==3 || L.Route==4) && FParse::Param(Args,TEXT("PaceFast"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
     L.Wood=FParse::Param(Args,TEXT("WoodPass"));
@@ -250,7 +254,7 @@ bool MapCPlan()
         for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
         {
             const double Margin=FMath::Min(FMath::Abs(A-S),FMath::Abs(B-S));
-            Add(Point(S),Margin<21. ? 3.2:9.4);
+            Add(Point(S),Margin<21. ? 3.2 : FastRoad && !Turn && Margin>40. ? 16. : 9.4);
         }
         Add(Point(Goal),3.2);
     }
@@ -378,7 +382,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         {
             L.Wall.Reserve(65536);
             L.Csv.Reserve(8388608);
-            L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell\n");
+            L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell");
+            if (L.Metrics) L.Csv+=TEXT(",ueFrame,rhiMs,hour,sunYaw,mirrorFrame,drawCalls,primitives,direction");
+            L.Csv+=TEXT("\n");
         }
         UE_LOG(LogTemp,Display,TEXT("MapCLap start route=%d length=%.1f real=%d captures=%d hour=%.3f"),
             L.Route,L.Meters.Last(),int32(L.Real),int32(L.Capture),CountyClock::Hour(Bike.GetWorld()));
@@ -387,10 +393,17 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     {
         const double Ms=1000.*(Now-L.LastWall);
         L.Wall.Add(float(Ms));
-        L.Csv.Appendf(TEXT("%d,%.6f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d\n"),L.Frames,L.Elapsed,
+        L.Csv.Appendf(TEXT("%d,%.6f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d"),L.Frames,L.Elapsed,
             L.Meters[L.Index],int32(R.CountyPose.RoadId),R.CountyPose.D,R.GetSignedSpeedKmh()/3.6,Ms,
             FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
             FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),int32(R.Clock.DroppedSteps()-L.Dropped),R.CountyPose.SurfaceOwner);
+        // The elapsed interval ends here, before this frame advances the simulation.
+        if (L.Metrics)
+            L.Csv.Appendf(TEXT(",%llu,%.4f,%.7f,%.7f,%llu,%d,%d,%d"),GFrameCounter,
+                FPlatformTime::ToMilliseconds(GRHIThreadTime),CountyClock::Hour(Bike.GetWorld()),
+                CountySky::MeasuredSunYaw(Bike.GetWorld()),Saddle::MirrorFrame,
+                GNumDrawCallsRHI[0],GNumPrimitivesDrawnRHI[0],int32(R.CountyPose.Direction));
+        L.Csv+=TEXT("\n");
         if (L.TraceHitches)
         {
             if (L.HadFocus!=FApp::HasFocus())
@@ -478,7 +491,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const int32 Updates=L.Real ? 1 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
     // The powered test disables pawn ticking. Exercise sky motion explicitly
     // in the two lighting diagnostics, never charging readback time to it.
-    if (L.VergeClip || (L.Real && L.Route==11 && LightingPace()))
+    if (L.VergeClip || L.PaceClock)
         CountyClock::Advance(Bike.GetWorld(),Delta*Updates);
     // Re-render a stationary eye for a second, then resume the same powered
     // state. No input or physics steps are injected during the hold.
@@ -699,7 +712,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
-    if (L.Route==11 && !Failures && (LightingPace() || !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad="))) &&
+    if (L.Route==11 && !Failures && !FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
+        (LightingPace() || !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad="))) &&
         ++VergePassIndex<(LightingPace() ? int32(UE_ARRAY_COUNT(LightingPasses)) : int32(UE_ARRAY_COUNT(VergePasses))))
     {
         if (LightingPace())

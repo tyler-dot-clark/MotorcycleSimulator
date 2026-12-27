@@ -16,4 +16,7 @@ namespace CountySky
 	float RearDaylight(const UWorld* World);
 	UMaterialInterface* RoadsideLeaves(AActor& Owner,UMaterialInterface* Original);
 	void Tick(UWorld* World);
+#if WITH_DEV_AUTOMATION_TESTS
+	double MeasuredSunYaw(const UWorld* World);
+#endif
 }

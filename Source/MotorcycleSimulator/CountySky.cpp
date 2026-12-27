@@ -29,6 +29,13 @@ namespace CountySky
 		bool bEveningFill=false;
 	};
 	static FLighting Rig;
+#if WITH_DEV_AUTOMATION_TESTS
+	double MeasuredSunYaw(const UWorld* World)
+	{
+		auto* Light=Rig.Sun.Get();
+		return Light && Light->GetWorld()==World ? Light->GetComponentRotation().Yaw : -999.;
+	}
+#endif
 
 	// World hours. Preserve the morning, noon and night endpoints. Let the
 	// existing twilight curve extinguish the diffuse sky below the horizon.
