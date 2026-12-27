@@ -80,11 +80,10 @@ try {
             if ($lnk.Arguments -notmatch '-MT07Session=([0-9-]+)') {throw 'Missing audio session'}
             $flags=$flags.Replace('-nosound -RenderOffscreen -windowed',"-fullscreen -LiveTest -CountyReloadGraphics -MT07AudioV2 -ImpactAudition -MT07Session=$($Matches[1])").Replace(',r.VSync 0,t.MaxFPS 0','')
             $sky=''
-            if ($Farm3ESeed -and $hour -eq '6') {$sky='-AfterDarkHour=6'}
-            if ($hour -in '12','18','22') {
+            if ($hour -in '12','18','22' -or ($Farm3ESeed -and $hour -eq '6')) {
                 $copy="$folder\Saved\Automation\CountyGraphics.json"
                 $profile=Get-Content -Raw -LiteralPath $copy | ConvertFrom-Json
-                $profile.light=if ($hour -eq '22') {3} elseif ($hour -eq '18') {1} else {0}
+                $profile.light=if ($hour -eq '22') {3} elseif ($hour -eq '18') {1} elseif ($hour -eq '6') {2} else {0}
                 $profile.cycle=0
                 $profile | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $copy
                 if ($hour -eq '22') {$sky='-SaddleFixedNight'}

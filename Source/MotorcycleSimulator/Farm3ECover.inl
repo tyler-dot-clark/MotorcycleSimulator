@@ -29,7 +29,7 @@ namespace Farm3ECover
 			const FVector D=Horizontal(I*2.39996);
 			const FVector Wing(-D.Y,D.X,0.);
 			const FVector Root=D*Tuft.Range(.01,.22)-Up*.025;
-			const FVector W=Wing*Tuft.Range(.004,Cut ? .010:.014);
+			const FVector W=Wing*Tuft.Range(.006,Cut ? .013:.019);
 			const FVector Tip=Root+D*Tuft.Range(.01,Cut ? .045:.124)+
 				Up*Tuft.Range(.063,Cut ? .122:.327);
 			const auto Tint=Color*float(Tuft.Range(.72,1.16));
@@ -161,8 +161,8 @@ namespace Farm3ECover
 
 		FPlant Leaf(TEXT("ValleyGrassFarmLeaf"),40750),Dry(TEXT("ValleyGrassFarmDry"),40751),
 			Cut(TEXT("ValleyGrassFarmCut"),40752);
-		Grow(Leaf,{.192f,.289f,.063f},false);
-		Grow(Dry,{.381f,.315f,.106f},false);
+		Grow(Leaf,{.091f,.173f,.029f},false);
+		Grow(Dry,{.268f,.206f,.061f},false);
 		Grow(Cut,{.351f,.296f,.104f},true);
 		uint32 Digest=0;
 		int32 GreenCount=0,DryCount=0,CutCount=0;
@@ -211,7 +211,7 @@ namespace Farm3ECover
 						+.22*FMath::Sin(A.Y*.73-A.X*.47+Side*2.);
 					if (Dice.FRand()>Band*FMath::SmoothStep(4.,20.,End)) continue;
 					const double Gap=Road.HalfWidth+Dice.FRandRange(1.47f,4.8f);
-					const int32 N=3+Dice.RandRange(0,6);
+					const int32 N=7+Dice.RandRange(0,11);
 					for (int32 J=0;J<N;++J)
 					{
 						const double Along=Dice.FRandRange(-1.56f,1.56f);
@@ -229,7 +229,7 @@ namespace Farm3ECover
 		{
 			const FVector T=Horizontal(FMath::DegreesToRadians(Row[3]));
 			FRandomStream Dice{int32(SeedAt(731,Row[1],Row[2]))};
-			for (int32 J=0;J<27;++J)
+			for (int32 J=0;J<74;++J)
 			{
 				const double Along=Dice.FRandRange(-1.25f,1.25f), Out=Dice.FRandRange(-.78f,.78f);
 				Scatter(Row[1]+T.X*Along-T.Y*Out,Row[2]+T.Y*Along+T.X*Out,731,false,false);

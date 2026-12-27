@@ -15,6 +15,8 @@ struct FMapCLap
     int32 ClipShots[3]={};
     bool Wood=false, Glance=false;
     bool Mailbox=false, River=false;
+    bool Witness=false, FarmClip=false, Coast=false;
+    FString ContactLedger;
     FSimulationTime Before;
     double FractionBefore=0.;
     // Opt-in only. Preserve all snapshot I/O in the diagnostic timings.
@@ -41,6 +43,14 @@ bool MapCPlan()
     L.Mailbox=L.Wood && FParse::Param(Args,TEXT("MailboxPass"));
     L.Glance=L.Wood && FParse::Param(Args,TEXT("WoodGlance"));
     L.River=FParse::Param(Args,TEXT("RiverPass"));
+    L.Witness=!L.Real && !L.Capture && L.Route==4 && FParse::Param(Args,TEXT("FarmWitness"));
+    L.FarmClip=L.River && L.Route==4 && FParse::Param(Args,TEXT("FarmClip"));
+    L.Coast=L.Witness && FParse::Param(Args,TEXT("FarmCoast"));
+    if (L.Witness)
+    {
+        L.ContactLedger=TEXT("step,end,face,z,nx,ny,nz,kind,grip,soundSurface,throttle,frontBrake,rearBrake\n");
+        L.ContactLedger.Reserve(16000000);
+    }
     Visit.Active=FParse::Param(Args,TEXT("PaddlesVisit"));
     Visit.Miss=FParse::Param(Args,TEXT("PaddlesMiss"));
     if (Visit.Miss && !Visit.Active) return false;
@@ -207,6 +217,10 @@ bool MapCPlan()
             FMath::Max(.001,U.Size2D()*V.Size2D()*(U+V).Size2D());
         L.Limit[I]=FMath::Min(L.Limit[I],FMath::Max(2.85,FMath::Sqrt(1.55/(Curvature+.001))));
     }
+    if (L.Witness && FParse::Param(Args,TEXT("FarmCrawl")))
+        for (int32 I=0;I<L.Points.Num();++I)
+            if (FMath::Abs(L.Meters[I]-923.)<44. || FMath::Abs(L.Meters[I]-2096.)<44.)
+                L.Limit[I]=FMath::Min(L.Limit[I],2.35);
     for (int32 I=L.Points.Num()-2;I>=0;--I)
         L.Limit[I]=FMath::Min(L.Limit[I],FMath::Sqrt(FMath::Square(L.Limit[I+1])+3.*(L.Meters[I+1]-L.Meters[I])));
     return true;
@@ -278,7 +292,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.TraceHitches=FParse::Param(FCommandLine::Get(),TEXT("MapCPacingTrace"));
             L.HadFocus=FApp::HasFocus();
         }
-        if ((Saddle::IsHymnal() || Visit.Active) && !L.Capture)
+        if ((L.Witness || Saddle::IsHymnal() || Visit.Active) && !L.Capture)
         {
             RideTrace.Samples.Reserve(Visit.Active ? 73728 : 32768);
             if (L.Real) RideTrace.Views.Reserve(32768);
@@ -338,7 +352,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const float Delta=L.Real ? Dt : 1.f/60;
     float Distance=0.f;
     bool Done=false;
-    const bool TraceRide=(Saddle::IsHymnal() || Visit.Active) && !L.Capture;
+    const bool TraceRide=(L.Witness || Saddle::IsHymnal() || Visit.Active) && !L.Capture;
     // Keep the ordinary powered route. In a capture-only pass render every
     // three 60 Hz updates (20 fps) through each window and its lead-in.
     // Screenshot readback latency must never feed back into the bike.
@@ -357,6 +371,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.River)
         {
             const double Along=L.Meters[L.Index];
+            if (L.FarmClip)
+            {
+                if (Along>=909.-Lead && Along<934.) return 0;
+                if (Along>=1288.-Lead && Along<1324.) return 1;
+                if (Along>=2086.-Lead && Along<2108.) return 2;
+                return INDEX_NONE;
+            }
             if (Along>=887.-Lead && Along<1109.) return 0;
             if (Along>=1260.-Lead && Along<1546.) return 1;
             if (Along>=1860.-Lead && Along<2110.) return 2;
@@ -390,7 +411,25 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         return;
     }
     if (TraceRide)
-        R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){RideTrace.Sample(Live,Lap.Frames);};
+        R.ManualRecorder=[this](const UAssistedRide& Live,TConstArrayView<ERiderEvent>){
+            RideTrace.Sample(Live,Lap.Frames);
+#if WITH_EDITOR
+            if (Lap.Witness)
+            {
+                // Unscored diagnostic only. Compare the actual event source
+                // used by FlintEnvironment alongside the entering patches.
+                auto End=[this](int32 Index,const CountySurface::FHit& Patch,EWheelSurface Sound)
+                {
+                    const auto& Input=Course.Input;
+                    Lap.ContactLedger.Appendf(TEXT("%d,%d,%d,%.12f,%.12f,%.12f,%.12f,%d,%.6f,%d,%.6f,%.6f,%.6f\n"),
+                        RideTrace.Samples.Num(),Index,Patch.WitnessFace,Patch.Z,Patch.Normal.X,Patch.Normal.Y,Patch.Normal.Z,
+                        int32(Patch.Kind),Patch.Grip,int32(Sound),Input.Throttle,Input.FrontBrake,Input.RearBrake);
+                };
+                End(0,Live.FrontPatch,Live.Wheels().Front.Surface);
+                End(1,Live.RearPatch,Live.Wheels().Rear.Surface);
+            }
+#endif
+        };
     for (int32 Batch=0;Batch<Updates && !Failures && !Done;++Batch)
     {
         const FVector P=Bike.GetActorLocation()*.01;
@@ -416,6 +455,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.RearBrake=T<1.2 ? .2f:float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
         if (Visit.Active) Visit.Controls(C,Progress,T,V,Bike.LookYawLimit);
+        // Release the controls around the actual junction, independently
+        // of the route planner's corner cutting in either direction.
+        if (L.Coast && FVector::DistSquared2D(P,FVector(-6116.4,6998.,0.))<9.)
+        {
+            C.Throttle=C.FrontBrake=C.RearBrake=0.f;
+            C.Clutch=1.f;
+        }
         if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
         float StepDistance;
@@ -553,6 +599,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const auto Mem=FPlatformMemory::GetStats();
     if (TraceRide)
         Check(RideTrace.Save(L.Route) && (!L.Real || RideTrace.Views.Num()==L.Frames),TEXT("MapCLap ride traces"));
+    if (L.Witness)
+        Check(FFileHelper::SaveStringToFile(L.ContactLedger,*(FPaths::ProjectSavedDir()/TEXT("FarmContact.csv")),
+            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("Farm wheel ledger"));
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);

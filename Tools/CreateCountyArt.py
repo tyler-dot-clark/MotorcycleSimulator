@@ -168,8 +168,8 @@ road=lerp(road,gritBed,scatter*.92);
     s.save()
 
 
-def ground():
-    s = Surface("Ground")
+def ground(farm=None):
+    s = Surface("Farm3EField" if farm else "Ground")
     layers = s.coord(1)
     roots = s.node(u.MaterialExpressionTextureSampleParameter2D,-1100)
     roots.set_editor_property("parameter_name","RootShade")
@@ -227,7 +227,7 @@ float shade=.49*cluster-.31*wet+field*(.125*mow+.127*seed);
 float straw=saturate(.35+.21*sin(.22*p.x+.089*p.y)+.44*cluster+.26*field-.72*wet);
 return float3(pasture,shade,straw);
 """,3,-630,P=s.pos,G=field,D=canopy,Layers=layers,Weights=mask,Root=roots)
-    s.output("BASE_COLOR",s.math("Glades, canopy shade and eroded banks","""
+    base=s.math("Glades, canopy shade and eroded banks","""
 float3 c=pow(max(Tint.rgb,.0001),2.2);
 float2 xy=P.xy*.01;
 float patch=sin(.131*xy.x+.04*xy.y)+.76*cos(.15*xy.y+.019*xy.x)+.38*sin(dot(xy,float2(.514,.31)));
@@ -246,7 +246,8 @@ float3 stand=lerp(float3(.027,.058,.023),float3(.058,.089,.031),saturate(.5+W.y*
 float3 canopy=stand*(1.+W.y*.81);
 float3 understory=cleared*(1.-.31*Root.r);
 return lerp(understory,canopy,W.x*(.59+.34*W.z));
-""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome,Hay=hay))
+""",Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome,Hay=hay)
+    s.output("BASE_COLOR",farm(s,base,biome,mask,roots) if farm else base)
     s.output("NORMAL",s.math("Grass to distant crown relief","""
 float2 close=lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61;
 close+=float2(.28*Tuft.x-.96*Tuft.y,.96*Tuft.x+.28*Tuft.y)*(.71*Hay.x);
@@ -586,7 +587,7 @@ if "-Farm3EOnly" in args:
     from pathlib import Path
     import runpy
     recipe = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Tools/MapC/farm3e_art.py"
-    runpy.run_path(str(recipe))["build"](Surface)
+    runpy.run_path(str(recipe))["build"](Surface,ground)
 elif "-CountyLandingOnly" in args:
     asphalt(True, True)
 elif "-CountyParkingOnly" in args:

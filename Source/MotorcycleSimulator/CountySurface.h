@@ -16,6 +16,10 @@ namespace CountySurface
         FVector Normal = FVector::UpVector;
         EKind Kind = EKind::None;
         FCountyPosition Road;
+#if WITH_EDITOR
+        // Read-only provenance for comparison traces. Never drives contact.
+        int32 WitnessFace = INDEX_NONE;
+#endif
     };
 
     // Metres in county space. Valid indicates solid ground, independent of contact distance.

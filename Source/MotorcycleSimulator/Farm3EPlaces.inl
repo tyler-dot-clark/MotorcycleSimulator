@@ -142,6 +142,22 @@ namespace Farm3EPlaces
 		}
 		D.Board(-5.246,0.,4.345,{.245,4.341,.11},Worn);
 		D.Plate(-5.353,0.,4.645,{.16,13.955,.056},Zinc);
+		// The original opening is a solid wall. Give the recessed infill
+		// its own closed sectional shutter, sill, runners and grab handle.
+		const FLinearColor Door(.085f,.097f,.086f);
+		for (int32 I=0;I<12;++I)
+		{
+			const double Z=.198+.342*I;
+			D.Plate(-5.197,0.,Z,{.029,4.202,.332},Door*(.74f+.12f*((I+1)%3)));
+			D.Plate(-5.214,0.,Z+.143,{.017,4.188,.031},Door*1.45f);
+		}
+		for (double Side : {-1.,1.})
+		{
+			D.Plate(-5.235,Side*2.083,2.108,{.084,.085,4.22},Slate);
+			D.Plate(-5.231,Side*.187,1.024,{.07,.053,.112},Zinc);
+		}
+		D.Round({-5.27,-.194,1.024},{-5.27,.194,1.024},.021,Zinc);
+		D.Plate(-5.231,0.,.052,{.092,4.152,.103},Slate);
 	}
 
 	static void Home(FTrim& D,bool Older)

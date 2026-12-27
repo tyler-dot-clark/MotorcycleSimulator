@@ -8,6 +8,13 @@ namespace Farm3E
 		UMaterialInterface* Pasture=nullptr;
 		TArray<TPair<FVector2D,FVector2D>> Seam;
 		TMap<uint32,int32> Counts;
+		// No road offset exists in private courts. Index only the shared
+		// exterior, so a pass from a drive onto the turning pad stays whole.
+		TMap<FIntPoint,TArray<TPair<FVector2D,FVector2D>>> Rim;
+		static FIntPoint Cell(FVector2D P)
+		{
+			return {FMath::FloorToInt32(P.X/3.),FMath::FloorToInt32(P.Y/3.)};
+		}
 		int32 Fields=0,Drives=0,Nodes=0;
 
 		void Prepare(bool ValidSkin)
@@ -27,6 +34,8 @@ namespace Farm3E
 			FString Skin;
 			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,0xf21f6ac6u)) return Reject(TEXT("skin"));
 			const struct {const TCHAR* Name; uint32 Crc;} Inputs[]={
+				{TEXT("Surface.bin"),0x0dfc88ecu},{TEXT("FaceInfo.bin"),0xefa458d7u},
+				{TEXT("RiverDetails.txt"),0x6005d2f2u},{TEXT("Water.txt"),0x0925bef4u},{TEXT("Woods.bin"),0x00ccd1e4u},
 				{TEXT("Roads.txt"),0x2e9fe1d8u},{TEXT("FarmSites.txt"),0x0b84c58bu},
 				{TEXT("Cover.bin"),0xaf82c3ffu},{TEXT("Living.bin"),0x06d5d8b0u},
 				{TEXT("FieldRows.txt"),0x8a4b20b9u},{TEXT("Paddles.txt"),0x37557c94u}};
@@ -54,6 +63,28 @@ namespace Farm3E
 				}
 			}
 			if (Seam.Num()!=11) return Reject(TEXT("contact edges"));
+			TSet<uint64> Outside;
+			for (int32 I=0;I<int32(M.Faces.size());++I)
+			{
+				const auto& Info=Saddle::FaceInfo(I);
+				if (Info.Material!=2 || (Info.Road && Info.Road!=202)) continue;
+				const auto& F=M.Faces[I];
+				const uint32 Id[]={F.A,F.B,F.C};
+				for (int32 J=0;J<3;++J)
+				{
+					const uint32 A=Id[J],B=Id[(J+1)%3];
+					const uint64 Key=(uint64(FMath::Min(A,B))<<32)|FMath::Max(A,B);
+					if (!Outside.Remove(Key)) Outside.Add(Key);
+				}
+			}
+			for (uint64 Key:Outside)
+			{
+				const FVector2D A=XY(uint32(Key>>32)),B=XY(uint32(Key));
+				const auto L=Cell(A),R=Cell(B);
+				for (int32 X=FMath::Min(L.X,R.X)-1;X<=FMath::Max(L.X,R.X)+1;++X)
+					for (int32 Y=FMath::Min(L.Y,R.Y)-1;Y<=FMath::Max(L.Y,R.Y)+1;++Y)
+						Rim.FindOrAdd(FIntPoint(X,Y)).Emplace(A,B);
+			}
 			int32 Mode=3;
 			if (FParse::Param(Args,TEXT("CountyTest")))
 			{
@@ -102,6 +133,19 @@ namespace Farm3E
 				V.UV1=FVector2D(Offset,Width);
 			}
 			V.UV2=FVector2D(Sealed ? Distance : -Distance,Info.Material==3 ? 1. : 0.);
+			if (Info.Material==2 && !Info.Road && !Info.Junction)
+			{
+				const FVector2D Q(P.X,P.Y);
+				double Depth=3.;
+				if (const auto* Nearby=Rim.Find(Cell(Q)))
+					for (const auto& E:*Nearby)
+					{
+						const auto D=E.Value-E.Key;
+						const double U=FMath::Clamp(FVector2D::DotProduct(Q-E.Key,D)/FMath::Max(1.e-9,D.SizeSquared()),0.,1.);
+						Depth=FMath::Min(Depth,(Q-E.Key-U*D).Size());
+					}
+				V.UV1=FVector2D(Depth,-1.);
+			}
 		}
 
 		void Report() const

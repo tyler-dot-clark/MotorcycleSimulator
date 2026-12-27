@@ -753,10 +753,10 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         static constexpr FSiteView Route[]={
             {201,19.,-1},{202,11.,-1},{202,83.,1},{202,142.,-1},
-            {202,365.,1},{202,398.,-1},{202,539.,1},{202,515.,-1},
+            {202,365.,1},{202,407.,-1},{202,581.,1},{202,515.,-1},
             {19,285.,-1},{20,115.,1},{63,97.,1},{63,113.,-1},{64,90.,1},{19,270.,1}
         };
-        static constexpr double Look[]={27.,0.,-46.,-33.,-37.,48.,-46.,15.,0.,0.,-15.,22.,0.,0.};
+        static constexpr double Look[]={27.,0.,-46.,-33.,-37.,52.,-26.,15.,0.,0.,-15.,22.,0.,0.};
         static constexpr FSiteView Branches[]={
             {18,65.,1},{18,112.,-1},{65,69.,1},{65,134.,-1},{68,82.,1},{68,141.,-1},
             {21,228.,1},{21,340.,-1},{62,110.,1},{22,117.,1},{22,151.,-1},
@@ -766,6 +766,7 @@ void MapCViews(AMotorcyclePawn& Bike)
         const bool Alternate=FParse::Param(FCommandLine::Get(),TEXT("FarmBranches"));
         Site=Alternate ? Branches[View] : Route[View];
         ReviewYaw=Alternate ? 0. : Look[View];
+        if (FParse::Param(FCommandLine::Get(),TEXT("FarmFittings"))) ReviewYaw=0.;
     }
     else if (Fields)
     {
@@ -832,6 +833,26 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
+        if (Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmFittings")))
+        {
+            // Park on each side of the six open entrances and face the
+            // hinge from the actual clear centre, then check barn and porch.
+            TArray<FString> Owners,Parts;
+            FFileHelper::LoadFileToStringArray(Owners,*(Saddle::Directory()/TEXT("FarmSites.txt")));
+            if (Owners.Num()!=21 || Owners[View<12 ? 8+2*(View/2) : View==12 ? 2:0].ParseIntoArrayWS(Parts)!=6)
+            {
+                Check(false,TEXT("Fitting witness requires farm inventory"));
+                Finish(); return;
+            }
+            const FVector Origin(FCString::Atod(*Parts[1]),FCString::Atod(*Parts[2]),FCString::Atod(*Parts[3]));
+            const FVector Along(FCString::Atod(*Parts[4]),FCString::Atod(*Parts[5]),0.);
+            const FVector Across(-Along.Y,Along.X,0.);
+            FVector P=View<12 ? Origin+Along*(View%2 ? 6.:-5.)-Across*3.8 : Origin-Along*21.+Across*3.;
+            const auto Aim=View<12 ? Origin+Along*1.3-Across*1.5 : Origin;
+            const auto Ground=CountySurface::Query(P,(Aim-P).GetSafeNormal(),{});
+            Check(Ground.bValid,TEXT("Fitting witness support"),View);
+            Pose=FTransform((Aim-P).Rotation(),FVector(P.X,P.Y,Ground.Z+.96)*100.);
+        }
         if (Shop)
         {
             // Same helmet and absolute staging on both Land10 and the reviewed site.

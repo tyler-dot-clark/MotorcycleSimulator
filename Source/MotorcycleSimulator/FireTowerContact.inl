@@ -130,6 +130,9 @@ namespace FireTowerBridge
         Out.Z = H.Z;
         Out.Normal = N.GetSafeNormal();
         Out.Road = Footprint(Data, EdgeIndex, H, Heading, Last);
+#if WITH_EDITOR
+        Out.WitnessFace = int32(H.FaceIndex);
+#endif
         // Solid here only means there is a surface below this XY. Keep the
         // actual gap for StepLive, wheel reach, ledges and free-flight physics.
         Out.bValid = true;
