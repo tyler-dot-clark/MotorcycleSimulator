@@ -15,7 +15,7 @@ struct FMapCLap
     int32 ClipShots[3]={};
     bool Wood=false, Glance=false;
     bool Mailbox=false, River=false;
-    bool Witness=false, FarmClip=false, Coast=false;
+    bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
     FString ContactLedger;
     FSimulationTime Before;
     double FractionBefore=0.;
@@ -31,11 +31,17 @@ FMapCLap Lap;
 // contacts during repositioning are counted as riding between the sites.
 struct FVergePass { int32 SignedRoad; double LocalM; };
 static constexpr FVergePass VergePasses[]={{-19,322.},{19,240.},{202,101.},{-202,183.}};
+static constexpr FVergePass LightingPasses[]={{22,70.},{22,90.},{202,143.}};
+bool LightingPace() const
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("LightingPace"));
+}
 int32 VergePassIndex=0;
 // Single 82 m diagnostic across a chosen station. Keep route 11 unchanged
 // unless both a signed road and an explicit starting station are supplied.
 FVergePass VergePass() const
 {
+    if (LightingPace()) return LightingPasses[VergePassIndex];
     FVergePass Pass=VergePasses[VergePassIndex];
     int32 Id=0;
     double Start=0.;
@@ -111,6 +117,9 @@ bool MapCPlan()
     else if (Saddle::IsPilot() && L.Route==11)
     {
         if (L.Real && L.Capture) return false;
+        if (LightingPace() && !L.Real) return false;
+        L.VergeClip=L.Capture && FParse::Param(Args,TEXT("VergeClip"));
+        if (L.VergeClip) L.Living=true;
         const auto Pass=VergePass();
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
         if (!Road) return false;
@@ -429,6 +438,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const bool Warmup=L.Wood && !WoodWarmed && FParse::Param(FCommandLine::Get(),TEXT("WoodRepeat"));
     auto LivingWindow=[this,&R,&L,Warmup](double Lead) -> int32
     {
+        if (L.VergeClip) return 0;
         if (Warmup) return INDEX_NONE;
         if (Visit.Active)
         {
@@ -465,7 +475,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         return INDEX_NONE;
     };
     const int32 SampleSteps=L.Mailbox ? 1 : 3;
-    const int32 Updates=L.Real ? 1 : (L.Route==11 && L.Capture ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
+    const int32 Updates=L.Real ? 1 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
+    // The powered test disables pawn ticking. Exercise sky motion explicitly
+    // in the two lighting diagnostics, never charging readback time to it.
+    if (L.VergeClip || (L.Real && L.Route==11 && LightingPace()))
+        CountyClock::Advance(Bike.GetWorld(),Delta*Updates);
     // Re-render a stationary eye for a second, then resume the same powered
     // state. No input or physics steps are injected during the hold.
     if (L.Mailbox && LivingWindow(0.)==0 && R.CountyPose.D>=445.72 && L.HeldFrames<60)
@@ -505,7 +519,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         // FarmClip compresses 3 or 20 simulated frames into one render.
         // Service the intermediate forest ticks at their actual positions.
         // The world supplies the remaining tick. Real-time runs never batch.
-        if (L.FarmClip && Batch>0 && Saddle::Layer()>=2 && !Saddle::HoldWindow)
+        if ((L.FarmClip || L.VergeClip) && Batch>0 && Saddle::Layer()>=2 && !Saddle::HoldWindow)
             SaddleWoods::Advance(P);
 #endif
         const int32 Stop=FMath::Min(L.Index+16,L.Points.Num());
@@ -592,7 +606,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (!Failures)
             {
                 const FString Name=FString::Printf(TEXT("Living_%d_%04d"),Clip,L.ClipShots[Clip]++);
-                if (L.Wood || L.River)
+                if (L.Wood || L.River || L.VergeClip)
                 {
                     // Full resolution motion samples. Keep still comparisons lossless.
                     if (!L.Encoder.IsValid())
@@ -634,6 +648,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (L.Wood) Saddle::TraceChanges=false;
     if (L.Wood && !Warmup)
         Check(L.Mailbox ? L.Shots>=360 && L.HeldFrames==60 : L.Shots>=(L.Glance ? 250 : 900),TEXT("Continuous woodland pass"),L.Shots);
+    else if (L.VergeClip)
+        Check(L.ClipShots[0]>=40 && L.Shots==L.ClipShots[0],TEXT("Continuous verge pass"),L.Shots);
     else if (L.Living && !Warmup)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (Visit.Active && !Failures) VisitorResult(int32(R.Clock.DroppedSteps()-L.Dropped));
@@ -683,9 +699,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
-    if (L.Route==11 && !Failures && !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad=")) &&
-        ++VergePassIndex<int32(UE_ARRAY_COUNT(VergePasses)))
+    if (L.Route==11 && !Failures && (LightingPace() || !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad="))) &&
+        ++VergePassIndex<(LightingPace() ? int32(UE_ARRAY_COUNT(LightingPasses)) : int32(UE_ARRAY_COUNT(VergePasses))))
     {
+        if (LightingPace())
+        {
+            Frame=0; // stage and settle each independent segment anew
+            double StartHour;
+            if (FParse::Value(FCommandLine::Get(),TEXT("AfterDarkHour="),StartHour))
+                CountyClock::Seek(Bike.GetWorld(),StartHour);
+        }
         Course=FStudyRoute{};
         Lap=FMapCLap{};
         return;

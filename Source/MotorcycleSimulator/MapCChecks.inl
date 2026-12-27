@@ -695,6 +695,8 @@ void FarmAssets(UWorld* World,int32 LensIndex)
 }
 
 TArray<FString> StandViews06;
+bool bStandHighBeam=false;
+double StandHour=0.;
 void MapCViews(AMotorcyclePawn& Bike)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -736,6 +738,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
     const bool Survey06=Tour && FParse::Param(FCommandLine::Get(),TEXT("StandViews"));
+    const bool LightSurvey=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("LightingViews"));
     if (Survey06 && StandViews06.IsEmpty())
     {
         if (!FFileHelper::LoadFileToStringArray(StandViews06,*(FPaths::ProjectSavedDir()/TEXT("Automation/StandViews.txt"))) ||
@@ -951,9 +954,21 @@ void MapCViews(AMotorcyclePawn& Bike)
         if (Survey06)
         {
             TArray<FString> Values;
-            if (StandViews06[View].ParseIntoArrayWS(Values)!=3)
+            if (StandViews06[View].ParseIntoArrayWS(Values)!=(LightSurvey ? 5 : 3))
             {
                 Check(false,TEXT("Stand camera coordinates")); Finish(); return;
+            }
+            if (LightSurvey)
+            {
+                // Logged matched stills on the running sky. Only change the
+                // diagnostic pose after the pawn hands off to MapCViews.
+                if (!LexTryParseString(StandHour,*Values[3]) || !(StandHour>=0. && StandHour<24.) ||
+                    (Values[4]!=TEXT("0") && Values[4]!=TEXT("1")))
+                {
+                    Check(false,TEXT("Lighting hour and beam")); Finish(); return;
+                }
+                bStandHighBeam=Values[4]==TEXT("1");
+                CountyClock::Seek(Bike.GetWorld(),StandHour);
             }
             const FVector P(FCString::Atod(*Values[0]),FCString::Atod(*Values[1]),210.);
             const FRotator Facing(0.,FCString::Atod(*Values[2]),0.);
@@ -1053,7 +1068,8 @@ void MapCViews(AMotorcyclePawn& Bike)
             Pose=FTransform(FRotator(0.,Heading[View],0.),FVector(P.X,P.Y,Ground.Z+.96)*100.);
             ReviewYaw=View==4 ? 69.:0.;
         }
-        if (Fields) CastChecked<ARiderController>(Bike.GetController())->bHighBeam=FParse::Param(FCommandLine::Get(),TEXT("CropHigh"));
+        if (Fields) CastChecked<ARiderController>(Bike.GetController())->bHighBeam=LightSurvey ?
+            bStandHighBeam : FParse::Param(FCommandLine::Get(),TEXT("CropHigh"));
         if (!Living && !Shore && !Fields && ReviewYaw!=0.)
             Pose.SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(ReviewYaw))*Pose.GetRotation());
         Bike.TestRide().Park(Pose);
@@ -1163,7 +1179,9 @@ void MapCViews(AMotorcyclePawn& Bike)
         if (Fields)
         {
             const bool High=CastChecked<ARiderController>(Bike.GetController())->bHighBeam;
-            Check(High==FParse::Param(FCommandLine::Get(),TEXT("CropHigh")),TEXT("Crop witness beam"));
+            if (LightSurvey) Check(FMath::Abs(CountyClock::Hour(Bike.GetWorld())-StandHour)<.001,TEXT("Lighting capture hour"));
+            Check(High==(LightSurvey ? bStandHighBeam :
+                FParse::Param(FCommandLine::Get(),TEXT("CropHigh"))),TEXT("Crop witness beam"));
             UE_LOG(LogTemp,Display,TEXT("Crop inspection=%d high=%d"),int32(!Tour && View>=10),int32(High));
         }
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
