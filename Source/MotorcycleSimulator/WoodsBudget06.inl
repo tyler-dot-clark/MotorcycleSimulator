@@ -4,7 +4,7 @@
 struct FWoodsBudget06
 {
 	// Limit both individual ISM writes and the number of dirty group submissions.
-	static constexpr int32 Writes=1024, Calls=8;
+	static constexpr int32 Writes=1024, Calls=3;
 	static constexpr double AheadM=16., RetainM=49., TravelM=40.;
 	struct FJob
 	{
