@@ -358,7 +358,10 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		const bool bBrushPart=bBrushFrame || Key.StartsWith(TEXT("SaddleBrushFill"));
 		const bool bDetail=Impl.FineLeaves && (((bFrame || bFill || Key.StartsWith(TEXT("ValleyTree"))) && !Key.Contains(TEXT("ValleyTreeFar")))
 			|| bBrushPart || Key.StartsWith(TEXT("ValleyShrub")));
-		FStaticMaterial Material(bDetail ? Impl.FineLeaves : Impl.Foliage);
+		UMaterialInterface* PlantMaterial=bDetail ? Impl.FineLeaves : Impl.Foliage;
+		if (Key.StartsWith(TEXT("CountyCanopyRoadside")) && FPackageName::DoesPackageExist(TEXT("/Game/County/M_RoadsideBough")))
+			PlantMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideBough.M_RoadsideBough"));
+		FStaticMaterial Material(PlantMaterial);
 		// Cooked fast builds resolve section indices by name. An unnamed
 		// polygon group otherwise falls back to the opaque default material.
 		Attr.GetPolygonGroupMaterialSlotNames()[Slot]=Material.MaterialSlotName;
@@ -396,7 +399,9 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		{
 			// Start/end in centimetres. M_Leaves and M_Twigs both consume
 			// PerInstanceFadeAmount, including opaque cores and trunks.
-			if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
+			if (Key.StartsWith(TEXT("ValleyGrassClipRun"))) CountyGraphics::AddPlants(Group,true,2100,5880);
+			else if (Key.StartsWith(TEXT("ValleyGrassClip"))) CountyGraphics::AddPlants(Group,true,1050,2940);
+			else if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
 			// Only the opt-in Hymnal nursery emits these names. Keep even
 			// the highest tree preset (158 * 1.19 m) inside 205 m minus the
 			// 8 m patch stride and plant bounds. Resolve infill over the core.

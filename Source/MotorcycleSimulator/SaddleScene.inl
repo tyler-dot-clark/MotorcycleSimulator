@@ -69,7 +69,7 @@ namespace SaddleScene
 		return FMath::Abs(Area-1.)<.00002;
 	}
 
-	static void SplitFace(FPatch& Patch,const FSkinTriangle& Cut,FVector Origin,bool bOriginalTurf,bool bLanding)
+	static void SplitFace(FPatch& Patch,const FSkinTriangle& Cut,FVector Origin,bool bOriginalTurf,bool bLanding,bool bRoadside)
 	{
 		const ECountyLayer Finish=Cut.Finish==4 ? ECountyLayer::Asphalt :
 			Cut.Finish==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
@@ -98,7 +98,7 @@ namespace SaddleScene
 				// Carry the actual lane, wheelpaths and seam all the way into
 				// the loose grit tracked across the surveyed end of the seal.
 				V.UV1=W*A.UV1+X*B.UV1+Y*C.UV1;
-				V.UV2=FVector2D(K.Distance,0.);
+				V.UV2=FVector2D(bRoadside ? FMath::Min(K.Distance,4.f) : K.Distance,0.);
 				const float Dust=1.f-FMath::SmoothStep(0.f,.58f,K.Distance);
 				V.Color=FMath::Lerp(FLinearColor(.092f,.086f,.083f),
 					FLinearColor(.218f,.148f,.097f)*float(.89+.21*Variation),Dust).ToFColor(true);
@@ -112,6 +112,18 @@ namespace SaddleScene
 					FMath::SmoothStep(.36f,.96f,K.Distance));
 				V.Color=(Worn*float(.86+.24*Variation)).ToFColor(true);
 				V.UV1=FVector2D::ZeroVector;
+				if (bRoadside)
+				{
+					// landing_skin.py stores compaction rather than metres on
+					// loose faces. Keep the seal mask negative throughout.
+					const double Wear=FMath::Clamp(double(K.Distance),0.,1.);
+					V.UV2=FVector2D(-4.,-1.-Wear);
+					// The perimeter is unworn. Rejoin the original surveyed
+					// shoulder smoothly at the throat where the two meet.
+					const auto Verge=W*A.UV3+X*B.UV3+Y*C.UV3;
+					const double Inner=FMath::SmoothStep(.05,.33,Wear);
+					V.UV3=Verge.Y<0. ? Verge : FVector2D(.45*Inner,Inner-1.);
+				}
 			}
 			else if (Cut.Finish==4)
 			{
@@ -141,6 +153,13 @@ namespace SaddleScene
 				V.UV1=bOriginalTurf ? W*A.UV1+X*B.UV1+Y*C.UV1 :
 					FVector2D(.066+.2*Variation,FMath::Clamp((1.-V.Normal.Z)*3.8,0.,1.));
 				V.UV1.X=FMath::Lerp(.63,V.UV1.X,double(Turf));
+				if (bRoadside)
+				{
+					if (bOriginalTurf) V.UV2=W*A.UV2+X*B.UV2+Y*C.UV2;
+					const auto Verge=W*A.UV3+X*B.UV3+Y*C.UV3;
+					const double D=double(K.Distance);
+					V.UV3=Verge.Y<0. ? Verge : FVector2D(-D,FMath::SmoothStep(0.,.56,D)-1.);
+				}
 			}
 		}
 	}
@@ -345,6 +364,7 @@ namespace SaddleScene
 		}
 		Farm3E::FSurface Art;
 		Art.Prepare(Landing && !Skin.IsEmpty());
+		const bool bRoadside=Art.Travel && Farm3E::Roadside();
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
@@ -475,7 +495,7 @@ namespace SaddleScene
 				Patch.Replaced.Add(Section.ProcIndexBuffer.Num()-3);
 				do
 				{
-					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground,Landing);
+					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground,Landing,bRoadside);
 				} while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I));
 			}
 			if (!Network && Lane && Saddle::Layer()>=4)
@@ -527,7 +547,7 @@ namespace SaddleScene
 		}
 		Parking.Report();
 		Art.Report();
-		auto* Terminal=Landing && !Skin.IsEmpty() && County::Showcase() ?
+		auto* Terminal=bRoadside ? Art.Travel : Landing && !Skin.IsEmpty() && County::Showcase() ?
 			LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_LandingSeal.M_LandingSeal")) : nullptr;
 		if (Landing)
 		{
@@ -613,7 +633,7 @@ namespace SaddleScene
 					auto* Layer=Part.Key==ECountyLayer::Gravel ? Gravel : S.Impl.Layers[int32(Part.Key)];
 					if (Terminal && Part.Key==ECountyLayer::Asphalt) Layer=Terminal;
 					if (Art.Pasture && Part.Key==ECountyLayer::Ground) Layer=Art.Pasture;
-					if (Art.Travel && Part.Key==ECountyLayer::Gravel)
+					if (Art.Travel && !bRoadside && Part.Key==ECountyLayer::Gravel)
 						for (auto& V:Part.Value.ProcVertexBuffer) V.UV2=FVector2D(-4.,0.);
 					C->SetMaterial(Slot,Layer ? Layer : S.Impl.Surface);
 					C->SetProcMeshSection(Slot++,Part.Value);

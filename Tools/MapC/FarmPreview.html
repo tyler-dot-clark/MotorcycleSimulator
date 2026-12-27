@@ -27,7 +27,8 @@ const data=__PREVIEW_DATA__;
 const el=id=>document.getElementById(id), frames=data.frames, views=el('views'), split=el('split');
 const pair=!!(frames[0].A && frames[0].B), farm=data.area.toLowerCase()==='farm';
 const places=['Boathouse Lane · gravel turn','Farm Lane · return','West driveway','Pasture edge','Hay barn','Working entrance','Public turn · gates','Hay fields','Motor Works','Landing Road','Canoe Approach · out','Canoe Approach · return','Canoe Yard','Workshop Drive'];
-el('title').textContent=data.area+'  /  '+data.lighting.replace(/goldenhour/i,'Golden hour');
+el('title').textContent=(data.roadside?'Roadside 01':data.area)+'  /  '+data.lighting.replace(/goldenhour/i,'Golden hour');
+if(data.roadside) el('b').textContent='Roadside 01 ↗';
 frames.forEach((f,i)=>views.add(new Option(String(i+1).padStart(2,'0')+'  ·  '+(farm?places[i]:f.pose.match(/FC\d+/)[0]),i)));
 for(const id of ['controls','split','after','divider']) el(id).hidden=!pair;
 function show(i){

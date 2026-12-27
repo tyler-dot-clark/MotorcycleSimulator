@@ -4,6 +4,11 @@
 #include "CrashBrush.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "StaticMeshAttributes.h"
+#include "MeshDescription.h"
+#include "StaticMeshResources.h"
+#endif
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "CountyGraphics.h"
@@ -52,7 +57,7 @@ namespace SaddleWoods
 	// Keep short grass and brush pages fine. Distribute tall shadows over
 	// a wider block so a GPU workgroup doesn't see an entire nearby grove
 	// in every shadow clip level. This does not change draw distances.
-	constexpr int32 DetailM=125, CrownM=1000;
+	constexpr int32 BladeM=24, DetailM=125, CrownM=1000;
 
 	void Advance(FVector PositionM)
 	{
@@ -72,7 +77,7 @@ namespace SaddleWoods
 			const double Y=FMath::Max(0.,FMath::Abs(PositionM.Y-(Pair.Key.Y+.5)*PatchM)-PatchM*.5);
 			// Allow for the largest preset, mesh bounds and the 8 m update
 			// stride. Leave the forest floor and shrubs on the original window.
-			const double LoadM=Floor.bSplit && Pair.Key.Z==CrownM ? 450. : 205.;
+			const double LoadM=Pair.Key.Z==BladeM ? 82. : Floor.bSplit && Pair.Key.Z==CrownM ? 450. : 205.;
 			const bool bNeeded=X*X+Y*Y<FMath::Square(LoadM+(Patch.bResident ? 49. : 0.));
 			if (bNeeded==Patch.bResident) continue;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -129,12 +134,12 @@ namespace SaddleWoods
 			UE_LOG(LogTemp,Display,TEXT("Saddle forest detail add=%d release=%d active=%d"),Added,Removed,Floor.Live);
 	}
 
-	enum class ETier { Crown, Thicket, LowBrush, Litter, BrushFrame, BrushFill };
+	enum class ETier { Crown, Thicket, LowBrush, Litter, BrushFrame, BrushFill, Blades };
 
 	static void Queue(FFlintScene& S,const FPlant& Plant,FTransform Pose,ETier Tier=ETier::Litter)
 	{
 		const FVector P=Pose.GetLocation();
-		const int32 PatchM=Tier==ETier::Crown || Tier==ETier::BrushFrame ? CrownM : DetailM;
+		const int32 PatchM=Tier==ETier::Blades ? BladeM : Tier==ETier::Crown || Tier==ETier::BrushFrame ? CrownM : DetailM;
 		const FIntVector Key(FMath::FloorToInt32(P.X/PatchM),FMath::FloorToInt32(P.Y/PatchM),PatchM);
 		auto* Group=SaddlePlant(S,Plant.Name);
 		if (!Group)
@@ -173,7 +178,7 @@ namespace SaddleWoods
 			// FFlintScene::Plant owns the distance band. It also reapplies
 			// the rider's foliage range multiplier on graphics preset changes.
 		}
-		else if (Tier!=ETier::Litter && Tier!=ETier::BrushFrame && Tier!=ETier::BrushFill && !(Tier==ETier::Crown && Floor.bSplit))
+		else if (Tier!=ETier::Blades && Tier!=ETier::Litter && Tier!=ETier::BrushFrame && Tier!=ETier::BrushFill && !(Tier==ETier::Crown && Floor.bSplit))
 		{
 			// FFlintScene::Plant registered the first member as part of template
 			// creation. Retain the same crash envelopes on later patch visits.
@@ -651,6 +656,8 @@ namespace SaddleWoods
 		ResidentOaks=0;
 		FOakStudy Oaks;
 		if (bRiver && Floor.bSplit && Farm3EActive()) Oaks.Prepare(S,Bytes,Count);
+		FRoadsideTrees RoadTrees;
+		if (Oaks.Shade && Farm3EActive() && Farm3E::Roadside()) RoadTrees.Begin(S,Oaks);
 		if (bRiver && Farm3EActive())
 		{
 			// Harmonise surviving county silhouettes and the cut-grass
@@ -767,14 +774,20 @@ namespace SaddleWoods
 				FVector CrownScale(Span,Span,Length);
 				bool bOak=false;
 				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-				if (bDetailed && !bConifer && Oaks.Selected.Contains(I))
+				if (RoadTrees.Source)
+				{
+					RoadTrees.Place(S,I,Row,P,bOpen,Oaks);
+					bOak=true;
+				}
+				else if (bDetailed && !bConifer && Oaks.Selected.Contains(I))
 				{
 					Oaks.Place(I,Row,P,bOpen,CrownScale);
 					bOak=true;
 				}
-				if (bRiver && !bDetailed && Farm3EActive()) CrownScale=Farm3ECover::Silhouette(Row,Span,Length);
+				if (bRiver && !bDetailed && Farm3EActive() && !RoadTrees.Source) CrownScale=Farm3ECover::Silhouette(Row,Span,Length);
+				if (!RoadTrees.Source)
 				#endif
-				S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,CrownScale),Core.Points,Core.Colors);
+					S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,CrownScale),Core.Points,Core.Colors);
 				// Geometry beyond the nearest road must depend on camera distance too.
 				// Preserve a crown at each source location across every switchback.
 				const FPlant& Silhouette=Hills[Type];
@@ -864,6 +877,15 @@ namespace SaddleWoods
 			case 13: case 14:
 				Place(Log,{R,H*3.5,H*3.5}); break;
 			case 15: case 16:
+				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				// Decorative scatter only. Mapped waterfront stone, cuts
+				// and collision are separate from these litter instances.
+				if (bRiver && Farm3EActive() && Farm3E::Roadside() && Normal.Z>.90)
+				{
+					++RoadTrees.RemovedStones;
+					break;
+				}
+				#endif
 				Place(Kind==15 ? Stone : Moss,{R,R,H}); break;
 			case 17: Place(Snag,{R,R,H}); break;
 			case 21: Place(LeavesFloor,{R,R,H*12.}); break;
@@ -875,6 +897,7 @@ namespace SaddleWoods
 			}
 		}
 		#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		RoadTrees.Finish();
 		Oaks.Report();
 		if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
 		#endif

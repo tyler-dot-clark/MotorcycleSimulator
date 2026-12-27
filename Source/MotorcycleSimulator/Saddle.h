@@ -2,7 +2,15 @@
 #include "CoreMinimal.h"
 
 // Set once when binding a verified Yard07 scene on the game thread.
-namespace Farm3E { inline int32 Stage=0; }
+namespace Farm3E
+{
+    inline int32 Stage=0;
+    inline bool Roadside()
+    {
+        static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("Roadside01"));
+        return Enabled;
+    }
+}
 inline bool Farm3EActive() { return Farm3E::Stage==3; }
 
 namespace FireTowerData { class Mesh; }

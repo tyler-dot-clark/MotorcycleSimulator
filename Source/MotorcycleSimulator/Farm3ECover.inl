@@ -46,6 +46,8 @@ namespace Farm3ECover
 		}
 	};
 
+	#include "RoadsideGrass.inl"
+
 	// Skip unknown revisions rather than inferring uses from colour. The
 	// owner switch validates the accepted input manifest before entry.
 	static void Populate(FFlintScene& S,const TArray<uint8>& Bytes,uint32 Count)
@@ -132,6 +134,8 @@ namespace Farm3ECover
 				Canopy.Add(Row.X,Row.Y,2.7,2.7);
 			if (Row.Distance>45. && !Saddle::IsShadeTree(Row.X,Row.Y)) ++Distant;
 		}
+
+		if (Farm3EActive() && Farm3E::Roadside()) PlantCutGrass(S,Guard);
 
 		// Test the complete swept face, not just the tyre contact at a candidate
 		// pivot. Protect shoulder, apron paving, carry, pads and private tracks.

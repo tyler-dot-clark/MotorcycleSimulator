@@ -677,7 +677,8 @@ void FarmAssets(UWorld* World,int32 LensIndex)
                 MI=MID->Parent;
             }
             const auto Name=MI->GetOutermost()->GetName();
-            if (!Name.StartsWith(TEXT("/Game/ArtLab/")) && !Name.Contains(TEXT("M_Farm3E")) && !Mesh.StartsWith(TEXT("/Game/ArtLab/"))) continue;
+            if (!Name.StartsWith(TEXT("/Game/ArtLab/")) && !Name.Contains(TEXT("M_Farm3E")) &&
+                !Name.Contains(TEXT("M_Roadside")) && !Mesh.StartsWith(TEXT("/Game/ArtLab/"))) continue;
             const FString Key=Mesh+TEXT(" material=")+Name;
             Counts.FindOrAdd(Key)+=N;
             if (It->WasRecentlyRendered(.12f)) Seen.FindOrAdd(Key)+=N;
@@ -819,6 +820,19 @@ void MapCViews(AMotorcyclePawn& Bike)
             ReviewYaw=View==9?-53.:View==10?46.:View==11?-60.:View==12?-49.:0.;
         }
         if (Barn) { Site={202,410.,1}; ReviewYaw=0.; }
+        if (FParse::Param(FCommandLine::Get(),TEXT("RoadsideViews")))
+        {
+            // Park on the riding surface and turn the ordinary rider's gaze.
+            static constexpr FSiteView Verge[]={
+                {19,296.,-1},{19,296.,-1},{19,248.,-1},{19,103.,-1},
+                {20,115.,1},{202,142.,-1},{202,365.,1},{202,515.,-1},
+                {63,44.,1},{63,86.,1},{63,113.,1},{63,127.,1},{63,127.,-1},{63,78.,-1}
+            };
+            static constexpr double Glance[]={-65.,0.,54.,0.,0.,-53.,-37.,15.,0.,0.,0.,0.,0.,36.};
+            static_assert(UE_ARRAY_COUNT(Verge)==UE_ARRAY_COUNT(Sites) && UE_ARRAY_COUNT(Glance)==UE_ARRAY_COUNT(Sites));
+            Site=Verge[View];
+            ReviewYaw=Glance[View];
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("FarmFittings"))) ReviewYaw=0.;
     }
     else if (Fields)

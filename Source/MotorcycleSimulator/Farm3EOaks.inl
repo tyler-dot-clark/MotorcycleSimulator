@@ -11,7 +11,7 @@ struct FOakStudy
 	uint32 Digest=0;
 	bool bInventory=false;
 
-	static UInstancedStaticMeshComponent* Group(FFlintScene& S,UStaticMesh* Asset,bool bOpen)
+	static UInstancedStaticMeshComponent* Group(FFlintScene& S,UStaticMesh* Asset,bool bOpen,bool bSkyline=false)
 	{
 		auto* ISM=NewObject<UInstancedStaticMeshComponent>(&S.Owner(),NAME_None,RF_Transient);
 		ISM->SetupAttachment(S.Owner().GetRootComponent());
@@ -27,7 +27,8 @@ struct FOakStudy
 		ISM->MinLOD=bOpen ? 0 : 1;
 		ISM->SetCastShadow(Saddle::Layer()>=3 && !Saddle::OmitCaster(TEXT("Trees")));
 		ISM->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
-		CountyGraphics::AddPlants(ISM,false,19100,28700);
+		if (bSkyline) CountyGraphics::AddPlants(ISM,false,250000,350000);
+		else CountyGraphics::AddPlants(ISM,false,19100,28700);
 		ISM->RegisterComponent();
 		return ISM;
 	}
@@ -146,4 +147,5 @@ struct FOakStudy
 				OpenCount,StandCount,Pages.Num(),Digest,Shade->GetStaticMesh()->GetNumLODs());
 	}
 };
+#include "RoadsideTrees.inl"
 #endif

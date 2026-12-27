@@ -67,11 +67,17 @@ namespace Farm3E
 			}
 			if (Seam.Num()!=11) return Reject(TEXT("contact edges"));
 			TSet<uint64> Outside;
+			TSet<uint32> Shoulder;
+			const bool bRoadside=Roadside();
 			for (int32 I=0;I<int32(M.Faces.size());++I)
 			{
 				const auto& Info=Saddle::FaceInfo(I);
-				if (Info.Material!=2 || (Info.Road && Info.Road!=202)) continue;
 				const auto& F=M.Faces[I];
+				if (bRoadside && Info.Road && Info.Role==2 && (Info.Material==2 || Info.Material==3))
+				{
+					Shoulder.Add(F.A); Shoulder.Add(F.B); Shoulder.Add(F.C);
+				}
+				if (Info.Material!=2 || (Info.Road && Info.Road!=202)) continue;
 				const uint32 Id[]={F.A,F.B,F.C};
 				for (int32 J=0;J<3;++J)
 				{
@@ -91,7 +97,7 @@ namespace Farm3E
 			// A face-class change on a regular terrain grid has a sawtooth
 			// contour. Derive a continuous visual coverage field over BOTH
 			// sides of the union. Exclude the seal, concrete and their joins.
-			TSet<uint32> Stone,Grass;
+			TSet<uint32> Stone,Grass,Lip;
 			for (int32 I=0;I<int32(M.Faces.size());++I)
 			{
 				const auto& Info=Saddle::FaceInfo(I);
@@ -103,7 +109,10 @@ namespace Farm3E
 				else if (!Info.Material)
 				{
 					for (uint32 Id:{F.A,F.B,F.C})
+					{
 						if (Rim.Contains(Cell(XY(Id)))) Grass.Add(Id);
+						if (bRoadside && Info.Role==3 && Shoulder.Contains(Id)) Lip.Add(Id);
+					}
 				}
 			}
 			TSet<uint32> Border;
@@ -144,6 +153,31 @@ namespace Farm3E
 				}
 				for (const auto& Pair:Next) Margin[Pair.Key].X=Pair.Value;
 			}
+			if (bRoadside)
+			{
+				// A road shoulder is much narrower than a track. Use the actual
+				// shared apron vertices as its datum. Negative UV3.y distinguishes
+				// this short fade from the relaxed, positive private-track lip.
+				for (uint32 Id:Lip) Margin.Add(Id,FVector2D(0.,-1.));
+				for (int32 I=0;I<int32(M.Faces.size());++I)
+				{
+					const auto& Info=Saddle::FaceInfo(I);
+					if (Info.Role!=2 && Info.Role!=3) continue;
+					const auto& F=M.Faces[I];
+					if (!Lip.Contains(F.A) && !Lip.Contains(F.B) && !Lip.Contains(F.C)) continue;
+					for (uint32 Id:{F.A,F.B,F.C})
+					{
+						if (Lip.Contains(Id)) continue;
+						const auto* Existing=Margin.Find(Id);
+						if (Existing && Existing->Y>0.) continue;
+						double D=Existing ? FMath::Abs(Existing->X) : 2.;
+						for (uint32 J:{F.A,F.B,F.C})
+							if (Lip.Contains(J)) D=FMath::Min(D,(XY(Id)-XY(J)).Size());
+						Margin.Add(Id,FVector2D(Shoulder.Contains(Id) ? D : -D,0.));
+					}
+				}
+				UE_LOG(LogTemp,Display,TEXT("Roadside shoulder lip vertices=%d"),Lip.Num());
+			}
 			int32 Mode=3;
 			if (FParse::Param(Args,TEXT("CountyTest")))
 			{
@@ -154,8 +188,9 @@ namespace Farm3E
 				return FPackageName::DoesPackageExist(Path) ?
 					LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name)) : nullptr;
 			};
-			auto* RoadArt=Load(Mode==0 ? TEXT("M_Farm3EMissingProbe") : TEXT("M_Farm3ELane"));
-			auto* CoverArt=Load(TEXT("M_Farm3EField"));
+			auto* RoadArt=Load(Mode==0 ? TEXT("M_Farm3EMissingProbe") :
+				bRoadside ? TEXT("M_RoadsideLane") : TEXT("M_Farm3ELane"));
+			auto* CoverArt=Load(bRoadside ? TEXT("M_RoadsideField") : TEXT("M_Farm3EField"));
 			if (!RoadArt || !CoverArt) return Reject(TEXT("optional county materials"));
 			Stage=FMath::Clamp(Mode,1,3);
 			Travel=RoadArt;

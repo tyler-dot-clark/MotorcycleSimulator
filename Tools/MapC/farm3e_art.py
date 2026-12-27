@@ -4,10 +4,59 @@ are paired. All material weights come from the actual county mesh.
 """
 import unreal as u
 
+ROADSIDE = "-Roadside01" in u.SystemLibrary.get_command_line()
+
 
 def build(surface, ground):
     lane(surface)
     ground(field)
+    if ROADSIDE:
+        roadside_leaves()
+        bough_mass(surface)
+
+
+def bough_mass(surface):
+    # An inner mass for the reduced sprays. Break the silhouette in metres,
+    # relaxing the finest detail before it becomes sub-pixel.
+    s=surface("RoadsideBough",plants=True,instances=True)
+    depth=s.node(u.MaterialExpressionPixelDepth)
+    low=s.math("Branch gaps",NOISE+"""
+float2 q=(P.xy+P.z*float2(.49,-.77))*.01;
+return float3(f.N(q*2.3),f.N(q*6.),f.N(q*.51));
+""",3,-740,P=s.pos)
+    s.output("OPACITY_MASK",s.math("Outer leaf gaps","""
+float fill=smoothstep(1200.,6400.,D);
+float coarse=smoothstep(5500.,15400.,D);
+float cover=.61*N.r+.25*lerp(N.g,.5,coarse)+.14*N.b;
+return (cover+.19*fill-.29)*step(InterleavedGradientNoise(Parameters.SvPosition.xy,0),Fade);
+""",1,N=low,D=depth,Fade=s.node(u.MaterialExpressionPerInstanceFadeAmount)))
+    s.output("BASE_COLOR",s.math("Shade within a bough","""
+return pow(max(.001,T.rgb),2.2)*(.46+.48*N.x+.42*N.y+.26*N.z);
+""",T=s.tint,N=low))
+    s.output("ROUGHNESS",s.math("Dry leaf","return .88+.1*N.x;",1,N=low))
+    s.output("SPECULAR",s.math("Low shine","return .07+.04*N.y;",1,N=low))
+    s.save()
+
+
+def roadside_leaves():
+    # Isolate the study from the staged oak. At grazing angles and in small
+    # mips the averaged leaf alpha was almost entirely below the fixed clip.
+    lib, edit = u.EditorAssetLibrary, u.MaterialEditingLibrary
+    path = "/Game/County/M_RoadsideLeaves"
+    leaf = (lib.load_asset(path) if lib.does_asset_exist(path) else
+            lib.duplicate_asset("/Game/ArtLab/Batch01/Materials/M_OakLeaf",path))
+    alpha = edit.get_material_property_input_node(leaf,u.MaterialProperty.MP_OPACITY_MASK)
+    if not isinstance(alpha,u.MaterialExpressionCustom) or "Cut.r" not in alpha.get_editor_property("code"):
+        raise RuntimeError("Expected the prepared Farm 3E oak mask")
+    leaf.set_editor_property("opacity_mask_clip_value",.32)
+    alpha.set_editor_property("code","""
+float distant=smoothstep(1800.,10500.,Parameters.ScreenPosition.w);
+float cover=Cut.r*(1.08+5.3*distant);
+return cover*step(InterleavedGradientNoise(Parameters.SvPosition.xy,0),Visibility.r);
+""")
+    edit.recompile_material(leaf)
+    if not lib.save_loaded_asset(leaf,False):
+        raise RuntimeError("Could not save the isolated canopy study")
 
 
 NOISE="""
@@ -61,10 +110,23 @@ def margin(s,grass,gravel,soil,base,normal,rough):
     # The last metre around each unsealed union is common to both graphs.
     # Its shape comes from relaxed surface distances, never a painted decal.
     m=s.coord(3)
+    shoulder = """
+// Negative mask on both sides of a surveyed public verge. Keep the
+// lip weights identical even when the adjacent base materials differ.
+if (M.y<0.) {
+    float run=f.N(p*.61);
+    float torn=(run-.55)*.25+.14*(f.N(p*4.7)-.5)+.12*(f.N(p*18.)-.5);
+    float depth=M.x+torn+.25*fleck;
+    float turf=1.-smoothstep(-.065,.124,depth);
+    float fines=smoothstep(.012,.216,depth)*(1.-turf);
+    return float3(fines,turf,smoothstep(.02,.83,-M.y));
+}
+""" if ROADSIDE else ""
     w=s.math("Verge continuity",NOISE+"""
 float2 p=P.xy*.01;
 float scatter=.35*(f.N(p*2.17)-.5)+.16*(f.N(p*11.)-.5);
 float fleck=clamp((G.r-.22)*1.06-(A.g-.19)*1.55,-.23,.23);
+"""+shoulder+"""
 float d=M.x+scatter+fleck;
 float gravel=smoothstep(.03,.54,d);
 float live=1.-smoothstep(-.54,.10,d);
@@ -81,14 +143,47 @@ float gravel=W.x, live=W.y, dust=saturate(1.-gravel-live);
     s.output("SPECULAR",s.math("Dry finish","return .13+0.*M.x;",1,M=m))
 
 
+def worn_seal(s):
+    # Two uninterrupted projections of the same aggregate. Derivatives stay
+    # valid at patch boundaries because weights mix samples, never UVs.
+    q=s.uv_math(NOISE+"""
+float2 p=P.yx*.01;
+return (p+.39*float2(f.N(p*.59),f.N(p*.54+13.)))*.5;
+""",P=s.pos)
+    alt=s.uv_math("""
+return float2(.8*Q.x+.6*Q.y,-.6*Q.x+.8*Q.y)*1.071+float2(.23,.61);
+""",Q=q)
+    weight=s.math("Resurfacing patches",NOISE+"""
+float2 p=P.xy*.01;
+return .13+.74*smoothstep(.26,.74,.62*f.N(p*.69)+.38*f.N(p*2.17+37.));
+""",1,-820,P=s.pos)
+    a,n,r=scan(s,"08",q)
+    b,k,t=scan(s,"08",alt)
+    # Rotate the second tangent normal back into the first yx frame.
+    color=s.math("Broken fracture network","return lerp(A.rgb,B.rgb,W);",A=a,B=b,W=weight)
+    normal=s.math("Coherent grain","""
+float3 v=float3(.8*B.x-.6*B.y,.6*B.x+.8*B.y,B.z);
+return normalize(lerp(A.xyz,v,W));
+""",A=n,B=k,W=weight)
+    rough=s.math("Patch finish","return lerp(A.r,B.r,W);",1,A=r,B=t,W=weight)
+    return color,normal,rough
+
+
 def lane(surface):
-    s=surface("Farm3ELane")
+    s=surface("RoadsideLane" if ROADSIDE else "Farm3ELane")
     lane,boundary=s.coord(1),s.coord(2)
     grass,(stone,relief,dry),soil=samples(s)
-    a,n,r=scan(s,"08",s.uv_math("return P.yx*.005;",P=s.pos))
+    a,n,r=worn_seal(s) if ROADSIDE else scan(s,"08",s.uv_math("return P.yx*.005;",P=s.pos))
+    wave = ("float wave=1.6*(f.N(p*.29)-.5)+.6*(f.N(p*1.42)-.5);" if ROADSIDE else
+            "float wave=.55*sin(dot(p,float2(.62,.19)))+.45*cos(dot(p,float2(.17,-.78)));")
+    width = "1.97,2." if ROADSIDE else "2.46,2.50"
+    terminal = """
+// Only loose terminal pieces carry the sweep's signed wear encoding.
+if (Edge.y<-.5) worn=saturate(-1.-Edge.y);
+""" if ROADSIDE else ""
     wear = s.math("Tracked grit and shared contact edge", NOISE+"""
 float2 p=World.xy*.01;
-float wave=.55*sin(dot(p,float2(.62,.19)))+.45*cos(dot(p,float2(.17,-.78)));
+"""+wave+"""
 float grit=clamp((G.r-.20)*2.9+(F.r-.21)*1.4,-.65,.65);
 float loose=saturate(.51+grit+.19*wave);
 float jitter=.036*sin(4.7*p.x+2.9*p.y)+.021*cos(9.6*p.y-5.2*p.x)+.064*grit+.073*(f.N(p*6.7)-.5);
@@ -98,16 +193,31 @@ float x=abs(Lane.x+.048*wave);
 float tyre=abs(x-(Lane.y>2.7 ? .53*Lane.y : 0.));
 // Width goes to zero across unstationed junction triangles. Never turn
 // an interpolated partial width into a wedge of dirt across the seal.
-float regular=smoothstep(2.46,2.50,Lane.y);
+float regular=smoothstep("""+width+""",Lane.y);
 float worn=(1.-smoothstep(.06,.43,abs(tyre-.81)+.08*grit))*regular;
 float drive=1.-smoothstep(-.85,-.05,Lane.y);
 float tread=1.-smoothstep(.07,.53,abs(Lane.x-.81+.13*wave)+.08*grit);
 worn=lerp(worn,.84*tread,drive);
+"""+terminal+"""
 float rim=regular*smoothstep(3.65,3.99,Edge.x)*smoothstep(-.27,.035,x-Lane.y+.09*wave+jitter);
 float spill=1.-smoothstep(.02,.27+.15*loose+.12*worn,abs(Edge.x));
 seal*=1.-saturate((.13+.39*loose)*rim+.46*spill*smoothstep(.45,.9,loose));
 return float3(seal,worn,loose);
 """,3,-730,World=s.pos,G=stone,F=soil[0],Edge=boundary,Lane=lane)
+    # Suppress the high-contrast pale shoulder stripe. Compacted aggregate
+    # inherits some asphalt fines on the inside, soil and grass on the outside.
+    finish = """
+float shoulder=saturate(max(0.,E.y));
+float soil=saturate(.14+.33*damp+.17*(1.-W.y)+.35*shoulder+.20*(f.N(p*.51)-.5));
+float3 seal=Pav.rgb*(1.02+.21*dust-.095*W.y);
+float3 looseGround=lerp(stone,substrate,soil);
+looseGround=lerp(looseGround,looseGround*float3(.50,.56,.61)+.32*seal,shoulder);
+return lerp(looseGround,seal,W.x);
+""" if ROADSIDE else """
+float soil=saturate(.14+.33*damp+.17*(1.-W.y)+.35*E.y+.20*(f.N(p*.51)-.5));
+float3 seal=Pav.rgb*(1.06+.18*dust-.11*W.y);
+return lerp(lerp(stone,substrate,soil),seal,W.x);
+"""
     base=s.math("Compacted limestone and bitumen",NOISE+"""
 float2 p=P.xy*.01;
 float dust=f.N(p*float2(.40,2.2));
@@ -118,10 +228,7 @@ float3 substrate=Soil.rgb*float3(.46,.365,.274)*(.76+.43*dust);
 float use=saturate(-Lane.y);
 float damp=use*(.55+.45*f.N(p*.34));
 stone*=1.-damp*(.21+.19*W.y);
-float soil=saturate(.14+.33*damp+.17*(1.-W.y)+.35*E.y+.20*(f.N(p*.51)-.5));
-float3 seal=Pav.rgb*(1.06+.18*dust-.11*W.y);
-return lerp(lerp(stone,substrate,soil),seal,W.x);
-""",P=s.pos,Grv=stone,Soil=soil[0],Pav=a,W=wear,E=boundary,Lane=lane)
+"""+finish,P=s.pos,Grv=stone,Soil=soil[0],Pav=a,W=wear,E=boundary,Lane=lane)
     normal=s.math("Aggregate normal","""
 float3 n=lerp(lerp(G.yxz,S.yxz,.24),A.yxz,W.x);
 n.xy*=1.+(1.-W.x)*(.47-.69*W.y);
@@ -163,4 +270,28 @@ return lerp(Native.rgb,lerp(hay,Litter.rgb*.53,B.y)*(1.-.46*Root.r),B.z);
              G=grass[1],L=leaves[1],B=blend,N=normal)
     r=s.math("Field matte","return lerp(R.r,clamp(lerp(G.r+.035,L.r,B.y),.74,.978),B.z);",1,
              G=grass[2],L=leaves[2],B=blend,R=rough)
+    if ROADSIDE:
+        # Unassigned flats (0) dominate the view home. Follow a broad
+        # curved cut there without assigning them the hay parcel's stubble.
+        runs=s.math("Mowing turns and green pockets",NOISE+"""
+float2 p=P.xy*.01;
+float openLand=max(1.-smoothstep(.02,.72,abs(Owner.y)),saturate(Owner.x));
+float flatWeight=1.-smoothstep(.03,.29,Use.y);
+float strength=openLand*flatWeight*B.z*(1.-B.y);
+float bend=p.y+.17*p.x+5.6*sin(.038*p.x+.9)+1.3*sin(.068*p.y)+1.7*f.N(p*.034);
+float angle=1.15*bend+.58*f.N(p*.09);
+float rows=sin(angle)*(1.-smoothstep(.61,2.9,fwidth(angle)));
+float cut=sin(11.3*bend+.42*sin(p.x*.91))*(1.-smoothstep(.43,2.6,fwidth(11.3*bend)));
+float dry=saturate(.48+1.12*(f.N(p*.051)-.5)+.76*(f.N(p*.24+43.)-.5)+.07*rows);
+return float3(strength,dry,rows*(.13+.48*f.N(p*.064))+cut*.33);
+""",3,-610,P=s.pos,Owner=s.coord(2),Use=s.coord(1),B=blend)
+        base=s.math("Clipped green into tawny pasture","""
+float3 tint=lerp(float3(.68,1.07,.69),float3(1.42,1.21,.91),M.y);
+return Base.rgb*lerp(float3(1.,1.,1.),tint*(1.+.17*M.z),M.x);
+""",Base=base,M=runs)
+        n=s.math("Bent grass nap","""
+float2 nap=float2(.012,.037)*(M.z*M.x);
+return normalize(float3(N.xy*(1.+.52*M.x)+nap,N.z));
+""",N=n,M=runs)
+        r=s.math("Cut finish","return lerp(R.r,clamp(R.r+.052*M.z+.04*(M.y-.5),.68,.99),M.x);",1,R=r,M=runs)
     margin(s,grass,gravel,soil,base,n,r)

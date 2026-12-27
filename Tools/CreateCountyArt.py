@@ -169,7 +169,7 @@ road=lerp(road,gritBed,scatter*.92);
 
 
 def ground(farm=None):
-    s = Surface("Farm3EField" if farm else "Ground")
+    s = Surface(("RoadsideField" if "-Roadside01" in args else "Farm3EField") if farm else "Ground")
     layers = s.coord(1)
     roots = s.node(u.MaterialExpressionTextureSampleParameter2D,-1100)
     roots.set_editor_property("parameter_name","RootShade")
