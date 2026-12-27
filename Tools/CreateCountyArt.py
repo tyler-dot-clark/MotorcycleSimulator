@@ -247,14 +247,19 @@ float3 canopy=stand*(1.+W.y*.81);
 float3 understory=cleared*(1.-.31*Root.r);
 return lerp(understory,canopy,W.x*(.59+.34*W.z));
 """,Tint=s.tint,A=a,B=b,C=c,Weights=mask,P=s.pos,Root=roots,W=biome,Hay=hay)
-    s.output("BASE_COLOR",farm(s,base,biome,mask,roots) if farm else base)
-    s.output("NORMAL",s.math("Grass to distant crown relief","""
+    normal=s.math("Grass to distant crown relief","""
 float2 close=lerp(lerp(A.xy,B.xy,Weights.x),C.xy,Weights.y)*.61;
 close+=float2(.28*Tuft.x-.96*Tuft.y,.96*Tuft.x+.28*Tuft.y)*(.71*Hay.x);
 float2 crowns=float2(.8*D.x+.6*D.y,-.6*D.x+.8*D.y)*.51;
 return normalize(float3(lerp(close,crowns,W.x),1.));
-""",A=n,B=k,C=l,D=relief,Weights=mask,W=biome,Tuft=tuft,Hay=hay))
-    s.output("ROUGHNESS",s.math("Dry ground","return .53+.42*lerp(lerp(A.r,B.r,Weights.x),C.r,Weights.y);",1,A=r,B=t,C=u2,Weights=mask))
+""",A=n,B=k,C=l,D=relief,Weights=mask,W=biome,Tuft=tuft,Hay=hay)
+    rough=s.math("Dry ground","return .53+.42*lerp(lerp(A.r,B.r,Weights.x),C.r,Weights.y);",1,A=r,B=t,C=u2,Weights=mask)
+    if farm:
+        farm(s,base,biome,mask,roots,normal,rough)
+    else:
+        s.output("BASE_COLOR",base)
+        s.output("NORMAL",normal)
+        s.output("ROUGHNESS",rough)
     s.save()
 
 def solid(name, scan, scale, gain, metallic=0., normal=.63):

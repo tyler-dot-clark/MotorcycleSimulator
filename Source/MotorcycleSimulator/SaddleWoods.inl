@@ -3,6 +3,10 @@
 #include "Saddle.h"
 #include "CrashBrush.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "CountyGraphics.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Misc/FileHelper.h"
@@ -41,6 +45,10 @@ namespace SaddleWoods
 		bool bSplit=true;
 	};
 	static FFloor Floor;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	static const FName ShadeOak(TEXT("Farm3EOakShade")),StandOak(TEXT("Farm3EOakStand"));
+	static int32 ResidentOaks=0;
+#endif
 	// Keep short grass and brush pages fine. Distribute tall shadows over
 	// a wider block so a GPU workgroup doesn't see an entire nearby grove
 	// in every shadow clip level. This does not change draw distances.
@@ -52,6 +60,10 @@ namespace SaddleWoods
 		Floor.Last=PositionM;
 		Floor.bStarted=true;
 		int32 Added=0,Removed=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		int32 OakAdded=0,OakRemoved=0;
+		const bool Inventory=Farm3EActive() && FParse::Param(FCommandLine::Get(),TEXT("FarmInventory"));
+#endif
 		for (auto& Pair:Floor.Patches)
 		{
 			auto& Patch=Pair.Value;
@@ -76,11 +88,20 @@ namespace SaddleWoods
 					{
 						Batch.Active=Mesh->AddInstancesById(Batch.Poses,false,false);
 						Added+=Batch.Active.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+						if (Entry.Key==ShadeOak || Entry.Key==StandOak) OakAdded+=Batch.Active.Num();
+						if (Inventory && Entry.Key.ToString().StartsWith(TEXT("Farm3E")))
+							UE_LOG(LogTemp,Display,TEXT("Farm3E submit page=%s group=%s prepared=%d active=%d"),
+								*Pair.Key.ToString(),*Entry.Key.ToString(),Batch.Poses.Num(),Batch.Active.Num());
+#endif
 					}
 					else
 					{
 						Mesh->RemoveInstancesById(Batch.Active,false);
 						Removed+=Batch.Active.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+						if (Entry.Key==ShadeOak || Entry.Key==StandOak) OakRemoved+=Batch.Active.Num();
+#endif
 						Batch.Active.Empty();
 					}
 				}
@@ -91,6 +112,13 @@ namespace SaddleWoods
 #endif
 		}
 		Floor.Live+=Added-Removed;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (OakAdded || OakRemoved)
+		{
+			ResidentOaks+=OakAdded-OakRemoved;
+			UE_LOG(LogTemp,Display,TEXT("FarmOak resident added=%d removed=%d active=%d"),OakAdded,OakRemoved,ResidentOaks);
+		}
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
 		Saddle::ForestFrame=GFrameCounter;
 		Saddle::ForestAdded=Added;
@@ -499,6 +527,7 @@ namespace SaddleWoods
 	};
 
 	#include "Farm3ECover.inl"
+	#include "Farm3EOaks.inl"
 
 	void Build(FFlintScene& S)
 	{
@@ -618,6 +647,29 @@ namespace SaddleWoods
 		for (FPlant* P:{&Snag,&Log,&Root}) CountyGroves::Classify(*P);
 		int32 Near=0,Intermediate=0,Far=0,Trunks=0,Under=0,Debris=0,Rejected=0,Fringes=0;
 		const auto& Surface=FireTower::Data();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		ResidentOaks=0;
+		FOakStudy Oaks;
+		if (bRiver && Floor.bSplit && Farm3EActive()) Oaks.Prepare(S,Bytes,Count);
+		if (bRiver && Farm3EActive())
+		{
+			// Harmonise surviving county silhouettes and the cut-grass
+			// seed heads with the cooler oak shade. Preserve opacity.
+			auto Grade=[](FPlant& Model,float Bias)
+			{
+				for (auto& Tint:Model.Colors)
+				{
+					Tint.R*=Bias*.84f;
+					Tint.G*=Bias;
+					Tint.B*=Bias*.94f;
+				}
+			};
+			for (FPlant& Stand:Mid) Grade(Stand,.58f);
+			Grade(Meadow,.48f);
+			Grade(Seed,.47f);
+			for (auto& Blade:CountyPlants.Grass) Grade(Blade,.56f);
+		}
+#endif
 		const bool bContinuity=bDogwood && Floor.bSplit && (bRiver || FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")));
 		int32 Partitioned=0;
 		for (uint32 I=0;I<Count;++I)
@@ -713,7 +765,13 @@ namespace SaddleWoods
 				// the sky. Keep the porous stand instead of the solid highland hull.
 				static const FName Valley[]={TEXT("CountyCanopyValleyOak"),TEXT("CountyCanopyValleyTulip"),TEXT("CountyCanopyValleyCedar")};
 				FVector CrownScale(Span,Span,Length);
+				bool bOak=false;
 				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				if (bDetailed && !bConifer && Oaks.Selected.Contains(I))
+				{
+					Oaks.Place(I,Row,P,bOpen,CrownScale);
+					bOak=true;
+				}
 				if (bRiver && !bDetailed && Farm3EActive()) CrownScale=Farm3ECover::Silhouette(Row,Span,Length);
 				#endif
 				S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,CrownScale),Core.Points,Core.Colors);
@@ -752,8 +810,11 @@ namespace SaddleWoods
 						// Register the original species exactly once. Neither
 						// render-only partition is a ValleyTree crash proxy.
 						if (Crash) Crash->Plant(Tree.Name,Pose,Tree.Points);
-						Queue(S,Split->Frame,Pose,ETier::Crown);
-						Queue(S,Split->Fill,Pose,ETier::Crown);
+						if (!bOak)
+						{
+							Queue(S,Split->Frame,Pose,ETier::Crown);
+							Queue(S,Split->Fill,Pose,ETier::Crown);
+						}
 					}
 					else Plant(Tree,Scale);
 					if (Row.Distance<=40.)
@@ -814,6 +875,7 @@ namespace SaddleWoods
 			}
 		}
 		#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		Oaks.Report();
 		if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
 		#endif
 		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);

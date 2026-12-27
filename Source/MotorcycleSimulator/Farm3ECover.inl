@@ -11,6 +11,8 @@ namespace Farm3ECover
 		return H^(H>>16);
 	}
 
+	#include "Farm3EPlants.inl"
+
 	// Only the far, unsplit stand. Vary the original envelope inward so
 	// protected reveals never lose space. Keep roots, species and density.
 	static FVector Silhouette(const FSite& Row,double Width,double Height)
@@ -18,32 +20,6 @@ namespace Farm3ECover
 		const uint32 Key=SeedAt(0x776f6f64u+Row.Code,Row.X,Row.Y);
 		return {Width*(1.-(Key&15)*.009),Width*(1.-((Key>>4)&15)*.009),
 			Height*(1.-((Key>>8)&15)*.007)};
-	}
-
-	// Grass uses the normal County two-sided shader and per-instance fade.
-	// Broad curved leaves amongst thin stems break up highlights in low sun.
-	static void Grow(FPlant& Tuft,FLinearColor Color,bool Cut)
-	{
-		for (int32 I=0;I<(Cut ? 21:16);++I)
-		{
-			const FVector D=Horizontal(I*2.39996);
-			const FVector Wing(-D.Y,D.X,0.);
-			const FVector Root=D*Tuft.Range(.01,.22)-Up*.025;
-			const FVector W=Wing*Tuft.Range(.006,Cut ? .013:.019);
-			const FVector Tip=Root+D*Tuft.Range(.01,Cut ? .045:.124)+
-				Up*Tuft.Range(.063,Cut ? .122:.327);
-			const auto Tint=Color*float(Tuft.Range(.72,1.16));
-			if (Cut || I%2)
-				Tuft.Triangle(Root-W,Root+W,Tip,Tint*.82f,1.21f);
-			else
-			{
-				const FVector Bend=Root*.41+Tip*.59+Up*.036;
-				Tuft.Triangle(Root-W,Root+W,Bend+W*.58,Tint*.69f);
-				Tuft.Triangle(Root-W,Bend+W*.58,Bend-W*.58,Tint*.82f);
-				Tuft.Triangle(Bend-W*.58,Bend+W*.58,Tip,Tint);
-			}
-		}
-		CountyGroves::Classify(Tuft,true);
 	}
 
 	// Conservative planar keep-outs built once, before streaming. The same
@@ -75,7 +51,7 @@ namespace Farm3ECover
 	static void Populate(FFlintScene& S,const TArray<uint8>& Bytes,uint32 Count)
 	{
 		const auto& Land=FireTower::Data();
-		FGuard Guard;
+		FGuard Guard,Canopy;
 		TArray<TArray<double>> Rails;
 		auto Read=[](const TCHAR* File,int32 Fields,TArray<TArray<double>>& Rows)
 		{
@@ -107,7 +83,13 @@ namespace Farm3ECover
 		}
 		for (const auto& Row:Fixtures)
 		{
-			if (Row[0]==2. || Row[0]==3.) Rails.Add(Row);
+			if (Row[0]==2. || Row[0]==3.)
+			{
+				// Missed mower strips can grow along closed rails. The
+				// hinge, gate opening and travel surfaces stay reserved.
+				Rails.Add(Row);
+				continue;
+			}
 			const double Radius=Row[0]==4. ? Row[4]*.74:.12;
 			Guard.Add(Row[1],Row[2],Radius,Radius);
 		}
@@ -129,7 +111,13 @@ namespace Farm3ECover
 				Rails.Add(TArray<double>{3.,Row[1]-Side*Row[5]*1.54,Row[2]+Side*Row[4]*1.54,
 					FMath::RadiansToDegrees(FMath::Atan2(Side*Row[4],-Side*Row[5])),1.});
 			}
-			const double Radius=Type<=3 ? 13.:Type>=10 ? 5.:.38;
+			if (Type==3)
+			{
+				Guard.Add(Row[1],Row[2],5.5*FMath::Abs(Row[4])+10.7*FMath::Abs(Row[5]),
+					5.5*FMath::Abs(Row[5])+10.7*FMath::Abs(Row[4]));
+				continue;
+			}
+			const double Radius=Type<=2 ? 13.:Type>=10 ? 5.:.38;
 			Guard.Add(Row[1],Row[2],Radius,Radius);
 		}
 		int32 Distant=0;
@@ -140,6 +128,8 @@ namespace Farm3ECover
 			if (Row.Code>=32) continue;
 			const double R=FMath::Max(.32,double(Row.Radius)*.08);
 			Guard.Add(Row.X,Row.Y,R,R);
+			if (Row.Distance<100.)
+				Canopy.Add(Row.X,Row.Y,2.7,2.7);
 			if (Row.Distance>45. && !Saddle::IsShadeTree(Row.X,Row.Y)) ++Distant;
 		}
 
@@ -149,7 +139,14 @@ namespace Farm3ECover
 		// envelope verified by test_paddles.trailer.
 		for (const auto& Face:Land.Faces)
 		{
-			if (!Face.Kind) continue;
+			if (!Face.Kind)
+			{
+				// Keep the complete footprint out of standing crops and
+				// the carry even when a swath straddles a cover boundary.
+				auto Protected=[](uint8 Use){return Use==3 || Use==4 || Use==7;};
+				if (!Protected(Saddle::Cover(Face.A)) && !Protected(Saddle::Cover(Face.B)) &&
+					!Protected(Saddle::Cover(Face.C))) continue;
+			}
 			const auto& A=Land.Vertices[Face.A];
 			const auto& B=Land.Vertices[Face.B];
 			const auto& C=Land.Vertices[Face.C];
@@ -159,45 +156,63 @@ namespace Farm3ECover
 			Guard.Add(X+DX,Y+DY,DX+Tail,DY+Tail);
 		}
 
-		FPlant Leaf(TEXT("ValleyGrassFarmLeaf"),40750),Dry(TEXT("ValleyGrassFarmDry"),40751),
-			Cut(TEXT("ValleyGrassFarmCut"),40752);
-		Grow(Leaf,{.091f,.173f,.029f},false);
-		Grow(Dry,{.268f,.206f,.061f},false);
-		Grow(Cut,{.351f,.296f,.104f},true);
+		FStudyPlants Study;
+		// The original county nursery was already queued independently.
+		if (!Study.Start(S))
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Farm3E plant fallback=native"));
+			return;
+		}
 		uint32 Digest=0;
-		int32 GreenCount=0,DryCount=0,CutCount=0;
+		int32 GreenCount=0,DryCount=0,CutCount=0,Regrowth=0,Borders=0;
 		TSet<FIntPoint> Occupied,Pages;
-		auto Scatter=[&](double X,double Y,uint32 Salt,bool Hay,bool Verge)
+		auto Scatter=[&](double X,double Y,uint32 Salt,bool Hay,bool Verge,bool Fringe=false,bool Border=false)
 		{
 			if (!Guard.Clear(X,Y)) return;
 			FireTowerData::Hit H;
 			if (!Land.Query(X,Y,H) || H.Kind!=0 || H.NZ<.9) return;
 			const auto& F=Land.Faces[H.FaceIndex];
+			bool Yard=false;
 			for (uint32 Id:{F.A,F.B,F.C})
 			{
 				const uint8 Use=Saddle::Cover(Id);
-				if (Hay ? Use!=5 : Use>2) return;
+				if (Hay ? Use!=5 : (Use>2 && Use!=5 && Use!=6)) return;
+				Yard|=Use==6;
 			}
-			const FIntPoint Cell(FMath::FloorToInt32(X*4.),FMath::FloorToInt32(Y*4.));
+			const FIntPoint Cell(FMath::FloorToInt32(X*6.),FMath::FloorToInt32(Y*6.));
 			if (Occupied.Contains(Cell)) return;
-			Occupied.Add(Cell);
 			const uint32 Seed=SeedAt(Salt,X,Y);
+			// AGY is the whole holding, including unpaved ground around
+			// the barn. Keep regrowth sparse here. The surveyed equipment
+			// circle and every drive already have full-footprint exclusion.
+			if (!Border && Yard && (Fringe || Verge) && Seed%100>=43) return;
 			FRandomStream Dice{int32(Seed ^ 0x50617374u)};
 			const double Phase=.5+.24*FMath::Cos(.29*X+.09*Y)+.26*FMath::Sin(.043*X-.19*Y);
-			const bool Ripe=Dice.FRand()<.09+Phase*.56;
+			const bool Shade=!Canopy.Clear(X,Y);
+			const bool Ripe=Dice.FRand()<(Border ? .06 : Shade ? .11 : Fringe ? .42:.09+Phase*.33);
 			const double Size=.61+.58*Dice.FRand();
 			const double Height=Size*(Verge ? .46+.47*Phase : .86+.42*Phase);
-			const auto Rot=FRotationMatrix::MakeFromZX(FVector(H.NX,H.NY,H.NZ),Horizontal(Dice.FRand()*UE_TWO_PI));
-			const FVector At(X,Y,H.Z);
-			Queue(S,Hay ? Cut:Ripe ? Dry:Leaf,FTransform(Rot.Rotator(),At,FVector(Size,Size,Height)));
+			const FVector At(X,Y,H.Z),Normal(H.NX,H.NY,H.NZ);
+			if (!Study.Place(At,Normal,Seed,Hay,Verge,Ripe,Shade,Fringe,Phase,Border)) return;
+			Occupied.Add(Cell);
 			if (Hay) ++CutCount;
+			else if (Border) ++Borders;
+			else if (Fringe) ++Regrowth;
 			else if (Ripe) ++DryCount;
 			else ++GreenCount;
 			Pages.Add(FIntPoint(FMath::FloorToInt32(X/DetailM),FMath::FloorToInt32(Y/DetailM)));
 			Digest^=SeedAt(Seed+uint32(Ripe),H.Z,Height);
 		};
+		auto Bell=[](FRandomStream& Dice)
+		{
+			// Bounded bell-shaped offset for the 56 x 22 cm swath groups.
+			double B=-3.;
+			for (int32 I=0;I<6;++I) B+=Dice.FRand();
+			return B*1.41421356237;
+		};
 		for (const auto& Road:Saddle::Roads())
 		{
+			Study.Grit(Road);
 			const int32 Before=GreenCount+DryCount;
 			for (uint32 I=0;I<Road.Count;++I)
 			{
@@ -211,12 +226,26 @@ namespace Farm3ECover
 						+.22*FMath::Sin(A.Y*.73-A.X*.47+Side*2.);
 					if (Dice.FRand()>Band*FMath::SmoothStep(4.,20.,End)) continue;
 					const double Gap=Road.HalfWidth+Dice.FRandRange(1.47f,4.8f);
-					const int32 N=7+Dice.RandRange(0,11);
+					const int32 N=Dice.RandRange(12,27);
 					for (int32 J=0;J<N;++J)
 					{
-						const double Along=Dice.FRandRange(-1.56f,1.56f);
-						const double Out=Side*(Gap+Dice.FRandRange(-.65f,.65f));
+						const double Along=.56*Bell(Dice);
+						const double Out=Side*(Gap+.29*Bell(Dice));
 						Scatter(A.X+A.TX*Along-A.TY*Out,A.Y+A.TY*Along+A.TX*Out,Owner,false,true);
+					}
+					// Broken regrowth beyond the shoulder. Independent seeds
+					// keep the verge unchanged if the field density is tuned.
+					FRandomStream Strip{int32(SeedAt(Owner^32861422u,A.X,A.Y))};
+					for (int32 K=0;K<2;++K)
+					{
+						const double GapM=Road.HalfWidth+Strip.FRandRange(4.f,13.f);
+						const int32 Clump=Strip.RandRange(3,9);
+						for (int32 J=0;J<Clump;++J)
+						{
+							const double Along=.56*Bell(Strip);
+							const double Out=Side*(GapM+.22*Bell(Strip));
+							Scatter(A.X+A.TX*Along-A.TY*Out,A.Y+A.TY*Along+A.TX*Out,Owner^32861422u,false,true,true);
+						}
 					}
 				}
 			}
@@ -229,10 +258,36 @@ namespace Farm3ECover
 		{
 			const FVector T=Horizontal(FMath::DegreesToRadians(Row[3]));
 			FRandomStream Dice{int32(SeedAt(731,Row[1],Row[2]))};
-			for (int32 J=0;J<74;++J)
+			for (int32 J=0;J<98;++J)
 			{
-				const double Along=Dice.FRandRange(-1.25f,1.25f), Out=Dice.FRandRange(-.78f,.78f);
+				const double Along=Dice.FRandRange(-1.25f,1.25f), Out=.44*Bell(Dice);
 				Scatter(Row[1]+T.X*Along-T.Y*Out,Row[2]+T.Y*Along+T.X*Out,731,false,false);
+			}
+		}
+		// Cover missed between the two fence runs, along private gravel
+		// entries and around bales. Keep the equipment and yard masks.
+		for (const auto& Row:Sites)
+		{
+			if (Row[0]>3. && Row[0]!=8.) continue;
+			const uint32 Owner=SeedAt(32861422u,Row[1],Row[2]);
+			FRandomStream Dice{int32(Owner)};
+			const double Reach=Row[0]==3. ? 44.:Row[0]==8. ? 15.:28.;
+			const int32 Groups=FMath::RoundToInt(Reach*Reach*1.32);
+			for (int32 I=0;I<Groups;++I)
+			{
+				const double DX=Dice.FRandRange(-float(Reach),float(Reach));
+				const double DY=Dice.FRandRange(-float(Reach),float(Reach));
+				const double Weight=1.-FMath::SmoothStep(Reach*.72,Reach,FMath::Sqrt(DX*DX+DY*DY));
+				const double X=Row[1]+DX,Y=Row[2]+DY;
+				const double Band=.52+.22*FMath::Sin(Y*2.3+.31*FMath::Sin(X*.7)+X*.16)+.13*FMath::Cos(.3*Y-.4*X);
+				if (Dice.FRand()>Weight*(Band+.17)) continue;
+				const int32 N=Dice.RandRange(3,9);
+				for (int32 J=0;J<N;++J)
+				{
+					const double East=X+.56*Bell(Dice);
+					const double South=Y+.22*Bell(Dice);
+					Scatter(East,South,Owner,false,false,true);
+				}
 			}
 		}
 		// One jittered proposal per half-metre in verified harvested ground.
@@ -255,8 +310,54 @@ namespace Farm3ECover
 			if (Dice.FRand()<.69+.13*FMath::Sin(X*.36+FMath::Sin(Y*.23))+.12*FMath::Sin(X*.53-Y*.46))
 				Scatter(X,Y,40750,true,false);
 		}
-		UE_LOG(LogTemp,Display,TEXT("Farm3E cover green=%d dry=%d fence=%d hay=%d pages=%d farCandidates=%d digest=%08x"),
-			GreenCount,DryCount,GreenCount+DryCount-EdgeStart,CutCount,Pages.Num(),Distant,Digest);
+		// A mower leaves ragged patches along the occupied side of a gate,
+		// barn, drive or equipment pad. Follow the same generated keep-outs
+		// as the regular plant pass, without consuming any of its candidates.
+		// Proposal radius is in metres. Neither gate nor barn placement
+		// depends on a hardcoded location or the order of the site records.
+		auto Unmown=[&](double X,double Y,double Reach)
+		{
+			const uint32 Salt=SeedAt(32861426u,X,Y);
+			FRandomStream Dice{int32(Salt)};
+			const int32 N=FMath::RoundToInt(Reach*Reach*5.);
+			for (int32 I=0;I<N;++I)
+			{
+				const double DX=Dice.FRandRange(-float(Reach),float(Reach));
+				const double DY=Dice.FRandRange(-float(Reach),float(Reach));
+				const double PX=X+DX,PY=Y+DY;
+				const double Band=.61+.27*FMath::Sin(.65*PX+.09*PY)+.16*FMath::Cos(.85*PY-.14*PX);
+				const double Fade=1.-FMath::SmoothStep(.60,1.,FMath::Sqrt(DX*DX+DY*DY)/Reach);
+				if (Dice.FRand()>Band*Fade || !Guard.Clear(PX,PY)) continue;
+				const double W=1.30+.75*Band;
+				if (Guard.Clear(PX-W,PY) && Guard.Clear(PX+W,PY) &&
+					Guard.Clear(PX,PY-W) && Guard.Clear(PX,PY+W)) continue;
+				for (int32 J=0;J<24;++J)
+				{
+					const double East=PX+.56*Bell(Dice);
+					const double South=PY+.22*Bell(Dice);
+					Scatter(East,South,Salt,false,false,true,true);
+				}
+			}
+		};
+		for (const auto& Row:Sites)
+		{
+			if (Row[0]==3.) Unmown(Row[1],Row[2],35.);
+			if (Row[0]==8. || Row[0]==9.) Unmown(Row[1],Row[2],9.);
+		}
+		for (const auto& Row:Rails)
+		{
+			const FVector T=Horizontal(FMath::DegreesToRadians(Row[3]));
+			const uint32 Salt=SeedAt(57203u,Row[1],Row[2]);
+			FRandomStream Dice{int32(Salt)};
+			for (int32 I=0;I<82;++I)
+			{
+				const double U=Dice.FRandRange(-1.53f,1.53f),V=.65*Bell(Dice);
+				Scatter(Row[1]+T.X*U-T.Y*V,Row[2]+T.Y*U+T.X*V,Salt,false,false,true,true);
+			}
+		}
+		Study.Report();
+		UE_LOG(LogTemp,Display,TEXT("Farm3E cover green=%d dry=%d fence=%d hay=%d pages=%d farCandidates=%d digest=%08x regrowth=%d borders=%d"),
+			GreenCount,DryCount,GreenCount+DryCount-EdgeStart,CutCount,Pages.Num(),Distant,Digest^Study.Signature,Regrowth,Borders);
 	}
 }
 #endif

@@ -188,6 +188,7 @@ static void CarryBridge(const FSite& B,double Run,double Rise)
 	}
 }
 
+#include "Farm3ECraft.inl"
 #include "RiverPlaces.inl"
 #include "BoathouseCrops.inl"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -205,8 +206,10 @@ static void Boathouse(FFlintScene& S)
 	}
 	TGuardValue<ECountyLayer> BaseLayer(S.Layer,ECountyLayer::Base);
 	TGuardValue<bool> Shadow(S.bCastLandscapeShadows,true);
+	FarmCraft::FSet Finishes;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-	const bool FinishSites=Farm3EActive();
+	if (Farm3EActive()) Finishes.Load();
+	const bool FinishSites=Finishes.Ready;
 	int32 Row=0,Applied=0,Parts=0;
 #else
 	constexpr bool FinishSites=false;
@@ -217,14 +220,14 @@ static void Boathouse(FFlintScene& S)
 		const FSite B{S,{A[1],A[2],A[3]},T,{-T.Y,T.X,0.}};
 		const int32 Type=int32(A[0]);
 		if (Type==1 || Type==2) FarmHome(B,Type==1);
-		else if (Type==3) HayBarn(B);
+		else if (Type==3 && !FinishSites) HayBarn(B);
 		else if (Type==10 && Rows.Last()[0]==11.)
 			CarryBridge(B,A[1]-Rows.Last()[1],Rows.Last()[3]-A[3]);
-		else if (Type>=4 && Type<=9) FarmMarker(B,Type,FinishSites);
+		else if (Type>=4 && Type<=(FinishSites ? 7 : 9)) FarmMarker(B,Type);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		if (FinishSites)
 		{
-			const int32 Count=Farm3EPlaces::Dress(B,Type);
+			const int32 Count=Farm3EPlaces::Dress(B,Type,Finishes);
 			++Row;
 			if (Count>0) ++Applied;
 			Parts+=Count;
@@ -237,7 +240,7 @@ static void Boathouse(FFlintScene& S)
 	if (FinishSites)
 		UE_LOG(LogTemp,Display,TEXT("Farm3E sites=%d applied=%d parts=%d retained=%d"),Rows.Num(),Applied,Parts,Rows.Num()-Applied);
 #endif
-	if (Saddle::HasLivingCover()) RiverDetails(S);
+	if (Saddle::HasLivingCover()) RiverDetails(S,Finishes);
 	// Grounded canopy strips, clustered into the same 160 m batches as terrain.
 	// These stand for crop cover, never a wall or a traversable traffic lane.
 	S.bCastLandscapeShadows=false;

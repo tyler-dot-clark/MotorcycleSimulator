@@ -11,6 +11,9 @@ namespace Farm3E
 		// No road offset exists in private courts. Index only the shared
 		// exterior, so a pass from a drive onto the turning pad stays whole.
 		TMap<FIntPoint,TArray<TPair<FVector2D,FVector2D>>> Rim;
+		// Shared by the two draw batches at a grass/gravel boundary. UV3.x is
+		// signed metres into gravel. UV3.y protects the actual class edge.
+		TMap<uint32,FVector2D> Margin;
 		static FIntPoint Cell(FVector2D P)
 		{
 			return {FMath::FloorToInt32(P.X/3.),FMath::FloorToInt32(P.Y/3.)};
@@ -85,6 +88,62 @@ namespace Farm3E
 					for (int32 Y=FMath::Min(L.Y,R.Y)-1;Y<=FMath::Max(L.Y,R.Y)+1;++Y)
 						Rim.FindOrAdd(FIntPoint(X,Y)).Emplace(A,B);
 			}
+			// A face-class change on a regular terrain grid has a sawtooth
+			// contour. Derive a continuous visual coverage field over BOTH
+			// sides of the union. Exclude the seal, concrete and their joins.
+			TSet<uint32> Stone,Grass;
+			for (int32 I=0;I<int32(M.Faces.size());++I)
+			{
+				const auto& Info=Saddle::FaceInfo(I);
+				const auto& F=M.Faces[I];
+				if (Info.Material==2 && (!Info.Road || Info.Road==202))
+				{
+					Stone.Add(F.A); Stone.Add(F.B); Stone.Add(F.C);
+				}
+				else if (!Info.Material)
+				{
+					for (uint32 Id:{F.A,F.B,F.C})
+						if (Rim.Contains(Cell(XY(Id)))) Grass.Add(Id);
+				}
+			}
+			TSet<uint32> Border;
+			for (uint32 Id:Stone) if (Grass.Contains(Id)) Border.Add(Id);
+			TMap<uint32,TArray<uint32>> Neighbours;
+			for (const auto& F:M.Faces)
+			{
+				if (!Border.Contains(F.A) && !Border.Contains(F.B) && !Border.Contains(F.C)) continue;
+				for (uint32 I:{F.A,F.B,F.C})
+				{
+					const auto Q=XY(I);
+					double D=2.;
+					for (uint32 J:{F.A,F.B,F.C})
+					{
+						if (Border.Contains(J)) D=FMath::Min(D,(XY(J)-Q).Size());
+						if (I!=J && Border.Contains(I)) Neighbours.FindOrAdd(I).AddUnique(J);
+					}
+					const double Sign=Stone.Contains(I) ? 1.:-1.;
+					const double Old=Margin.Contains(I) ? FMath::Abs(Margin[I].X):2.;
+					Margin.Add(I,FVector2D(Sign*FMath::Min(D,Old),Border.Contains(I) ? 1.:0.));
+				}
+			}
+			// Relax inside corners inward and outside corners outward. Use
+			// Jacobi updates so TMap iteration order cannot affect the result.
+			for (int32 Pass=0;Pass<3;++Pass)
+			{
+				TMap<uint32,double> Next;
+				for (const auto& Pair:Neighbours)
+				{
+					double Sum=0.,Weight=0.;
+					for (uint32 J:Pair.Value)
+					{
+						const double W=1./FMath::Max(.2,(XY(J)-XY(Pair.Key)).Size());
+						Sum+=Margin[J].X*W;
+						Weight+=W;
+					}
+					Next.Add(Pair.Key,FMath::Clamp(Sum/FMath::Max(Weight,1.e-6),-.32,.32));
+				}
+				for (const auto& Pair:Next) Margin[Pair.Key].X=Pair.Value;
+			}
 			int32 Mode=3;
 			if (FParse::Param(Args,TEXT("CountyTest")))
 			{
@@ -106,6 +165,7 @@ namespace Farm3E
 
 		void Dress(FProcMeshVertex& V,const FVector& P,const Saddle::FSurfaceInfo& Info,uint32 Id,bool Sealed) const
 		{
+			V.UV3=Margin.FindRef(Id);
 			if (!Info.Material)
 			{
 				const uint8 Use=Saddle::Cover(Id);

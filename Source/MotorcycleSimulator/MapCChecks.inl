@@ -653,6 +653,46 @@ double LandPrevious=0.;
 TArray<double> LandTimes;
 // Development helmet poses. Source FC stations, never used to steer.
 double WaterGame=0.,WaterRender=0.,WaterGpu=0.;
+// Heavy inventory, never active on a pacing run or user ride. Report actual
+// bindings on registered render components, separate from visibility evidence.
+void FarmAssets(UWorld* World,int32 LensIndex)
+{
+    TMap<FString,int32> Counts,Seen;
+    TSet<UMaterialInterface*> Bound;
+    for (TObjectIterator<UMeshComponent> It;It;++It)
+    {
+        if (!It->IsRegistered() || !It->IsVisible() || It->GetWorld()!=World || !It->IsRenderStateCreated()) continue;
+        auto* SM=Cast<UStaticMeshComponent>(*It);
+        auto* Batch=Cast<UInstancedStaticMeshComponent>(*It);
+        const int32 N=Batch ? Batch->GetInstanceCount() : 1;
+        if (N<=0) continue;
+        const FString Mesh=SM && SM->GetStaticMesh() ? SM->GetStaticMesh()->GetOutermost()->GetName():TEXT("procedural");
+        for (int32 Slot=0;Slot<It->GetNumMaterials();++Slot)
+        {
+            auto* MI=It->GetMaterial(Slot);
+            if (!MI) continue;
+            while (auto* MID=Cast<UMaterialInstanceDynamic>(MI))
+            {
+                if (!MID->Parent) break;
+                MI=MID->Parent;
+            }
+            const auto Name=MI->GetOutermost()->GetName();
+            if (!Name.StartsWith(TEXT("/Game/ArtLab/")) && !Name.Contains(TEXT("M_Farm3E")) && !Mesh.StartsWith(TEXT("/Game/ArtLab/"))) continue;
+            const FString Key=Mesh+TEXT(" material=")+Name;
+            Counts.FindOrAdd(Key)+=N;
+            if (It->WasRecentlyRendered(.12f)) Seen.FindOrAdd(Key)+=N;
+            if (Bound.Contains(MI)) continue;
+            Bound.Add(MI);
+            TArray<UTexture*> Textures;
+            MI->GetUsedTextures(Textures);
+            for (auto* Tex:Textures)
+                if (Tex) UE_LOG(LogTemp,Display,TEXT("FarmBound material=%s texture=%s"),*Name,*Tex->GetOutermost()->GetName());
+        }
+    }
+    for (const auto& K:Counts)
+        UE_LOG(LogTemp,Display,TEXT("FarmDraw mesh=%s instances=%d recentComponentInstances=%d witness=%d"),*K.Key,K.Value,Seen.FindRef(K.Key),LensIndex);
+}
+
 void MapCViews(AMotorcyclePawn& Bike)
 {
     struct FSiteView { uint32 Road; double Local; int32 Sign; };
@@ -670,6 +710,8 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
+    const bool Air=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmAir"));
+    const bool Barn=Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmBarn"));
     const bool Fields=Tour || (Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("CropViews")));
     // Park clear of the subject and examine seams from a low oblique
     // inspection camera as well as the unaltered helmet on both roads.
@@ -766,6 +808,17 @@ void MapCViews(AMotorcyclePawn& Bike)
         const bool Alternate=FParse::Param(FCommandLine::Get(),TEXT("FarmBranches"));
         Site=Alternate ? Branches[View] : Route[View];
         ReviewYaw=Alternate ? 0. : Look[View];
+        if (Air || FParse::Param(FCommandLine::Get(),TEXT("FarmNodes")))
+        {
+            static constexpr FSiteView Nodes[]={
+                {19,24.,-1},{20,427.,1},{61,193.,1},{21,469.,1},{22,196.,1},{62,104.,1},
+                {19,308.,1},{63,113.,1},{64,193.,1},{202,57.,1},{202,132.,-1},
+                {202,376.,1},{202,539.,1},{202,579.,1}
+            };
+            Site=Nodes[View];
+            ReviewYaw=View==9?-53.:View==10?46.:View==11?-60.:View==12?-49.:0.;
+        }
+        if (Barn) { Site={202,410.,1}; ReviewYaw=0.; }
         if (FParse::Param(FCommandLine::Get(),TEXT("FarmFittings"))) ReviewYaw=0.;
     }
     else if (Fields)
@@ -833,13 +886,13 @@ void MapCViews(AMotorcyclePawn& Bike)
             Finish(); return;
         }
         Bike.SetActorTickEnabled(false);
-        if (Tour && FParse::Param(FCommandLine::Get(),TEXT("FarmFittings")))
+        if (Tour && (Barn || FParse::Param(FCommandLine::Get(),TEXT("FarmFittings"))))
         {
             // Park on each side of the six open entrances and face the
             // hinge from the actual clear centre, then check barn and porch.
             TArray<FString> Owners,Parts;
             FFileHelper::LoadFileToStringArray(Owners,*(Saddle::Directory()/TEXT("FarmSites.txt")));
-            if (Owners.Num()!=21 || Owners[View<12 ? 8+2*(View/2) : View==12 ? 2:0].ParseIntoArrayWS(Parts)!=6)
+            if (Owners.Num()!=21 || Owners[Barn ? 2:View<12 ? 8+2*(View/2) : View==12 ? 2:0].ParseIntoArrayWS(Parts)!=6)
             {
                 Check(false,TEXT("Fitting witness requires farm inventory"));
                 Finish(); return;
@@ -848,7 +901,15 @@ void MapCViews(AMotorcyclePawn& Bike)
             const FVector Along(FCString::Atod(*Parts[4]),FCString::Atod(*Parts[5]),0.);
             const FVector Across(-Along.Y,Along.X,0.);
             FVector P=View<12 ? Origin+Along*(View%2 ? 6.:-5.)-Across*3.8 : Origin-Along*21.+Across*3.;
-            const auto Aim=View<12 ? Origin+Along*1.3-Across*1.5 : Origin;
+            FVector Aim=View<12 ? Origin+Along*1.3-Across*1.5 : Origin;
+            if (Barn)
+            {
+                static constexpr double Poses[][2]={{-19.,-14.},{-32.,14.},{-21.,0.},{-13.5,-18.},
+                    {-28.,-8.},{-21.,18.},{-24.,-21.},{-11.,6.},{-14.,-4.},{-30.,4.},
+                    {-27.,-18.},{-17.,-15.},{-12.,16.},{-17.,0.}};
+                P=Origin+Along*Poses[View][0]+Across*Poses[View][1];
+                Aim=Origin;
+            }
             const auto Ground=CountySurface::Query(P,(Aim-P).GetSafeNormal(),{});
             Check(Ground.bValid,TEXT("Fitting witness support"),View);
             Pose=FTransform((Aim-P).Rotation(),FVector(P.X,P.Y,Ground.Z+.96)*100.);
@@ -924,6 +985,11 @@ void MapCViews(AMotorcyclePawn& Bike)
         Check(Ground.bValid,TEXT("Crop inspection support"),L[0],L[1]);
         Bike.Helmet->SetWorldLocationAndRotation(FVector(L[0],L[1],Ground.Z+1.45)*100.,FRotator(-7.,L[2],0.));
     }
+    if (Air)
+    {
+        const auto Point=Bike.GetActorLocation();
+        Bike.Helmet->SetWorldLocationAndRotation(Point+FVector(0.,0.,9000.),FRotator(-89.95,-90.,0.));
+    }
     if (Margins && Lens[View].Height>0.)
     {
         const auto& Camera=Lens[View];
@@ -986,6 +1052,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
         const auto Label=FString::Printf(TEXT("Saddle_C1_%02d_FC%04d"),View,Site.Road);
+        if (FParse::Param(FCommandLine::Get(),TEXT("FarmInventory"))) FarmAssets(Bike.GetWorld(),View);
         if (Living || Fields)
         {
             auto* Camera=Bike.GetWorld()->GetFirstPlayerController()->PlayerCameraManager.Get();

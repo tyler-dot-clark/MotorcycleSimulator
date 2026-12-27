@@ -28,7 +28,7 @@ static void RiverBale(const FSite& B,double H)
 	B.S.Obstacle(B.At(0.,0.,R*.93),{H,H*.90,H*.86},B.T.Rotation().Yaw,ECountyLayer::Wood);
 }
 
-static void RiverDetails(FFlintScene& S)
+static void RiverDetails(FFlintScene& S,const FarmCraft::FSet& Finishes)
 {
 	TArray<TArray<double>> Rows;
 	if (!Load(TEXT("RiverDetails.txt"),5,Rows) || Rows.IsEmpty())
@@ -55,6 +55,8 @@ static void RiverDetails(FFlintScene& S)
 		{
 			const FLinearColor Finish=Row[0]==2. ? Cream*.79f : Pine*.78f;
 			const auto Wood=ECountyLayer::Wood;
+			FarmCraft::FBatch Batch{B,Finishes,TEXT("fence")};
+			const bool Timber=Finishes.Ready && Row[0]==3.;
 			FVector Ends[2];
 			for (int32 I=0;I<2;++I)
 			{
@@ -62,16 +64,40 @@ static void RiverDetails(FFlintScene& S)
 				FireTowerData::Hit G;
 				if (!FireTower::Data().Query(End.X,End.Y,G)) return;
 				Ends[I]={End.X,End.Y,G.Z};
-				B.Box(I ? 1.32 : -1.32,0.,G.Z-Ground.Z+.5*H-.12,{.135,.135,H+.24},Finish,Wood,true);
+				if (Timber) Batch.Box(FarmCraft::Timber,I ? 1.32 : -1.32,0.,G.Z-Ground.Z+.5*H-.12,{.135,.135,H+.24},true);
+				else B.Box(I ? 1.32 : -1.32,0.,G.Z-Ground.Z+.5*H-.12,{.135,.135,H+.24},Finish,Wood,true);
 			}
 			const FSite Panel{S,(Ends[0]+Ends[1])*.5,T,B.R};
 			for (double F:{.25,.56,.87})
 			{
 				TGuardValue<ECountyLayer> Layer(S.Layer,Wood);
 				const FVector Up(0.,0.,H*F);
-				S.Beam(Ends[0]+Up,Ends[1]+Up,.083,.133,Finish);
+				if (Timber)
+				{
+					Batch.Bar(FarmCraft::Timber,{-1.32,0.,Ends[0].Z-Ground.Z+H*F},{1.32,0.,Ends[1].Z-Ground.Z+H*F},.083,.133);
+					for (int32 I=0;I<2;++I)
+					{
+						const double Z=Ends[I].Z-Ground.Z+H*F,X=I ? 1.32 : -1.32;
+						Batch.Rod(FarmCraft::Iron,{X,-.079,Z},{X,.079,Z},.012);
+					}
+				}
+				else S.Beam(Ends[0]+Up,Ends[1]+Up,.083,.133,Finish);
 				S.Obstacle(Panel.At(0.,0.,H*F),{2.64,.083,.133},T.Rotation().Yaw,Wood);
 			}
+			if (Timber) Batch.FinishBatch();
+		}
+		else if (Row[0]==4. && Finishes.Ready)
+		{
+			// Scale the source's measured bounds about the same partially
+			// buried centre as the original bale. Never use mesh collision.
+			FarmCraft::FBatch Batch{B,Finishes,TEXT("hay-roll")};
+			const FBox Bounds=Finishes.Straw->GetBoundingBox();
+			const FVector Scale=FVector(H*100.)/Bounds.GetSize();
+			const FQuat Facing=T.Rotation().Quaternion();
+			const FVector Centre=B.At(0.,0.,H*.465);
+			Batch.Part(FarmCraft::Roll,FTransform(Facing,Centre*100.-Facing.RotateVector(Bounds.GetCenter()*Scale),Scale));
+			Batch.FinishBatch();
+			S.Obstacle(Centre,{H,H*.90,H*.86},T.Rotation().Yaw,ECountyLayer::Wood);
 		}
 		else if (Row[0]==4.) RiverBale(B,H);
 		else continue;
