@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flint County · Rider preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e171b;color:#f2f6f4;font:15px/1.5 system-ui,sans-serif}
+main{width:min(96vw,154vh,1920px);margin:2vh auto}header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:10px 0}strong{font-size:18px}small{display:block;color:#63e3ce;letter-spacing:.13em;font-weight:700}
+button,select,a{font:inherit;color:inherit;cursor:pointer;background:#1c2b32;border:1px solid #3b5258;border-radius:6px;padding:7px 12px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:#63e3ce}select{max-width:67vw}
+figure{margin:0;position:relative;aspect-ratio:16/9;overflow:hidden;background:#060c0e;--split:50%}
+img{width:100%;height:100%;position:absolute;object-fit:contain}#after{clip-path:inset(0 0 0 var(--split))}
+#divider{position:absolute;left:var(--split);top:0;bottom:0;width:2px;background:#faffff;box-shadow:0 0 4px #000}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+figure:focus-within{outline:2px solid #63e3ce}#info{color:#b6c6ca;font-size:13px}
+[hidden]{display:none}
+</style>
+<main>
+<header><div><small>FLINT COUNTY &nbsp; / &nbsp; RIDER PREVIEW</small><strong id="title"></strong></div>
+<nav><button id="prev" aria-label="Previous view">←</button><select id="views" aria-label="Location"></select><button id="next" aria-label="Next view">→</button></nav></header>
+<figure><img id="base" alt="Rider view"><img id="after" alt="Farm 3E"><div id="divider"></div>
+<input id="split" type="range" value="50" aria-label="Reveal original on left"></figure>
+<footer><nav><a id="a" target="_blank" rel="noopener">A · Original ↗</a><a id="b" target="_blank" rel="noopener">B · Farm 3E ↗</a></nav>
+<span id="info"></span><nav id="controls"><button data-pos="100">A</button><button data-pos="50">Split</button><button data-pos="0">B</button></nav></footer>
+</main>
+<script>
+const data=__PREVIEW_DATA__;
+const el=id=>document.getElementById(id), frames=data.frames, views=el('views'), split=el('split');
+const pair=!!(frames[0].A && frames[0].B), farm=data.area.toLowerCase()==='farm';
+const places=['Boathouse Lane · gravel turn','Farm Lane · return','West driveway','Pasture edge','Hay barn','Working entrance','Public turn · gates','Hay fields','Motor Works','Landing Road','Canoe Approach · out','Canoe Approach · return','Canoe Yard','Workshop Drive'];
+el('title').textContent=data.area+'  /  '+data.lighting.replace(/goldenhour/i,'Golden hour');
+frames.forEach((f,i)=>views.add(new Option(String(i+1).padStart(2,'0')+'  ·  '+(farm?places[i]:f.pose.match(/FC\d+/)[0]),i)));
+for(const id of ['controls','split','after','divider']) el(id).hidden=!pair;
+function show(i){
+  views.selectedIndex=(i+frames.length)%frames.length;
+  const f=frames[views.selectedIndex];
+  el('base').src=f.A||f.B;
+  if(pair) el('after').src=f.B;
+  for(const v of ['A','B']){
+    const link=el(v.toLowerCase());
+    link.hidden=!f[v]; if(f[v]) link.href=f[v];
+  }
+  el('info').textContent=f.pose.match(/FC\d+/)[0]+(pair?'   ·   Drag to compare   ·   Open originals at full resolution':'   ·   Open original at full resolution');
+}
+split.oninput=()=>document.querySelector('figure').style.setProperty('--split',split.value+'%');
+document.querySelectorAll('[data-pos]').forEach(btn=>btn.onclick=()=>{split.value=btn.dataset.pos;split.oninput()});
+views.onchange=()=>show(views.selectedIndex);
+el('prev').onclick=()=>show(views.selectedIndex-1);
+el('next').onclick=()=>show(views.selectedIndex+1);
+show(farm?4:0);
+</script></html>

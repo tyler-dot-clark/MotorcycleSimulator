@@ -3,8 +3,9 @@ param([string[]]$Runs=@('Check','Views'),[string]$Data='Saved\SaddleGap01\Saddle
     [string]$Engine=$env:UE59_ROOT,[int]$Seconds=18,
     [ValidatePattern('^[A-Za-z0-9_]*$')][string]$Label='',
     [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal,
-    [switch]$NoDevicePoll,[switch]$Farm3ESeed)
+    [switch]$NoDevicePoll,[switch]$Farm3ESeed,[string]$Purpose='', [switch]$PassThru)
 $ErrorActionPreference='Stop'
+$started=[datetime]::UtcNow
 if (!$Engine) {$Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'}
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $editor=Join-Path $Engine 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -29,10 +30,21 @@ $entries=@(foreach ($run in $Runs) {
         Hour=if ($Matches[3]) {$Matches[3].Substring(1)} else {'12'}
         Station=if ($Matches[4]) {'-SaddleStart='+$Matches[4].Substring(1)} else {''}
         Direction=if ($Matches[5]) {'-FireTowerDown'} else {''}
-        Log=$null;ExitCode=$null}
+        Log=$null;ExitCode=$null;StartedUtc=$null;FinishedUtc=$null;ElapsedSeconds=$null}
 })
 $pollDevice=(!$NoDevicePoll -and $null -ne (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue))
-$plan=@{Requested=$Runs.Count;Runs=$entries;DevicePolling=$pollDevice}
+$revision='unknown'
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    try {
+        $head=git -C $root rev-parse --verify HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) {$revision=$head}
+    } catch { Write-Verbose 'No local Git revision available' }
+}
+$module=Join-Path $root 'Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll'
+$plan=@{Requested=$Runs.Count;Runs=$entries;DevicePolling=$pollDevice
+    StartedUtc=$started.ToString('o');FinishedUtc=$null;ElapsedSeconds=$null;Result='Incomplete'
+    Purpose=if ($Purpose.Trim()) {$Purpose} else {("$Label "+($Runs -join ', ')).Trim()}
+    Revision=$revision;ModuleSha256=if (Test-Path -LiteralPath $module) {(Get-FileHash -LiteralPath $module).Hash}}
 $launchFailure=$null
 Write-Host "Rendering manifest $batch"
 $lock=[IO.File]::Open((Join-Path $root 'Saved\MotorcycleSimulator.lock'),'OpenOrCreate','ReadWrite','None')
@@ -51,6 +63,8 @@ try {
         if ($Label) {$folder+="-$Label"}
         New-Item -ItemType Directory -Path $folder | Out-Null
         $log=Join-Path $folder 'run.log'
+        $runStart=[datetime]::UtcNow
+        $entry.StartedUtc=$runStart.ToString('o')
         $entry.Log=$log
         $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
         $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -dx12 -noraytracing -nosplash -game -NoLiveCoding -SkipTitle -CountyTest -unattended -nosound -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0"'
@@ -112,6 +126,9 @@ try {
             }
         }
         $entry.ExitCode=$proc.ExitCode
+        $runEnd=[datetime]::UtcNow
+        $entry.FinishedUtc=$runEnd.ToString('o')
+        $entry.ElapsedSeconds=[math]::Round(($runEnd-$runStart).TotalSeconds,3)
         if (Test-Path -LiteralPath $log) {
             Select-String -LiteralPath $log -Pattern 'Saddle(Pace end|Check courses|Survey| sweep complete)|FireTowerTest (PASSED|FAILED)' |
                 ForEach-Object {Write-Host $_.Line}
@@ -125,5 +142,15 @@ try {
     $lock.Dispose()
     $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
 }
-& "$PSScriptRoot\check_render.ps1" -Batch $batch
-if ($launchFailure) {throw $launchFailure}
+try {
+    & "$PSScriptRoot\check_render.ps1" -Batch $batch
+    if ($launchFailure) {throw $launchFailure}
+    $plan.Result='Passed'
+} finally {
+    if ($plan.Result -ne 'Passed') {$plan.Result='Failed'}
+    $finished=[datetime]::UtcNow
+    $plan.FinishedUtc=$finished.ToString('o')
+    $plan.ElapsedSeconds=[math]::Round(($finished-$started).TotalSeconds,3)
+    $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
+}
+if ($PassThru) {$batch}
