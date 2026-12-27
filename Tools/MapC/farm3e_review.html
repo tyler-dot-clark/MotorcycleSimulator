@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flint County • Farm 3E</title>
+<style>
+:root{color-scheme:dark;--gold:#f4c384;--teal:#80e4c6;--muted:#aec6bc;--line:#304b43;--green:#142923}
+*{box-sizing:border-box}body{margin:0;background:#0b1917;color:#f6f3df;font:15px/1.5 "Segoe UI",sans-serif}
+main,nav{max-width:1450px;margin:auto;padding:0 4%}header{border-bottom:1px solid var(--line)}
+nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{height:auto;min-height:60px;gap:24px}nav strong{margin-right:auto;letter-spacing:.14em;font-size:13px}
+a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}
+p{color:var(--muted);margin:.5em 0}h1,h2{font:normal clamp(30px,3.7vw,58px)/1.08 Georgia;margin:12px 0}
+h2{font-size:30px}small,label{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+section{padding:28px 0;border-bottom:1px solid var(--line)}.gold{color:var(--gold)}
+button,select{cursor:pointer;color:inherit;background:var(--green);border:1px solid #42645a;border-radius:6px;font:inherit;padding:8px 12px;max-width:100%}
+button:hover,button.on,select:hover{border-color:var(--teal);color:var(--teal)}button.on{background:#1d4035}
+.bar{margin:16px 0 12px}.push{margin-left:auto}
+#plate{position:relative;aspect-ratio:16/9;overflow:hidden;background:#071210;cursor:ew-resize;touch-action:pan-y;--t:50%}
+#plate>img,#trace{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#trial{clip-path:inset(0 0 0 var(--t))}#divider{position:absolute;left:var(--t);height:100%;width:2px;background:ivory;box-shadow:0 0 5px #000}
+#divider:after{content:'◀  ▶';position:absolute;top:48%;left:-24px;background:#081712cf;color:white;width:50px;text-align:center;padding:9px 0;border-radius:24px;border:1px solid ivory}
+.tag{position:absolute;top:3%;padding:5px 12px;background:#071611d9;font-weight:600;border-radius:4px;font-size:14px}#lefttag{left:2%}#righttag{right:2%;color:var(--teal)}
+input{flex:1;min-width:100px;accent-color:var(--teal)}.under{padding:10px 0}.muted{color:var(--muted)}
+#grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:5%;align-items:start}
+#map{width:100%;background:#122a24;border:1px solid var(--line);border-radius:12px}
+#map text{fill:ivory;font:600 31px "Segoe UI";paint-order:stroke;stroke:#0b1917;stroke-width:9}
+#map .minor{font:700 25px "Segoe UI"}#map .pick{cursor:pointer}#map .pick:hover .road{stroke:white;stroke-width:14}
+#map .pick:hover circle{fill:white}
+#key{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:16px 0}#key button{text-align:left;font-size:14px}
+#key b{display:inline-block;width:2.65em;color:var(--teal);font-variant-numeric:tabular-nums}
+#readout{padding:16px;background:var(--green);border-left:3px solid var(--gold);margin:12px 0}
+.legend i{padding-right:6px;font-style:normal}#rail{gap:6px}.scroll{overflow-x:auto}table{white-space:nowrap;width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse}td,th{padding:8px;text-align:right;border-bottom:1px solid var(--line)}th,td:first-child{text-align:left;color:var(--muted)}th{font-size:13px;text-align:right}
+tr.b td:first-child{color:var(--teal)}tr.warn td:last-child{color:#ffbf85}
+footer{padding:26px 0 50px}.nobreak{white-space:nowrap}
+@media(max-width:850px){#grid{display:block}nav{gap:12px;padding-block:12px}.push{margin-left:0}.tag{font-size:11px}select{font-size:14px}#rail button{padding:6px}}
+</style>
+<header><nav><strong>FLINT COUNTY &nbsp; / &nbsp; LOCAL REVIEW</strong><a href="#ride">Compare</a><a href="#coverage">Coverage</a><a href="#pace">Performance</a><a href="START-HERE.md">Ride guide ↗</a></nav></header>
+<main>
+<section id="ride">
+<small class="gold">MOTOR WORKS &nbsp; / &nbsp; BOATHOUSE LANE &nbsp; / &nbsp; CANOE LANDING</small>
+<h1>Farm 3E from the saddle</h1>
+<p>Drag across the image to compare the same view. Use A and B to fill the frame, or the arrow keys to move between stops.</p>
+<div class="row bar" id="rail"></div>
+<div class="row bar"><button id="prev" aria-label="Previous view">←</button><select id="place" aria-label="Location"></select><button id="next" aria-label="Next view">→</button><small id="count"></small><button class="push" id="onlyA">A</button><button id="both">Split</button><button id="onlyB">B</button></div>
+<div id="plate"><img id="control" alt="Current"><img id="trial" alt="Farm 3E"><svg id="trace" viewBox="0 0 1920 1080"></svg><div id="divider"></div>
+<div class="tag" id="lefttag">A &nbsp; Current</div><div class="tag" id="righttag">B &nbsp; Farm 3E</div></div>
+<div class="row under"><input type="range" min="0" max="100" value="50" id="slide" aria-label="Share occupied by current"><a target="_blank" id="fullA">Original A ↗</a><a target="_blank" id="fullB">Original B ↗</a></div>
+<div id="player" class="row"><button id="play">Play</button><input type="range" min="0" value="0" id="film" aria-label="Motion frame"><small id="counter"></small></div>
+<div id="edge"><button id="show">Show contact overlay</button> <span class="muted">White shows the contact edge. <span class="gold">Gold</span> shows the measured colour transition. Select A or B for the full trace.</span></div>
+<p id="notes"></p>
+</section>
+<section id="coverage">
+<p><a href="Barn.html">Barn and ArtLab reference ↗</a> &nbsp; <a href="Deployment.html">Asset layers ↗</a> &nbsp; <a href="Manifest.html">Fab inventory ↗</a></p><small class="gold">SURVEYED BUILDOUT &nbsp; / &nbsp; 3.982 KM OF ROAD AXES</small>
+<h2>Where the treatment lands</h2>
+<div id="grid"><svg id="map" viewBox="-7180 6100 1630 1840" role="img" aria-label="North-up plot of actual county road axes showing treatments and inspected branches"></svg>
+<article><p>Choose a road to see its evidence. Select a gold fitting to inspect the nearest gate, barn or home view.</p>
+<div class="legend"><i style="color:var(--teal)">━━</i>Powered route &nbsp; <i style="color:#bbacff">┄┄</i>Parked inspection &nbsp; <i class="gold">━━</i>Gravel<br>
+<i style="color:#efad76">┄</i>Private track outlines &nbsp; <i style="color:#a4acae">■</i>Retained finishes &nbsp; <i>○</i>Junction</div>
+<div id="key"></div><div id="readout"></div>
+<p>13 of 13 road segments. 19 of 19 applicable site records. The two canoe carry bearings retain their structural finish. Public access ends at the Farm Lane turn. Private drive detail conveys land use, without adding a public route.</p>
+<p>Survey plan, north up. The six gates each have two records. Overlapping records share a marker at this scale. Concrete, wood, marked parking and the existing terminal skin remain distinct.</p>
+<a href="Coverage.csv">Full coverage ledger ↗</a> &nbsp; <a href="Contact.json">Wheel evidence ↗</a></article></div>
+</section>
+<section id="limits"><small class="gold">FIELD NOTES &nbsp; / &nbsp; WHERE TO LOOK</small>
+<h2>What still stands out</h2>
+<p><button onclick="jump([0,6])">Public turn ↑</button> The shoulder now follows the curved opening. Some thin, angular pines still catch the light. Conifers and distant crowns retain the county models. The northern red oak fits the deciduous stands.</p>
+<p><button onclick="jump([7,6])">Motor Works ↑</button> The clear training apron and mown lawn are deliberately sparse. The original workshop shell still looks simple. The available barn and industrial props do not match its working entrances.</p>
+<p><button onclick="jump([6,12])">Hay barn ↑</button> Fitted boards, sliding leaves, roof edges and real hay rolls. The dark central recess remains closed. The house, shop, timber crossing and waterfront also preserve their original access.</p>
+<p><button onclick="jump([10,11])">Field boundaries ↑</button> Look for the shorter stubble, verge gaps and retained standing crops. Close cover streams in pages. The overhead survey can reveal simpler ground beyond its reach.</p>
+<p>04 · Northern Red Oak by SachinGames, <a href="https://www.fab.com/listings/3ccde119-1eef-4e5a-8962-877f5873a472">original</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Local copy with reduced detail levels, foliage and instance adjustments.</p>
+</section>
+<section id="pace"><small class="gold">1080P &nbsp; / &nbsp; DX12 &nbsp; / &nbsp; LIVE MIRRORS &nbsp; / &nbsp; RTX 3070</small>
+<h2>Real-time rides</h2>
+<p>Intervals in milliseconds. Counts show frames over each threshold. Memory columns show peak process and sampled device use in MiB. Loss counts are warm-up and driving steps.</p>
+<div class="scroll"><table><thead><tr><th>Pass</th><th>FPS</th><th>p50</th><th>p95</th><th>p99</th><th>Worst</th><th>&gt;16.67 / 33.33 / 100</th><th>GPU avg</th><th>Memory</th><th>Loss</th><th>Checks</th></tr></thead><tbody id="stats"></tbody></table></div>
+<p>PreRoad is the original build. RevA01 and RevB01 cover the same noon ride after the visual revisions. This is one pair. The original longer series and low-sun detour used the earlier artwork. The earlier low-sun B lost three steps during a stall. Low-sun performance on the revised build remains unverified.</p>
+<a href="FinalPace.json">Noon results ↗</a> &nbsp; <a href="Pacing.json">Earlier series ↗</a> &nbsp; <a href="FirstSun.json">Earlier low sun ↗</a> &nbsp; <a href="Engineering.md">Engineering report ↗</a></section>
+<footer>Local evaluation only &nbsp; · &nbsp; Manual MT-07 &nbsp; · &nbsp; Flint Bend &nbsp; · &nbsp; No change to the default ride</footer>
+</main>
+<script>
+const data=__FARM_DATA__, $=id=>document.getElementById(id);
+const sets=data.scenes, motion=sets.length;
+sets.push({name:'In motion',names:['Boathouse to Farm Lane','Barn approach','Back to pavement']});
+let scene=0, ix=4, frame=0, timer=0, overlay=false, current=0, preload=[];
+function setSlide(n){
+ n=Math.min(Math.max(n,0),100);$('slide').value=n;$('plate').style.setProperty('--t',n+'%');
+ $('divider').hidden=!n||n==100;$('lefttag').hidden=n<13;$('righttag').hidden=n>87;
+ drawEdge();
+}
+function drawEdge(){
+ let el=$('trace');el.innerHTML='';
+ if(!overlay||scene!==0||ix!==1)return;
+ let p=+ $('slide').value*19.2;
+ let line=(xy,col)=>'<polyline fill="none" points="'+xy.map(q=>q.join(',')).join(' ')+'" stroke="'+col+'" stroke-width="2"/>';
+ el.innerHTML=line(data.edge.A.contact,'white')+line(data.edge.A.observed.filter(q=>q[0]<p),'#ffab32')+line(data.edge.B.observed.filter(q=>q[0]>=p),'#ffab32');
+}
+function playStop(){
+ clearTimeout(timer);timer=0;$('play').textContent='Play';current++;
+}
+function display(){
+ let moving=scene===motion, pair=moving?data.clips[ix][frame]:sets[scene].pairs[ix];
+ $('control').src=$('fullA').href=pair[0];$('trial').src=$('fullB').href=pair[1];
+ if(moving){
+ $('counter').textContent=(frame+1)+' / '+data.clips[ix].length;
+ $('film').value=frame;preload=[];
+ for(let j=frame+1;j<=Math.min(frame+4,data.clips[ix].length-1);j++)
+ for(let url of data.clips[ix][j]){let im=new Image();im.src=url;preload.push(im)}
+ }
+}
+function go(id,index){
+ playStop();scene=id;let s=sets[id];ix=(index+s.names.length)%s.names.length;frame=0;
+ $('place').replaceChildren(...s.names.map((t,i)=>new Option(t,i)));$('place').value=ix;
+ $('count').textContent=(ix+1)+' / '+s.names.length;
+ [...$('rail').children].forEach((b,i)=>b.classList.toggle('on',i===id));
+ $('player').style.display=id===motion?'flex':'none';
+ $('edge').hidden=!(id===0&&ix===1);$('notes').textContent=id===motion?'Matched powered ride at 20 samples per simulated second. Silent frames. Playback speed depends on local decoding.':id===6?'Parked helmet inspections on each side of the original gate openings and inside the work yards.':id===5?'Parked views of the secondary roads. The coverage plan distinguishes driven routes.':id===0&&ix===1?'The edge check uses the unobstructed central strip. One pixel at the junction is about 5.4 cm.':'Same rider, time and position. Compare the terrain near the wheel paths and the margins in the mirrors.';
+ if(id===9)$('notes').textContent='Helmet views and fixed inspection cameras along the water, including a waterline check and overhead survey.';
+ if(id===10)$('notes').textContent='Overhead survey at the same fourteen locations as Junctions. Select a location to compare coverage.';
+ if(id===0&&ix===6){
+   let old=document.createElement('a');old.href=data.rejected;old.target='_blank';old.textContent='Open the rejected first pass ↗';
+   $('notes').replaceChildren('The two panels show the original ride and revised turn. Check the gravel apron to the left. ',old);
+ }
+ if(id===motion)$('film').max=data.clips[ix].length-1;
+ display();drawEdge();
+}
+sets.forEach((s,i)=>{let b=document.createElement('button');b.textContent=s.name;b.onclick=()=>go(i,scene<5&&i<5?ix:0);$('rail').append(b)});
+$('show').onclick=()=>{overlay=!overlay;$('show').textContent=overlay?'Hide overlay':'Show contact overlay';drawEdge()};
+$('prev').onclick=()=>go(scene,ix-1);$('next').onclick=()=>go(scene,ix+1);
+$('place').onchange=e=>go(scene,+e.target.value);
+$('onlyA').onclick=()=>setSlide(100);$('onlyB').onclick=()=>setSlide(0);$('both').onclick=()=>setSlide(50);
+$('slide').oninput=e=>setSlide(+e.target.value);
+function move(e){let b=$('plate').getBoundingClientRect();setSlide(100*(e.clientX-b.left)/b.width)}
+$('plate').onpointerdown=e=>{$('plate').setPointerCapture(e.pointerId);move(e)};
+$('plate').onpointermove=e=>{if($('plate').hasPointerCapture(e.pointerId))move(e)};
+document.onkeydown=e=>{if(e.target.matches('input,select'))return;
+ if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click();
+ if(e.key.toLowerCase()==='a')setSlide(100);if(e.key.toLowerCase()==='b')setSlide(0)};
+$('film').oninput=e=>{playStop();frame=+e.target.value;display()};
+$('play').onclick=()=>{
+ if(timer){playStop();return}
+ const token=++current;$('play').textContent='Pause';
+ async function tick(){
+ let t=performance.now();if(token!==current)return;
+ frame=(frame+1)%data.clips[ix].length;display();
+ try{await Promise.all([$('control').decode(),$('trial').decode()])}catch{}
+ if(token===current)timer=setTimeout(tick,Math.max(1,50-performance.now()+t));
+ }
+ timer=setTimeout(tick,10)
+};
+function drawPlan(){
+ const map=$('map'),plan=data.map;
+ let line=(pts,color,w,style='')=>'<polyline class="road" stroke-linejoin="round" fill="none" points="'+pts.map(p=>p.join(',')).join(' ')+'" stroke="'+color+'" stroke-width="'+w+'" '+style+'/>';
+ let svg='<defs><pattern id="q" x="0" y="0" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M0 100V0H100" fill="none" stroke="#204636" stroke-width="2"/></pattern></defs><rect x="-7180" y="6100" width="1630" height="1840" fill="url(#q)"/>';
+ plan.streams.forEach((r,i)=>{svg+=line(r,'#296376',i?7:28)});
+ svg+='<path d="'+plan.loose.map(e=>'M'+e[0].join(' ')+'L'+e[1].join(' ')).join('')+'" fill="none" stroke="#efad76" stroke-width="2.8"/>';
+ for(let r of plan.roads){
+ let seen=r.status.includes('Powered'),col=r.id===202?'#f4c384':seen?'#70e8c5':'#bbacff';
+ let [x,y]=r.shape[Math.floor(r.shape.length/2)];
+ svg+='<g class="pick" data-road="'+r.id+'"><title>'+r.name+'</title>'+line(r.shape,'#0b1917',22)+line(r.shape,col,9,seen?'':'stroke-dasharray="12 8"')+'<text text-anchor="middle" class="minor" x="'+(x+r.offset[0])+'" y="'+(y+r.offset[1])+'">'+r.id+'</text></g>';
+ let b=document.createElement('button');b.innerHTML='<b>'+r.id+'</b>'+r.name;b.onclick=()=>read(r.id);$('key').appendChild(b);
+ }
+ for(let [x,y] of plan.nodes)svg+='<circle cx="'+x+'" cy="'+y+'" r="10" stroke="white" stroke-width="4" fill="#132b25"/>';
+ for(let s of plan.sites){
+ let [x,y]=s.xy;
+ svg+=s.view?'<g class="pick" data-owner="'+s.id+'"><title>'+s.role+' '+s.id+'</title><circle cx="'+x+'" cy="'+y+'" r="9" stroke="#342514" stroke-width="3" fill="#ffc270"/></g>':'<rect width="13" height="18" fill="#c0cbd1" x="'+(x-6)+'" y="'+(y-9)+'"/>';
+ }
+ svg+='<rect x="-6785" y="7431" width="37" height="17" fill="#c0cbd1"/>';
+ for(let [x,y,name] of [[-7075,7240,'Canoe Landing'],[-6780,7635,'Paddles &amp; Bait'],[-6090,7810,'Motor Works'],[-6040,6930,'Farm Lane'],[-6600,6960,'Boathouse'],[-6380,6555,'Hay barn'],[-6690,7835,'Landing Road'],[-7125,6200,'↑  N'],[-5760,7885,'100 m']])
+ svg+='<text x="'+x+'" y="'+y+'">'+name+'</text>';
+ map.innerHTML=svg+line([[-5760,7900],[-5660,7900]],'white',5);
+ map.querySelectorAll('[data-road]').forEach(el=>el.onclick=()=>read(+el.dataset.road));
+ map.querySelectorAll('[data-owner]').forEach(el=>el.onclick=()=>jump(plan.sites[+el.dataset.owner-1].view));
+ read(202)
+}
+function jump(view){go(...view);$('ride').scrollIntoView()}
+function read(id){
+ const r=data.map.roads.find(t=>t.id===id);
+ $('readout').innerHTML='<strong>'+id+' &nbsp; '+r.name+'</strong><p>'+r.status+' · '+r.length+' m<br>'+r.n.toLocaleString()+' lane faces · '+r.tufts.toLocaleString()+' verge clumps</p><button>View from the bike ↑</button>';
+ $('readout').querySelector('button').onclick=()=>jump(r.view);
+}
+for(let r of data.pace){
+ const fmt=n=>n==null?'—':n.toFixed(2), b=r.farm3e?'b':'',issue=r.issues.join(', ');
+ let tr=document.createElement('tr');tr.className=b+(issue?' warn':'');
+ const fields=[r.label.replace('FC3',''),fmt(r.fps),fmt(r.p50_ms),fmt(r.p95_ms),fmt(r.p99_ms),fmt(r.max_ms),
+ [r.above_16_67,r.above_33_33,r.over_100].join(' / '),fmt(r.mean_gpu_ms),
+ [fmt(r.peak_mib),r.device_mib??'—'].join(' / '),[r.warm_drops,r.driving_drops].join(' / '),issue||'Pass'];
+ tr.innerHTML=fields.map(v=>'<td>'+v+'</td>').join('');$('stats').appendChild(tr)
+}
+go(0,4);setSlide(50);drawPlan();
+</script></html>

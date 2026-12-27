@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Farm 3E · Asset register</title>
+<style>
+:root{color-scheme:dark;--fg:#f7f4e4;--sub:#b4c8be;--ink:#0b1917;--mint:#87e4c5;--gold:#f4c384;--line:#304b43}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--fg);font:15px/1.55 "Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--line)}
+main,nav{max-width:1360px;margin:auto;padding:0 4%}
+nav,aside,.row,summary{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+nav{min-height:64px;padding-block:12px}
+nav strong{letter-spacing:.12em;font-size:13px;margin-right:auto}
+h1,h2{font:normal 3.25em/1.12 Georgia,serif;margin:.14em 0}
+h2{font-size:2em}h3{font-weight:600;font-size:1.12em}
+section{padding:24px 0;border-bottom:1px solid var(--line)}
+section:last-child{padding-bottom:60px}p{color:var(--sub);margin:.6em 0;max-width:86ch}
+a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}
+label,small{font-size:12px;color:var(--gold);font-weight:600;letter-spacing:.09em;text-transform:uppercase}
+aside{gap:15px 60px;margin:24px 0 5px}aside strong{display:block;font:32px Georgia;color:var(--fg)}
+select,input{color:var(--fg);background:#122924;border:1px solid #52746a;border-radius:5px;padding:10px;font:inherit;max-width:100%}
+input{min-width:min(360px,100%)}input:focus-visible,summary:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--gold)}
+.row{margin:16px 0 12px}
+summary{cursor:pointer;padding:.86rem .1rem;border-top:1px solid var(--line)}
+summary::before{content:"+";color:var(--mint);width:16px}details[open]>summary::before{content:"−"}summary:hover{background:#10211d}
+summary em{margin-left:auto;color:var(--sub);font-size:.93em;font-style:normal}summary b{font-size:1.03em;flex:1;min-width:140px}summary span{width:137px;color:var(--mint)}
+.dim,.dim span{color:var(--sub)}.alert,summary.alert span{color:var(--gold)}
+.sheet{padding:.1rem 1.9rem 1.25rem}.group{overflow:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:.7rem 0;white-space:nowrap}
+td,th{padding:7px 12px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--sub);font-weight:500}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+code{font:13px/1.7 Consolas,monospace;color:#d2e8dd;overflow-wrap:anywhere}
+#draws td:first-child,#draws th:first-child{width:28%}#draws td:nth-child(2),#draws th:nth-child(2){text-align:left}
+#draws table{white-space:normal}
+#draws td:last-child{text-align:left}
+#draws summary{padding:0;border:0;gap:2px}
+li{margin:.42em 0} footer{margin-top:24px}ul{padding-left:20px}
+@media(max-width:760px){h1{font-size:2.4em}summary{gap:8px}summary em{display:none}.sheet{padding:.2rem .45rem 1rem}summary span{width:87px;font-size:13px}nav{gap:8px 16px}nav strong{width:100%}input{width:100%}}
+</style>
+<header><nav><strong>FLINT COUNTY &nbsp; / &nbsp; FARM 3E</strong>
+<a href="Review.html">Ride comparison</a><a href="Deployment.html">Deployment map</a>
+<a href="#render">Runtime bindings</a><a href="Manifest.json">Evidence JSON</a></nav></header>
+<main>
+<section><small>Local B ride &nbsp; / &nbsp; Asset register</small>
+<h1>From the study to the road</h1>
+<p>Open a row to see which packages came over, where the simulator placed them and which materials the live components used. The register includes both Fab inventories and the finishes built in ArtLab.</p>
+<aside id="stats"></aside>
+</section>
+<section id="catalogue">
+<h2>What made the trip</h2>
+<p>The ArtLab source and simulator copy share a package name inside separate projects. Their files are independent. The private copies and their source hashes are recorded in the evidence JSON.</p>
+<div class="row"><input type="search" placeholder="Find an ID, creator, asset or role" aria-label="Find an asset" id="find">
+<select aria-label="Filter by transfer" id="filter">
+<option value="used">In B</option><option value="all">All records</option><option value="excluded">Out of B</option></select>
+<small id="count" aria-live="polite"></small></div>
+<div id="list"></div>
+</section>
+<section>
+<h2>Recreated on the county mesh</h2>
+<p>The source textures were transferred directly. The surface recipes now use the site’s local class boundaries, material masks and grades. The two material paths below are unique to this project.</p>
+<div id="graphs"></div>
+<h3>What remains different</h3>
+<ul>
+<li><a href="Deployment.html#trees">Trees</a> · The red oak replaces selected deciduous crowns. Other species, protected reveals and distant county coverage still use the existing tree system. The painted skyline and lab screens stay in the study.</li>
+<li><a href="Deployment.html#ground">Ground</a> · The lab harvest and lane treatment is recreated on the existing surface mesh. The study’s flat ground, primitive horizon and extra staging planes stay behind. Concrete, parking marks, the surveyed landing and timber carry retain their specialist finishes.</li>
+<li><a href="Deployment.html#buildings">Construction</a> · The barn and gates use fitted construction and local finishes. Building shells, simplified home details, working yard, waterfront buildings and unaltered infrastructure still have prototype elements. There is no new barn interior.</li>
+<li><a href="Deployment.html#vegetation">Vegetation</a> · The accepted cotton and corn trial, existing low brush and woodland floor coexist with the imported foliage. The new short plants do not cast individual shadows or add collision.</li>
+</ul>
+<div id="findings"></div>
+</section>
+<section id="render"><small>In-engine evidence</small><h2>Material and texture bindings</h2>
+<p>Each row is a mesh and material pair. “Resident” is its largest registered visible-component instance count at a witness. “Recent” counts instances on those components Unreal flagged as recently rendered. It does not measure individual visible pixels. Different slots can share the same mesh. Do not sum these rows. Open a texture count for the actual bindings.</p>
+<div id="draws" class="group"></div>
+<h3>How to read the counts</h3>
+<p>Prepared means generated once for B, before distance culling. Submitted counts instances once per unique streamed group and page across the captured sessions. A dash means unavailable or inapplicable. The reference column counts visible ArtLab actor assignments from auditFinal.json. The field and road materials use procedural mesh sections rather than model instances.</p>
+<p>Locations are proximity labels from the nearest sampled road to a 4 m grid point. They confer no public access. The deployment map uses the actual world positions. The downloadable data includes per-model placement, nearby roads, page submissions, texture dependencies, source package inventories and checksums.</p>
+<footer><a href="Manifest.json">Open the asset evidence</a> &nbsp; · &nbsp; <a href="#catalogue">Back to the register</a></footer>
+</section></main>
+<script>
+const data=__EVIDENCE__;
+const $=s=>document.getElementById(s),n=v=>v==null?'—':v.toLocaleString('en-US'),
+esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+short=p=>esc(p.split('/').pop()), paths=a=>a.map(p=>'<code>'+esc(p)+'</code>').join('<br>'),
+table=(th,rows)=>'<div class="group"><table><thead><tr>'+th.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const used=data.items.filter(i=>i.destination.length), assets=Object.keys(data.files),
+studio=assets.filter(k=>data.files[k].id==='studio'), road=data.surface,
+live=Object.entries(data.live), sum=key=>live.reduce((a,[k,x])=>a+(x[key]||0),0);
+$('graphs').innerHTML='<p><small>ArtLab sources</small><br>'+paths(data.recreated.source)+'</p><p><small>Simulator bindings</small><br>'+paths(data.recreated.destination)+'</p>';
+$('stats').innerHTML=[[used.length+' / '+data.items.length,'Fab entries in B'],[assets.length,'Staged packages'],[n(sum('prepared')),'Tracked placements'],[data.draws.length,'Binding pairs']].map(([v,k])=>'<div><strong>'+v+'</strong><small>'+k+'</small></div>').join('');
+const items=[...used,{id:'Lab',name:'Barn, hardware, stubble and grit',status:'Adapted locally',creator:'MotoSim ArtLab',license:'Project finishes',note:'Full-size craft elements follow the existing site frames. The plane and sphere represent stubble and loose aggregate.',source:studio,destination:studio},...data.items.filter(i=>!i.destination.length)];
+function mapLink(p){
+ const a=p.split('/').pop();return '<a href="Deployment.html#asset='+encodeURIComponent(a)+'">'+esc(a)+'</a>';
+}
+function card(i){
+ const deps=i.destination,ls=deps.filter(p=>data.live[p]),count=ls.reduce((v,p)=>v+data.live[p].prepared,0),
+ tex=deps.filter(k=>k.includes('/Textures/')),bindings=[...new Set(tex.flatMap(k=>data.files[k].usedBy))];
+ const meta=count?n(count)+' placements':bindings.length?n(bindings.length)+' materials':'';
+ let contents='<p>'+esc(i.creator)+' · '+esc(i.license);
+ if(i.account)contents+=' · '+esc(i.account)+' · '+esc(i.availability);
+ contents+='</p><p>'+esc(i.note)+'</p>';
+ if(i.id==='04'){
+  contents+='<p>SachinGames · <a href="'+esc(i.url)+'">Original Fab listing</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. FBX converted in Unreal Engine, triangulated and fitted to current county positions with custom bark and masked foliage materials. Modified with distance reductions and fading. No endorsement implied.</p><p>Runtime triangles · '+Object.entries(data.lods).map(([k,v])=>'LOD '+k+' — '+n(v)).join(' &nbsp; / &nbsp; ')+'</p>';
+ }
+ if(ls.length){
+  contents+=table(['Template','Lab','Prepared','Submitted','Resident','Recent'],ls.map(p=>{
+   const l=data.live[p];return [mapLink(p),n(data.files[p].reference),n(l.prepared),n(l.submitted),n(l.peak),n(l.seen)]}));
+  const areas={},roles={};
+  for(const k of ls)for(const [obj,counts] of [[areas,data.live[k].coverage],[roles,data.live[k].roles]])
+   for(const [a,v] of Object.entries(counts))obj[a]=(obj[a]||0)+v;
+  contents+='<p>'+Object.entries(roles).map(([k,v])=>esc(k)+' '+n(v)).join(' · ')+'</p>'+
+  '<p>'+Object.entries(areas).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' ('+n(v)+')').join(' &nbsp; / &nbsp; ')+'</p>';
+ }
+ if(bindings.length){
+  contents+='<p>Bound to '+bindings.map(short).join(' · ')+'</p>';
+  if(!ls.length)contents+='<p><a href="Deployment.html#'+(i.id==='08'?'roads':'ground')+'">Surface coverage</a> · '+n(road.roads)+' road segments · '+n(+road.junctionFaces)+' intersection faces · '+n(+road.privateFaces)+' private gravel faces · '+n(+road.groundFaces)+' ground faces in the B survey. Material masks determine each texture’s contribution.</p>';
+ }
+ if(deps.length){
+  const indirect=deps.filter(k=>!data.files[k].live);
+  contents+='<details><summary>Matching source and destination package paths · '+deps.length+'</summary>'+paths(deps)+'</details>';
+  if(indirect.length)contents+='<details><summary>Staged without a direct binding · '+indirect.length+'</summary>'+
+   indirect.map(k=>'<p>'+short(k)+' · '+(data.files[k].dependencyOf.length?'dependency of '+data.files[k].dependencyOf.map(short).join(', '):'no recorded use')+'</p>').join('')+'</details>';
+ }
+ const extra=i.source.filter(p=>!deps.includes(p));
+ if(extra.length)contents+='<details><summary>ArtLab only · '+extra.length+'</summary>'+paths(extra)+'</details>';
+ if(!deps.length)contents+='<p>No simulator package or placement for this entry.</p>';
+ return '<details id="id'+i.id+'"><summary class="'+(deps.length?'':i.status==='On hold'?'alert':'dim')+'"><small>'+esc(i.id)+'</small><b>'+esc(i.name)+'</b><span>'+esc(i.status)+'</span><em>'+meta+'</em></summary><div class="sheet">'+contents+'</div></details>';
+}
+$('list').innerHTML=items.map(card).join('');
+for(const s of new Set(items.map(i=>i.status)))$('filter').add(new Option(s,s));
+function render(){
+ const q=$('find').value.trim().toLowerCase(),mode=$('filter').value;
+ let count=0;
+ for(const i of items){
+  const terms=[i.id,i.name,i.status,i.creator,i.note,...i.source,...i.destination,...i.destination.flatMap(k=>Object.keys(data.live[k]?.roles||{}))];
+  const visible=(mode==='all'||mode===i.status||(mode==='used'&&i.destination.length)||(mode==='excluded'&&!i.destination.length))&&terms.join(' ').toLowerCase().includes(q);
+  $('id'+i.id).hidden=!visible;
+  if(visible)count++;
+ }
+ $('count').textContent=count+' rows';
+}
+$('filter').onchange=render;$('find').oninput=render;render();
+$('draws').innerHTML=table(['Mesh','Material','Resident','Recent','Textures'],data.draws.map(d=>['<code>'+esc(d.mesh)+'</code>','<code>'+esc(d.material)+'</code>',n(d.resident),n(d.recent),d.textures.length?'<details><summary>'+d.textures.length+'</summary>'+paths(d.textures)+'</details>':'—']));
+$('findings').innerHTML='<h3>Runtime audit</h3>'+(data.issues.length?'<ul>'+data.issues.map(q=>'<li class="alert">'+esc(q)+'</li>').join('')+'</ul>':'<p>All tracked instances have registered witnesses. No page count mismatches or unbound staged textures were found.</p>');
+const s=data.support;
+$('findings').innerHTML+='<p>Ground check · '+n(s.samples)+' placements checked against survey triangles, including the grit. '+n(s.unconfirmed)+' missed a matching face within 10 mm. '+n(s.intrusions)+' vegetation footprints crossed protected road, yard, carry or standing crop face bounds. This tests the recorded root or plane anchor, not the tips of moving blades.</p>';
+</script></html>

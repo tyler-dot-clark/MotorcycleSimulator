@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Farm 3E · Deployment atlas</title>
+<style>
+:root{color-scheme:dark;--ink:#f6f3df;--teal:#80e4c6;--dim:#afc9bd;--line:#304b43}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1700px;background:#091815;color:var(--ink);font:15px/1.48 "Segoe UI",sans-serif;padding:18px 3vw}
+header,nav,.row,.key,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}nav{gap:22px}a{color:var(--teal);text-underline-offset:4px}
+small{color:#f4c384;letter-spacing:.15em;font-weight:700;font-size:11px}h1{font:normal clamp(32px,3.1vw,48px)/1.06 Georgia,serif;margin:6px 0 0}
+h2{font:normal 22px Georgia,serif;margin:0}p{color:var(--dim);margin:.65em 0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;margin-top:20px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#view{position:relative;min-height:clamp(585px,75vh,1020px);background:#0a1b17;isolation:isolate}
+canvas{position:absolute;touch-action:none;width:100%;height:100%;inset:0;cursor:crosshair}
+canvas:active{cursor:grabbing}canvas:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.tools{position:absolute;left:14px;top:14px;gap:6px;max-width:calc(100% - 28px)}
+button,select{border:1px solid #48756a;border-radius:6px;background:#0a201df5;font:inherit;color:inherit;padding:7px 10px;cursor:pointer;min-width:0;max-width:100%}
+button:hover,select:hover{color:var(--teal);border-color:var(--teal)}button:disabled{opacity:.5;cursor:default}
+#jump{width:196px}#readout{position:absolute;left:14px;bottom:14px;background:#081714ed;color:#edffef;border-radius:5px;padding:8px 11px;pointer-events:none;max-width:calc(100% - 150px);font-size:13px}
+aside{padding:19px 20px;background:#102420;border-left:1px solid var(--line);font-size:14px}
+.row button{font-size:12px;padding:4px 8px}
+#filters{margin:8px 0 16px}#filters label{display:grid;grid-template-columns:18px 9px 1fr auto;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+input{margin:0;width:16px;height:16px;accent-color:var(--teal)}
+i{display:inline-block;width:9px;height:9px;border-radius:2px}label span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#asset{display:block;width:100%;margin:7px 0 10px}#pick{margin-top:12px;padding-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#pick b{font-size:16px;color:var(--teal)}#pick p{font-size:13px;margin:.3em 0}
+.key{gap:6px 18px;color:var(--dim);font-size:13px;padding-top:12px}
+.key i{margin-right:6px}footer{font-size:13px;color:var(--dim);max-width:1050px}
+@media(max-width:870px){main{grid-template-columns:1fr}#view{min-height:68vh}aside{border-left:0;border-top:1px solid var(--line)}#readout{max-width:60%}}
+</style>
+<header>
+ <div><small>FLINT COUNTY &nbsp; / &nbsp; B &nbsp; · &nbsp; FARM 3E</small><h1>Deployment atlas</h1></div>
+ <nav><a href="Review.html">Visual comparison</a><a href="Manifest.html">Asset ledger</a><a href="Coverage.csv">Coverage CSV</a></nav>
+</header>
+<main>
+ <div id="view">
+  <canvas tabindex="0" id="map" aria-label="North-up deployment map. Arrow keys pan, plus and minus zoom, Home resets."></canvas>
+  <div class="tools">
+   <button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>
+   <button id="home">Fit ride</button><select id="jump" aria-label="Jump to road or farm"><option value="">Go to a place…</option></select>
+  </div>
+  <div id="readout">Drag to pan · Scroll to zoom · Select a feature</div>
+ </div>
+ <aside>
+  <div class="row"><h2>Layers</h2><button id="all">Show all</button></div>
+  <p>Totals for the whole buildout</p>
+  <div id="filters"></div>
+  <label for="asset"><small>ISOLATE AN ASSET</small></label>
+  <select id="asset"><option value="">All represented assets</option></select>
+  <p id="summary"></p>
+  <div id="pick" aria-live="polite"></div>
+ </aside>
+</main>
+<div class="key" id="key"></div>
+<footer><p>Positions come from the B inventory. Plant and oak counts describe placements prepared for streaming. They need not all be visible at once. Building and prop symbols mark owner anchors rather than individual boards or bolts. The map shows replacements only. Existing woodland, crops and unrelated county scenery remain in the ride.</p>
+<p>Surface polygons follow the source triangles and the Landing splits. Areas are horizontal projections. They show which material receives each face, including its internal blends. Marker sizes and narrow roads are exaggerated at low zoom. Water is an orientation guide. Coordinates use metres east and north in the county frame.</p></footer>
+<script>
+const data=__DEPLOYMENT__;
+const el=id=>document.getElementById(id), canvas=el("map"), ctx=canvas.getContext("2d");
+const fmt=n=>n.toLocaleString("en-US"), nice=s=>s.replaceAll("-"," ").replace(/^./,c=>c.toUpperCase());
+const palette={ground:"#244d39",asphalt:"#bee9dd",gravel:"#dda55f",hold:"#899392",trees:"#88dba4",vegetation:"#ddd275",buildings:"#ff965f",props:"#e7b0ff",water:"#427f9c",aggregate:"#ffcfac"};
+const kinds={ground:"Field and bank",asphalt:"Sealed surface",gravel:"Loose surface",terminal:"Retained terminal",rock:"Retained bank rock",concrete:"Retained concrete",timber:"Retained timber"};
+const roadN=data.surface.asphalt.count+data.surface.gravel.count;
+const group=role=>role==="aggregate"?"aggregate":"vegetation";
+const countOf=k=>data.vegetation.reduce((n,row)=>n+(group(row[1])===k?row[2].length/2:0),0);
+const layers={
+ vegetation:["Vegetation",countOf("vegetation"),"plants"],
+ trees:["Red oaks",data.trees.length,"trees"], roads:["Road materials",roadN,"faces"],
+ aggregate:["Loose aggregate",countOf("aggregate"),"chips"],
+ ground:["Ground materials",data.surface.ground.count,"faces"],
+ buildings:["Buildings",data.places.filter(p=>p[4]==="buildings").length,"sites"],
+ props:["Props",data.places.filter(p=>p[4]==="props").length,"sites"]
+};
+const checks={}, names=new Map(), enabled=k=>checks[k].checked;
+function addName(name,type,n){if(!names.has(name)) names.set(name,{types:new Set(),n:0});let o=names.get(name);o.types.add(type);o.n+=n}
+for(const [asset,role,xy] of data.vegetation)addName(asset,group(role),xy.length/2);
+for(const tree of data.trees)addName(tree[3],"trees",1);
+for(const place of data.places)for(const [asset,n] of Object.entries(place[3]))addName(asset,place[4],n);
+addName("M_Farm3ELane","roads",roadN);addName("M_Farm3EField","ground",data.surface.ground.count);
+for(const [name,o] of [...names].sort())el("asset").add(new Option(name+"   ·   "+fmt(o.n),name));
+for(const [id,[title,n,unit]] of Object.entries(layers)){
+ const label=document.createElement("label");
+ label.innerHTML='<input type="checkbox" checked><i style="background:'+(palette[id]||palette.asphalt)+'"></i>'+title+'<span>'+fmt(n)+' '+(n===1?unit.slice(0,-1):unit)+'</span>';
+ checks[id]=label.firstChild;checks[id].onchange=()=>{el("asset").value="";refresh()};el("filters").append(label)
+}
+for(const [k,t] of Object.entries({asphalt:"Seal",gravel:"Gravel and shoulder",hold:"Original finish",water:"Water",ground:"Field material",vegetation:"Planted cover",aggregate:"Aggregate",trees:"Oak",buildings:"Building",props:"Prop"})){
+ const item=document.createElement("span");item.innerHTML='<i style="background:'+palette[k]+'"></i>'+t;el("key").append(item)
+}
+const surface=Object.fromEntries(Object.entries(data.surface).map(([k,v])=>[k,new Path2D(v.path)]));
+const bounds=data.roads.flatMap(r=>r.shape).concat(data.places,data.trees);
+let W=0,H=0,ratio=1,scale=0,cx=0,cy=0,focus="",queued=false;
+const screen=(x,y)=>[(x-cx)*scale+W/2,(y-cy)*scale+H/2];
+const world=(x,y)=>[(x-W/2)/scale+cx,(y-H/2)/scale+cy];
+function fit(pts,pad=60){
+ let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+ for(const [x,y] of pts){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+ if(!isFinite(l))return;
+ cx=(l+r)/2;cy=(t+b)/2;scale=Math.max(.04,Math.min(38,(W-62)/(r-l+2*pad),(H-118)/(b-t+2*pad)));
+ request()
+}
+function zoom(n,x=W/2,y=H/2){
+ const [a,b]=world(x,y);scale=Math.max(.04,Math.min(38,scale*n));const [u,v]=world(x,y);cx+=a-u;cy+=b-v;request()
+}
+function resize(){
+ W=canvas.clientWidth;H=canvas.clientHeight;ratio=Math.min(2,devicePixelRatio||1);
+ canvas.width=W*ratio;canvas.height=H*ratio;if(!scale)fit(bounds);request()
+}
+function request(){if(!queued){queued=true;requestAnimationFrame(draw)}}
+const roads=[...data.roads].sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);
+for(const road of roads)el("jump").add(new Option(road.name+" · "+road.id,"r"+road.id));
+data.places.forEach(([x,y,role],i)=>{if(["porch","hay-barn","ranch","turn-sign"].includes(role))el("jump").add(new Option(role==="turn-sign"?"Public turn":nice(role),"p"+i))});
+el("jump").onchange=e=>{
+ let key=e.target.value,idx=+key.slice(1);if(!key)return;
+ if(key[0]==="r"){
+   const road=roads.find(r=>r.id===idx);fit(road.shape,32);
+   detail(road.name+" · "+idx,[road.status,road.length+" m · "+fmt(road.n)+" lane faces"])
+ }else{const place=data.places[idx];fit([place],47);showPlace(place)}
+ e.target.value=""
+};
+function detail(title,lines){
+ const b=document.createElement("b");b.textContent=title;el("pick").replaceChildren(b);
+ for(const line of lines){const p=document.createElement("p");p.textContent=line;el("pick").append(p)}
+}
+function showPlace(p){detail(nice(p[2]),Object.entries(p[3]).map(([name,n])=>name+" × "+fmt(n)))}
+function refresh(){
+ focus=el("asset").value;
+ el("summary").textContent=focus?fmt(names.get(focus).n)+" "+(focus.startsWith("M_Farm3E")?"assigned faces":"placements or parts")+" across the ride.":"Choose a material or mesh to locate its use.";
+ detail("Inspect the route",["Select a marker for its mesh or finish. Select the ground for its surface assignment."]);request()
+}
+function select(name="",layer=""){
+ if(!names.has(name))name="";
+ for(const k in checks)checks[k].checked=name?names.get(name).types.has(k):!layer||layer===k;
+ el("asset").value=name;refresh();
+ if(!name||name.startsWith("M_Farm3E"))return;
+ let pts=data.places.filter(p=>name in p[3]).concat(data.trees.filter(t=>name===t[3]));
+ eachPlant((x,y)=>pts.push([x,y]));fit(pts,40)
+}
+function eachPlant(fn,paint=false){
+ for(const [asset,role,xy] of data.vegetation){
+  if(!enabled(group(role))||(focus&&focus!==asset))continue;
+  if(paint)ctx.fillStyle=palette[group(role)];
+  for(let i=0;i<xy.length;i+=2)fn(xy[i]/100,xy[i+1]/100,role,asset)
+ }
+}
+function show(p){return enabled(p[4])&&(!focus||focus in p[3])}
+function draw(){
+ queued=false;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
+ ctx.save();ctx.translate(W/2,H/2);ctx.scale(scale,scale);ctx.translate(-cx,-cy);
+ if(enabled("ground")){ctx.fillStyle=palette.ground;ctx.fill(surface.ground,"evenodd")}
+ const grid=scale>10?5:scale>2?25:scale>.5?100:250;
+ ctx.lineWidth=.65/scale;ctx.strokeStyle="#a8d4ac25";ctx.beginPath();
+ const [left,top]=world(0,0),[right,bottom]=world(W,H);
+ for(let x=Math.ceil(left/grid)*grid;x<right;x+=grid){ctx.moveTo(x,top);ctx.lineTo(x,bottom)}
+ for(let y=Math.ceil(top/grid)*grid;y<bottom;y+=grid){ctx.moveTo(left,y);ctx.lineTo(right,y)}
+ ctx.stroke();
+ for(const [i,stream] of data.water.entries()){
+  ctx.lineWidth=i?4:20;ctx.strokeStyle=palette.water;ctx.beginPath();
+  for(const [x,y] of stream)ctx.lineTo(x,y);ctx.stroke()
+ }
+ for(const k of ["concrete","terminal","rock","timber","asphalt","gravel"]){
+  ctx.fillStyle=palette[k]||(enabled("roads")?palette.hold:"#4f6961");
+  if(palette[k]&&!enabled("roads"))ctx.fillStyle="#41554e";
+  ctx.fill(surface[k],"evenodd")
+ }
+ if(scale<.55)for(const road of roads){
+  ctx.strokeStyle=enabled("roads")?(road.id===202?palette.gravel:palette.asphalt):"#4c695e";
+  ctx.lineWidth=1.25/scale;ctx.beginPath();for(const [x,y] of road.shape)ctx.lineTo(x,y);ctx.stroke()
+ }
+ ctx.restore();
+ ctx.globalAlpha=focus ? .95 : .75;
+ const size=Math.min(7,Math.max(focus?2:1,scale*.26));
+ eachPlant((x,y)=>{if(x<left||x>right||y<top||y>bottom)return;const [a,b]=screen(x,y);ctx.fillRect(a-size/2,b-size/2,size,size)},true);ctx.globalAlpha=1;
+ if(enabled("trees"))for(const [x,y,role,name,r] of data.trees){
+  const [a,b]=screen(x,y);if(a< -r*scale||b< -r*scale||a>W+r*scale||b>H+r*scale)continue;
+  ctx.beginPath();ctx.arc(a,b,Math.max(2,r*scale),0,Math.PI*2);
+  ctx.fillStyle=role==="shade"?"#94f2bfaa":"#60c78666";ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=palette.trees;ctx.stroke()
+ }
+ for(const p of data.places){
+  if(!show(p))continue;
+  const [a,b]=screen(p[0],p[1]);ctx.fillStyle=palette[p[4]];ctx.strokeStyle="#0a2119";ctx.lineWidth=1.4;
+  ctx.beginPath();if(p[4]==="buildings")ctx.rect(a-5,b-5,10,10);else{ctx.moveTo(a,b-4);ctx.lineTo(a+4,b);ctx.lineTo(a,b+4);ctx.lineTo(a-4,b);ctx.closePath()}ctx.fill();ctx.stroke()
+ }
+ const taken=[],avoid=data.roads.flatMap(r=>r.shape.map(p=>screen(...p))).concat(data.places.map(p=>screen(p[0],p[1])));
+ ctx.font='600 12px "Segoe UI",sans-serif';ctx.textBaseline="middle";
+ function label(x,y,text,accent=false){
+  const [a,b]=screen(x,y),w=ctx.measureText(text).width+12;
+  for(const [dx,dy] of [[12,-24],[12,8],[-w-12,-24],[-w-12,8],[25,-38],[-w-25,-38],[25,18],[-w-25,18]]){
+   const l=a+dx,t=b+dy;
+   if(l<6||l+w>W-6||t<62||t>H-74||taken.some(([u,v,z])=>l<u+z+7&&l+w>u-7&&Math.abs(t-v)<26))continue;
+   if(avoid.some(([u,v])=>u>=l-3&&u<=l+w+3&&v>t-3&&v<t+23))continue;
+   taken.push([l,t,w]);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(dx>0?l:l+w,t+10);ctx.strokeStyle="#d4ebd8ad";ctx.lineWidth=.75;ctx.stroke();
+   ctx.fillStyle="#091815ed";ctx.fillRect(l,t,w,20);ctx.fillStyle=accent?"#f4c384":"#eaf5df";ctx.fillText(text,l+6,t+10);return true
+  }
+ }
+ const labels=new Set();
+ for(const [x,y,role] of data.places){
+  if(role!=="hay-barn"&&role!=="turn-sign")continue;
+  const [a,b]=screen(x,y);
+  if(a>0&&a<W&&b>0&&b<H)label(x,y,role==="hay-barn"?"Hay barn":"Public turn",true)
+ }
+ for(const road of data.roads){
+  if(scale<.7&&labels.has(road.name))continue;
+  let spot=road.shape.filter(([x,y])=>x>left&&x<right&&y>top&&y<bottom);
+  if(!spot.length)continue;
+  for(const f of [.5,.3,.7]){
+   const [x,y]=spot[Math.floor(spot.length*f)];
+   if(label(x,y,road.name+(scale>.7?" · "+road.id:""))){labels.add(road.name);break}
+  }
+ }
+ const meter=[1,2,5,10,20,50,100,200,500,1000,2000].filter(v=>v*scale<=107).pop();
+ ctx.fillStyle="#f6f3df";ctx.fillText("N",W-29,26);ctx.beginPath();ctx.moveTo(W-25,36);ctx.lineTo(W-32,55);ctx.lineTo(W-25,51);ctx.lineTo(W-18,55);ctx.fill();
+ ctx.fillText(meter+" m",W-meter*scale-18,H-33);ctx.fillRect(W-meter*scale-18,H-21,meter*scale,2)
+}
+function inspect(a,b){
+ const [x,y]=world(a,b);
+ let nearest=14/scale, found=null;
+ const match=(u,v,render)=>{const d=Math.hypot(x-u,y-v);if(d<nearest){nearest=d;found=render}};
+ for(const p of data.places)if(show(p))match(p[0],p[1],()=>showPlace(p));
+ if(found&&nearest*scale<6)return found();
+ if(enabled("trees"))for(const t of data.trees)match(t[0],t[1],()=>detail(t[2]==="shade"?"Open-grown red oak":"Woodland red oak",[t[3],"Radius "+t[4]+" m · Height "+t[5]+" m"]));
+ if(found&&nearest*scale<4)return found();
+ eachPlant((u,v,role,asset)=>{if(Math.abs(x-u)<nearest&&Math.abs(y-v)<nearest)match(u,v,()=>detail(nice(role),[asset,u.toFixed(2)+" E · "+(-v).toFixed(2)+" N"]))});
+ if(found)return found();
+ ctx.save();ctx.resetTransform();
+ for(const k of Object.keys(surface))if(ctx.isPointInPath(surface[k],x,y,"evenodd")){
+  let name=k==="ground"?"M_Farm3EField":k==="asphalt"||k==="gravel"?"M_Farm3ELane":"Original material";
+  detail(kinds[k],[name,fmt(data.surface[k].count)+" triangles · "+fmt(data.surface[k].area)+" m²"]);ctx.restore();return
+ }
+ ctx.restore();detail("Outside the survey",["Choose Fit ride to return."])
+}
+let drag=null;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY,cx,cy]};
+canvas.onpointermove=e=>{
+ if(drag){cx=drag[2]+(drag[0]-e.offsetX)/scale;cy=drag[3]+(drag[1]-e.offsetY)/scale;request()}
+ const [x,y]=world(e.offsetX,e.offsetY);el("readout").textContent=x.toFixed(1)+" E  ·  "+(-y).toFixed(1)+" N"
+};
+canvas.onpointerup=e=>{if(drag&&Math.hypot(e.offsetX-drag[0],e.offsetY-drag[1])<4)inspect(e.offsetX,e.offsetY);drag=null};
+canvas.onpointercancel=()=>drag=null;
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.max(-.6,Math.min(.6,-e.deltaY*.002))),e.offsetX,e.offsetY)};
+canvas.onkeydown=e=>{
+ switch(e.key){
+  case "+":case "=":zoom(1.5);break;case "-":zoom(1/1.5);break;case "Home":fit(bounds);break;
+  case "ArrowLeft":cx-=40/scale;break;case "ArrowRight":cx+=40/scale;break;
+  case "ArrowDown":cy+=40/scale;break;case "ArrowUp":cy-=40/scale;break;default:return
+ }e.preventDefault();request()
+};
+el("plus").onclick=()=>zoom(1.6);el("minus").onclick=()=>zoom(1/1.6);el("home").onclick=()=>fit(bounds);
+el("asset").onchange=e=>select(e.target.value);el("all").onclick=()=>select();
+function init(){const hash=decodeURIComponent(location.hash.slice(1));select(hash.startsWith("asset=")?hash.slice(6):"",Object.hasOwn(layers,hash)?hash:"")}
+resize();new ResizeObserver(resize).observe(canvas);window.onhashchange=init;init()
+</script>
+</html>

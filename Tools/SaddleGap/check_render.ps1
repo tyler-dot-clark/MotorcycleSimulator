@@ -66,6 +66,7 @@ function Get-SaddleEvidenceIssues($entry, $body, $path) {
     if ($flags -match '\s-WideProof\b' -and [regex]::Matches($body,'WideProof key=\d+ slot=\d+ contact=\d+ failures=0').Count -ne 4) {'missing identity proof'}
     if ($flags -match '\s-LandPace\b' -and $body -notmatch 'LandPace frames=400 ') {'missing approach timing'}
     $sky=if ($hour -eq 12) {'preset=0 cycle=0'} elseif ($hour -eq 18) {'preset=1 cycle=0'} else {'cycle=1'}
+    if ($hour -eq 6 -and $flags -match '\s-FarmViews\b') {$sky='preset=2 cycle=0'}
     if ($hour -eq 22 -and $flags -match '\s-SaddleFixedNight\b') {$sky='preset=3 cycle=0'}
     if ($body -notmatch "County clock .*$sky hour=([\d.]+)" -or [math]::Abs([double]$Matches[1]-$hour) -ge .01) {'incorrect lighting'}
     $saved=Join-Path (Split-Path -Parent $path) 'Saved'

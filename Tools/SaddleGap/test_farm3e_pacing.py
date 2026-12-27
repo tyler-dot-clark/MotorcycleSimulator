@@ -32,6 +32,9 @@ def fixture(root, label, index):
     crops = ('BoathouseCrop BEND active=1 segments=132 plants=2376 digest=9d046a39\n'
              'BoathouseCrop POINT active=1 segments=131 plants=2050 digest=0575e422\n')
     activity = ('Farm3E active=1 roads=13 sites=21 stage=3 seams=11 junctionFaces=25 privateFaces=31 groundFaces=9\n'
+                'Farm3E craft ready=1 materials=6 mesh=1\n'
+                'FarmOak active=1 shade=7 stand=469 pages=5 digest=100c3dbe lods=5\n'
+                'Farm3E planting templates=23 prepared=119333 rejected=11 signature=ab372a14\n'
                 'Farm3E sites=21 applied=19 parts=19 retained=2\n'
                 'Farm3E cover green=8 dry=6 fence=1 hay=4 pages=1 farCandidates=7 digest=abc12345\n')
     activity += ''.join(f'Farm3E site={i} type={kind} parts={int(i<=19)} role=fixture\n'
@@ -86,6 +89,8 @@ class Farm3ETests(unittest.TestCase):
         for key, bad in [
             (' -BoathouseCropTrial', ''), ('9d046a39', 'deadbeef'), ('2050', '2051'),
             (' -FlintCountyFarm3E', ''), ('Farm3E active=1', 'Farm3E active=0'),
+            ('FarmOak active=1', 'FarmOak active=0'), ('templates=23', 'templates=20'),
+            ('lods=5', 'lods=1'), ('materials=6', 'materials=4'),
             ('roads=13', 'roads=12'), ('sites=21', 'sites=20'), ('Farm3E active=1 roads=13 sites=21', ''),
             ('site=5 ', 'site=4 '), ('verge road=202', 'verge road=201'), ('hay=4', 'hay=0'),
             ('laneFaces=13', 'laneFaces=0'), ('stage=3', 'stage=2'), ('seams=11', 'seams=1'),

@@ -40,7 +40,8 @@ def sha(data):
 def coverage(lines, trial):
     records = [s.split('Farm3E ', 1)[1] for s in lines if 'Farm3E ' in s and 'Command Line:' not in s]
     if not trial:
-        require(not any(re.match('active=|site=|sites=|cover |verge |road=', s) for s in records),
+        require(not any(re.match('active=|site=|sites=|cover |verge |road=|craft |plant', s) for s in records)
+                and not any('FarmOak ' in s or '/Game/ArtLab/' in s for s in lines),
                 'Farm3E generated content in control')
         return None
     info = fields('active=' + one(lines, 'Farm3E active='))
@@ -73,8 +74,18 @@ def coverage(lines, trial):
             and sum(int(s['tufts']) for s in verges) + int(counts['fence']) ==
             int(counts['green']) + int(counts['dry'])
             and re.fullmatch('[0-9a-fA-F]{8}', counts['digest']), 'cover ledger mismatch')
-    digest = sha(json.dumps([sites, roads, verges, counts, info], sort_keys=True).encode())
-    return dict(cover=counts, sites=total, surface=info, digest=digest)
+    craft = fields(one(lines, 'Farm3E craft '))
+    oak = fields('active=' + one(lines, 'FarmOak active='))
+    planting = fields(one(lines, 'Farm3E planting '))
+    require(craft.get('ready') == '1' and craft.get('mesh') == '1' and craft.get('materials') == '6',
+            'incomplete farm finishes')
+    require(oak.get('active') == '1' and oak.get('lods') == '5'
+            and all(int(oak[k]) > 0 for k in ('stand', 'shade', 'pages'))
+            and re.fullmatch('[0-9a-fA-F]{8}', oak['digest']), 'oak fallback or incomplete canopy')
+    require(planting.get('templates') == '23' and int(planting['prepared']) > 0
+            and re.fullmatch('[0-9a-fA-F]{8}', planting['signature']), 'incomplete plant deployment')
+    digest = sha(json.dumps([sites, roads, verges, counts, info, craft, oak, planting], sort_keys=True).encode())
+    return dict(cover=counts, sites=total, surface=info, digest=digest, craft=craft, oak=oak, planting=planting)
 
 
 def settings(root, folder, lines, trial, route, hour, paddles, baseline=False):

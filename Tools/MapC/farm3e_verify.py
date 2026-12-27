@@ -16,7 +16,8 @@ RUNS = Path("Saved/SaddleGap01/Runs")
 
 
 def run(tag):
-    folder, = RUNS.glob("*-FC3"+tag)
+    tag={"BarnB":"Barn2B","RideB":"Ride2B"}.get(tag,tag)
+    folder, = RUNS.glob("*-FC3Rev"+tag)
     return folder
 
 
