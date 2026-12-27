@@ -1,6 +1,8 @@
 // Roadside 01. One crown per source stem, including the skyline and
 // mirrors. The comparison's short-range sprays and angular inner cores
 // must never draw underneath these trees. Keep the original brush volumes.
+#include "TreeLedger06.inl"
+void Stamp06(FFlintScene& S,FVector P,double Spread);
 struct FRoadsideTrees
 {
 	FVergePilot Pilot;
@@ -86,6 +88,7 @@ struct FRoadsideTrees
 	{
 		Source=Oaks.Shade->GetStaticMesh();
 		Pilot.Begin(S,Oaks);
+		Ledger06.Begin();
 		bCrownReview=FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
 		// C keeps its original two material windows. In V05 every retained
 		// core uses the corrected material, independent of planting zones.
@@ -158,19 +161,39 @@ struct FRoadsideTrees
 		const int32 Form=Chosen ? (bOpen ? Open:Stand) : Pine ? Taper : Tall ? Column : Broad;
 		const uint32 Seed=Farm3ECover::SeedAt(0x61637265u+Row.Code,Row.X,Row.Y);
 		const double R=Chosen ? *Chosen : Row.Radius;
-		if (Pilot.Replace(Row,P,R,bOpen)) return;
+		int32 Choice=INDEX_NONE;
+		const bool InPilot=Ledger06.bRecord && (Pilot.Areas[0].Weight(P.X,P.Y)>0. || Pilot.Areas[1].Weight(P.X,P.Y)>0.);
+		if (Pilot.Replace(Row,P,R,bOpen,Choice))
+		{
+			const auto& Cards=Pilot.Trees[Choice].Branches;
+			Ledger06.Add(Row,P,Form,InPilot,true,Choice,Cards.Component,Cards.Poses.Num()-1);
+			return;
+		}
 		const double Limit=Chosen ? (bOpen ? 1.78:2.12) :
 			(Pine ? 3.01 : Tall ? 2.62 : 2.08)*(.85+.15*((Seed>>12)%157)/156.);
 		const double H=FMath::Min(double(Row.Height),Limit*R);
 		const double W=R/6.30;
 		const double Narrow=Chosen ? 1. : .90+.10*(Seed%103)/102.;
 		const FVector Scale(W,Narrow*W,H/9.7481);
+		if (Form>=Broad && Pilot.Expand(Row,P,R,H,Choice))
+		{
+			const auto& Cards=Pilot.Trees[Choice].Branches;
+			Ledger06.Add(Row,P,Form,InPilot,false,Choice,Cards.Component,Cards.Poses.Num()-1);
+			// Preserve the contact-independent shade imprint of the old core.
+			Stamp06(S,P-Up*.09,W);
+			return;
+		}
 		const auto& Core=Hearts[Form==Taper ? 2 : Form==Column ? 1:0];
 		FName Batch=NAME_None;
 		if (Detail05.bEnabled || (!LaneSamples.IsEmpty() && (Pilot.Areas[1].Weight(P.X,P.Y)>0. ||
 			LaneSamples.ContainsByPredicate([&](const FVector2D& Q) { return (Q-FVector2D(P.X,P.Y)).SizeSquared()<125.*125.; }))))
 			Batch=FName(*(Core.Name.ToString()+TEXT("Study")));
 		S.Plant(Core.Name,FTransform(FRotator(0.,Row.Yaw,0.),P-Up*.09,Scale),Core.Points,Core.Colors,Batch);
+		if (Ledger06.bRecord)
+		{
+			auto* Heart=SaddlePlant(S,Batch);
+			Ledger06.Add(Row,P,Form,InPilot,false,INDEX_NONE,Heart,Heart ? Heart->GetInstanceCount()-1:INDEX_NONE);
+		}
 		// Individual verification only, on the locked Woods.bin index from the
 		// turnaround photo. Never use a row index to choose the material.
 		if (bCrownReview && Index==24608)
@@ -193,6 +216,7 @@ struct FRoadsideTrees
 	{
 		if (!Source) return;
 		Pilot.Finish();
+		Ledger06.Save();
 		int32 Count=0;
 		for (int32 I=0;I<Forms;++I)
 		{

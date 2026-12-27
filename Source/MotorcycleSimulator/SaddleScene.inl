@@ -3,6 +3,12 @@ namespace SaddleWoods
 {
 	void Build(FFlintScene& S);
 	void Advance(FVector PositionM);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	void Stamp06(FFlintScene& S,FVector P,double Spread)
+	{
+		if (!S.Impl.Cover.IsEmpty()) S.Impl.StampCanopy(P,8.3*Spread,.91);
+	}
+#endif
 	UInstancedStaticMeshComponent* SaddlePlant(FFlintScene& S,FName Name)
 	{
 		return S.Impl.Plants.FindRef(Name);

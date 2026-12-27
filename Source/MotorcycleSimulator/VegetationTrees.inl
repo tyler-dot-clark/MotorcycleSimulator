@@ -35,6 +35,8 @@ struct FVergePilot
 	Vegetation04::FWindow Areas[2];
 	int32 Original[2]={},Replaced[2]={},Fallback[2]={};
 	bool bEnabled=false;
+	bool bCounty=false;
+	int32 Converted=0,Missing=0;
 
 	template<typename T>
 	static T* Asset(const FString& Relative)
@@ -49,6 +51,7 @@ struct FVergePilot
 		bEnabled=Vegetation04::Enabled();
 		UE_LOG(LogTemp,Display,TEXT("Veg04 active=%d baseline=Roadside01"),bEnabled);
 		if (!bEnabled) return;
+		bCounty=Detail05.bEnabled && FParse::Param(FCommandLine::Get(),TEXT("Vegetation06"));
 		Areas[0].Bind(FireTower::Data(),false);
 		Areas[1].Bind(FireTower::Data(),true);
 		auto* OakBark=Oaks.Shade->GetStaticMesh()->GetMaterial(0);
@@ -82,10 +85,17 @@ struct FVergePilot
 			T.Trunk.Component=FOakStudy::Group(S,Trunk,true,false,true);
 			T.Trunk.Component->SetMaterial(0,OakBark);
 			T.Branches.Component=FOakStudy::Group(S,Crown,true,false,true);
+			if (bCounty)
+			{
+				const FString Path=FString::Printf(TEXT("/Game/Study06/Materials/M_Grove%d"),Id);
+				if (FPackageName::DoesPackageExist(Path))
+					if (auto* Grove=LoadObject<UMaterialInterface>(nullptr,*Path))
+						T.Branches.Component->SetMaterial(0,Grove);
+			}
 		}
 	}
 
-	bool Replace(const FSite& Row,const FVector& P,double Radius,bool bOpen)
+	bool Replace(const FSite& Row,const FVector& P,double Radius,bool bOpen,int32& Selected)
 	{
 		if (!bEnabled) return false;
 		const int32 Area=Areas[0].Weight(P.X,P.Y)>0. ? 0:1;
@@ -114,6 +124,7 @@ struct FVergePilot
 				const FTransform Pose(FRotator(0.,Row.Yaw,0.),P*100.-Up*9.,FVector(Spread,Spread,Height));
 				T.Trunk.Add(Pose,Area);
 				T.Branches.Add(Pose,Area);
+				Selected=Choice;
 				++Replaced[Area];
 				return true;
 			}
@@ -123,9 +134,42 @@ struct FVergePilot
 		return false;
 	}
 
+	// Apply only after the exact old pilot decision and the selected natural
+	// oaks. Stand composition is continuous across roads and page borders.
+	bool Expand(const FSite& Row,const FVector& P,double R,double H,int32& Choice)
+	{
+		if (!bCounty) return false;
+		const uint32 Seed=Farm3ECover::SeedAt(0x61b035u,Row.X,Row.Y);
+		const double Grove=FMath::Sin(.023*P.X+.011*P.Y)+.66*FMath::Cos(.031*P.Y-.014*P.X)
+			+.28*FMath::Sin(.073*P.Y+.053*P.X);
+		const bool Leader=Row.Code==7 || Row.Code==8;
+		const double PineRate=P.Z<198. ? .045 : Row.Stand==64 || Row.Distance<12. ? .11 :
+			Grove>.91 ? .77 : Grove<-.83 ? .15 : .38;
+		const bool Pine=(Seed%10000)*.0001 < FMath::Min(.9,PineRate+(Leader ? .12:0.));
+		const int32 Pick=(Pine ? 4:0)+int32((Seed>>16)%4);
+		auto& T=Trees[Pick];
+		if (!T.Trunk.Component || !T.Branches.Component)
+		{
+			++Missing;
+			UE_LOG(LogTemp,Warning,TEXT("Veg06 fallback x=%.3f y=%.3f variant=%d"),P.X,P.Y,Pick);
+			return false;
+		}
+		const double Age=.9+.1*((Seed>>20)%251)/250.;
+		const double Spread=FMath::Min3(1.26,R/T.Radius,double(Row.Height)/T.Height*1.2)*Age;
+		const double Height=FMath::Min3(1.29,Spread*(Pine ? 1.12:1.26),
+			FMath::Min(double(Row.Height),H*(Pine ? 1.28:1.1))/T.Height);
+		const FTransform Pose(FRotator(0.,Row.Yaw,0.),P*100.-Up*9.,FVector(Spread,Spread,Height));
+		T.Trunk.Poses.Add(Pose);
+		T.Branches.Poses.Add(Pose);
+		Choice=Pick;
+		++Converted;
+		return true;
+	}
+
 	void Finish()
 	{
 		if (!bEnabled) return;
+		if (bCounty) UE_LOG(LogTemp,Display,TEXT("Veg06 converted=%d fallback=%d"),Converted,Missing);
 		for (auto& T:Trees)
 		{
 			if (FarStem)

@@ -46,7 +46,10 @@ struct FVergeDetail
 		Mesh->SetRemoveSwap();
 		// 1.19 is the maximum CountyGraphics band. Include mesh extent,
 		// mirrors, a movement stride and ample time to drain the queue.
-		const double Radius=Layer==Stem ? StemM : Layer==Tips ? 345. : 200.;
+		// In expanded woods each nearby tree has an 8–10k triangle trunk.
+		// Keep the permanent bark support and full canopy past the close band.
+		const double Radius=Layer==Stem ? (FParse::Param(FCommandLine::Get(),TEXT("Vegetation06")) ? 155. : StemM)
+			: Layer==Tips ? 345. : 200.;
 		const int32 First=Pages.Num();
 		TMap<FIntPoint,int32> Current;
 		for (int32 Copy=0;Copy<=Copies;++Copy)

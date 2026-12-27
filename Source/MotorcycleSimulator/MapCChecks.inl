@@ -696,6 +696,29 @@ void FarmAssets(UWorld* World,int32 LensIndex)
 
 void MapCViews(AMotorcyclePawn& Bike)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (FParse::Param(FCommandLine::Get(),TEXT("TreeSweep")))
+    {
+        if (Frame<20) return;
+        int32 Errors=0;
+        FVector Eye;
+        if (!SaddleWoods::TreeStop06(View,Eye,Wait==4,Errors))
+        {
+            Check(!Errors && View>1,TEXT("Tree cell return and instance pairing"),View,Errors);
+            Finish();
+            return;
+        }
+        if (!Wait)
+        {
+            Bike.SetActorTickEnabled(false);
+            Bike.TestRide().Park(FTransform(FRotator::ZeroRotator,Eye*100.));
+        }
+        Bike.UpdateView(1.f/60,0.f);
+        Bike.UpdateEnvironment();
+        if (++Wait==5) { ++View; Wait=0; }
+        return;
+    }
+#endif
     struct FSiteView { uint32 Road; double Local; int32 Sign; };
     static constexpr FSiteView Sites[]={
         {19,323.54,-1},{19,313.,1},{19,35.,-1},{20,115.,1},{20,410.,1},
