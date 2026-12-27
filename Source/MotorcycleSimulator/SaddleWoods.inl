@@ -60,11 +60,20 @@ namespace SaddleWoods
 	// a wider block so a GPU workgroup doesn't see an entire nearby grove
 	// in every shadow clip level. This does not change draw distances.
 	constexpr int32 BladeM=24, DetailM=125, CrownM=1000;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	#include "WoodsBudget06.inl"
+#endif
 
 	void Advance(FVector PositionM)
 	{
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		Detail05.Tick(PositionM);
+		if (WoodsBudget06.bEnabled)
+		{
+			if (!Floor.bStarted) WoodsBudget06.Audit();
+			WoodsBudget06.Tick(PositionM);
+			return;
+		}
 #endif
 		if (Floor.Patches.IsEmpty() || (Floor.bStarted && FVector::DistSquared2D(Floor.Last,PositionM)<64.)) return;
 		Floor.Last=PositionM;
@@ -545,6 +554,8 @@ namespace SaddleWoods
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		Detail05=FVergeDetail{};
 		Detail05.Start();
+		WoodsBudget06=FWoodsBudget06{};
+		WoodsBudget06.bEnabled=Detail05.bEnabled && FParse::Param(FCommandLine::Get(),TEXT("Vegetation06"));
 #endif
 #if WITH_DEV_AUTOMATION_TESTS
 		Saddle::ResidentBlocks=0;

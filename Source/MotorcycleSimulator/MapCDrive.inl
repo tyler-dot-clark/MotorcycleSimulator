@@ -32,6 +32,18 @@ FMapCLap Lap;
 struct FVergePass { int32 SignedRoad; double LocalM; };
 static constexpr FVergePass VergePasses[]={{-19,322.},{19,240.},{202,101.},{-202,183.}};
 int32 VergePassIndex=0;
+// Single 82 m diagnostic across a chosen station. Keep route 11 unchanged
+// unless both a signed road and an explicit starting station are supplied.
+FVergePass VergePass() const
+{
+    FVergePass Pass=VergePasses[VergePassIndex];
+    int32 Id=0;
+    double Start=0.;
+    if (FParse::Value(FCommandLine::Get(),TEXT("VergeRoad="),Id) && Id && Id>-10000 && Id<10000 &&
+        FParse::Value(FCommandLine::Get(),TEXT("VergeFrom="),Start) && FMath::IsFinite(Start))
+        Pass={Id,Start};
+    return Pass;
+}
 bool WoodWarmed=false;
 #include "PaddlesDrive.inl"
 
@@ -99,7 +111,7 @@ bool MapCPlan()
     else if (Saddle::IsPilot() && L.Route==11)
     {
         if (L.Real && L.Capture) return false;
-        const auto Pass=VergePasses[VergePassIndex];
+        const auto Pass=VergePass();
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
         if (!Road) return false;
         const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
@@ -270,7 +282,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Bike.SetActorTickEnabled(false);
         if (L.Route==11)
         {
-            const auto Pass=VergePasses[VergePassIndex];
+            const auto Pass=VergePass();
             const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
             FTransform Pose;
             if (!Road || !FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1 : -1,Pose))
@@ -646,7 +658,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
-    if (L.Route==11 && !Failures && ++VergePassIndex<int32(UE_ARRAY_COUNT(VergePasses)))
+    if (L.Route==11 && !Failures && !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad=")) &&
+        ++VergePassIndex<int32(UE_ARRAY_COUNT(VergePasses)))
     {
         Course=FStudyRoute{};
         Lap=FMapCLap{};
