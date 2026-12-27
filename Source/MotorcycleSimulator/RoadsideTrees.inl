@@ -87,9 +87,9 @@ struct FRoadsideTrees
 		Source=Oaks.Shade->GetStaticMesh();
 		Pilot.Begin(S,Oaks);
 		bCrownReview=FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
-		// Only retained crowns within sight of Farm Lane (including the public
-		// turnaround) or the Workshop window. Never extend the planting zones.
-		if (Pilot.bEnabled && (FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) ||
+		// C keeps its original two material windows. In V05 every retained
+		// core uses the corrected material, independent of planting zones.
+		if (!Detail05.bEnabled && Pilot.bEnabled && (FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) ||
 			(bCrownReview && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFlip")))))
 		{
 			if (const auto* Lane=Saddle::ByRoad(202))
@@ -167,8 +167,8 @@ struct FRoadsideTrees
 		const FVector Scale(W,Narrow*W,H/9.7481);
 		const auto& Core=Hearts[Form==Taper ? 2 : Form==Column ? 1:0];
 		FName Batch=NAME_None;
-		if (!LaneSamples.IsEmpty() && (Pilot.Areas[1].Weight(P.X,P.Y)>0. ||
-			LaneSamples.ContainsByPredicate([&](const FVector2D& Q) { return (Q-FVector2D(P.X,P.Y)).SizeSquared()<125.*125.; })))
+		if (Detail05.bEnabled || (!LaneSamples.IsEmpty() && (Pilot.Areas[1].Weight(P.X,P.Y)>0. ||
+			LaneSamples.ContainsByPredicate([&](const FVector2D& Q) { return (Q-FVector2D(P.X,P.Y)).SizeSquared()<125.*125.; }))))
 			Batch=FName(*(Core.Name.ToString()+TEXT("Study")));
 		S.Plant(Core.Name,FTransform(FRotator(0.,Row.Yaw,0.),P-Up*.09,Scale),Core.Points,Core.Colors,Batch);
 		// Individual verification only, on the locked Woods.bin index from the

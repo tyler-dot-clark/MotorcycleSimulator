@@ -38,8 +38,11 @@ Exit and start C for rollback. Keep the same seed, personal profile and lighting
 No assets are regenerated. The switch is inactive without Vegetation 04 and
 the crown correction in the Development Editor.
 
-The C placement pass still chooses every form, root and transform. Only its
-render submissions change. The masked oak and pine cards and all Roadside
+The C placement pass still chooses every form, root and transform. The two
+planting windows are unchanged. Following the Canoe Landing review, V05
+uses the corrected volume material on **all** retained Roadside cores,
+including those across the pasture and beyond the racks. C retains its
+original two material windows. The masked oak and pine cards and Roadside
 cores stay in place. The 64 m grid preloads scanned tips at 345 m and
 accents at 200 m, beyond their existing highest quality draw bands. Detailed
 pilot trunks load at 620 m. Farther away the same crown gets a slender bark
@@ -51,6 +54,23 @@ Ordinary movement checks every 8 m and permits 192 instance writes per tick.
 Initial placement and jumps over 40 m repopulate synchronously. Profile those
 separately. Shared assets, silhouettes and authored transforms still cost
 memory as the map grows.
+
+For a focused comparison use the existing private FarmViews and RoadsideViews
+profiles. Verify `FarmDraw` reports the volume material on the entire retained
+population and zero instances of the original bough material in V05. Use
+`-TreeStreakViews` for the gravel pad and slow pan or `-VergeDawn` alone
+with the Roadside views for the locked 06:30 verge. Check live mirrors, open
+gates, shadows and the distant tree line on the return. Compare timing with
+`-SaddleCheck -MapCDrive -MapCRoute=4 -MapCReal` and no screenshot or
+stress flags. Keep the whole six-leg trace including boundary spikes.
+
+In a separate CountyTest session only, add `-VergeScale` to V05. The probe
+stages four overlapping remote copies of the same detail records, exercises
+the actual instance components, then returns to the original area before
+the first visible frame. Verify four stress rows with zero errors, zero
+detailed instances at the empty stop, matching initial and return digests,
+and at most 192 writes on every ordinary update. The probe tests instance
+residency and reconstruction, not the cost of drawing a larger county.
 
 ## Focused checks
 
