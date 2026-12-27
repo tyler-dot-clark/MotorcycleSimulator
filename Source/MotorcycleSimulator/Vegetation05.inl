@@ -23,6 +23,8 @@ struct FVergeDetail
 	bool bEnabled=false,bAudit=false,bStarted=false,bPending=false;
 	int32 Live[Layers]={},Total[Layers]={},Copies=0;
 	uint32 Digest=0;
+	bool bLocalCasters=false;
+	TMap<FIntPoint,UInstancedStaticMeshComponent*> FarRegions;
 
 	static FIntPoint Cell(FVector P)
 	{
@@ -34,7 +36,32 @@ struct FVergeDetail
 		bEnabled=Vegetation04::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("Vegetation05"));
 		bAudit=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+		bLocalCasters=bEnabled && FParse::Param(FCommandLine::Get(),TEXT("Vegetation06")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("Performance01"));
 		if (bEnabled && bAudit && FParse::Param(FCommandLine::Get(),TEXT("VergeScale"))) Copies=4;
+	}
+
+	// Moving a distant instance invalidates the whole primitive in the shadow cache.
+	// Keep rigid groups spatially local. Pages, IDs and loading radii are unchanged.
+	static UInstancedStaticMeshComponent* LocalCaster(UInstancedStaticMeshComponent* Source)
+	{
+		auto* Group=NewObject<UInstancedStaticMeshComponent>(Source->GetOwner(),NAME_None,RF_Transient);
+		Group->SetupAttachment(Source->GetAttachParent());
+		Group->SetMobility(Source->Mobility);
+		Group->SetGenerateOverlapEvents(false);
+		Group->SetCanEverAffectNavigation(false);
+		Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Group->SetStaticMesh(Source->GetStaticMesh());
+		Group->SetVisibleInRayTracing(false);
+		Group->SetRemoveSwap();
+		Group->bOverrideMinLOD=Source->bOverrideMinLOD;
+		Group->MinLOD=Source->MinLOD;
+		Group->SetCastShadow(Source->CastShadow);
+		Group->ShadowCacheInvalidationBehavior=Source->ShadowCacheInvalidationBehavior;
+		for (int32 I=0;I<Source->GetNumMaterials();++I) Group->SetMaterial(I,Source->GetMaterial(I));
+		CountyGraphics::CopyPlantBand(Source,Group);
+		Group->RegisterComponent();
+		return Group;
 	}
 
 	// Each source component owns one form, material, shadow and quality band.
@@ -52,6 +79,7 @@ struct FVergeDetail
 			: Layer==Tips ? 345. : 200.;
 		const int32 First=Pages.Num();
 		TMap<FIntPoint,int32> Current;
+		TMap<FIntPoint,UInstancedStaticMeshComponent*> Regions;
 		for (int32 Copy=0;Copy<=Copies;++Copy)
 		{
 			// QA only. Repeat the actual detail distribution in remote cells.
@@ -67,8 +95,24 @@ struct FVergeDetail
 					auto& Page=Pages[Index];
 					Page.Layer=Layer;
 					Page.Near=Mesh;
+					if (bLocalCasters && (Layer==Tips || Layer==Stem))
+					{
+						const FIntPoint Region=Layer==Tips ? Key :
+							FIntPoint(FMath::FloorToInt(Key.X/3.),FMath::FloorToInt(Key.Y/3.));
+						auto*& Group=Regions.FindOrAdd(Region);
+						if (!Group) Group=Regions.Num()==1 ? Mesh : LocalCaster(Mesh);
+						Page.Near=Group;
+					}
 					// Stress copies measure detail residency in isolation.
-					if (!Copy) Page.Far=Far;
+					if (!Copy && Far && bLocalCasters && Layer==Stem)
+					{
+						// The distant trunk mesh is shared by all species.
+						const FIntPoint Region(FMath::FloorToInt(Key.X/4.),FMath::FloorToInt(Key.Y/4.));
+						auto*& Proxy=FarRegions.FindOrAdd(Region);
+						if (!Proxy) Proxy=FarRegions.Num()==1 ? Far : LocalCaster(Far);
+						Page.Far=Proxy;
+					}
+					else if (!Copy) Page.Far=Far;
 					Page.LoadM=Radius;
 					Page.Center=FVector2D(Key.X+.5,Key.Y+.5)*CellM;
 					Grid.FindOrAdd(Key).Add(Index);
@@ -92,6 +136,7 @@ struct FVergeDetail
 			if (auto* Proxy=Page.Far.Get()) Page.Ids=Proxy->AddInstancesById(Page.Distant,false,false);
 		}
 		Total[Layer]+=Poses.Num();
+		if (!Regions.IsEmpty()) UE_LOG(LogTemp,Display,TEXT("Performance01 layer=%d groups=%d trees=%d"),int32(Layer),Regions.Num(),Poses.Num());
 		if (bAudit)
 			UE_LOG(LogTemp,Display,TEXT("V05 source=%s layer=%d authored=%d material=%s pages=%d lods=%d tris=%d"),
 				*Mesh->GetStaticMesh()->GetName(),int32(Layer),Poses.Num(),*GetPathNameSafe(Mesh->GetMaterial(0)),

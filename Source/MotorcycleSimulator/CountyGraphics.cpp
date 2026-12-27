@@ -324,6 +324,12 @@ namespace CountyGraphics
 		constexpr int32 Samples[]={1,2,4,6};
 		SetOption(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),Samples[S.Shadows]);
 		SetOption(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),S.Shadows<2 ? 1 : 0);
+#if WITH_EDITOR
+		// A streamed rigid group is stationary immediately after its edit. Give
+		// it five clean frames before recaching instead of redrawing for 100.
+		if (Flag(TEXT("Performance01")) && Flag(TEXT("Vegetation06")))
+			SetOption(TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold"),5);
+#endif
 		// Use the moving-light budget only while the sun is in motion. Preserve
 		// the installed scalability value when going back to fixed skies.
 		if (auto* Moving=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving")))
