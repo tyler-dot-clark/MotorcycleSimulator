@@ -8,6 +8,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace CountySky
 {
@@ -22,8 +25,35 @@ namespace CountySky
 		TWeakObjectPtr<UMaterialInstanceDynamic> MovingSky;
 		CountyGraphics::FSettings Settings;
 		double LastAirHour=-1.;
+		bool bEveningFill=false;
 	};
 	static FLighting Rig;
+
+	// World hours. Preserve the morning, noon and night endpoints. Let the
+	// existing twilight curve extinguish the diffuse sky below the horizon.
+	static float Evening(double Hour)
+	{
+		return FMath::SmoothStep(15.5f,18.f,float(Hour)) *
+			(1.f-FMath::SmoothStep(18.f,20.7f,float(Hour)));
+	}
+
+	float RearDaylight(const UWorld* World)
+	{
+		const float Daylight=1.f-.985f*CountyClock::Darkness(World);
+		if (!Rig.bEveningFill || !Rig.Owner.IsValid() || Rig.Owner->GetWorld()!=World) return Daylight;
+#if WITH_DEV_AUTOMATION_TESTS
+		static const bool SkyOnly=FParse::Param(FCommandLine::Get(),TEXT("LightingSkyOnly"));
+		if (SkyOnly) return Daylight;
+#endif
+		// The albedo floor in M_RearFill and additive tint on the glass
+		// otherwise stay at noon strength right up to 18:00.
+		const float Hour=float(CountyClock::Hour(World));
+		if (Hour<=15.5f || Hour>=20.7f) return Daylight;
+		// Interpolate directly into the existing night floor. Multiplying
+		// by the sky envelope instead would brighten the mirrors at dusk.
+		return Hour<=18.f ? FMath::Lerp(1.f,.22f,Evening(Hour)) :
+			FMath::Lerp(.22f,.015f,CountyClock::Darkness(World));
+	}
 
 	static void SetFixed(UDirectionalLightComponent& Sun,USkyLightComponent& Sky,
 		UExponentialHeightFogComponent& Fog,UPostProcessComponent& Grade,const CountyGraphics::FSettings& S)
@@ -36,7 +66,7 @@ namespace CountySky
 		Sun.SetSpecularScale(Late ? .49f : .73f);
 		Sun.SetIntensity((Late ? 9.25f : 6.4f)*S.Sun*.01f);
 		Sky.SetLightColor(Late ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
-		Sky.SetIntensity(Late ? .59f : .39f);
+		Sky.SetIntensity(Late ? (Rig.bEveningFill ? 1.24f : .59f) : .39f);
 		Fog.SetStartDistance(Late ? 11500.f : 4800.f);
 		Fog.SetFogDensity((Late ? .00285f : .0055f)*.01f*S.Haze);
 		Fog.SetFogHeightFalloff(Late ? .115f : .19f);
@@ -81,7 +111,9 @@ namespace CountySky
 		Dome->SetVectorParameterValue(WeightsName,FLinearColor(Day,Twilight,Dawn));
 		if (Beam>0.f) Sun->SetRelativeRotation(Incoming);
 		Sun->SetIntensity(FMath::Lerp(9.25f-.65f*Dawn,6.4f,Day)*Beam*S.Sun*.01f);
-		Sky->SetIntensity(FMath::Lerp(.023f,FMath::Lerp(.36f,.39f,Day),Twilight));
+		// M_CycleSky captures its noon reference, unlike the fixed panorama.
+		const float Diffuse=FMath::Lerp(.36f,.39f,Day)+(Rig.bEveningFill ? .36f*Evening(Hour) : 0.f);
+		Sky->SetIntensity(FMath::Lerp(.023f,Diffuse,Twilight));
 
 		// Fog setters rebuild a render proxy. Throttle these gradual changes to
 		// about 7 Hz at normal clock speed. A look change resets this throttle.
@@ -109,7 +141,7 @@ namespace CountySky
 	}
 
 	bool Apply(AActor& Owner,UStaticMeshComponent& Dome,UPostProcessComponent& Grade,
-		UMaterialInstanceDynamic* CloudShade,const CountyGraphics::FSettings& S)
+		UMaterialInstanceDynamic* CloudShade,const CountyGraphics::FSettings& S,bool bTitle)
 	{
 		auto* Sun=Owner.FindComponentByClass<UDirectionalLightComponent>();
 		auto* Sky=Owner.FindComponentByClass<USkyLightComponent>();
@@ -139,6 +171,7 @@ namespace CountySky
 		Rig.Fog=Fog;
 		Rig.Grade=&Grade;
 		Rig.Settings=S;
+		Rig.bEveningFill=!bTitle && FParse::Param(FCommandLine::Get(),TEXT("Lighting01"));
 		Rig.LastAirHour=-1.;
 		Rig.MovingSky=Moving ? Instance : nullptr;
 		if (Previous!=Panorama) Dome.SetMaterial(0,Panorama);
@@ -150,6 +183,11 @@ namespace CountySky
 			UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),Moving ? TEXT("cycle") : S.Light==1 ? TEXT("golden") : TEXT("day"));
 		}
 		if (NewScene || Previous!=Panorama) Sky->RecaptureSky();
+#if WITH_DEV_AUTOMATION_TESTS
+		UE_LOG(LogTemp,Display,TEXT("Lighting01 enabled=%d title=%d sky=%s hour=%.4f diffuse=%.4f rear=%.4f EV=%.3f recapture=%d"),
+			int32(Rig.bEveningFill),int32(bTitle),*Panorama->GetMaterial()->GetName(),CountyClock::Hour(Owner.GetWorld()),
+			Sky->Intensity,RearDaylight(Owner.GetWorld()),Grade.Settings.AutoExposureBias,int32(NewScene || Previous!=Panorama));
+#endif
 		return true;
 	}
 }

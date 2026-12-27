@@ -64,7 +64,7 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 #if WITH_DEV_AUTOMATION_TESTS
 	Saddle::MirrorFrame=GFrameCounter;
 #endif
-	const float Fill=1.f-.985f*CountyClock::Darkness(GetWorld());
+	const float Fill=CountySky::RearDaylight(GetWorld());
 	RearGlass->SetScalarParameterValue(TEXT("Daylight"),Fill);
 	if (RearFill) RearFill->SetScalarParameterValue(TEXT("Daylight"),Fill);
 	RearView->SetRelativeRotation(FRotator(-3.,180.+Bars*1.5,0.));

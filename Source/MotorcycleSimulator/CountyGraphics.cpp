@@ -363,7 +363,7 @@ namespace CountyGraphics
 		auto* Dome=Scene.Dome.Get();
 		auto* Grade=Scene.Grade.Get();
 		if (!Owner || !Dome || !Grade) return false;
-		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S)) return false;
+		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S,Scene.bTitle)) return false;
 		UpdateLamps(Owner->GetWorld(),true);
 		return true;
 	}

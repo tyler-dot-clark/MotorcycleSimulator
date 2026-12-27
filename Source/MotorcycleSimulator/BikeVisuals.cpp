@@ -1,5 +1,6 @@
 #include "BikeVisuals.h"
 #include "CountyClock.h"
+#include "CountySky.h"
 #include "County.h"
 #include "CountyGraphics.h"
 #include "WheelDynamics.h"
@@ -1593,7 +1594,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		// One deferred view at most per frame. Refresh immediately after station jumps.
 		if (Now>=NextRearFrame || FVector::DistSquared(P,LastRearLocation)>FMath::Square(1200.))
 		{
-			const float Fill=1.f-.985f*CountyClock::Darkness(GetWorld());
+			const float Fill=CountySky::RearDaylight(GetWorld());
 			RearGlass->SetScalarParameterValue(TEXT("Daylight"),Fill);
 			if (RearFill) RearFill->SetScalarParameterValue(TEXT("Daylight"),Fill);
 			RearView->SetRelativeRotation(FRotator(-3.,180.+BarDegrees*1.5,0.));
