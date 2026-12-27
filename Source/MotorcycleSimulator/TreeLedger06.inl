@@ -40,7 +40,7 @@ struct FTreeLedger06
 		static const TCHAR* Forms[]={TEXT("open"),TEXT("stand"),TEXT("broad"),TEXT("column"),TEXT("taper")};
 		const FIntPoint Id=Key(P),Cell=FVergeDetail::Cell(P);
 		const bool Target=!Prior && Form>=2;
-		const int32 Source=Choice<0 ? 4 : Choice<4 ? 56:72;
+		const int32 Source=Choice<0 ? 4 : Choice<4 ? 56:Choice<8 ? 72:73+Choice-8;
 		const TCHAR* Why=Prior ? TEXT("accepted-pilot") : Form==0 ? TEXT("open-shade-oak") :
 			Form==1 ? TEXT("selected-natural-oak") : Form==2 ? TEXT("repeated-core") :
 			Form==3 ? TEXT("deformed-column"):TEXT("oak-as-pine");

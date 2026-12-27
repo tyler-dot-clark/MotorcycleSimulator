@@ -694,6 +694,7 @@ void FarmAssets(UWorld* World,int32 LensIndex)
         UE_LOG(LogTemp,Display,TEXT("FarmDraw mesh=%s instances=%d recentComponentInstances=%d witness=%d"),*K.Key,K.Value,Seen.FindRef(K.Key),LensIndex);
 }
 
+TArray<FString> StandViews06;
 void MapCViews(AMotorcyclePawn& Bike)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -734,6 +735,15 @@ void MapCViews(AMotorcyclePawn& Bike)
     const bool Shore=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("WaterViews"));
     const bool Shop=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesViews"));
     const bool Tour=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("FarmViews"));
+    const bool Survey06=Tour && FParse::Param(FCommandLine::Get(),TEXT("StandViews"));
+    if (Survey06 && StandViews06.IsEmpty())
+    {
+        if (!FFileHelper::LoadFileToStringArray(StandViews06,*(FPaths::ProjectSavedDir()/TEXT("Automation/StandViews.txt"))) ||
+            StandViews06.IsEmpty() || StandViews06.Num()>int32(UE_ARRAY_COUNT(Sites)))
+        {
+            Check(false,TEXT("Stand view input")); Finish(); return;
+        }
+    }
     const bool CrownViews=Tour && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakViews"));
     // One locked woodland comparison, independent of the saved clock and
     // of how long the editor takes to load or prepare the detail window.
@@ -931,13 +941,27 @@ void MapCViews(AMotorcyclePawn& Bike)
         if (Site.Road==62 && Site.Local>Saddle::ByRoad(62)->Length)
             Site={201,Site.Local-Saddle::ByRoad(62)->Length,Site.Sign};
     }
+    if (Survey06) { Site={0,0.,1}; ReviewYaw=0.; }
     const auto* Road=Saddle::ByRoad(Site.Road);
     FTransform Pose;
     if (!Wait || (CrownViews && View>=5 && Wait<=60))
     {
         // The public turning disk intentionally excludes recovery spawns.
         // Stage those test-only sightlines from its surveyed centerline.
-        if (Fields && Road && (Site.Local>552. || (Tour && Site.Local<25.)))
+        if (Survey06)
+        {
+            TArray<FString> Values;
+            if (StandViews06[View].ParseIntoArrayWS(Values)!=3)
+            {
+                Check(false,TEXT("Stand camera coordinates")); Finish(); return;
+            }
+            const FVector P(FCString::Atod(*Values[0]),FCString::Atod(*Values[1]),210.);
+            const FRotator Facing(0.,FCString::Atod(*Values[2]),0.);
+            const auto Ground=CountySurface::Query(P,Facing.Vector(),{});
+            Check(Ground.bValid,TEXT("Stand camera support"),View);
+            Pose=FTransform(Facing,FVector(P.X,P.Y,Ground.Z+.96)*100.);
+        }
+        else if (Fields && Road && (Site.Local>552. || (Tour && Site.Local<25.)))
         {
             const auto& Deck=FireTower::Data();
             const double S=Road->Begin+Site.Local;
@@ -1148,6 +1172,6 @@ void MapCViews(AMotorcyclePawn& Bike)
     if (Wait>CaptureAt+3 && !FScreenshotRequest::IsScreenshotRequested())
     {
         Wait=0;
-        if (DawnVerge || ++View==UE_ARRAY_COUNT(Sites)) Finish();
+        if (DawnVerge || ++View==(Survey06 ? StandViews06.Num():int32(UE_ARRAY_COUNT(Sites)))) Finish();
     }
 }

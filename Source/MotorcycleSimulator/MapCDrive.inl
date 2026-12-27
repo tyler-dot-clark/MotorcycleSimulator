@@ -264,6 +264,24 @@ bool MapCPlan()
 
 void MapCLap(AMotorcyclePawn& Bike,float Dt)
 {
+    // In a focused segment test, stage the distant start during the
+    // existing warmup. Keep the actual start and all timing samples.
+    if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("VergeSettle")) && Saddle::IsPilot())
+    {
+        int32 Route=0;
+        if (FParse::Value(FCommandLine::Get(),TEXT("MapCRoute="),Route) && Route==11)
+        {
+            const auto Pass=VergePass();
+            const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+            FTransform Pose;
+            if (Road && FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1:-1,Pose))
+            {
+                Bike.TestRide().Park(Pose);
+                Bike.UpdateView(1.f/60,0.f);
+                Bike.UpdateEnvironment();
+            }
+        }
+    }
     if (Frame<60) return;
     auto& L=Lap;
     auto& R=Bike.TestRide();
