@@ -359,6 +359,8 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		const bool bDetail=Impl.FineLeaves && (((bFrame || bFill || Key.StartsWith(TEXT("ValleyTree"))) && !Key.Contains(TEXT("ValleyTreeFar")))
 			|| bBrushPart || Key.StartsWith(TEXT("ValleyShrub")));
 		UMaterialInterface* PlantMaterial=bDetail ? Impl.FineLeaves : Impl.Foliage;
+		if (Key.StartsWith(TEXT("ValleyGrassClip")) && FPackageName::DoesPackageExist(TEXT("/Game/County/M_RoadsideBlade")))
+			PlantMaterial=CountyGraphics::LeafMaterial(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideBlade.M_RoadsideBlade")));
 		if (Key.StartsWith(TEXT("CountyCanopyRoadside")) && FPackageName::DoesPackageExist(TEXT("/Game/County/M_RoadsideBough")))
 			PlantMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideBough.M_RoadsideBough"));
 		FStaticMaterial Material(PlantMaterial);

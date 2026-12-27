@@ -10,6 +10,8 @@ function Read-FarmPreview([string]$Folder, [string]$Variant, [int]$Hour, [switch
     if ($Variant -eq 'B') {
         if ($Roadside01 -and ($body -notmatch 'Roadside clipped patches=[1-9]' -or
             $body -notmatch 'FarmBound material=/Game/County/M_RoadsideLeaves texture=/Game/ArtLab/' -or
+            $body -notmatch 'FarmDraw mesh=.*?material=/Game/County/M_RoadsideBough instances=[1-9]' -or
+            $body -notmatch 'FarmDraw mesh=.*?material=/Game/County/M_RoadsideBlade instances=[1-9]' -or
             $body -notmatch 'Roadside trees submitted=[1-9]')) {throw "Missing Roadside vegetation in $Folder"}
         foreach ($binding in 'FarmOak active=1','FarmDraw mesh=/Game/ArtLab/Batch01/Meshes/SM_Oak .*?instances=[1-9]',
             'FarmBound material=/Game/County/M_Farm3ELane texture=/Game/ArtLab/',
@@ -32,6 +34,7 @@ function Read-FarmPreview([string]$Folder, [string]$Variant, [int]$Hour, [switch
     })
     [pscustomobject]@{
         Frames=$frames
+        Edition=if ($Roadside01) {'Roadside01'} else {$Variant}
         Profile=(Get-FileHash -LiteralPath "$Folder\Seed.sha256").Hash
         Module=(Get-Content -LiteralPath "$Folder\DLL.sha256" -Raw).Trim()
     }
@@ -39,6 +42,9 @@ function Read-FarmPreview([string]$Folder, [string]$Variant, [int]$Hour, [switch
 
 function Write-FarmPreview($Captures, [string]$Area, [string]$Lighting, [string]$OutputFile,[switch]$Roadside01) {
     $pair=$Captures.Count -eq 2
+    if ($pair -and $Roadside01 -and ($Captures.A.Edition -ne 'B' -or $Captures.B.Edition -ne 'Roadside01')) {
+        throw 'Use Farm 3E B on the left and Roadside 01 on the right'
+    }
     if ($pair -and ($Captures.A.Profile -ne $Captures.B.Profile -or $Captures.A.Module -ne $Captures.B.Module)) {
         throw 'Different profile or module in comparison'
     }

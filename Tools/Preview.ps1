@@ -31,7 +31,9 @@ function Get-PreviewInputs {
         "$root\Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll")
     if ('B' -in $variants) {
         $prefix=if ($Roadside01) {'Roadside'} else {'Farm3E'}
-        if ($Roadside01) {$files+="$root\Content\County\M_RoadsideBough.uasset","$root\Content\County\M_RoadsideLeaves.uasset"}
+        if ($Roadside01) {
+            foreach ($name in 'Bough','Leaves','Blade') {$files+="$root\Content\County\M_Roadside$name.uasset"}
+        }
         $files+="$root\Content\County\M_$($prefix)Lane.uasset","$root\Content\County\M_$($prefix)Field.uasset",
             "$root\Content\ArtLab\Batch01\Meshes\SM_Oak.uasset"
         $files+=(Get-ChildItem -LiteralPath "$root\Content\ArtLab" -File -Recurse).FullName

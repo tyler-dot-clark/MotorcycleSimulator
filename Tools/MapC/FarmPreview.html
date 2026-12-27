@@ -28,8 +28,15 @@ const el=id=>document.getElementById(id), frames=data.frames, views=el('views'),
 const pair=!!(frames[0].A && frames[0].B), farm=data.area.toLowerCase()==='farm';
 const places=['Boathouse Lane · gravel turn','Farm Lane · return','West driveway','Pasture edge','Hay barn','Working entrance','Public turn · gates','Hay fields','Motor Works','Landing Road','Canoe Approach · out','Canoe Approach · return','Canoe Yard','Workshop Drive'];
 el('title').textContent=(data.roadside?'Roadside 01':data.area)+'  /  '+data.lighting.replace(/goldenhour/i,'Golden hour');
-if(data.roadside) el('b').textContent='Roadside 01 ↗';
-frames.forEach((f,i)=>views.add(new Option(String(i+1).padStart(2,'0')+'  ·  '+(farm?places[i]:f.pose.match(/FC\d+/)[0]),i)));
+if(data.roadside) {
+  el('b').textContent='Roadside 01 ↗';
+  el('a').textContent='Farm 3E B ↗';
+  el('after').alt='Roadside 01';
+  document.querySelector('[data-pos="100"]').textContent='Farm B';
+  document.querySelector('[data-pos="0"]').textContent='Roadside';
+}
+const roadside=['Workshop · field','Workshop · forward','Workshop · right','Workshop · return','FC0020','Farm Lane · verge','Farm Lane · barn','Farm Lane · approach','Canoe Approach','Canoe · woods','Canoe · entry','Canoe · turnaround','Canoe · return','Canoe · right'];
+frames.forEach((f,i)=>views.add(new Option(String(i+1).padStart(2,'0')+'  ·  '+(farm?places[i]:data.area==='Roadside'?roadside[i]:f.pose.match(/FC\d+/)[0]),i)));
 for(const id of ['controls','split','after','divider']) el(id).hidden=!pair;
 function show(i){
   views.selectedIndex=(i+frames.length)%frames.length;

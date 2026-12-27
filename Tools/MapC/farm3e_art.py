@@ -13,6 +13,27 @@ def build(surface, ground):
     if ROADSIDE:
         roadside_leaves()
         bough_mass(surface)
+        clipped_grass(surface)
+
+
+def clipped_grass(surface):
+    # No bark, card opacity or branch samplers on the tapered triangles.
+    s=surface("RoadsideBlade",plants=True,instances=True)
+    s.mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    s.output("OPACITY_MASK",s.math("Page fade","""
+return step(InterleavedGradientNoise(Parameters.SvPosition.xy,0)+.00001,Fade);
+""",1,Fade=s.node(u.MaterialExpressionPerInstanceFadeAmount)))
+    s.output("BASE_COLOR",s.math("Clipped blades","return pow(max(.001,T.rgb),2.2);",T=s.tint))
+    s.output("SUBSURFACE_COLOR",s.math("Transmission","return T.rgb*float3(.15,.20,.065);",T=s.tint))
+    s.output("NORMAL",s.math("Blade","return float3(0.,0.,Side);",Side=s.node(u.MaterialExpressionTwoSidedSign)))
+    s.output("ROUGHNESS",s.math("Matte","return .84+.035*T.g;",1,T=s.tint))
+    s.output("SPECULAR",s.math("Soft","return .035+.012*T.g;",1,T=s.tint))
+    s.output("WORLD_POSITION_OFFSET",s.math("Short grass breeze","""
+float2 p=P.xy*.01;
+float gust=sin(dot(p,float2(.112,.157))+ClockS*1.38);
+return float3(1.,.49,.09)*gust*max(0.,Role.x)*4.2*Breeze;
+""",P=s.pos,Role=s.coord(2),ClockS=s.node(u.MaterialExpressionTime),Breeze=s.amount("Breeze")))
+    s.save()
 
 
 def bough_mass(surface):
@@ -20,19 +41,31 @@ def bough_mass(surface):
     # relaxing the finest detail before it becomes sub-pixel.
     s=surface("RoadsideBough",plants=True,instances=True)
     depth=s.node(u.MaterialExpressionPixelDepth)
+    role=s.coord(2)
+    s.mat.set_editor_property("tangent_space_normal",False)
+    s.mat.set_editor_property("two_sided",False)
+    s.mat.set_editor_property("opacity_mask_clip_value",.33)
     low=s.math("Branch gaps",NOISE+"""
 float2 q=(P.xy+P.z*float2(.49,-.77))*.01;
-return float3(f.N(q*2.3),f.N(q*6.),f.N(q*.51));
+return float3(f.N(q*2.8),f.N(q*8.5),f.N(q*.82));
 """,3,-740,P=s.pos)
     s.output("OPACITY_MASK",s.math("Outer leaf gaps","""
-float fill=smoothstep(1200.,6400.,D);
-float coarse=smoothstep(5500.,15400.,D);
-float cover=.61*N.r+.25*lerp(N.g,.5,coarse)+.14*N.b;
-return (cover+.19*fill-.29)*step(InterleavedGradientNoise(Parameters.SvPosition.xy,0),Fade);
-""",1,N=low,D=depth,Fade=s.node(u.MaterialExpressionPerInstanceFadeAmount)))
+float fill=smoothstep(1000.,6800.,D);
+float coarse=smoothstep(6200.,17900.,D);
+float cover=.38*N.r+.44*lerp(N.g,.5,coarse)+.18*N.b;
+float mask=Kind.y<.1 ? smoothstep(4100.,7700.,D) : (cover+.215*fill-.337);
+return mask*step(InterleavedGradientNoise(Parameters.SvPosition.xy,0),Fade);
+""",1,N=low,Kind=role,D=depth,Fade=s.node(u.MaterialExpressionPerInstanceFadeAmount)))
     s.output("BASE_COLOR",s.math("Shade within a bough","""
-return pow(max(.001,T.rgb),2.2)*(.46+.48*N.x+.42*N.y+.26*N.z);
+return pow(max(.001,T.rgb),2.2)*float3(.34,.43,.29)*(.09+.65*N.x+.81*N.y+.41*N.z);
 """,T=s.tint,N=low))
+    vertex=s.node(u.MaterialExpressionVertexNormalWS)
+    normal=s.node(u.MaterialExpressionVertexInterpolator)
+    if not u.MaterialEditingLibrary.connect_material_expressions(vertex,"",normal,""):
+        raise RuntimeError("Missing canopy normals")
+    s.output("NORMAL",s.math("Rounded sprays","""
+return normalize(float3(V.xy*.50+(N.xy-.5)*.86,.56+.31*V.z));
+""",V=normal,N=low))
     s.output("ROUGHNESS",s.math("Dry leaf","return .88+.1*N.x;",1,N=low))
     s.output("SPECULAR",s.math("Low shine","return .07+.04*N.y;",1,N=low))
     s.save()
@@ -180,6 +213,12 @@ def lane(surface):
     terminal = """
 // Only loose terminal pieces carry the sweep's signed wear encoding.
 if (Edge.y<-.5) worn=saturate(-1.-Edge.y);
+// The terminal asphalt carries surveyed retreat distance. Loose fines
+// scatter back over the last few decimetres without extending the seal.
+if (Edge.y<-.1 && Edge.y>-.5) {
+    float gritEnd=Edge.x+.095*jitter+.085*grit;
+    seal*=smoothstep(.015,.36+.12*wave,gritEnd);
+}
 """ if ROADSIDE else ""
     wear = s.math("Tracked grit and shared contact edge", NOISE+"""
 float2 p=World.xy*.01;
@@ -211,6 +250,7 @@ float shoulder=saturate(max(0.,E.y));
 float soil=saturate(.14+.33*damp+.17*(1.-W.y)+.35*shoulder+.20*(f.N(p*.51)-.5));
 float3 seal=Pav.rgb*(1.02+.21*dust-.095*W.y);
 float3 looseGround=lerp(stone,substrate,soil);
+if (E.y<-.5) looseGround*=1.-.34*smoothstep(.27,.84,W.y);
 looseGround=lerp(looseGround,looseGround*float3(.50,.56,.61)+.32*seal,shoulder);
 return lerp(looseGround,seal,W.x);
 """ if ROADSIDE else """

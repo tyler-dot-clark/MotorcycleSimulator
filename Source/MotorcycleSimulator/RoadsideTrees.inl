@@ -90,17 +90,24 @@ struct FRoadsideTrees
 			FPlant& Core=Hearts[Kind];
 			const FLinearColor Color=Kind==2 ? FLinearColor(.21f,.32f,.16f) :
 				Kind==1 ? FLinearColor(.29f,.38f,.18f) : FLinearColor(.255f,.341f,.143f);
-			for (int32 I=0;I<12;++I)
+			Core.WoodColor=FLinearColor(.225f,.186f,.139f);
+			const FVector Fork=Up*(Kind==1 ? 4.7:3.35);
+			Core.Wood(-Up*.15,Fork,.23,.124,4);
+			Core.Wood(Fork,Up*7.,.124,.064,3);
+			for (auto& C:Core.Colors) C.A=0.f;
+			for (int32 I=0;I<13;++I)
 			{
-				const double T=(I+.5)/12.;
-				const double Size=Kind==2 ? 1.-.63*T : Kind==1 ? .84 : 1.;
-				const double Reach=(1.-T*T)*Core.Range(1.84,3.28)*Size;
-				const double Z=Kind==1 ? 5.+3.2*T : 3.46+4.73*T;
-				const FVector P=Horizontal(I*2.4+Kind)*Reach+Up*Z;
-				Core.Crown(P,Core.Range(1.58,2.47)*Size,Core.Range(1.44,2.21),
-					Color*float(.76+.35*T+Core.Range(-.09,.11)),0);
+				const double T=(I+.5)/13.;
+				const double Size=Kind==2 ? 1.-.39*T : Kind==1 ? .91 : 1.;
+				const double Reach=(1.-T*T*T)*Core.Range(1.99,3.5)*Size;
+				const double Z=(Kind==1 ? 5.25+2.3*T : 4.01+3.69*T)+Core.Range(-.37,.36);
+				const FVector Center=Horizontal(I*2.4+Kind)*Reach+Up*Z;
+				const int32 First=Core.Colors.Num();
+				Core.Crown(Center,Core.Range(1.96,2.66)*Size,Core.Range(1.23,1.87),
+					Color*float(.84+.34*T+Core.Range(-.11,.13)),1);
+				for (int32 N=First;N<Core.Colors.Num();++N)
+					Core.Colors[N].A=.32f;
 			}
-			for (auto& C:Core.Colors) C.A=.32f;
 		}
 		const TCHAR* Key=TEXT("/Game/County/M_RoadsideLeaves");
 		auto* Leaf=FPackageName::DoesPackageExist(Key) ?
@@ -131,10 +138,11 @@ struct FRoadsideTrees
 		const int32 Form=Chosen ? (bOpen ? Open:Stand) : Pine ? Taper : Tall ? Column : Broad;
 		const uint32 Seed=Farm3ECover::SeedAt(0x61637265u+Row.Code,Row.X,Row.Y);
 		const double R=Chosen ? *Chosen : Row.Radius;
-		const double Limit=Chosen ? (bOpen ? 1.78:2.12) : Pine ? 3.9 : Tall ? 3.05 : 2.48;
+		const double Limit=Chosen ? (bOpen ? 1.78:2.12) :
+			(Pine ? 3.01 : Tall ? 2.62 : 2.08)*(.85+.15*((Seed>>12)%157)/156.);
 		const double H=FMath::Min(double(Row.Height),Limit*R);
 		const double W=R/6.30;
-		const double Narrow=Chosen ? 1. : .80+.20*(Seed%103)/102.;
+		const double Narrow=Chosen ? 1. : .90+.10*(Seed%103)/102.;
 		const FVector Scale(W,Narrow*W,H/9.7481);
 		const auto& Core=Hearts[Form==Taper ? 2 : Form==Column ? 1:0];
 		S.Plant(Core.Name,FTransform(FRotator(0.,Row.Yaw,0.),P-Up*.09,Scale),Core.Points,Core.Colors);

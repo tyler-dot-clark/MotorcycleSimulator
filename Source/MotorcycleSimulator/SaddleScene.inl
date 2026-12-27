@@ -98,7 +98,7 @@ namespace SaddleScene
 				// Carry the actual lane, wheelpaths and seam all the way into
 				// the loose grit tracked across the surveyed end of the seal.
 				V.UV1=W*A.UV1+X*B.UV1+Y*C.UV1;
-				V.UV2=FVector2D(bRoadside ? FMath::Min(K.Distance,4.f) : K.Distance,0.);
+				V.UV2=bRoadside ? FVector2D(FMath::Min(K.Distance,4.f),-.25) : FVector2D(K.Distance,0.);
 				const float Dust=1.f-FMath::SmoothStep(0.f,.58f,K.Distance);
 				V.Color=FMath::Lerp(FLinearColor(.092f,.086f,.083f),
 					FLinearColor(.218f,.148f,.097f)*float(.89+.21*Variation),Dust).ToFColor(true);

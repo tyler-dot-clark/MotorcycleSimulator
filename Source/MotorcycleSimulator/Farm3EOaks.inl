@@ -27,7 +27,9 @@ struct FOakStudy
 		ISM->MinLOD=bOpen ? 0 : 1;
 		ISM->SetCastShadow(Saddle::Layer()>=3 && !Saddle::OmitCaster(TEXT("Trees")));
 		ISM->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
-		if (bSkyline) CountyGraphics::AddPlants(ISM,false,250000,350000);
+		// Roadside has a permanent porous heart and a separate distant
+		// fork. Retire the high-cost scanned tips before they alias.
+		if (bSkyline) CountyGraphics::AddPlants(ISM,false,13700,22800);
 		else CountyGraphics::AddPlants(ISM,false,19100,28700);
 		ISM->RegisterComponent();
 		return ISM;

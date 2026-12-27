@@ -2,6 +2,16 @@
 
 Tyler reviews this local, default-off Phase 4.2 comparison. It leaves roadway design, public access and phase sequencing alone. The [world decision check](WORLD_DIRECTION.md#design-decision-check) informed three decisions. Use a visible, two-way surface cue that agrees with the front and rear wheels. Keep the farm, visitor parking and pedestrian crossing legible as different places. Stop at the populated Yard07 area and leave all promotion decisions to Tyler.
 
+## Roadside 01 interactive study
+
+Tyler reviews this reversible Phase 4.2 correction on the same verified Yard07 inputs. The rider principle requires visible surface changes to agree with tire contact in both directions. The World Bible favors an open working valley, with Canoe Landing legible as a public gravel turn. Roadmap Phase 4 limits this pass to the existing neighborhood. No new roads, terrain bake, changes to the training lot or automatic adoption. The next decision is Tyler's ride review.
+
+Use the Farm 3E B setup below. Run the county material recipe with both `-Farm3EOnly -Roadside01` to generate the five private M_Roadside materials. Leave the prepared oak, the two ordinary Farm materials and both rides untouched. For interactive play add `-Roadside01` to the B game arguments only. The local console-free shortcut is `Saved/FlintCounty3E/Roadside 01.lnk`, outside the original Rides pair. It uses the same seed verification and per-session profile copies.
+
+Compare `./Tools/Preview.ps1 -Area Roadside -Variant B` with that command plus `-Roadside01`. Check the field at Workshop Drive, the gravel margin and the approach and return at Canoe Landing. Require continuous clipped cover, clear tire paths, no sudden growth ring in motion, original access and collision checks and matching wheel contacts. Use the short FarmClip windows and route 6 for a timing spot check. Keep the North Alabama field reference private. Look for the sequence of clipped lip, shaded low point, far bank and bending cut runs.
+
+The new grass follows existing triangles. Cover 0 dominates the sampled field. Existing harvested parcels keep their independent hay pass. The lighter blade subset extends about 37 m across eligible ground and fades over 21–58.8 m from the eye at the comparison preset. Farm 3E clumps remain accents. No visual-only ditch or traction edit is involved. The approved oak supplies scanned leaves and bark, with reshaped high forks and tapered crowns plus a porous distant interior. These are stand-ins for distinct species. Decorative field stones are excluded separately from mapped river stone and vehicle obstacles.
+
 ## Reproduce the pair
 
 Use the existing UE 5.9 Development Editor setup and the accepted Yard07 files. The personal, ignored inputs are prerequisites. This feature does not supply a redistributable map, recordings or a packaged executable.
