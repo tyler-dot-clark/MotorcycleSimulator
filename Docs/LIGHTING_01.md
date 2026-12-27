@@ -32,3 +32,11 @@ Use the V06 test harness with live mirrors, matching copied settings, the same w
 - For pacing use `-SaddleCheck -MapCDrive -MapCRoute=11 -VergeSettle -LightingPace -MapCReal` with `-CountyDaylight` or `-AfterDarkHour=18`. The three staged runs cover FC-0022 from 70 and 90 m and FC-0202 from 143 m. The test driver advances the clock while pawn ticking is disabled. Retain full CSVs and dropped-step ledgers. Compare warmed wall times excluding five seconds, GPU and render counters, process memory and the 142–146 m window. Keep any hitch investigation separate.
 
 Local profiles, visual evidence and timing results live under the ignored Saved/Lighting01 folder. This review requires the private V06 assets and personal seed.
+
+## Retained red oak glare
+
+Facing out of Canoe Approach at 18:00, the retained scan's leaves reflected broad silvery patches. Disabling specular for a diagnostic capture cleared them. Changing only the retained oak leaf response reproduced that improvement with normal reflections enabled. Keep V06's original leaf texture, opacity, normals, shadowing and LODs. The correction uses one shared dynamic material for that family in Lighting 01 B. Leaf specular falls from 0.18 to 0.009 at 18:00 using the same smooth evening weight as the sky, returning to 0.18 at night. A and the V06 replacements use their existing materials.
+
+For a fresh private checkout with the original Roadside 01 materials, run UnrealEditor-Cmd with the project and `-run=pythonscript -script=<absolute-path-to-Tools/MapC/lighting01_leaves.py> -AllowCommandletRendering -RenderOffscreen -dx12 -unattended -nop4`. The script creates the ignored M_RoadsideLeaves_Lighting01 once and refuses to overwrite it. Without it B logs a warning and keeps the original oak. The generated material and textures stay private.
+
+Recheck StandViews at east −6690 m, south 7404 m, yaw 0 degrees, then approach the trees and reverse. The local Oak.html compares ten fixed 18:00 views against the earlier Lighting 01 B, including a pasture control. Separate cycle checks sampled noon through 22:00. Earlier timing results predate this material change.

@@ -23,6 +23,7 @@ namespace CountySky
 		TWeakObjectPtr<UExponentialHeightFogComponent> Fog;
 		TWeakObjectPtr<UPostProcessComponent> Grade;
 		TWeakObjectPtr<UMaterialInstanceDynamic> MovingSky;
+		TWeakObjectPtr<UMaterialInstanceDynamic> Oak;
 		CountyGraphics::FSettings Settings;
 		double LastAirHour=-1.;
 		bool bEveningFill=false;
@@ -35,6 +36,38 @@ namespace CountySky
 	{
 		return FMath::SmoothStep(15.5f,18.f,float(Hour)) *
 			(1.f-FMath::SmoothStep(18.f,20.7f,float(Hour)));
+	}
+
+	// The retained scan has upward-biased leaf normals. At low sun angles
+	// grazing highlights can cover a whole crown. Keep the original diffuse
+	// and transmission response, and share one uniform across all oak LODs.
+	static void SetLeafGlint(float Weight)
+	{
+		if (auto* Oak=Rig.Oak.Get())
+		{
+			static const FName Glint(TEXT("LeafSpecular"));
+			Oak->SetScalarParameterValue(Glint,FMath::Lerp(.18f,.009f,Weight));
+		}
+	}
+
+	UMaterialInterface* RoadsideLeaves(AActor& Owner,UMaterialInterface* Original)
+	{
+		if (!FParse::Param(FCommandLine::Get(),TEXT("Lighting01"))) return Original;
+		const TCHAR* Path=TEXT("/Game/County/M_RoadsideLeaves_Lighting01");
+		auto* Parent=FPackageName::DoesPackageExist(Path) ? LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Game/County/M_RoadsideLeaves_Lighting01.M_RoadsideLeaves_Lighting01")) : nullptr;
+		if (!Parent)
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Lighting01 missing optional oak material, retaining V06"));
+			return Original;
+		}
+		auto* Oak=UMaterialInstanceDynamic::Create(Parent,&Owner);
+		Rig.Oak=Oak;
+		if (Rig.bEveningFill && Rig.Owner.IsValid() && Rig.Owner->GetWorld()==Owner.GetWorld())
+			SetLeafGlint(Evening(CountyClock::Hour(Owner.GetWorld())));
+		UE_LOG(LogTemp,Display,TEXT("Lighting01 oak parent=%s specular=%.4f"),*Parent->GetName(),
+			Oak->K2_GetScalarParameterValue(TEXT("LeafSpecular")));
+		return Oak;
 	}
 
 	float RearDaylight(const UWorld* World)
@@ -60,6 +93,7 @@ namespace CountySky
 	{
 		// Original Day and Golden Hour art, including the two baked solar positions.
 		const bool Late=S.Light==1;
+		SetLeafGlint(Rig.bEveningFill && Late ? 1.f : 0.f);
 		Sun.SetRelativeRotation(Late ? FRotator(-9.4,161.,0.) : FRotator(-27.,51.,0.));
 		Sun.SetLightColor(Late ? FLinearColor(1.f,.633f,.362f) : FLinearColor(1.f,.883f,.751f));
 		Sun.SetLightSourceAngle(Late ? 1.22f : .92f);
@@ -119,6 +153,7 @@ namespace CountySky
 		// about 7 Hz at normal clock speed. A look change resets this throttle.
 		if (FMath::Abs(Hour-Rig.LastAirHour)<(.15/CountyClock::HourSeconds)) return;
 		Rig.LastAirHour=Hour;
+		SetLeafGlint(Rig.bEveningFill ? Evening(Hour) : 0.f);
 		const float Mist=Dawn*(1.f-Day);
 		const float Warm=(1.f-Day)*(1.f-Dawn);
 		Sun->SetLightColor(FMath::Lerp(FLinearColor(1.f,.626f,.338f+Mist*.111f),FLinearColor(1.f,.883f,.751f),Day));

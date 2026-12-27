@@ -135,6 +135,7 @@ struct FRoadsideTrees
 		const TCHAR* Key=TEXT("/Game/County/M_RoadsideLeaves");
 		auto* Leaf=FPackageName::DoesPackageExist(Key) ?
 			LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RoadsideLeaves.M_RoadsideLeaves")) : nullptr;
+		if (Pilot.bCounty && Leaf) Leaf=CountySky::RoadsideLeaves(S.Owner(),Leaf);
 		for (int32 I=0;I<Forms;++I)
 		{
 			auto* Mesh=(I>=Column && Source->GetNumLODs()>=5) ? Profile(S,I==Taper) : nullptr;

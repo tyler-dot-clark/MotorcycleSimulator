@@ -4,6 +4,7 @@ class AActor;
 class UStaticMeshComponent;
 class UPostProcessComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UWorld;
 namespace CountyGraphics { struct FSettings; }
 
@@ -13,5 +14,6 @@ namespace CountySky
 	bool Apply(AActor& Owner,UStaticMeshComponent& Dome,UPostProcessComponent& Grade,
 		UMaterialInstanceDynamic* CloudShade,const CountyGraphics::FSettings& Settings,bool bTitle);
 	float RearDaylight(const UWorld* World);
+	UMaterialInterface* RoadsideLeaves(AActor& Owner,UMaterialInterface* Original);
 	void Tick(UWorld* World);
 }
