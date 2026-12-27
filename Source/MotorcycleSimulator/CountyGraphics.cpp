@@ -328,7 +328,13 @@ namespace CountyGraphics
 		// A streamed rigid group is stationary immediately after its edit. Give
 		// it five clean frames before recaching instead of redrawing for 100.
 		if (Flag(TEXT("Performance01")) && Flag(TEXT("Vegetation06")))
-			SetOption(TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold"),5);
+		{
+			if (auto* Age=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold")))
+			{
+				static const int32 InitialAge=Age->GetInt();
+				Age->Set(S.Cycle ? InitialAge : FMath::Min(5,InitialAge),ECVF_SetByConsole);
+			}
+		}
 #endif
 		// Use the moving-light budget only while the sun is in motion. Preserve
 		// the installed scalability value when going back to fixed skies.

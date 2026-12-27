@@ -8,6 +8,7 @@ struct FVergeDetail
 	struct FPage
 	{
 		TWeakObjectPtr<UInstancedStaticMeshComponent> Near,Far;
+		TWeakObjectPtr<UInstancedStaticMeshComponent> OtherNear,OtherFar;
 		TArray<FTransform> Poses,Distant;
 		TArray<FPrimitiveInstanceId> Ids;
 		FVector2D Center;
@@ -23,7 +24,8 @@ struct FVergeDetail
 	bool bEnabled=false,bAudit=false,bStarted=false,bPending=false;
 	int32 Live[Layers]={},Total[Layers]={},Copies=0;
 	uint32 Digest=0;
-	bool bLocalCasters=false;
+	bool bLocalCasters=false,bGrouped=false;
+	uint32 DisplayRevision=0;
 	TMap<FIntPoint,UInstancedStaticMeshComponent*> FarRegions;
 
 	static FIntPoint Cell(FVector P)
@@ -38,6 +40,8 @@ struct FVergeDetail
 		bAudit=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
 		bLocalCasters=bEnabled && FParse::Param(FCommandLine::Get(),TEXT("Vegetation06")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("Performance01"));
+		bGrouped=bLocalCasters && !CountyGraphics::Current().Cycle;
+		DisplayRevision=CountyGraphics::Revision();
 		if (bEnabled && bAudit && FParse::Param(FCommandLine::Get(),TEXT("VergeScale"))) Copies=4;
 	}
 
@@ -101,18 +105,26 @@ struct FVergeDetail
 							FIntPoint(FMath::FloorToInt(Key.X/3.),FMath::FloorToInt(Key.Y/3.));
 						auto*& Group=Regions.FindOrAdd(Region);
 						if (!Group) Group=Regions.Num()==1 ? Mesh : LocalCaster(Mesh);
-						Page.Near=Group;
+						if (Group!=Mesh)
+						{
+							Page.OtherNear=Group;
+							if (bGrouped) Swap(Page.Near,Page.OtherNear);
+						}
 					}
 					// Stress copies measure detail residency in isolation.
+					if (!Copy) Page.Far=Far;
 					if (!Copy && Far && bLocalCasters && Layer==Stem)
 					{
 						// The distant trunk mesh is shared by all species.
 						const FIntPoint Region(FMath::FloorToInt(Key.X/4.),FMath::FloorToInt(Key.Y/4.));
 						auto*& Proxy=FarRegions.FindOrAdd(Region);
 						if (!Proxy) Proxy=FarRegions.Num()==1 ? Far : LocalCaster(Far);
-						Page.Far=Proxy;
+						if (Proxy!=Far)
+						{
+							Page.OtherFar=Proxy;
+							if (bGrouped) Swap(Page.Far,Page.OtherFar);
+						}
 					}
-					else if (!Copy) Page.Far=Far;
 					Page.LoadM=Radius;
 					Page.Center=FVector2D(Key.X+.5,Key.Y+.5)*CellM;
 					Grid.FindOrAdd(Key).Add(Index);
@@ -136,7 +148,7 @@ struct FVergeDetail
 			if (auto* Proxy=Page.Far.Get()) Page.Ids=Proxy->AddInstancesById(Page.Distant,false,false);
 		}
 		Total[Layer]+=Poses.Num();
-		if (!Regions.IsEmpty()) UE_LOG(LogTemp,Display,TEXT("Performance01 layer=%d groups=%d trees=%d"),int32(Layer),Regions.Num(),Poses.Num());
+		if (!Regions.IsEmpty()) UE_LOG(LogTemp,Display,TEXT("Performance01 layer=%d grouped=%d groups=%d trees=%d"),int32(Layer),int32(bGrouped),Regions.Num(),Poses.Num());
 		if (bAudit)
 			UE_LOG(LogTemp,Display,TEXT("V05 source=%s layer=%d authored=%d material=%s pages=%d lods=%d tris=%d"),
 				*Mesh->GetStaticMesh()->GetName(),int32(Layer),Poses.Num(),*GetPathNameSafe(Mesh->GetMaterial(0)),
@@ -149,9 +161,38 @@ struct FVergeDetail
 		return FVector2D(FMath::Max(0.,Offset.X-CellM*.5),FMath::Max(0.,Offset.Y-CellM*.5)).SizeSquared();
 	}
 
+	// Changing sun direction invalidates the directional cache every frame.
+	// Prefer the original large batches in that mode. Exchange bindings only
+	// on a settings change, preserving the live set and all pending work.
+	void SetGrouped(bool bUseRegions)
+	{
+		if (bGrouped==bUseRegions) return;
+		const double Start=FPlatformTime::Seconds();
+		int32 Moved=0;
+		for (auto& Page:Pages)
+		{
+			auto* Old=(Page.bNear ? Page.Near : Page.Far).Get();
+			if (Page.OtherNear.IsValid()) Swap(Page.Near,Page.OtherNear);
+			if (Page.OtherFar.IsValid()) Swap(Page.Far,Page.OtherFar);
+			auto* Next=(Page.bNear ? Page.Near : Page.Far).Get();
+			if (!Old || Old==Next) continue;
+			Old->RemoveInstancesById(Page.Ids,false);
+			Page.Ids=Next->AddInstancesById(Page.bNear ? Page.Poses : Page.Distant,false,false);
+			Moved+=Page.Ids.Num();
+		}
+		bGrouped=bUseRegions;
+		UE_LOG(LogTemp,Display,TEXT("Performance01 grouped=%d rebound=%d ms=%.3f"),
+			int32(bGrouped),Moved,1000.*(FPlatformTime::Seconds()-Start));
+	}
+
 	void Tick(FVector P)
 	{
 		if (!bEnabled || Pages.IsEmpty()) return;
+		if (bLocalCasters && DisplayRevision!=CountyGraphics::Revision())
+		{
+			DisplayRevision=CountyGraphics::Revision();
+			SetGrouped(!CountyGraphics::Current().Cycle);
+		}
 		const double Travel2=FVector::DistSquared2D(Last,P);
 		if (bStarted && !bPending && Travel2<64.) return;
 		const double StartTime=FPlatformTime::Seconds();
@@ -227,6 +268,7 @@ struct FVergeDetail
 		for (int32 Step=0;Step<4;++Step)
 		{
 			Tick(Stops[Step]);
+			if (bLocalCasters && Step<2) SetGrouped(!bGrouped);
 			TMap<UInstancedStaticMeshComponent*,int32> Expected;
 			int32 Verified=0;
 			for (const auto& Page:Pages)
@@ -235,6 +277,8 @@ struct FVergeDetail
 				auto* FarMesh=Page.Far.Get();
 				Expected.FindOrAdd(NearMesh);
 				if (FarMesh) Expected.FindOrAdd(FarMesh);
+				if (auto* Other=Page.OtherNear.Get()) Expected.FindOrAdd(Other);
+				if (auto* Other=Page.OtherFar.Get()) Expected.FindOrAdd(Other);
 				auto* Mesh=Page.bNear ? NearMesh:FarMesh;
 				const auto& Poses=Page.bNear ? Page.Poses:Page.Distant;
 				if (Page.Ids.Num()!=Poses.Num()) { ++Errors; continue; }
