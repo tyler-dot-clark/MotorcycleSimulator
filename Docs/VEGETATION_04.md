@@ -58,8 +58,10 @@ memory as the map grows.
 For a focused comparison use the existing private FarmViews and RoadsideViews
 profiles. Verify `FarmDraw` reports the volume material on the entire retained
 population and zero instances of the original bough material in V05. Use
-`-TreeStreakViews` for the gravel pad and slow pan or `-VergeDawn` alone
-with the Roadside views for the locked 06:30 verge. Check live mirrors, open
+`-TreeStreakViews` for the gravel pad and slow pan or add
+`-AfterDarkHour=6.5 -VergeDawn` to the Roadside views for the 06:30 verge.
+Verify the cycle sky is active. Seeking the clock alone leaves the fixed
+daylight panorama in place. Check live mirrors, open
 gates, shadows and the distant tree line on the return. Compare timing with
 `-SaddleCheck -MapCDrive -MapCRoute=4 -MapCReal` and no screenshot or
 stress flags. Keep the whole six-leg trace including boundary spikes.
@@ -72,7 +74,20 @@ detailed instances at the empty stop, matching initial and return digests,
 and at most 192 writes on every ordinary update. The probe tests instance
 residency and reconstruction, not the cost of drawing a larger county.
 
+### V05 local review
+
+The connected route at 1080p with live mirrors and recorded audio averaged
+70.5 FPS in C and 72.5 FPS in V05 in one warm pair. Both completed all six
+legs without losing simulation steps. The worst frames were 48.42 and
+55.41 ms respectively, coinciding with the same existing Farm Lane forest
+update. Check that update before expanding coverage. The V05 detail pass
+peaked at 5,228 active instances out of 14,625 records on this route.
+The isolated stress probe returned to the same 4,977 instances and digest
+after the empty stop. Rider approval and larger-world rendering remain open.
+
 ## Focused checks
+
+For the original Vegetation 04 pilot, use the following controls.
 
 Compare RoadsideViews at noon, including the reverse view on Farm Lane, the open field by the shop and the unchanged Canoe Landing control. Confirm matched poses, profile and binary. Verify that the original tree count equals retained trees plus replacement crowns. Check the gate lines, mirror, shadows and sky gaps.
 
