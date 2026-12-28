@@ -1,8 +1,49 @@
-# Materials 01 · Flint County
+# Flint County engineering report · Materials 01, Canoe Landing and Farm Lane
 
-**Review candidate for Tyler** · Phase 4.2 maintenance on `codex/materials-01` from `ab0c60e`. The earlier F ride is the control. The material switch is opt-in. The public source requires the owner's local content and generated Map C data to reproduce the comparison.
+**Phase 4.2 maintenance · Local review branch `codex/landing-field-finish` · Reviewer Tyler Clark**
 
-## Ride and review
+## Decision summary
+
+The combined development ride is ready for personal review. Materials 01 improves the distinction between pavement, gravel, soil and concrete. The follow-up ends the asphalt at the Canoe Landing entrance, connects the paths directly to the gravel and replaces the folded field strips with individual crops. The original rides remain available.
+
+**Recommendation.** Keep the combined version opt-in until Tyler rides it and a short Farm Lane comparison measures the cost of the full fields. Materials 01 averaged 83.35 FPS against 85.74 FPS for the original F ride in the warmed test. Those figures predate the increase from 4,426 to 162,097 plants. No combined-build FPS claim is supported yet.
+
+| Review stage | A | B | Evidence |
+| --- | --- | --- | --- |
+| Materials 01 · `dfda35b` and `75266a9` | Performance 02.1 F at `ab0c60e` | New materials with original landing and field frontages | 17 matched still pairs, two motion pairs, paired contact replay and measured frame times |
+| Landing and fields · `9e1ed2e` | Materials 01 B | Materials 01 plus corrected landing, paths and full fields | Eight matched still pairs, three additional path views, accelerated turnaround ride and repeat generation |
+
+Use the two local viewers in that order. The first viewer's B is the second viewer's A. Both comparisons use the manual MT-07. The public source requires the owner's local assets and generated Map C data. No packaging, release or phase advancement is part of this work.
+
+## Canoe Landing and Farm Lane
+
+**Turnaround.** The centerline reached the middle of the 26 m turning circle, so its final lane faces rendered and rode as asphalt. The [generator](../Tools/MapC/landing_fields.py) locates the existing cross section nearest the surveyed rim and changes 52 triangles over the last 12.93 m of FC-0063 to gravel. The [surface finish](../Tools/MapC/landing_skin.py) uses the same boundary. The tire model, road heights, recovery ownership and turning diameter stay intact. Riders now encounter loose grip earlier, at the visible entrance.
+
+**Walking access.** Narrowing the original loop still left a ring around the turnaround. The final layout brings the shop walk and western canoe carry into opposite edges of the gravel. Grass replaces the ring behind the sign and around the racks, with a short worn patch for handling boats. A second close inspection found a green strip at the joins. The final finish carries wear across both edges. The generator checks the direct connection, clearance from the road and sign, and removal of perimeter clearance. The timber crossing and GIS originals remain intact.
+
+**Fields.** The triangular silhouettes were fallback geometry. The earlier trial planted selected row heads for up to 32 m. The [crop generator](../Source/MotorcycleSimulator/BoathouseCrops.inl) now batches the existing three variants per crop across all surveyed segments. Each root is checked against ground. The original equipment gaps and crop assignments remain. No new Fab crop was imported.
+
+| Field | Materials 01 planted segments | Combined planted segments | Original plants | Combined plants |
+| --- | ---: | ---: | ---: | ---: |
+| POINT corn | 131 | 2,693 | 2,050 | 43,024 |
+| BEND cotton | 132 | 6,616 | 2,376 | 119,073 |
+
+### Verification and limits
+
+- The revised turnaround passed 67,135 checks over 3,323.34 m on accelerated route 3 with a missed turn, two stops and a successful return. The visitor section recorded zero unsupported steps and a maximum wheel-height increment of 3.686 mm. The route dropped zero simulation steps.
+- That ride preceded the final footpath finish. The tested and final builds have identical hashes for Surface.bin, FaceInfo.bin and FieldRows.txt. The final build changed ground cover and edge appearance. The full drive was not repeated after that visual change.
+- The final Win64 Development editor build succeeded. The 11 noon views passed 55 checks and included both path entrances. All eight paired poses matched. Runtime logs confirmed M_Lane, M_Field, M_Strip, 10,405 rendered turning-area triangles, all 10,557 Vegetation 06 replacements without fallback, and both full plant counts. A second generation reproduced the skin, face materials and both cover files byte for byte.
+- Review `Saved/LandingCorn01/Review.html` and launch **B - Landing and fields** under `Saved/LandingCorn01/Ride`. For rollback, choose **A - Materials 01**. The [rebuild procedure](BOATHOUSE_ARTLAB.md#canoe-landing-and-full-fields--materials-01-follow-up) keeps the revised yard separate. The five managed runs closed with 484,188,509 bytes charged and retained, zero recovered, zero pending outputs and zero viewer failures. Intermediate views remain on hold for owner review.
+
+### Next decision
+
+Ride past the field gates in both directions and turn at Canoe Landing. Check distant row continuity, the new gravel transition and both trail entrances. Then compare the two field versions over the same warmed farm approach with mirrors on and capture off. Report p99, worst frame, missed frame budgets, GPU time and lost simulation steps against the 60 FPS objective. Keep the faster-route driver issue below separate from this decision.
+
+## Materials 01 evidence
+
+The remaining sections describe the original F versus Materials 01 comparison on `codex/materials-01`. They use the original landing and frontage-only crops.
+
+### Ride and review
 
 Open `Saved/Materials01/Review.html` locally. Start with Workshop Drive, Farm Lane by the mailbox and the parking strip at Paddles & Bait. Drag across the road, select 1:1 detail or open either full frame. Compare both directions through the Canoe Landing terminus. On the motorcycle, watch how the shoulder reads past an entrance, how dry the road looks in the sun and whether the wheel paths are too strong.
 
@@ -10,7 +51,7 @@ The two Windows shortcuts in `Saved/Materials01/Ride` start the manual MT-07 at 
 
 The rider needs to read changes in traction before arriving at them. That ruled out simulated holes and deep damage. Canoe Landing visitor gravel and its parking strip must look distinct from the working approaches to Motor Works. The existing district, surveyed openings and land use remain authoritative. No new route, phase change or placement edits.
 
-## What changed
+### What changed
 
 The [input audit](MATERIALS_01_ASSETS.md) covers the 74-record search, procurement evidence, file checks, physical footprints, channels, alternate candidates and restrictions. The currently loaded road finish in F comes from the Roadside graph. Editing only the older County asphalt would have missed these roads.
 
@@ -32,7 +73,7 @@ The [input audit](MATERIALS_01_ASSETS.md) covers the 74-record search, procureme
 
 The finish now has more variation than F's roughly 0.90 asphalt roughness. A 0.71 central value with a .57 floor, tire polish and restrained normal relief leaves dry aggregate readable in shade. Shared root shading and the existing occlusion treatment were retained. No extra AO pass, parallax, distance switch, procedural potholes or free-floating decals. They would risk double darkening, sliding at grazing incidence, popping or misleading the rider. Graph counts describe authoring complexity. No compiled instruction count or shader-only timing was collected.
 
-## Reproduction
+### Reproduction
 
 1. Use the approved F setup from [Performance 02.1](PERFORMANCE_021.md) with the licensed Batch01 textures, County scans, Roadside 01, Landing skin, Paddles margins and parking, Vegetation 06, Lighting 01 and the same performance flags. The editor context probe found no open matching editor. Runtime scene construction and native helmet frames were used for verification.
 2. Run `python -B Tools/MapC/materials01_prepare.py ../MotoSim_Fab/Incoming` from the checkout with the existing Pillow and NumPy environment. Keep those inputs and /Game/ArtLab private. Use the existing Unreal 5.9 Python commandlet for `Tools/CreateCountyArt.py` with `-Materials01Only -Roadside01 -AllowCommandletRendering`. It builds M_Lane, M_Field and M_Strip in /Game/ArtLab/Materials01. Existing private inputs are reused. If changing a source, explicitly reimport its matching texture first. The experimental `-Chip02` option replaces the candidate lane graph on disk. Regenerate without it before riding.
@@ -40,7 +81,7 @@ The finish now has more variation than F's roughly 0.90 asphalt roughness. A 0.7
 4. Use the managed workflow for any repeats. Owner pose rows are in `Saved/Materials01/All.txt` and `Saved/Materials01/Detail.txt`. Use `-SaddleViews -FarmViews -StandViews -LightingViews -SurfaceViews -FarmInventory` with the rows copied to the private profile's Saved/Automation/StandViews.txt. A 150-frame settle replaced 45 for this study after a blurred early capture. The comparison uses 17 paired 1920 × 1080 originals with matching poses, hours, beams, module and graphics inputs.
 5. Run [metrics](../Tools/MapC/materials01_metrics.py) on the two timing folders and pass the separate mirror folders via `--delivery`. The [viewer builder](../Tools/MapC/materials01_review.py) takes the local review JSON with relative paths. Neither utility needs an editor or additional software.
 
-## Measured performance
+### Measured performance
 
 Development game, Ryzen 7 5700G and RTX 3070, DX12, native 1080p, 100% TAA, both live 576 × 176 mirrors, 16× AF. Uncapped, no vsync, no image capture during timing. Route 11 with `-MapCReal -VergeSettle -LightingPace -PaceMetrics -AfterDarkHour=18` starts FC-0022 at 70 and 90 m then FC-0202 at 143 m. The sun advanced to about 18.10. Exclude the first five seconds per leg for rendering statistics. Count lost steps across entire legs. The initial pre-change F run averaged 81.74 FPS with p99 16.84 ms. Its first leg reached p99 19.72 ms. For a tighter comparison the table uses F on the same rebuilt module as B. Differences use unrounded observations.
 
@@ -67,7 +108,7 @@ B had 2,253 warmed frames and executed all 5,045 requested steps including warmu
 
 Separate `-P2Delivery` readbacks confirmed both panes changed on 810 of 810 requests in F and 812 of 812 in B with no mismatches or read warnings. No pool warnings in the timed pair with a reported 1000 MiB pool. Total board memory was sampled periodically and includes other applications. Differences between runs cannot isolate material allocation. The 8× B alternative measured 80.22 FPS, 16.76 ms p99, 11.08 ms median GPU and 4084 MiB peak device use. No consistent speed benefit was established. Retain F's 16× override.
 
-## What the ride checks established
+### What the ride checks established
 
 - The Win64 Development editor build ran 14 actions. The toolchain preference and existing Fab dependency warnings remain. Final private graph generation reported no errors or warnings. The checks resolved both shortcut targets, verified the seed and used their launch arguments with isolated automation profiles. No physical controller test, packaging or production release.
 - Both still runs confirmed 10,557 V06 replacements with zero fallback. Across 13 road owners and 21 sites both used 11 seams, 1,211 junction, 24,868 private and 535,559 ground faces, 9,522 landing cuts and a 488-face 43.2 m² parking strip. B logged M_Lane on 56 procedural instances, M_Field on 757 and M_Strip on one, including 15, 31 and one recently rendered at the last inspection. Bound texture lists included T_Grit, T_Repair and T_Weather. These are binding observations, not a claim that every material input contributed to every pixel.
@@ -76,7 +117,7 @@ Separate `-P2Delivery` readbacks confirmed both panes changed on 810 of 810 requ
 - The selected noon clips use `-P021Capture -P021Samples=120 -P021Left=480 -P021Top=345` at fixed 60 Hz with matching route 11 road and start overrides, FC-0022 at 94 m and FC-0202 at 138 m with `-P021Slow`. All 120 consecutive poses per pair including sun, camera rotation and position matched exactly as logged. Two seconds of native 960 × 360 detail per side at mean camera speeds of 4.03 and 2.18 m/s. All 480 retained frames decoded to the source RGB values. Use the slider for precise comparisons since browser playback speed depends on decoding.
 - The 8× and 16× motion controls differed by just 0.32 green levels out of 255 on average in the distant pavement sample (x 400–559, y 40–99). Horizontal difference standard deviation increased from 2.13 to 2.16, while mean absolute frame difference moved from 3.063 to 3.066. The nearer sample (x 385–574, y 110–224) differed by 0.13. This is small evidence for retaining 16×. Motion and moving shadows also affect these figures. They cannot isolate shimmer.
 
-## Visual judgment and limits
+### Visual judgment and limits
 
 Farm Lane has the clearest change, from a broad tan surface to pale stone interrupted by compressed tracks, particularly by the mailbox. The tracks remain quite regular on long straights. Paddles retains the joint layout, turning marks and a distinct concrete strip. The localized repair is visible right of center before the shop. Its silhouette comes from a single mask. Width and orientation vary but it can still recur. Some field transitions remain subdued under dense planting. I saw no conspicuous transverse grit bands, moving repair edges, large mip jumps, falsely wet gloss or open seams in the sampled final frames. This does not rule out occasional fine shimmer or moving canopy instability over a longer ride.
 
@@ -84,11 +125,11 @@ At golden hour the central road patch in the wooded return view averaged 48.56 a
 
 For Materials 02, first consider a local pale compacted limestone scan to separate dry fines from loose stones without tinting two sources. Next consider a second worn chip seal for long exposed straightaways. A third priority is a thin sealed crack mask only if the single repair silhouette becomes recognizable over repeated rides. No purchases, new downloads or changes to asset holds.
 
-### Faster route limitation
+#### Faster route limitation
 
 The paired daylight route 4 probes with `-MapCReal -PaceFast -PaceClock -PaceMetrics` both stopped after 694.49 m. At 15.178 m/s the driver exceeded its 2.25 m lateral tolerance on FC-0201. F recorded 2.258 m at station 231.956 and B recorded 2.252 m at 231.930. Both retained valid surfaces and zero dropped steps. This reproduces the [prior faster path failure](PERFORMANCE_02.md) independently of the material selection. Neither faster lap passed. Keep the evidence and review the test driver's line in a separate vehicle test assignment before claiming full faster-route coverage. No handling or threshold edits.
 
-## Storage and handoff
+### Storage and handoff
 
 The Overnight assignment Materials01 closed with all 29 reservations accounted for, zero open outputs, zero unreviewed or uncertain recordings and zero viewer failures. The two initial launcher attempts produced no usable measurements. The first selected the wrong profile name and the next lost its extra arguments. Both were corrected before measuring. The first settled control's ledger entry was reconciled as interrupted during a process visibility check. Its closed log, 70 successful checks, matched poses and complete originals were verified independently.
 
