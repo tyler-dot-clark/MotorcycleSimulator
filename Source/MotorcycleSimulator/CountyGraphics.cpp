@@ -498,19 +498,19 @@ namespace CountyGraphics
 			// Cover the full 512 m directional field with the second cascade.
 			// Bias the first toward the rider to retain narrow bands of sunlight.
 			int32 Count=Candidate ? 2:3,DistanceM=Candidate ? 512:320;
-			float Bias=Candidate ? 10.f:3.f;
+			float Bias=Candidate ? 22.f:3.f;
 			FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
 			SetOption(TEXT("r.Shadow.Virtual.Enable"),0);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
-			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,10.f));
+			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,Count==2 ? 30.f:10.f));
 			Sun->SetCascadeTransitionFraction(.18f);
 			Sun->SetShadowDistanceFadeoutFraction(.18f);
 			if (Candidate)
 			{
-				float Definition=.36f;
+				float Definition=0.f;
 				FParse::Value(FCommandLine::Get(),TEXT("P2Penumbra="),Definition);
 				Sun->ShadowSharpen=FMath::Clamp(Definition,0.f,1.f);
 				Sun->MarkRenderStateDirty();
