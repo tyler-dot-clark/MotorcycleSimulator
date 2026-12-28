@@ -1,0 +1,95 @@
+# Performance 02.1 | Moving tree shadows
+
+Tyler reviews this local Development Editor experiment. Branch `codex/performance-02-1` starts at `4e8d10e` (Performance 02, tested code `fb6b31c`). Instrumentation is at `abe7dcb` and the tested change at `2610b19`. Phase 4.2 maintenance only. At the rider's eye keep the fine bands of sunlight in motion. Protect the outfitter's approach and canopy without changing plantings, access or district boundaries. No adoption decision or roadmap change.
+
+## Ride and rollback
+
+The local `Saved/Performance021/Ride` folder contains A (the old Performance 02 **B**) and B (the same ride with `-Performance021`). Both use a new private profile copy per launch, the manual MT-07 and the V06, Lighting 01, Performance 01 and Performance 02 options. The previous launcher, seed and saves remain separate. Neither free ride includes diagnostic overrides. Exit and choose A, or remove the new switch to roll back. The original Performance 02 B shortcut also works. No project defaults, assets or engine installation changes.
+
+Open `Saved/Performance021/Review.html` for matched frames and two randomized studies. Try the return hill first. Watch at normal speed, then step frames and reveal. Close the viewer before benchmarking. The separate **Park A/B - Return hill** shortcuts start facing back on FC-0022 at 162 m. **Park - Moving shade** starts B outbound at 108 m. Wait without pausing, compare the slivers of light in the middle distance, cross the crest, then toggle the day cycle off in pause and resume. Check head movement, turns and both rear panes. Final visual judgment and physical controller response are Tyler's.
+
+## What changed and why
+
+A revealed fine edge sparkle with solar motion even after locking the helmet. Direction changed each frame while other atmosphere updates came about every nine simulated frames. Starting the capture at the exact 18:00 angle (161° yaw), moving A gave 1.0856% far reversals versus 0.2431% with direction alone held. The clock kept running in both. The nearby evenly shaded reference remained quiet. The still-foliage test left 1.6309% versus 1.6839% normally. It suppressed instanced world-position offset where supported, and did not establish which individual leaves animated. These results implicate sampling of moving shadows. They do not isolate a specific GPU instruction.
+
+* `CountyGraphics.cpp` moves the nominal first split from about 22 to 32 m on the running cycle only. Same two conventional cascades, 2048 setting and 512 m reach. The distribution exponent changes from 22 to 15. Nothing steps the sun, changes exposure, alters wind or filters the complete frame.
+* `PerfTreeShadows.inl` and `Vegetation05.inl` use minimum LOD 3 instead of 2 only for eligible hidden stem shadow proxies in cycle mode. Visible trees, crowns and oak leaf shading are unchanged. This is for timing margin. The split alone reduced the outbound far rate to 0.3704%, stem-only gave 2.0873%. B combines them. The pause test logged 1,284 proxy changes back to LOD 2 and exponent 22 for fixed light, then 3 and 15 on resuming the cycle.
+* Restoring detailed casters lowered far reversals to 0.5615% but lost fine contrast in the trial. Virtual maps yielded 0.4009% far and worsened near to 0.4248%. The proposed combined trunk 3 and oak 4 experiment worsened far reversals to 3.5357%. A third cascade and the 2304 trial separately missed timing targets. None are active in the final shortcuts.
+* Original-binary moving sanity check gave 82.13, 81.74 and 89.12 FPS, with Farm Lane p99 16.99 ms. Test variability matters. The fresh interleaved A control is used below.
+
+## Image evidence
+
+`P021Park.inl` saves a native 960 × 360 crop at (480,220) after common warmup via bounded asynchronous GPU readbacks. The 10-bit display path converts to 8-bit BGRA. Each of 28 final sequences has 600 consecutive frame IDs, zero missing samples and a pose/clock CSV. The matched pairs use a 1/60 s step for ten simulated seconds. The additional unpaused normal-speed pair ran at 87.73 and 89.16 samples/s with readbacks and different clock spans. It is corroboration only. The locked outbound yaw advanced from 161.298° to 162.292° in both arms. Clock progression matched one in-world hour per 150 simulated seconds. Failed early readbacks and dispatcher conflicts were corrected before the final series.
+
+A reversal requires at least four luma levels up and down or down and up in three consecutive samples. Rates below are percentages of pixel intervals in each fixed far patch. Patches include some shoulder. Natural leaf gaps can also reverse. The figures quantify instability, not a perceptual pass.
+
+| View | A % | B % |
+|---|---:|---:|
+| FC-0022 return 162 m | 3.7439 | 0.1573 |
+| FC-0022 outbound 108 m | 1.6839 | 0.3924 |
+| Outbound helmet unlocked | 1.6858 | 0.3933 |
+| Unpaused at native rate | 0.8181 | 0.3030 |
+| Cycling noon | 0.8734 | 0.5558 |
+| FC-0063 58 m | 1.1315 | 0.8051 |
+| Farm Lane 143 m | 0.0136 | 0.0091 |
+| Fixed Golden Hour | 0.3000 | 0.3003 |
+| Fixed day | 0.0856 | 0.0828 |
+
+On the return hill the affected area fell from 63.94% to 10.82%, peak patch-wide pulse from 2.529 to 0.509 levels and contrast stayed at 16 (95th minus 5th percentile). Outbound affected area fell from 30.24% to 13.71%. Near outbound streaks remain visible but slightly softer, with contrast 17 to 15 and mean luma 53.39 to 53.14. Verge reversals there went from 0.0408% to 0.0365%. Farm verge rose slightly from 0.0891% to 0.0911%. Fixed-mode mean absolute RGB differences were 0.024 and 0.051 levels out of 255 for Golden Hour and daylight respectively. Visually close, not byte-identical.
+
+Reviewed bidirectional helmet sequences, flagged frames and daylight, dawn, dusk, night and headlight views. The sampled rides show continuous bands and no obvious new pop. Browser playback depends on the display. No claim of eliminating every shimmer. The native data, masks, adjacent peak samples, clock, rapid reversal rates at multiple lags and live checks are indexed locally in `ShadowScores.csv`, `Parity.csv`, `optic-readme.md` and `Review.html`. Use frame percentages for the live comparison because its samples are uneven.
+
+## Reproduction and timing
+
+UE 5.9, Win64 Development Editor game, Ryzen 7 5700G, RTX 3070 8 GB, 32 GB, native 1920 × 1080 DX12, TAA 100%, uncapped, VSync off and live 30 Hz mirrors. Built using `Build.bat MotorcycleSimulatorEditor Win64 Development -Project=<absolute-uproject> -WaitMutex`. Final incremental build succeeded with four actions and warnings about non-preferred MSVC and the Fab ToolsetRegistry dependency. DLL SHA-256 `B1871D1086AB5948D3F21EBA79FC57E4C4582C338F8D6AB26B22F06619C1F7CA`. No packaged build, full unrelated regression suite or physical validation.
+
+Use the prior B launcher flags. For parked development captures add `-CountyTest -P021Start=-22 -P021At=162 -P021Capture -P021Lock` and cycling `-AfterDarkHour=18`. Omit the lock for the normal helmet. For real-time parked capture use `-P021Live` instead of the test harness and lock. For clean offscreen timing use `-CountyTest -SaddleCheck -MapCDrive -MapCRoute=11 -VergeSettle -LightingPace -PaceMetrics -MapCReal` with exactly one of `-AfterDarkHour=18`, `-GoldenHour` or `-CountyDaylight`. No readbacks or event tracing during scored runs. One process per launch, AB then BA then AB per mode, both FC-0022 starts and Farm Lane. Each segment gets one five-second exclusion. Step loss includes warmup. Use `-PaceClock` for routes 3 and 4, `-PaceFast` separately and `-P2Soak` on route 3. Local `tests.log`, `Progress.md`, run-name pointers and each profile's `Review.txt`, `run.log` and `Saved` directory retain the exact inputs and outputs.
+
+All 27 B segments passed ≥60 FPS, p99 ≤16.67 ms, zero frames over 33.3 ms and zero lost steps. All 27 A segments also met those limits. Averages of segment FPS and maximum segment p99 follow.
+
+| Mode | 70 m FPS A/B | 90 m FPS A/B | Farm FPS A/B | Worst p99 ms A/B |
+|---|---:|---:|---:|---:|
+| Cycling 18:00 | 82.05 / 83.28 | 81.23 / 82.39 | 90.94 / 91.67 | 16.201 / 15.876 |
+| Golden | 81.70 / 81.86 | 80.68 / 80.83 | 90.10 / 90.63 | 16.104 / 16.183 |
+| Day | 80.43 / 80.57 | 80.75 / 80.97 | 91.25 / 91.52 | 16.590 / 16.596 |
+
+A/B means 84.35 / 84.86 FPS. Worst individual frames 18.35 / 19.99 ms. Both recorded 40 frames above 16.67 ms, so the percentile result permits occasional misses. Tightest B headroom only 0.074 ms. GPU and render averages across segment medians were 10.44 / 10.32 and 11.00 / 10.98 ms respectively. B peak process reading 4,507 MiB, sampled device memory 2,780 MiB. One PC, no guarantee under other workloads.
+
+| Continuous ride | A FPS / p99 ms | B FPS / p99 ms | B peak ms |
+|---|---:|---:|---:|
+| Evening 3 | 101.44 / 16.22 | 102.71 / 15.72 | 28.88 |
+| Night 4 | 114.27 / 12.36 | 114.26 / 12.88 | 25.46 |
+| Three circuits, 1269.89 s | Not repeated | 112.86 / 14.98 | 22.94 |
+
+All completed without lost simulation steps or warmed frames over 33.3 ms. No B leg missed on completed rides. B endurance peak sampled device usage was 2,742 MiB, up 73 MiB at the end relative to start. This single run cannot exclude longer-term drift. V06 logged all 10,557 conversions, no fallback and the Lighting 01 oak parent. The fullscreen scripted input runs loaded the recorded engine, swept roughly ±40° and applied brakes. B median sample-to-submission by segment was 8.45–9.63 ms, with one unmatched boundary frame per segment and no lost steps. This checks the software path, not audible quality or display latency.
+
+## Paddles & Bait
+
+FC-0063 evening p99 by signed leg, in ms, retaining the original 2.25 m driving tolerance.
+
+| Section | A | B |
+|---|---:|---:|
+| 5 outbound | 17.056 | 16.237 |
+| 6 inbound | 16.903 | 16.395 |
+| 8 partial return | 16.798 | 16.328 |
+
+The full evening A had 121 of 126 late frames on these legs two frames after a rear request. B had 16 of 18. In isolated tests suppressing rear updates after a valid image dropped outbound/return p99 from 16.85/16.82 to 12.11/11.75 ms. The rear pass contributes work. That experiment does not identify a subpass or explain a 346 ms stall. Both ride versions keep the full rear pass. The two clean fast B attempts also stayed within 16.535 ms on the measured landing legs. They failed **later** on another road.
+
+**Original stall unresolved.** No repeat of 346.245 ms with 33 lost steps or the second 41.50 ms interruption. Four clean fast route 3 attempts (AB then BA) gave eight signed station crossings before the downstream failures. Two ordinary evening rides gave four more and three B endurance circuits gave six. Across 18 crossings the peak in 123–133 m was 18.8313 ms with no lost steps. A crossing requires adjacent station samples straddling 128 m with a nonzero step under 2 m. This avoids counting apron station resets or the short return as extra passes. These are repeated visits on a warmed machine, not independent cold boots.
+
+An additional fast B run, `Visit3B`, used `-P021Events` and is **diagnostic only** in the local tables. `P021Events.inl` retains a 32-frame history and 24 trailing frames around lost steps, stalls or proximity to station 128. The two instrumented passes yielded 872 rows, no overflow, maximum 16.283 ms wall, maximum 2.15 ms measured game work, no GC, no lost steps and both wheel contacts throughout. Streaming removed instances in the window. There was no coincident stall. The per-thread counters are sampled, not a synchronized execution trace. If the hitch returns, use the buffered frame IDs to guide a single focused trace, then repeat without tracing. Require a matching event before attributing a cause.
+
+**Fast probes remain incomplete.** Four clean route 3 attempts plus the diagnostic stopped on FC-0021 near 362 m with 2.252–2.272 m error. Five route 4 attempts including the repeat stopped on FC-0201 near 233 m at 2.251–2.257 m. One other route 4 A attempt failed the powered contact check on the first frame at FC-0019, zero speed and offset. Retained in `Night2A`. The startup failure did not recur on the repeat. No physics, control or test tolerance changes. Before relying on these as complete high-speed regressions, isolate first-step ordering and automated tracking on those two bends and require clean completion at the current tolerance.
+
+## Mirror delivery and limitations
+
+Separate `-P2Delivery` traces checked per-pane image changes, left and right binding, intervening submitted frames and request correspondence. Both panes stayed at 576 × 176, 70° FOV and 360 m reach with shadows. No binding, mismatch or missing-read flags. Rates below are measured per pane. Age is at submission, not scanout.
+
+| Wooded start | Fresh Hz A / B | p95 age ms A / B | Gap deviation ms A / B | Worst gap ms A / B |
+|---|---:|---:|---:|---:|
+| 70 m | 30.01 / 29.97 | 38.23 / 36.79 | 5.23 / 4.87 | 41.63 / 38.78 |
+| 90 m | 30.02 / 30.04 | 38.98 / 37.80 | 5.88 / 4.78 | 41.66 / 39.92 |
+
+B compares favorably to the old wooded reference of 38–39 ms p95 and 40.11 ms worst gap. Farm Lane worst was 42.44 / 42.71 ms. At FC-0063 B showed one 50.57 ms gap at 57.47 m around a 28.39 ms frame (28.41 ms render counter, both panes in sync). A peaked at 42.32 ms there. Reversing run order gave 41.31 ms B and 39.17 ms A, B p95 age 38.20 ms versus A 40.43 ms. Inbound B peaked at 39.22 ms. No consistent added lag observed, no guarantee against isolated gaps. B rate switches measured 9.85, 14.80, 20.06 and 29.88 Hz. The unpaused settings stress remains separate with a 58.83 ms B frame. Ordinary cycling uses no settings churn. No rear scheduler, reflection or dusk fill changes.
+
+See local `Timing.html` and `Score*.csv` for per-leg results, individual timing windows, mirror freshness, control markers, hardware readings and incomplete attempts. The matrix verdict covers only the 54 primary segments. The instrumentation, launchers and private data have different scopes. Only the project-side code and this note are versioned.
