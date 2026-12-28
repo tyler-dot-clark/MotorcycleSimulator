@@ -3,8 +3,10 @@ param([string[]]$Runs=@('Check','Views'),[string]$Data='Saved\SaddleGap01\Saddle
     [string]$Engine=$env:UE59_ROOT,[int]$Seconds=18,
     [ValidatePattern('^[A-Za-z0-9_]*$')][string]$Label='',
     [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal,
-    [switch]$NoDevicePoll,[switch]$Farm3ESeed,[string]$Purpose='', [switch]$PassThru)
+    [switch]$NoDevicePoll,[switch]$Farm3ESeed,[string]$Purpose='', [switch]$PassThru,
+    [switch]$KeepArtifacts,[ValidateRange(0,1048576)][int]$MaxNewMiB=0)
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot\..\TestArtifacts.ps1"
 $started=[datetime]::UtcNow
 if (!$Engine) {$Engine=Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'}
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -30,7 +32,7 @@ $entries=@(foreach ($run in $Runs) {
         Hour=if ($Matches[3]) {$Matches[3].Substring(1)} else {'12'}
         Station=if ($Matches[4]) {'-SaddleStart='+$Matches[4].Substring(1)} else {''}
         Direction=if ($Matches[5]) {'-FireTowerDown'} else {''}
-        Log=$null;ExitCode=$null;StartedUtc=$null;FinishedUtc=$null;ElapsedSeconds=$null}
+        Log=$null;ExitCode=$null;StartedUtc=$null;FinishedUtc=$null;ElapsedSeconds=$null;Artifacts=$null}
 })
 $pollDevice=(!$NoDevicePoll -and $null -ne (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue))
 $revision='unknown'
@@ -42,6 +44,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 }
 $module=Join-Path $root 'Binaries\Win64\UnrealEditor-MotorcycleSimulator.dll'
 $plan=@{Requested=$Runs.Count;Runs=$entries;DevicePolling=$pollDevice
+    KeepArtifacts=[bool]$KeepArtifacts;MaxNewMiB=$MaxNewMiB
     StartedUtc=$started.ToString('o');FinishedUtc=$null;ElapsedSeconds=$null;Result='Incomplete'
     Purpose=if ($Purpose.Trim()) {$Purpose} else {("$Label "+($Runs -join ', ')).Trim()}
     Revision=$revision;ModuleSha256=if (Test-Path -LiteralPath $module) {(Get-FileHash -LiteralPath $module).Hash}}
@@ -49,7 +52,11 @@ $launchFailure=$null
 Write-Host "Rendering manifest $batch"
 $lock=[IO.File]::Open((Join-Path $root 'Saved\MotorcycleSimulator.lock'),'OpenOrCreate','ReadWrite','None')
 try {
+    $written=[long]0
     foreach ($entry in $entries) {
+        if ($MaxNewMiB -and $written -ge $MaxNewMiB*1MB) {
+            throw "Artifact budget reached after $written bytes. Keeping evidence and stopping before the next run."
+        }
         if (Get-Process -Name UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool,MotorcycleSimulator -ErrorAction SilentlyContinue) {
             throw 'Another Unreal session is running.'
         }
@@ -61,7 +68,7 @@ try {
         $direction=$entry.Direction
         $folder=Join-Path $root ('Saved\SaddleGap01\Runs\{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date),$PID,$run)
         if ($Label) {$folder+="-$Label"}
-        New-Item -ItemType Directory -Path $folder | Out-Null
+        New-MotoTestRun $folder
         $log=Join-Path $folder 'run.log'
         $runStart=[datetime]::UtcNow
         $entry.StartedUtc=$runStart.ToString('o')
@@ -116,6 +123,7 @@ try {
             "$sky -Saddle$test -SaddleLayer=$layer -SaddleHour=$hour -SaddleSeconds=$Seconds $station $direction $Extra"
         Write-Host $folder
         $style=if ($Personal) {'Normal'} else {'Hidden'}
+        if ($Personal -and !$KeepArtifacts) {Register-MotoAudio $folder $old}
         $proc=Start-Process -FilePath $editor -ArgumentList $options -WorkingDirectory $root -WindowStyle $style -PassThru
         $deadline=(Get-Date).AddSeconds($timeout)
         while (!$proc.WaitForExit(1000)) {
@@ -129,6 +137,7 @@ try {
         $runEnd=[datetime]::UtcNow
         $entry.FinishedUtc=$runEnd.ToString('o')
         $entry.ElapsedSeconds=[math]::Round(($runEnd-$runStart).TotalSeconds,3)
+        if ($MaxNewMiB) {foreach ($file in (Get-MotoFiles $folder)) {$written+=$file.Length}}
         if (Test-Path -LiteralPath $log) {
             Select-String -LiteralPath $log -Pattern 'Saddle(Pace end|Check courses|Survey| sweep complete)|FireTowerTest (PASSED|FAILED)' |
                 ForEach-Object {Write-Host $_.Line}
@@ -148,6 +157,26 @@ try {
     $plan.Result='Passed'
 } finally {
     if ($plan.Result -ne 'Passed') {$plan.Result='Failed'}
+    # Only finalize fresh profiles once the entire batch passes the evidence gate.
+    foreach ($entry in $entries) {
+        if (!$entry.Log -or $null -eq $entry.ExitCode) {continue}
+        try {
+            $entry.Artifacts=Complete-MotoTestRun (Split-Path -Parent $entry.Log) $plan.Result -Keep:$KeepArtifacts
+            if ($entry.Artifacts.BytesKept -gt 512MB) {Write-Warning "Large run retained. Review storage before repeating $($entry.Log)"}
+        } catch {
+            $entry.Artifacts=@{Policy='Incomplete';Error=$_.Exception.Message}
+            Write-Warning "Artifact accounting incomplete for $($entry.Log): $($_.Exception.Message)"
+        }
+    }
+    $plan.RetainedBytes=[long]0
+    $plan.ScratchBytesSaved=[long]0
+    foreach ($entry in $entries) {
+        if ($entry.Artifacts) {
+            $plan.RetainedBytes+=$entry.Artifacts.BytesKept+$entry.Artifacts.NewCacheBytes
+            $plan.ScratchBytesSaved+=$entry.Artifacts.BytesRemoved-$entry.Artifacts.NewCacheBytes
+        }
+    }
+    Write-Host "Accounted run data: $($plan.RetainedBytes) bytes retained, $($plan.ScratchBytesSaved) scratch bytes saved."
     $finished=[datetime]::UtcNow
     $plan.FinishedUtc=$finished.ToString('o')
     $plan.ElapsedSeconds=[math]::Round(($finished-$started).TotalSeconds,3)

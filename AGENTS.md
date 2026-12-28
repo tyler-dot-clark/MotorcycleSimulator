@@ -10,6 +10,18 @@ Use **Interactive** unless the current assignment explicitly selects a different
 - **Integration** aims for 5–15 minutes of focused verification where practical. Check combined systems, dependencies, affected routes and neighboring functionality. Run relevant functional and regression checks and targeted performance comparisons when justified.
 - **Overnight** covers comprehensive regression, repeated warmed benchmarks, broad visual surveys, asset audits, optimization and detailed engineering documentation. Package only with explicit authorization. Mode selection never grants permission to purchase, push, merge, publish or release.
 
+### MCP first for editor work
+
+Start visual and asset work with the [live editor check](Docs/DEVELOPMENT_WORKFLOW.md#live-editor-first) when it can answer the question. Prefer the registered Unreal MCP connection. Confirm the project, level and editor context, then inspect the relevant selection, mesh, materials or settings. Reuse the open editor and camera for small authorized iterations. Leave approval prompts enabled. Never bypass a denial, save unrelated edits, run concurrent games or interrupt a personal ride. Report what the tool actually returned. Server startup alone proves no inspection.
+
+If no editor is available, use matching saved evidence or the smallest supported preview. Do not start a second editor for inspection. Check runtime-generated scenery from the rider view and keep the appropriate standalone, performance, physics and input gates. Follow the same workflow in delegated tasks.
+
+### Test storage
+
+Use the [managed test runner](Docs/DEVELOPMENT_WORKFLOW.md#test-storage) for new isolated checks. Before a capture batch, choose the smallest useful evidence, check free space and set a budget for repeats. Keep raw frame dumps, film, profiling and broad screenshot sweeps off unless they answer a specific question. Avoid copying a whole profile into a new custom test harness. Use the shared scratch lifecycle. Record retained size and flag large outputs.
+
+Automatic removal is limited to verified scratch in new, successful, owned test runs. Pin baselines and full-profile reproductions with `-KeepArtifacts`. Preserve failed or interrupted runs, originals, personal sessions, launcher targets, linked evidence and accepted comparisons. Never sweep older folders, shared outputs or ignored files automatically. Separate cleanup needs explicit approval.
+
 ### Visual work and Ready to Ride
 
 State the intended result, actual source assets, proposed substitutes and technical limits early. Use requested assets where available. When direction is uncertain, prove a representative area first. Compare matched rider-height views, check actual runtime mesh and material bindings where applicable and inspect the images yourself at native resolution. Include a location away from the showcase for county-wide work. Investigate negligible or worse results before claiming improvement. Share useful preliminary evidence immediately, ahead of complete surveys, benchmarks or formal reports. Give Tyler an opportunity to redirect major subjective choices before costly expansion. Continue routine decisions independently.

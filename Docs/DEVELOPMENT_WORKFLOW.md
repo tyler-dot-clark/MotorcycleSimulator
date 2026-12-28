@@ -2,6 +2,21 @@
 
 Use plain language in the brief. “Adjust the gate finish” uses **Interactive** by default. “Integration — verify the new surface against both approach roads” selects combined checks. “Overnight — measure warmed runs and review coverage” selects broad work. See [the standing instructions](../AGENTS.md#development-modes) for targets and authority. A mode never changes ownership or grants release permission.
 
+## Live editor first
+
+For an editor-visible change, answer one concrete question in the existing Unreal session before spending time on a ride. For example, identify the selected oak and its actual leaf material, adjust an authorized test copy, then compare the same camera and light. Use the registered Unreal MCP tools when present. Confirm the editor's project and level first. Discover the available tools, then use narrow reads such as `GetCurrentLevel`, `GetSelectedActors`, `GetCanonicalActorState` and `GetUsedMaterials` when offered. Check one representative object before requesting an inventory. A loaded actor count cannot establish visible instance counts. Record the tool, object and finding in the handoff.
+
+For MotorcycleSimulator without a registered client, these optional [read-only checks](../Tools/EditorContext.ps1) use the existing local UE server. Use the actual expected map. Do not use a different connection after a refusal.
+
+```powershell
+.\Tools\Preview.ps1 -InspectEditor
+.\Tools\EditorContext.ps1 -ExpectedLevel /Game/Maps/FlintBend -Selection
+```
+
+The probe checks that the local listener belongs to UnrealEditor launched with this checkout's absolute project path. It ignores game sessions, uses loopback only (default port 8000), reads the level and optionally the selection, then closes its own MCP session. No plugin or client setup, map changes, saves, captures or Unreal launches. A closed editor, a relative project path or inaccessible process metadata can give `Unavailable`. Respect approval prompts and stop that operation on denial, wrong identity or unexpected state. If the editor is absent, use existing evidence or a focused runtime check when the PC is free. Never close the user's apps.
+
+Keep GIS and generation code authoritative. A temporary viewport edit is a study. Apply accepted changes in the owning source, then verify regeneration where relevant. The runtime creates much of Flint County during play. Use the actual rider view for those placements, shadow motion, mirrors and cockpit visibility. Use warmed game measurements for performance. Preserve all contact, collision, controller, recording and packaged checks required by the change.
+
 ## Preview first
 
 For visual work establish the intended rider-visible difference, actual assets, limitations and representative views. Keep the control unchanged. Share the first useful link immediately, flag substitutions and ask for direction on significant creative uncertainty before broad rollout. Keep working on independent tasks. Use [world direction](WORLD_DIRECTION.md#design-decision-check) whenever the work affects the world.
@@ -62,3 +77,15 @@ Record the question, settled candidate, expected time and decision before long m
 The preview receipt links verification batches and hashes selected local inputs. It does not enumerate every dependency. The existing `Saved/SaddleGap01/Checks` batch records HEAD, module hash where available, purpose (pass `-Purpose` for a specific question), UTC start/finish, elapsed seconds and overall result after rendering checks. A process exit alone cannot pass the batch. Interrupted batches may be incomplete. Keep failed records.
 
 For interactive handoffs report elapsed time to first useful preview and first playable handoff, active test time and overall elapsed time when useful. Use the union of test intervals. Preview totals already include their child batches. Keep unmeasured time separate.
+
+## Test storage
+
+Use [verify.ps1](../Tools/SaddleGap/verify.ps1) for compatible runs. [Preview.ps1](../Tools/Preview.ps1) uses the same runner. Pass `-KeepArtifacts` to either for signed-off controls, full seed replay or shader diagnosis. A `.keep` file in a run root before finalization also pins that run. The launcher, its seed and existing runs are outside automatic cleanup.
+
+- Check free space with `Get-PSDrive C` on the project drive. Set `-MaxNewMiB` on the runner for repeated work. For example, `-Runs Check,Views -MaxNewMiB 512` stops before Views if Check already wrote at least 512 MiB. The limit checks completed runs before cleanup. It cannot interrupt a run. A budget stop marks the batch unsuccessful and preserves the evidence. Zero disables the limit for compatibility.
+- Start with one view set. A 600-frame 960 by 360 BGRA crop alone costs about 791 MiB. Request raw captures only for frame analysis. Keep benchmarks capture-free unless specifically measuring capture cost. Reuse the accepted A control only when the relevant inputs still match.
+- [TestArtifacts.ps1](../Tools/TestArtifacts.ps1) records fresh run ownership in memory. Register the copied audio before launching. Only after the whole batch passes the render checker does it remove WAV copies matching both their original SHA-256 and the preserved source, identical shader key dumps backed by `Saved/ShaderRepresentatives`, and empty scratch directories. `scratch.jsonl` lists each proposed removal and its restore source. Check for a surviving copy first. To restore a missing file, verify the source hash, copy it under the run's Saved folder at `Copy` and verify again. Never overwrite a changed file.
+- Logs, images, recordings made during the run, raw comparisons, pose data, timings, settings and viewer links stay in place. Failed, timed-out, pinned and interrupted runs stay intact. No age-based cleanup. For new harnesses, reuse the runner or its fresh-run functions and evidence gate. Existing private launchers and custom scripts under Saved are unchanged and do not inherit this policy automatically.
+- The batch JSON includes each run's `Artifacts`, total `RetainedBytes` and `ScratchBytesSaved` after charging new shader representatives. These are logical file bytes, excluding batch metadata and unaccounted incomplete runs. Review warnings for runs over 512 MiB. [VerifyRegression.ps1](../Tools/VerifyRegression.ps1) records each case's `outputBytes` and leaves shared files intact. Never add those references to another total for the same files.
+
+For offline validation run `.\Tools\TestWorkflow.ps1`. It uses synthetic profiles and simulated editor and game responses in a disposable directory. A live editor connection and actual ride still need their own evidence.

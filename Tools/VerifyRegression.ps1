@@ -23,7 +23,7 @@ $report = [ordered]@{
 function New-Check($id, $tiers, $suite, $log, $options, $required) {
     [ordered]@{
         id=$id; tiers=$tiers.Split(','); suite=$suite; log=$log; options=$options; required=@($required)
-        status='Skipped'; reason='Outside selection'; seconds=0; warnings=@(); measurements=@(); outputs=@()
+        status='Skipped'; reason='Outside selection'; seconds=0; warnings=@(); measurements=@(); outputs=@(); outputBytes=0L
     }
 }
 
@@ -165,6 +165,10 @@ function Invoke-Check($check) {
         $check.status = 'Failed'
     }
     $check.seconds = [Math]::Round(([DateTime]::UtcNow - $since).TotalSeconds,2)
+    foreach ($output in ($check.outputs | Sort-Object -Unique)) {
+        if ([IO.File]::Exists($output)) { $check.outputBytes += [IO.FileInfo]::new($output).Length }
+    }
+    if ($check.outputBytes -gt 512MB) { Write-Warning "Large regression output for $id. Keep linked evidence and review storage before repeating." }
     Write-Host "$id $($check.status) $($check.seconds)s, $($check.warnings.Count) warnings. $($check.reason)"
     Save-Report
 }

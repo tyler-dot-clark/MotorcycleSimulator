@@ -1,6 +1,9 @@
 # Fast FarmViews stills using the installed Development Editor module and isolated rider seed.
 [CmdletBinding(DefaultParameterSetName='Single')]
 param(
+    [Parameter(ParameterSetName='Editor',Mandatory)][switch]$InspectEditor,
+    [Parameter(ParameterSetName='Editor')][string]$ExpectedLevel,
+    [switch]$KeepArtifacts,
     [ValidateSet('Farm','Barn','Branches','Gates','Junctions','Roadside')][string]$Area='Farm',
     [Parameter(ParameterSetName='Single')][switch]$Roadside01,
     [Parameter(ParameterSetName='Pair',Mandatory)][switch]$Compare,
@@ -8,6 +11,13 @@ param(
     [ValidateSet('Daylight','GoldenHour','Sunrise','Night')][string]$Lighting='Daylight'
 )
 $ErrorActionPreference='Stop'
+if ($InspectEditor) {
+    & "$PSScriptRoot\EditorContext.ps1" -ExpectedLevel $ExpectedLevel
+    return
+}
+if (Get-Process UnrealEditor,UnrealEditor-Cmd,MotorcycleSimulator,UnrealBuildTool -ErrorAction SilentlyContinue) {
+    throw 'Unreal is occupied. Leave rides alone. For editor work use the native MCP tools or Preview.ps1 -InspectEditor.'
+}
 $started=[datetime]::UtcNow
 . "$PSScriptRoot\MapC\FarmPreview.ps1"
 $root=Split-Path -Parent $PSScriptRoot
@@ -57,7 +67,7 @@ try {
     foreach ($v in $variants) {
         $extra=$flags
         if ($v -eq 'B') {$extra+=' -FlintCountyFarm3E'}
-        $options=@{Personal=$true;Farm3ESeed=$true;Data=$data;Runs="Views4-$hour-Down";Label="PV$id$v"
+        $options=@{Personal=$true;Farm3ESeed=$true;Data=$data;Runs="Views4-$hour-Down";Label="PV$id$v";KeepArtifacts=$KeepArtifacts
             Extra=$extra;Purpose="Preview $Area $Lighting $v $edition";PassThru=$true;NoDevicePoll=$true}
         $batch=& "$PSScriptRoot\SaddleGap\verify.ps1" @options
         $receipt.Batches[$v]=$batch
