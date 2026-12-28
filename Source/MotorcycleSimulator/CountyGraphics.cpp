@@ -478,18 +478,24 @@ namespace CountyGraphics
 		{
 			// Conventional directional shadow maps. Allocate a shared depth atlas
 			// with most texels on the near roadway while keeping the far tree line.
-			int32 Count=3,Resolution=2048,DistanceM=320;
-			float Bias=3.f;
+			const bool Candidate=Flag(TEXT("Performance02")) && FApp::IsGame() && !GIsEditor;
+			int32 Count=Candidate ? 2:3,Resolution=2048,DistanceM=320;
+			float Bias=Candidate ? 5.f:3.f;
 			FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Atlas="),Resolution);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
 			SetOption(TEXT("r.Shadow.Virtual.Enable"),0);
 			SetOption(TEXT("r.Shadow.MaxCSMResolution"),FMath::Clamp(Resolution,1024,4096));
-			if (Flag(TEXT("P2HZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
+			if ((Candidate && !Flag(TEXT("P2NoHZB"))) || Flag(TEXT("P2HZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
 			if (Flag(TEXT("P2Query"))) SetOption(TEXT("r.InstanceCulling.OcclusionQueries"),1);
 			if (Flag(TEXT("P2FieldCache"))) SetOption(TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),0);
-			if (Flag(TEXT("P2Bark")) && Flag(TEXT("CountyTest"))) SetOption(TEXT("r.Nanite"),0);
+			// Standalone Map C has just eight Nanite assets. They are all trunks
+			// with authored raster LODs. Never change the editor's renderer.
+			const auto* ProxyMode=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProxyRenderMode"));
+			if (Candidate && ProxyMode && ProxyMode->GetInt()==0 && !Flag(TEXT("P2Nanite")) &&
+				!Flag(TEXT("P2StemRaster"))) SetOption(TEXT("r.Nanite"),0);
+			if (Flag(TEXT("P2ForceCull"))) SetOption(TEXT("r.InstanceCulling.ForceInstanceCulling"),1);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
 			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,6.f));

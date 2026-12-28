@@ -73,7 +73,7 @@ struct FRearLightGrid final : FGCObject
 };
 
 // Only this capture receives the extension. Keep the full light distance,
-// with a single map for the narrow glass instead of duplicating all splits.
+// with a separate split budget for the narrow glass.
 class FRearCascades final : public ISceneViewExtension
 {
 	bool bReported=false;
@@ -86,6 +86,7 @@ public:
 	}
 	FRearCascades()
 	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("Performance02"))) Limit=2;
 		FParse::Value(FCommandLine::Get(),TEXT("P2GlassSplits="),Limit);
 		Limit=FMath::Clamp(Limit,1,4);
 	}
@@ -1361,7 +1362,9 @@ void UBikeVisuals::BeginPlay()
 					FParse::Param(FCommandLine::Get(),TEXT("Performance02"))))
 				{
 					auto RearExtension=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
-					if (FParse::Param(FCommandLine::Get(),TEXT("P2ShareOrigin")))
+					if ((FParse::Param(FCommandLine::Get(),TEXT("Performance02")) &&
+						!FParse::Param(FCommandLine::Get(),TEXT("P2Separate"))) ||
+						FParse::Param(FCommandLine::Get(),TEXT("P2ShareOrigin")))
 					{
 						RearView->bMainViewFamily=true;
 						RearGrid=MakeShared<FRearLightGrid>();

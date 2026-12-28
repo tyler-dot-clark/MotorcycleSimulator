@@ -230,6 +230,10 @@ namespace CountySky
 			CloudShade->SetScalarParameterValue(TEXT("CloudStrength"),.01f*S.Clouds);
 			UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),Moving ? TEXT("cycle") : S.Light==1 ? TEXT("golden") : TEXT("day"));
 		}
+#if WITH_EDITOR
+		if (NewScene && !bTitle && FParse::Param(FCommandLine::Get(),TEXT("P2SkyOnly")))
+			Sky->bCaptureEmissiveOnly=true;
+#endif
 		if (NewScene || Previous!=Panorama) Sky->RecaptureSky();
 #if WITH_DEV_AUTOMATION_TESTS
 		UE_LOG(LogTemp,Display,TEXT("Lighting01 enabled=%d title=%d sky=%s hour=%.4f diffuse=%.4f rear=%.4f EV=%.3f recapture=%d"),

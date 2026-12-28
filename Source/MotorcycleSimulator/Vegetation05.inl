@@ -57,6 +57,7 @@ struct FVergeDetail
 		Group->SetCanEverAffectNavigation(false);
 		Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Group->SetStaticMesh(Source->GetStaticMesh());
+		Group->bDisallowNanite=Source->IsDisallowNanite();
 		Group->SetVisibleInRayTracing(false);
 		Group->SetRemoveSwap();
 		Group->bOverrideMinLOD=Source->bOverrideMinLOD;
@@ -199,7 +200,8 @@ struct FVergeDetail
 	bool GroupCasters() const
 	{
 		if (FParse::Param(FCommandLine::Get(),TEXT("P2Regions"))) return true;
-		if (FParse::Param(FCommandLine::Get(),TEXT("P2Unified"))) return false;
+		if (FParse::Param(FCommandLine::Get(),TEXT("P2Unified")) ||
+			FParse::Param(FCommandLine::Get(),TEXT("Performance02"))) return false;
 		return !CountyGraphics::Current().Cycle;
 	}
 
