@@ -1,6 +1,7 @@
 // FFireTowerVerification only. Follow a sequence of signed test edges using
 // rider controls. This polyline is never given to the simulator or renderer.
 #include "MapCRideTrace.inl"
+#include "P021Events.inl"
 
 struct FMapCLap
 {
@@ -21,6 +22,7 @@ struct FMapCLap
     int32 LastSetting=INDEX_NONE;
     double CircuitStart=0.;
     FDelegateHandle EndSample;
+    TUniquePtr<FProbeEvents> Probe;
     FString ContactLedger;
     FSimulationTime Before;
     double FractionBefore=0.;
@@ -438,6 +440,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Real)
         {
             L.Before=R.Clock.Total;
+            if (FParse::Param(FCommandLine::Get(),TEXT("P021Events"))) L.Probe=MakeUnique<FProbeEvents>();
             L.FractionBefore=R.Clock.Fraction;
             L.TraceHitches=FParse::Param(FCommandLine::Get(),TEXT("MapCPacingTrace"));
             L.HadFocus=FApp::HasFocus();
@@ -505,6 +508,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             }
         }
     }
+    FProbeEvents::FRow* EventRow=L.Probe ? &L.Probe->Begin(L.Frames ? 1000.*(Now-L.LastWall) : 0.,
+        R.CountyPose.RoadId*R.CountyPose.Direction,R.CountyPose.D,R.CountyPose.SurfaceOwner,R.Clock.Total) : nullptr;
+    double EventStamp=0.;
     L.LastWall=Now;
     TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintLapUpdate,L.TraceHitches);
     ++L.Frames;
@@ -662,11 +668,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (T>9. && T<9.45) { C.Throttle=0.f; C.FrontBrake=.24f; }
             InputStamp=FPlatformTime::Seconds();
         }
+        if (EventRow) EventStamp=FPlatformTime::Seconds();
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
+        if (EventRow) EventRow->Pin=1000.*(FPlatformTime::Seconds()-EventStamp);
         float StepDistance;
         {
             TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintPoweredContact,L.TraceHitches);
+            if (EventRow) EventStamp=FPlatformTime::Seconds();
             StepDistance=R.Advance(Delta,C,&Course.Events);
+            if (EventRow) EventRow->Advance=1000.*(FPlatformTime::Seconds()-EventStamp);
             if (L.Hands) Advanced=FPlatformTime::Seconds();
         }
         Distance+=StepDistance;
@@ -685,18 +695,27 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 L.NextLeg+1,L.Legs[L.NextLeg],Progress,Site.D,V,Site.SurfaceOwner);
             ++L.NextLeg;
         }
+        if (EventRow) EventStamp=FPlatformTime::Seconds();
         const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
             Site.bValid && (T<7. || V>.10);
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && T-L.CircuitStart<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
+        if (EventRow)
+        {
+            EventRow->Check=1000.*(FPlatformTime::Seconds()-EventStamp);
+            EventRow->Front=int32(R.Wheels().Front.bContact);
+            EventRow->Rear=int32(R.Wheels().Rear.bContact);
+        }
         if (Failures)
             UE_LOG(LogTemp,Error,TEXT("MapCLap failed road=%d station=%.3f valid=%d node=%d v=%.3f target=%.3f bar=%.3f gear=%d rpm=%.1f pos=%s"),
                 int32(Site.RoadId),Site.D,int32(Site.bValid),Site.Node,V,Target,C.BarDegrees,R.GetGear(),R.GetRpm(),*P.ToString());
         Done=Progress>L.Meters.Last()-2.;
     }
     if (TraceRide) R.ManualRecorder=nullptr;
+    if (EventRow) EventStamp=FPlatformTime::Seconds();
     if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
+    if (EventRow) EventRow->View=1000.*(FPlatformTime::Seconds()-EventStamp);
     if (L.Hands)
     {
         // This timestamps a render-thread marker after game-thread submission.
@@ -726,7 +745,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (TraceRide && L.Real) RideTrace.View(Bike,L.Frames,Dt,int32(R.Clock.DroppedSteps()-L.Dropped));
     {
         TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintEnvironmentUpdate,L.TraceHitches);
+        if (EventRow) EventStamp=FPlatformTime::Seconds();
         Bike.UpdateEnvironment();
+        if (EventRow)
+        {
+            EventRow->Environment=1000.*(FPlatformTime::Seconds()-EventStamp);
+            L.Probe->Record(Now,R.Clock.Total);
+        }
     }
     if (L.Living)
     {
@@ -818,6 +843,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             FString::Printf(TEXT("MapCLap_%d_%s.csv"),L.Route,*FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S")));
         Check(FFileHelper::SaveStringToFile(L.Csv,*(FPaths::ProjectSavedDir()/File),
             FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM),TEXT("MapCLap pace CSV"));
+        if (L.Probe)
+        {
+            Check(L.Probe->Save(File),TEXT("P021 diagnostic CSV"));
+            L.Probe.Reset();
+        }
         L.Wall.Sort();
         UE_LOG(LogTemp,Display,TEXT("MapCLap pace frames=%d p50=%.3f p95=%.3f p99=%.3f max=%.3f csv=%s"),
             L.Wall.Num(),L.Wall[L.Wall.Num()/2],L.Wall[95*L.Wall.Num()/100],L.Wall[99*L.Wall.Num()/100],L.Wall.Last(),*File);

@@ -166,6 +166,10 @@ namespace CountySky
 		// about 7 Hz at normal clock speed. A look change resets this throttle.
 		if (FMath::Abs(Hour-Rig.LastAirHour)<(.15/CountyClock::HourSeconds)) return;
 		Rig.LastAirHour=Hour;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		static const bool LogAir=FParse::Param(FCommandLine::Get(),TEXT("P021Capture"));
+		if (LogAir) UE_LOG(LogTemp,Display,TEXT("P021 air frame=%llu hour=%.9f"),GFrameCounter,Hour);
+#endif
 		SetLeafGlint(Rig.bEveningFill ? Evening(Hour) : 0.f);
 		const float Mist=Dawn*(1.f-Day);
 		const float Warm=(1.f-Day)*(1.f-Dawn);

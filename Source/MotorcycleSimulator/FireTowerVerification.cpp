@@ -758,6 +758,11 @@ struct FFireTowerVerification
 
 void StartFireTowerVerification(APracticeGameMode* Mode)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	// Parked recording observes the normal pawn, never a second test driver.
+	if (Saddle::Performance02() && FParse::Param(FCommandLine::Get(),TEXT("P021Capture")) &&
+		!FParse::Param(FCommandLine::Get(),TEXT("SaddleCheck"))) return;
+#endif
 	auto Test=MakeShared<FFireTowerVerification>();
 	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(Mode,[Mode,Test](UWorld* World,ELevelTick,float Dt)
 	{

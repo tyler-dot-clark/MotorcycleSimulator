@@ -20,6 +20,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RiderController.h"
 #include "PlayerExperience.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && WITH_DEV_AUTOMATION_TESTS
+#include "P021Park.inl"
+#endif
 
 namespace
 {
@@ -71,6 +74,9 @@ void AMotorcyclePawn::BeginPlay()
 		// Preview only on initial entry. Home and safe recovery remain on FC-0063.
 		FTransform Initial=Start;
 		Waterfront::ReviewPose(Initial);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && WITH_DEV_AUTOMATION_TESTS
+		if (Saddle::Performance02()) P021Park::Setup(*this,Helmet,Initial);
+#endif
 		Ride->Reset(Initial);
 	}
 	else if (bFlint && FFlintRoute::Get().bValley)
