@@ -385,18 +385,20 @@ namespace CountyGraphics
 		if (!Owner || !Dome || !Grade) return false;
 		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S,Scene.bTitle)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-		// With a moving sun the coarse outer cascade can shimmer on pavement
-		// just beyond the first split. Keep both cameras on the same two maps.
-		// Reapply on mode changes only. Neither the orbit nor the clock is filtered.
+		// Apply on mode changes. Neither the orbit nor the clock is filtered.
 		if (Saddle::Performance021())
 		{
 			if (auto* Sun=Owner->FindComponentByClass<UDirectionalLightComponent>())
 			{
 				const bool Cycle=S.Cycle && !Scene.bTitle;
-				float Bias=Cycle ? 15.f : 22.f; // 512 / (1 + bias) metres
+				// With two maps the first split is 512 / (1 + bias) metres.
+				// C includes more of the roadside canopy (44.5 m vs B's 32 m)
+				// before blending into the coarse outer map. Fixed light stays at 22 m.
+				const float MovingBias=Flag(TEXT("Canopy021")) ? 10.5f : 15.f;
+				float Bias=Cycle ? MovingBias : 22.f;
 				FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 				Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,30.f));
-				UE_LOG(LogTemp,Display,TEXT("P021 cycle=%d splitBias=%.2f"),int32(Cycle),Sun->CascadeDistributionExponent);
+				UE_LOG(LogTemp,Display,TEXT("P021 cycle=%d splitBias=%.2f cascades=%d"),int32(Cycle),Sun->CascadeDistributionExponent,Sun->DynamicShadowCascades);
 			}
 		}
 #endif

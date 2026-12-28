@@ -93,3 +93,21 @@ Separate `-P2Delivery` traces checked per-pane image changes, left and right bin
 B compares favorably to the old wooded reference of 38–39 ms p95 and 40.11 ms worst gap. Farm Lane worst was 42.44 / 42.71 ms. At FC-0063 B showed one 50.57 ms gap at 57.47 m around a 28.39 ms frame (28.41 ms render counter, both panes in sync). A peaked at 42.32 ms there. Reversing run order gave 41.31 ms B and 39.17 ms A, B p95 age 38.20 ms versus A 40.43 ms. Inbound B peaked at 39.22 ms. No consistent added lag observed, no guarantee against isolated gaps. B rate switches measured 9.85, 14.80, 20.06 and 29.88 Hz. The unpaused settings stress remains separate with a 58.83 ms B frame. Ordinary cycling uses no settings churn. No rear scheduler, reflection or dusk fill changes.
 
 See local `Timing.html` and `Score*.csv` for per-leg results, individual timing windows, mirror freshness, control markers, hardware readings and incomplete attempts. The matrix verdict covers only the 54 primary segments. The instrumentation, launchers and private data have different scopes. Only the project-side code and this note are versioned.
+
+## Follow-up | Canopy C, partial improvement
+
+Tyler's three parked views highlighted foliage above the original pavement masks. The extra local C ride adds `-Canopy021` to B. While the clock runs it moves the nominal first directional shadow split from 32 to 44.5 m (exponent 10.5), retaining two maps, the 2048 setting and 512 m reach. A third map missed the timing target in a trial. Fixed light, orbit, wind, anti-aliasing and the mirror scheduler retain B's settings. Use B to roll back. Keep C optional pending review.
+
+The same Win64 Development Editor configuration recorded 600 consecutive frames per side per stop with `-P021Top=115` and a locked camera. The local viewer checks exact camera, clock and sun matches before assembling the clips. Open `Saved/Performance021/LeavesCrest.html` for all three. The two outer stops approximate the reported views. Values below are the percent of pixel windows reversing by at least four luma codes on both steps. This is sensitive to real motion too.
+
+| Stop and mask | Signed road / station m | Adjacent frames B → C | Six-frame spacing B → C |
+|---|---|---|---|
+| Return hill 18:02, tree | −22 / 162 | 2.384 → 1.166 | 7.857 → 4.736 |
+| Same, gap | −22 / 162 | 1.363 → 0.463 | 5.124 → 2.219 |
+| Paddles & Bait 12:23, crown | −63 / 50 | 0.196 → 0.162 | 1.748 → 2.928 |
+| Rentals 18:55, gap | +22 / 142 | 1.520 → 1.490 | 5.701 → 5.567 |
+| Same, tree | +22 / 142 | 0.719 → 0.720 | 2.685 → 2.685 |
+
+Return hill crown contrast (95th minus 5th percentile) rose from 50 to 54 codes and the gap from 46 to 48. At noon the crown dropped from 122 to 114 with more slow variation. At rentals disabling directional cascades for diagnosis cut adjacent gap reversals to 0.419%, but raised mean luma from 19 to 52. Removing contact shadows or volumetric fog independently had little effect. No diagnostic overrides ship in C. The residual issue remains open. A next investigation should hold only the light direction at the exact dusk angle and isolate shadow casters against matched brightness before considering another global split change.
+
+Focused C check `MLeafFinalB` used B plus the C switch and the 18:00 route 11 command above. Wooded starts and Farm Lane averaged 84.01 / 83.01 / 92.02 FPS with p99 15.59 / 15.92 / 14.73 ms, worst 16.82 / 17.44 / 19.56 ms, no frames over 33.3 ms and zero dropped steps. Both mirrors active, 10,557 conversions, 11,076 checks passed. The earlier full matrix and delivery traces apply to A/B only. C remains subject to a personal ride.
