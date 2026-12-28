@@ -19,6 +19,10 @@ struct FCounty;
 // Opt-in Development ride. All coordinates in east/south/up metres until the UE boundary.
 namespace Saddle
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Read-only scheduling hint for optional plant uploads on the game thread.
+    inline uint64 RearSubmission=MAX_uint64;
+#endif
 #if WITH_DEV_AUTOMATION_TESTS
     // Hold the preceding frame's residency while the camera moves into place.
     inline bool HoldWindow=false;

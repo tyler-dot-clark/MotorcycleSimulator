@@ -115,6 +115,7 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 		NextRearFrame=Now+Period;
 	else
 		NextRearFrame+=Period;
+	Saddle::RearSubmission=GFrameCounter;
 	LastRearLocation=P;
 	LastRearInterval=Period;
 	LastRearTime=Now;

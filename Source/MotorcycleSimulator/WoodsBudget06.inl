@@ -17,6 +17,7 @@ struct FWoodsBudget06
 	TArray<FJob> Jobs;
 	bool bEnabled=false;
 	int32 Late=0,Cancelled=0;
+	bool bDeferred=false;
 
 	static double Distance(const FIntVector& Cell,const FVector& P)
 	{
@@ -82,8 +83,23 @@ struct FWoodsBudget06
 		if (!Jump && Move2<64. && Jobs.IsEmpty()) return;
 		const double Start=FPlatformTime::Seconds();
 		if (Jump || Move2>=64.) Refresh(P);
+		// The rear pass submitted last frame overlaps this frame's uploads.
+		// Give that pass a clear interval when there's still a full
+		// eight-metre streaming stride to spare. Never wait twice, on a jump
+		// or for pending visible coverage. No dependency in the other direction.
+		static const bool Pace=FParse::Param(FCommandLine::Get(),TEXT("P2Stagger"));
+		static const bool Spread=FParse::Param(FCommandLine::Get(),TEXT("P2Spread"));
+		const bool Busy=Pace && GFrameCounter>0 && Saddle::RearSubmission==GFrameCounter-1;
+		if (Busy && !Jump && !bDeferred && !Jobs.IsEmpty() &&
+			(!Jobs.Last().bAdd || Jobs.Last().Priority>=8.+FMath::Sqrt(FVector::DistSquared2D(P,Floor.Last))))
+		{
+			bDeferred=true;
+			return;
+		}
+		bDeferred=false;
+		const int32 MaxCalls=Spread && !Jump && !Jobs.IsEmpty() && Jobs.Last().Priority>=8. ? 2:Calls;
 		int32 Added=0,Removed=0,Groups=0;
-		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Writes && Groups<Calls)))
+		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Writes && Groups<MaxCalls)))
 		{
 			const auto Job=Jobs.Last();
 			auto& B=*Job.Batch;

@@ -498,9 +498,15 @@ namespace CountyGraphics
 			if (Flag(TEXT("P2ForceCull"))) SetOption(TEXT("r.InstanceCulling.ForceInstanceCulling"),1);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
-			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,6.f));
+			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,10.f));
 			Sun->SetCascadeTransitionFraction(.18f);
 			Sun->SetShadowDistanceFadeoutFraction(.18f);
+			float Definition=0.f;
+			if (FParse::Value(FCommandLine::Get(),TEXT("P2Penumbra="),Definition))
+			{
+				Sun->ShadowSharpen=FMath::Clamp(Definition,0.f,1.f);
+				Sun->MarkRenderStateDirty();
+			}
 		}
 #endif
 		if (Flag(TEXT("CountyDaylight"))) { S.Light=0; S.Cycle=0; }

@@ -310,6 +310,19 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Pressed,1.f));
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Released,0.f));
         }
+        if ((Frame==21 || Frame==26 || Frame==32) &&
+            FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("CountyReloadGraphics")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("P2PauseSet")))
+        {
+            auto S=CountyGraphics::Current();
+            S.Light=1;
+            S.Cycle=Frame==26;
+            Check(PC->Experience && PC->Experience->Screen==FPlayerExperience::EScreen::Pause &&
+                CountyGraphics::Apply(S) && CountyGraphics::Current().Cycle==S.Cycle &&
+                CountyGraphics::Current().Light==1,TEXT("P02 parked lighting settings"));
+            UE_LOG(LogTemp,Display,TEXT("P02 paused lighting cycle=%d frame=%llu"),S.Cycle,GFrameCounter);
+        }
         if (Frame==29 || Frame==49)
         {
             const auto Expected=Frame==29 ? FPlayerExperience::EScreen::Pause : FPlayerExperience::EScreen::Ride;
