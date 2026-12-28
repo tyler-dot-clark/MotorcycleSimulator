@@ -149,14 +149,32 @@ namespace BikeArt
 			// settings. Inspect the control *after* that reset. Keep the same
 			// post chain, history and tint, testing only the redundant shadow pass.
 			const bool OriginalShadows=Capture->ShowFlags.DynamicShadows;
-			const bool LeanRear=FParse::Param(FCommandLine::Get(),TEXT("P2Rear"));
-			if (LeanRear)
+			auto Trial=[](const TCHAR* Name){return FParse::Param(FCommandLine::Get(),Name);};
+			const bool LeanRear=Trial(TEXT("CountyTest")) && Trial(TEXT("P2Rear"));
+			const bool Direct=Trial(TEXT("P2Direct"));
+			const bool NoField=Trial(TEXT("P2RearField"));
+			if (LeanRear || Direct || NoField)
 			{
 				auto Overrides=Capture->GetShowFlagSettings();
-				auto& Entry=Overrides.AddDefaulted_GetRef();
-				Entry.ShowFlagName=TEXT("DynamicShadows");
-				Entry.Enabled=false;
+				auto Disable=[&](const TCHAR* Name)
+				{
+					auto& Entry=Overrides.AddDefaulted_GetRef();
+					Entry.ShowFlagName=Name;
+					Entry.Enabled=false;
+				};
+				if (LeanRear) Disable(TEXT("DynamicShadows"));
+				if (Direct)
+				{
+					Disable(TEXT("MotionBlur"));
+					Disable(TEXT("LumenGlobalIllumination"));
+					Disable(TEXT("LumenReflections"));
+					Disable(TEXT("ScreenSpaceReflections"));
+					Disable(TEXT("DepthOfField"));
+				}
+				if (NoField) Disable(TEXT("DistanceFieldAO"));
 				Capture->SetShowFlagSettings(Overrides);
+				UE_LOG(LogTemp,Display,TEXT("P02 rear direct=%d distanceAO=%d"),
+					int32(Direct),int32(Capture->ShowFlags.DistanceFieldAO));
 			}
 			const auto& Flags=Capture->ShowFlags;
 			UE_LOG(LogTemp,Display,TEXT("P2Rear enabled=%d registeredShadows=%d shadows=%d aa=%d ssr=%d lumenGI=%d lumenRefl=%d cloud=%d post=%d source=%d size=%dx%d fov=%.2f reachCm=%.1f lod=%.2f persist=%d fill=%d"),
@@ -1278,7 +1296,8 @@ void UBikeVisuals::BeginPlay()
 			{
 				RearView=RearCamera(this,RearFill);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-				if (Saddle::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("P2GlassShadow")))
+				if (Saddle::Enabled() && (FParse::Param(FCommandLine::Get(),TEXT("P2GlassShadow")) ||
+					FParse::Param(FCommandLine::Get(),TEXT("Performance02"))))
 				{
 					RearCascades=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
 					RearView->SceneViewExtensions.Add(RearCascades);

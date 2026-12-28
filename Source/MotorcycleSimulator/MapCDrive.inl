@@ -17,6 +17,10 @@ struct FMapCLap
     bool Mailbox=false, River=false;
     bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
     bool PaceClock=false, Metrics=false;
+    bool Hands=false, Switches=false, Soak=false;
+    int32 LastSetting=INDEX_NONE;
+    double CircuitStart=0.;
+    FDelegateHandle EndSample;
     FString ContactLedger;
     FSimulationTime Before;
     double FractionBefore=0.;
@@ -28,6 +32,7 @@ struct FMapCLap
     FDelegateHandle Encoder;
 };
 FMapCLap Lap;
+int32 DeliveryDrain=0;
 // Route 11 is four short, independent powered approaches. No time or
 // contacts during repositioning are counted as riding between the sites.
 struct FVergePass { int32 SignedRoad; double LocalM; };
@@ -62,6 +67,9 @@ bool MapCPlan()
     const bool Alternate=FParse::Param(Args,TEXT("MapCLine"));
     L.Real=FParse::Param(Args,TEXT("MapCReal"));
     L.Metrics=L.Real && FParse::Param(Args,TEXT("PaceMetrics"));
+    L.Hands=L.Metrics && L.Route==11 && FParse::Param(Args,TEXT("P2Hands"));
+    L.Switches=L.Metrics && L.Route==11 && FParse::Param(Args,TEXT("P2Settings")) &&
+        FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("CountyReloadGraphics"));
     L.PaceClock=L.Real && ((L.Route==11 && LightingPace()) || FParse::Param(Args,TEXT("PaceClock")));
     const bool FastRoad=L.Real && (L.Route==3 || L.Route==4) && FParse::Param(Args,TEXT("PaceFast"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
@@ -174,6 +182,16 @@ bool MapCPlan()
         if (I==INDEX_NONE) return false;
         if (L.Legs[I]>0) L.Legs.Insert(201,I+1);
         else L.Legs.Insert(-201,I);
+        if (L.Route==3 && FParse::Param(Args,TEXT("P2Soak")))
+        {
+            // Repeat the connected loop at J022. No respawn, pause or clock seek.
+            if (Visit.Active || FastRoad || L.Capture) return false;
+            L.Soak=true;
+            L.Legs.Pop();
+            for (int32 Pass=1;Pass<4;++Pass)
+                L.Legs.Append({20,61,22,63,-63,-22,21,62,201});
+            L.Legs.Add(19);
+        }
     }
     auto Add=[&](FVector Point,double Speed)
     {
@@ -277,6 +295,13 @@ bool MapCPlan()
 
 void MapCLap(AMotorcyclePawn& Bike,float Dt)
 {
+    // Drain the validation-only asynchronous texture copies after the last
+    // lap CSV and ledger are closed. No GPU waits on any measured frame.
+    if (DeliveryDrain)
+    {
+        if (!--DeliveryDrain) Finish();
+        return;
+    }
     // In a focused segment test, stage the distant start during the
     // existing warmup. Keep the actual start and all timing samples.
     if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("VergeSettle")) && Saddle::IsPilot())
@@ -311,6 +336,21 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             return;
         }
         Bike.SetActorTickEnabled(false);
+        if (FParse::Param(FCommandLine::Get(),TEXT("P2Inventory")))
+        {
+            TSet<UStaticMesh*> Unique;
+            int32 Count=0;
+            for (TObjectIterator<UStaticMeshComponent> It;It;++It)
+            {
+                UStaticMesh* Mesh=It->GetStaticMesh();
+                if (!Mesh || It->GetWorld()!=Bike.GetWorld() || !It->IsRegistered() || Unique.Contains(Mesh)) continue;
+                Unique.Add(Mesh);
+                if (!Mesh->HasValidNaniteData()) continue;
+                ++Count;
+                UE_LOG(LogTemp,Display,TEXT("P02 nanite asset %s"),*Mesh->GetPathName());
+            }
+            UE_LOG(LogTemp,Display,TEXT("P02 meshes=%d nanite=%d"),Unique.Num(),Count);
+        }
         if (L.Route==11)
         {
             const auto Pass=VergePass();
@@ -380,8 +420,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
         if (L.Real)
         {
-            L.Wall.Reserve(65536);
-            L.Csv.Reserve(8388608);
+            L.Wall.Reserve(L.Soak ? 250000 : 65536);
+            L.Csv.Reserve(L.Soak ? 40000000 : 8388608);
             L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell");
             if (L.Metrics) L.Csv+=TEXT(",ueFrame,rhiMs,hour,sunYaw,mirrorFrame,drawCalls,primitives,direction");
             L.Csv+=TEXT("\n");
@@ -440,6 +480,24 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintLapUpdate,L.TraceHitches);
     ++L.Frames;
     const float Delta=L.Real ? Dt : 1.f/60;
+    double InputStamp=0.,Advanced=0.;
+    if (L.Switches)
+    {
+        // Exercise the menu settings in an isolated test profile only.
+        const int32 SettingIndex=FMath::Min(3,int32(L.Elapsed/3.));
+        if (L.LastSetting!=SettingIndex)
+        {
+            auto S=CountyGraphics::Current();
+            S.Mirrors=SettingIndex;
+            S.Light=1;
+            S.Cycle=(SettingIndex==1 || SettingIndex==2) ? 1 : 0;
+            Check(CountyGraphics::Apply(S) && CountyGraphics::Current().Cycle==S.Cycle &&
+                CountyGraphics::Current().Mirrors==SettingIndex,TEXT("P02 mirror and time change"));
+            UE_LOG(LogTemp,Display,TEXT("P02 setting frame=%llu rate=%.1f cycle=%d hour=%.5f"),
+                GFrameCounter,1./CountyGraphics::MirrorInterval(),S.Cycle,CountyClock::Hour(Bike.GetWorld()));
+            L.LastSetting=SettingIndex;
+        }
+    }
     float Distance=0.f;
     bool Done=false;
     const bool TraceRide=(L.Witness || Saddle::IsHymnal() || Visit.Active) && !L.Capture;
@@ -565,11 +623,19 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             C.Clutch=1.f;
         }
         if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
+        if (L.Hands)
+        {
+            if (T>5. && T<7.5) C.LookYaw=float(.72*FMath::Sin((T-5.)*2.*UE_DOUBLE_PI/1.25));
+            else C.LookYaw=0.f;
+            if (T>9. && T<9.45) { C.Throttle=0.f; C.FrontBrake=.24f; }
+            InputStamp=FPlatformTime::Seconds();
+        }
         Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
         float StepDistance;
         {
             TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintPoweredContact,L.TraceHitches);
             StepDistance=R.Advance(Delta,C,&Course.Events);
+            if (L.Hands) Advanced=FPlatformTime::Seconds();
         }
         Distance+=StepDistance;
         if (L.Slow || L.Living) Bike.UpdateView(Delta,StepDistance);
@@ -582,6 +648,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         L.Pad|=Site.SurfaceRole==FireTowerData::Cap && (Site.RoadId==63 || Site.RoadId==202 || (Saddle::IsHymnal() && Site.RoadId==3));
         if (L.NextLeg<L.Legs.Num() && Site.Recovery && Site.RoadId*Site.Direction==L.Legs[L.NextLeg])
         {
+            if (L.Soak && L.Legs[L.NextLeg]==20) L.CircuitStart=T;
             UE_LOG(LogTemp,Display,TEXT("MapCLap leg=%d signedRoad=%d progress=%.2f station=%.2f v=%.2f cell=%d"),
                 L.NextLeg+1,L.Legs[L.NextLeg],Progress,Site.D,V,Site.SurfaceOwner);
             ++L.NextLeg;
@@ -590,7 +657,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             Site.bValid && (T<7. || V>.10);
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
-            Offset<2.25 && T<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
+            Offset<2.25 && T-L.CircuitStart<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
         if (Failures)
             UE_LOG(LogTemp,Error,TEXT("MapCLap failed road=%d station=%.3f valid=%d node=%d v=%.3f target=%.3f bar=%.3f gear=%d rpm=%.1f pos=%s"),
                 int32(Site.RoadId),Site.D,int32(Site.bValid),Site.Node,V,Target,C.BarDegrees,R.GetGear(),R.GetRpm(),*P.ToString());
@@ -598,6 +665,25 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     if (TraceRide) R.ManualRecorder=nullptr;
     if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
+    if (L.Hands)
+    {
+        // This timestamps a render-thread marker after game-thread submission.
+        // It cannot measure a hardware input event, GPU completion or scanout.
+        const double Camera=FPlatformTime::Seconds();
+        const uint64 Sample=GFrameCounter;
+        UE_LOG(LogTemp,Display,TEXT("P02 hands frame=%llu sample=%.7f sim=%.7f camera=%.7f yaw=%.4f brake=%.3f"),
+            Sample,InputStamp,Advanced,Camera,Bike.HeadYaw,C.FrontBrake);
+        FCoreDelegates::OnEndFrame.Remove(L.EndSample);
+        L.EndSample=FCoreDelegates::OnEndFrame.AddLambda([Sample]()
+        {
+            const double Sent=FPlatformTime::Seconds();
+            ENQUEUE_RENDER_COMMAND(Perf02AfterView)([Sample,Sent](FRHICommandListImmediate&)
+            {
+                UE_LOG(LogTemp,Display,TEXT("P02 submit frame=%llu sent=%.7f marker=%.7f"),
+                    Sample,Sent,FPlatformTime::Seconds());
+            });
+        });
+    }
     else
     {
         auto* PC=Bike.GetWorld()->GetFirstPlayerController();
@@ -657,6 +743,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Slow && L.Route==4 && L.NextShot>2230.) L.NextShot=1.e8;
     }
     if (!Done && !Failures) return;
+    if (L.EndSample.IsValid()) FCoreDelegates::OnEndFrame.Remove(L.EndSample);
     if (L.Encoder.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(L.Encoder);
     if (L.Wood) Saddle::TraceChanges=false;
     if (L.Wood && !Warmup)
@@ -725,6 +812,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
         Course=FStudyRoute{};
         Lap=FMapCLap{};
+        return;
+    }
+    if (L.Real && !Failures && FParse::Param(FCommandLine::Get(),TEXT("P2Delivery")))
+    {
+        DeliveryDrain=10;
         return;
     }
     Finish();

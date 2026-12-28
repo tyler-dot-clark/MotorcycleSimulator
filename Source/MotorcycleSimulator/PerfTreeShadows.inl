@@ -6,7 +6,8 @@ int32 ShadowLevel(FTreeISM* Source,const TCHAR* Switch,const TCHAR* Tuning,int32
 {
 	if (!bLocalCasters || !Source || !Source->CastShadow || !Source->GetStaticMesh()) return INDEX_NONE;
 	const auto* Args=FCommandLine::Get();
-	if (!FParse::Param(Args,TEXT("P2Proxies")) && !FParse::Param(Args,Switch)) return INDEX_NONE;
+	if (!FParse::Param(Args,TEXT("Performance02")) && !FParse::Param(Args,TEXT("P2Proxies")) &&
+		!FParse::Param(Args,Switch)) return INDEX_NONE;
 	// #73/#74 have only the original mesh. Never replace them by another species.
 	const int32 LastLOD=Source->GetStaticMesh()->GetNumLODs()-1;
 	int32 Level=DefaultLOD;

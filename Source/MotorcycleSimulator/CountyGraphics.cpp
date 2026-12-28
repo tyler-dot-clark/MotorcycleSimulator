@@ -473,7 +473,8 @@ namespace CountyGraphics
 			if (ReadSettings(S)) UE_LOG(LogTemp,Display,TEXT("County graphics loaded local profile"));
 		}
 #if WITH_EDITOR
-		if (Sun && Flag(TEXT("Vegetation06")) && Flag(TEXT("P2CSM")))
+		if (Sun && Flag(TEXT("Vegetation06")) && Flag(TEXT("Performance01")) &&
+			(Flag(TEXT("Performance02")) || Flag(TEXT("P2CSM"))))
 		{
 			// Conventional directional shadow maps. Allocate a shared depth atlas
 			// with most texels on the near roadway while keeping the far tree line.
@@ -483,6 +484,9 @@ namespace CountyGraphics
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
 			SetOption(TEXT("r.Shadow.Virtual.Enable"),0);
 			SetOption(TEXT("r.Shadow.MaxCSMResolution"),FMath::Clamp(Resolution,1024,4096));
+			if (Flag(TEXT("P2HZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
+			if (Flag(TEXT("P2Query"))) SetOption(TEXT("r.InstanceCulling.OcclusionQueries"),1);
+			if (Flag(TEXT("P2FieldCache"))) SetOption(TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),0);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
 			Sun->SetCascadeDistributionExponent(3.f);
@@ -510,6 +514,8 @@ namespace CountyGraphics
 		if (Sun && Flag(TEXT("Performance01")))
 		{
 			for (const TCHAR* Name:{TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.MaxCSMResolution"),
+				TEXT("r.InstanceCulling.OcclusionCull"),TEXT("r.InstanceCulling.OcclusionQueries"),
+				TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),
 				TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold"),TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"),
 				TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.VSync")})
 				if (const auto* Var=IConsoleManager::Get().FindConsoleVariable(Name))

@@ -22,6 +22,7 @@
 #include "CountyClock.h"
 #include "CountySky.h"
 #include "RHIStats.h"
+#include "RenderingThread.h"
 #include "RenderTimer.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
