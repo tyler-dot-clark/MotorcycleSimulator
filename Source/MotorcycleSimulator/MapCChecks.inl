@@ -1159,7 +1159,9 @@ void MapCViews(AMotorcyclePawn& Bike)
                 LandTimes.Num(),LandTimes[199],LandTimes[379],LandTimes[395],LandTimes.Last());
         }
     }
-    const int32 CaptureAt=bMeasure ? 138 : CrownViews && View>=5 ? 68 : 45;
+    // Allow full mip residency after a stand jump on both halves of a material comparison.
+    const bool SettleSurface=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("SurfaceViews"));
+    const int32 CaptureAt=SettleSurface ? 150 : bMeasure ? 138 : CrownViews && View>=5 ? 68 : 45;
     if (++Wait==CaptureAt)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));

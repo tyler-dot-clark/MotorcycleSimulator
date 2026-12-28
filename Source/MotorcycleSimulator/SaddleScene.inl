@@ -370,6 +370,7 @@ namespace SaddleScene
 		}
 		Farm3E::FSurface Art;
 		Art.Prepare(Landing && !Skin.IsEmpty());
+		if (Parking.Material && Art.StandFinish) Parking.Material=Art.StandFinish;
 		const bool bRoadside=Art.Travel && Farm3E::Roadside();
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)

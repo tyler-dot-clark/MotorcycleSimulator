@@ -7,6 +7,7 @@ namespace Farm3E
 	{
 		UMaterialInterface* Travel=nullptr;
 		UMaterialInterface* Pasture=nullptr;
+		UMaterialInterface* StandFinish=nullptr;
 		TArray<TPair<FVector2D,FVector2D>> Seam;
 		TMap<uint32,int32> Counts;
 		// No road offset exists in private courts. Index only the shared
@@ -199,6 +200,28 @@ namespace Farm3E
 			Stage=FMath::Clamp(Mode,1,3);
 			Travel=RoadArt;
 			if (Stage>=2) Pasture=CoverArt;
+			// Select the private set as a unit, after the Roadside mesh and class
+			// checks above. Never change which faces get a parking or travel UV.
+			if (bRoadside && Stage==3 && FParse::Param(Args,TEXT("Materials01")))
+			{
+				auto Finish=[](const TCHAR* Name) {
+					const FString Path=FString(TEXT("/Game/ArtLab/Materials01/"))+Name;
+					return FPackageName::DoesPackageExist(Path) ?
+						LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name)) : nullptr;
+				};
+				auto* Lane=Finish(TEXT("M_Lane"));
+				auto* Field=Finish(TEXT("M_Field"));
+				auto* Strip=Finish(TEXT("M_Strip"));
+				if (Lane && Field && Strip)
+				{
+					Travel=Lane;
+					Pasture=Field;
+					StandFinish=Strip;
+					UE_LOG(LogTemp,Display,TEXT("Materials01 active=1 lane=%s field=%s parking=%s"),
+						*Lane->GetPathName(),*Field->GetPathName(),*Strip->GetPathName());
+				}
+				else UE_LOG(LogTemp,Warning,TEXT("Materials01 active=0 incomplete private set, retaining Roadside"));
+			}
 			if (Vegetation04::Enabled()) LeafEdge.Bind(FireTower::Data(),false);
 			#endif
 		}

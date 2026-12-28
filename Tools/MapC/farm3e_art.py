@@ -127,14 +127,15 @@ def scan(s,index,uv,count=3):
     return results
 
 
-def samples(s):
+def samples(s, surveyed=False):
     primary=s.uv_math(NOISE+"""
 float2 q=Loc.yx*.01;
 float2 w=float2(f.N(q*.65),f.N(q*.51+71.));
 return (q+.65*w+float2(.22*sin(q.y*1.4),.31*cos(q.x*1.2)))/2.;
 """,Loc=s.pos)
     grass=scan(s,"02",primary)
-    gravel=scan(s,"01",s.uv_math("return P.yx/float2(156.,312.);",P=s.pos))
+    scale="return P.yx/float2(200.,400.);" if surveyed else "return P.yx/float2(156.,312.);"
+    gravel=scan(s,"01",s.uv_math(scale,P=s.pos))
     soil=scan(s,"03",s.uv_math("return P.yx/200.;",P=s.pos))
     return grass,gravel,soil
 
@@ -280,8 +281,8 @@ return normalize(n);
     s.save()
 
 
-def field(s,native,crowns,weights,roots,normal,rough):
-    grass,gravel,soil=samples(s)
+def field(s,native,crowns,weights,roots,normal,rough,finish=None):
+    grass,gravel,soil=samples(s, surveyed=bool(finish))
     leaves=scan(s,"07",s.uv_math("return P.yx/400.;",P=s.pos))
     rotated,=scan(s,"02",s.uv_math("float2 p=P.xy*.01;return float2(dot(p,float2(.794,.608)),dot(p,float2(-.608,.794)))*.628+.31;",P=s.pos),1)
     blend=s.math("Land use and litter","""
@@ -334,4 +335,6 @@ float2 nap=float2(.012,.037)*(M.z*M.x);
 return normalize(float3(N.xy*(1.+.52*M.x)+nap,N.z));
 """,N=n,M=runs)
         r=s.math("Cut finish","return lerp(R.r,clamp(R.r+.052*M.z+.04*(M.y-.5),.68,.99),M.x);",1,R=r,M=runs)
+    if finish:
+        base,n,r=finish(s,blend,grass,soil,leaves,base,n,r)
     margin(s,grass,gravel,soil,base,n,r)

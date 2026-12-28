@@ -135,6 +135,10 @@ static void Setup(AMotorcyclePawn& Bike,UCameraComponent* Camera,FTransform& Ini
 	auto* Client=World->GetGameViewport();
 	if (!Client) return;
 	auto Recorder=MakeShared<FRecorder,ESPMode::ThreadSafe>();
+	// Bound short surface studies without changing the original ten-second test.
+	int32 Samples=0;
+	if (FParse::Param(Args,TEXT("CountyTest")) && FParse::Value(Args,TEXT("P021Samples="),Samples))
+		Recorder->Count=FMath::Clamp(Samples,1,Recorder->Count);
 	// Use the same native crop size for foliage above the original pavement masks.
 	FParse::Value(Args,TEXT("P021Top="),Recorder->Top);
 	Recorder->Top=FMath::Clamp(Recorder->Top,0,1080-FRecorder::Height);

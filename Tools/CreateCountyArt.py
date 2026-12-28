@@ -9,14 +9,14 @@ root = "/Game/County"
 
 
 class Surface:
-    def __init__(self, name, plants=False, instances=False):
+    def __init__(self, name, plants=False, instances=False, folder=root):
         self.name = "M_" + name
-        key = root + "/" + self.name
+        key = folder + "/" + self.name
         self.mat = assets.load_asset(key) if assets.does_asset_exist(key) else None
         if self.mat:
             m.delete_all_material_expressions(self.mat)
         else:
-            self.mat = tools.create_asset(self.name, root, u.Material, u.MaterialFactoryNew())
+            self.mat = tools.create_asset(self.name, folder, u.Material, u.MaterialFactoryNew())
         self.mat.set_editor_property("two_sided", True)
         if plants:
             self.mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
@@ -168,8 +168,8 @@ road=lerp(road,gritBed,scatter*.92);
     s.save()
 
 
-def ground(farm=None):
-    s = Surface(("RoadsideField" if "-Roadside01" in args else "Farm3EField") if farm else "Ground")
+def ground(farm=None, target=None):
+    s = target or Surface(("RoadsideField" if "-Roadside01" in args else "Farm3EField") if farm else "Ground")
     layers = s.coord(1)
     roots = s.node(u.MaterialExpressionTextureSampleParameter2D,-1100)
     roots.set_editor_property("parameter_name","RootShade")
@@ -519,13 +519,14 @@ return .12+.044*Bed.y+.28*(1.-smoothstep(0.,.22,Bed.x))+.4*W.z;
     s.save()
 
 
-def kickstand():
+def kickstand(target=None, finish=None):
     """Finish the surveyed concrete only. No extra face or height offset."""
-    s = Surface("Kickstand")
+    s = target or Surface("Kickstand")
     # UV0 follows the adjoining gravel. UV1 is signed distance in the
     # authored strip frame, UV2 its half extent, both in metres.
     p, half = s.coord(1), s.coord(2)
-    c, n, r = s.scan("rough_concrete", s.uv_math("return P.xy/2.7;", P=p))
+    coords = s.uv_math("return P.xy*.008;", P=s.pos) if finish else s.uv_math("return P.xy/2.7;", P=p)
+    c, n, r = s.scan("rough_concrete", coords)
     g, gn, gr = s.scan("gravel_ground_01", s.uv_math("return UV.xy/3.4;", UV=s.uv))
     wear = s.math("Loose aggregate, contraction cuts and turning scuffs", """
 float2 p=LocalM.xy;
@@ -550,6 +551,10 @@ float rubber=(1.-smoothstep(.025,.21,a))*smoothstep(-.49,.33,q.x)
             +(1.-smoothstep(.02,.14,b))*(1.-smoothstep(-.50,.12,q.x));
 return float3(scatter*(.43+.50*grit),cut,saturate(rubber)*(.35+.65*dust));
 """, 3, -805, LocalM=p, Extent=half, G=g)
+    if finish:
+        finish(s, wear, c, n, r, g, gn, gr)
+        s.save()
+        return
     s.output("BASE_COLOR", s.math("Warm cement and tracked river dust", """
 float3 slab=float3(.308,.275,.229)*(.21+.79*clamp(C.rgb*1.66,.22,2.2));
 float3 shale=float3(.226,.158,.098)*(.21+.79*clamp(G.rgb*3.1,.22,2.2));
@@ -588,7 +593,12 @@ return saturate(Art.rgb*(.76+.18*seam+.36*l)+.004);
 
 
 args = u.SystemLibrary.get_command_line()
-if "-Farm3EOnly" in args:
+if "-Materials01Only" in args:
+    from pathlib import Path
+    import runpy
+    recipe = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Tools/MapC/materials01_art.py"
+    runpy.run_path(str(recipe))["build"](Surface,ground,kickstand)
+elif "-Farm3EOnly" in args:
     from pathlib import Path
     import runpy
     recipe = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())) / "Tools/MapC/farm3e_art.py"
@@ -638,7 +648,7 @@ elif "-CountyLeavesOnly" not in u.SystemLibrary.get_command_line():
         river(True)
         verge()
         cloud_shade()
-if not any(flag in args for flag in ("-Farm3EOnly","-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly","-CountyLandingOnly")):
+if not any(flag in args for flag in ("-Materials01Only","-Farm3EOnly","-CountyRoadOnly","-CountyGroundOnly","-CountyFineOnly","-CountyFilmOnly","-CountyDistanceOnly","-CountyLampOnly","-CountyGravelOnly","-CountyWaterfrontOnly","-CountyBoardOnly","-CountyParkingOnly","-CountyLandingOnly")):
     foliage()
     if "-CountyVegetationOnly" not in args and "-CountyLeavesOnly" not in args:
         asphalt(True)
