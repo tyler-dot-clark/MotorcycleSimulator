@@ -18,9 +18,13 @@ If no editor is available, use matching saved evidence or the smallest supported
 
 ### Test storage
 
-Use the [managed test runner](Docs/DEVELOPMENT_WORKFLOW.md#test-storage) for new isolated checks. Before a capture batch, choose the smallest useful evidence, check free space and set a budget for repeats. Keep raw frame dumps, film, profiling and broad screenshot sweeps off unless they answer a specific question. Avoid copying a whole profile into a new custom test harness. Use the shared scratch lifecycle. Record retained size and flag large outputs.
+At the start of every assignment run [DevelopmentStorage.ps1](Tools/DevelopmentStorage.ps1) Status and then Begin with a unique assignment ID and the agreed mode. Resume the same ID across sessions and A/B runs. Reconcile interrupted work before ending a previous assignment. Review free space, holds and abandoned captures. At handoff run End and report generated, recovered and retained bytes, remaining free space, unresolved outputs and viewer failures. Use the [operator guide](Docs/DEVELOPMENT_WORKFLOW.md#test-storage). Never reset a budget to continue a task.
 
-Automatic removal is limited to verified scratch in new, successful, owned test runs. Pin baselines and full-profile reproductions with `-KeepArtifacts`. Preserve failed or interrupted runs, originals, personal sessions, launcher targets, linked evidence and accepted comparisons. Never sweep older folders, shared outputs or ignored files automatically. Separate cleanup needs explicit approval.
+Use the managed runners or guarded Run adapter for private test launchers and custom producers. Allow 5 GiB cumulative output per assignment, 15 GiB Overnight. Keep 30 GiB free, warn at 512 MiB and record a justification from 1 GiB. Only Tyler can authorize an increase. Near the reserve, stop large operations, run verified housekeeping, recheck, report and continue low-storage work. Never sacrifice protected evidence to meet a limit.
+
+Treat test footage as temporary. Prefer reusing verified evidence, metrics or a still. Record the question and minimum duration, resolution, rate, lossless need and size before capture. Keep benchmarks capture-free unless needed. Give every substantial retained recording an assignment, purpose, hold reason and release condition.
+
+Tyler authorizes permanent removal of verified obsolete MotoSim test recordings, past and future, including disposable frames and redundant encodes. Follow the [recording review](Docs/RECORDING_LIFECYCLE.md) without asking again for qualifying files. Verify provenance, closure, preserved findings, dependencies and continued validation first. Keep failed or interrupted evidence until resolved. Protect original media, audio, licensed assets, sources, personal sessions, settings, launcher targets, active investigations, unresolved defects, worktrees, baselines, pins and required comparisons. Use `-KeepArtifacts` or `.keep`. Retain uncertainty. Never sweep by age, size or ignore status, break a viewer or replay an audit. This authority does not extend to unrelated files.
 
 ### Visual work and Ready to Ride
 

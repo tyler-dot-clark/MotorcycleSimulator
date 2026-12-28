@@ -8,7 +8,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1 -Only Input,County60
 ```
 
-Use `-Build` after any source, dependency, engine or branch change. It runs the Win64 Development Editor build with `-WaitMutex -MaxParallelActions=4`. A skipped build reuses the module on disk and rejects newer files under Source. Timestamps cannot establish that a DLL corresponds to a particular Git commit. Use a clean checkout and retain the build report for release evidence.
+Use `-Build` after source, dependency or engine changes, including branch switches that change those inputs. It runs the Win64 Development Editor build with `-WaitMutex -MaxParallelActions=4`. A skipped build checks private CountyShade implementation timestamps against that DLL, simulator files against the game DLL and shared shade headers and target inputs against both. Both module hashes are recorded when present. Timestamps cannot establish provenance. Use a clean checkout and retain the build report for release evidence.
+
+The headless Input fixture uses synthetic axes with Windows gamepad polling disabled in that process to keep physical stick events from replacing injected values. The rendered bench, riding controls and hardware validation remain separate. See [storage controls](DEVELOPMENT_WORKFLOW.md#test-storage) before starting a batch.
 
 ## Selection
 

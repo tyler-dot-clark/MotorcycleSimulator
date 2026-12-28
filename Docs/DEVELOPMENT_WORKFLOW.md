@@ -11,11 +11,14 @@ For MotorcycleSimulator without a registered client, these optional [read-only c
 ```powershell
 .\Tools\Preview.ps1 -InspectEditor
 .\Tools\EditorContext.ps1 -ExpectedLevel /Game/Maps/FlintBend -Selection
+.\Tools\EditorContext.ps1 -ExpectedLevel /Game/Maps/FlintBend -Scene -Mesh /Game/ArtLab/Batch01/Meshes/SM_Oak
 ```
 
 The probe checks that the local listener belongs to UnrealEditor launched with this checkout's absolute project path. It ignores game sessions, uses loopback only (default port 8000), reads the level and optionally the selection, then closes its own MCP session. No plugin or client setup, map changes, saves, captures or Unreal launches. A closed editor, a relative project path or inaccessible process metadata can give `Unavailable`. Respect approval prompts and stop that operation on denial, wrong identity or unexpected state. If the editor is absent, use existing evidence or a focused runtime check when the PC is free. Never close the user's apps.
 
-Keep GIS and generation code authoritative. A temporary viewport edit is a study. Apply accepted changes in the owning source, then verify regeneration where relevant. The runtime creates much of Flint County during play. Use the actual rider view for those placements, shadow motion, mirrors and cockpit visibility. Use warmed game measurements for performance. Preserve all contact, collision, controller, recording and packaged checks required by the change.
+The last example reads the camera, loaded actor count and up to 12 sample paths plus the asset's LOD count, LOD0 triangles and first eight slot bindings. Scene and mesh queries require the expected map and no play session. Omit either switch for a narrower question. Use the registered component tools to check actual overrides. The mesh's defaults alone cannot prove placement.
+
+Keep GIS and generation code authoritative. A temporary viewport edit is a study. Apply accepted changes in the owning source, then verify regeneration where relevant. Start configuration questions with a direct read and isolated logic with focused tests. The runtime creates much of Flint County during play. Use the actual rider view for those placements, shadow motion, mirrors and cockpit visibility. Use warmed standalone measurements for performance. Preserve all contact, collision, controller, recording and packaged checks required by the change.
 
 ## Preview first
 
@@ -80,12 +83,32 @@ For interactive handoffs report elapsed time to first useful preview and first p
 
 ## Test storage
 
+Use the [assignment command](../Tools/DevelopmentStorage.ps1) from the checkout root. Start with Status. Resume an open assignment by its ID, including after a context reset. End a prior assignment only after its writers stop and its retention review is complete. An automatic ID means a test ran before Begin. Continue with that ID. Begin and End invoke [recording housekeeping](RECORDING_LIFECYCLE.md). The agent supplies those boundaries. No background service or Codex hook is required.
+
+~~~powershell
+.\Tools\DevelopmentStorage.ps1 Status
+.\Tools\DevelopmentStorage.ps1 Begin -Assignment OakStudy01 -Mode Interactive
+.\Tools\Preview.ps1 -Area Farm -Variant B
+# Review evidence, holds, linked reports and release conditions before End.
+.\Tools\DevelopmentStorage.ps1 End -Assignment OakStudy01
+~~~
+
+Use the installed UE 5.9 Python 3.13, or pass `-Python` with a compatible interpreter. Housekeeping rechecks ordinary preview media links and consumes only separately verified closed recording reviews. Check any additional viewer with the review tool. Read warnings, private receipts in `Saved/DevelopmentStorage`, incomplete reservations and the closing capture inventory. Inspect interrupted directories before reuse. Never infer a successful test from their size. Status reconciles abandoned reservations only after writers have exited and charges at least the estimate. If the account is incomplete, report observed bytes and the missing scope. A closed assignment keeps its archive. Use a fresh ID for a genuinely new brief.
+
+### Limits and custom producers
+
+Interactive and Integration share a 5 GiB default per assignment. Overnight uses 15 GiB. Separate invocations and A/B variants in one checkout use the same locked ledger. New reservations and completed output before scratch cleanup count against the limit. Cleanup cannot reset it. Warn from 512 MiB, require written justification at 1 GiB. Increase only with Tyler's explicit approval using `Extend -Assignment <id> -LimitGiB <total> -Authorization "<owner approval reference>"`. The reference documents authority, it cannot grant it. Keep a single owner checkout per assignment. Other clones have separate ledgers.
+
+Preflight leaves 30 GiB free plus 256 MiB polling headroom. When low, stop expensive work, use Status with producers idle to run verified housekeeping, reassess and report. Continue reading sources or existing evidence. No purge of protected files. The guard samples active isolated children, every second for managed Unreal, every 250 ms for Run. It can stop its own isolated writer. It is a forecast and polling guard, not a filesystem quota. Bursts can overshoot. Regular capture-free pacing skips recursive measurement while moving. Regression cases are checked between calls. Unmanaged caches, build products, packages, unrelated processes, other drives and arbitrary detached child trees need separate preflight.
+
+For a synchronous custom test use `Run -FilePath <producer> -Arguments '<arguments with "{Output}">' -EstimateMiB 256 -Purpose "<question>"`. Write directly to the allocated folder. For private verification launchers that synchronously create new profile directories in a fixed project location, use `-ChecksRoot Saved/<study>/Ride/Support/Checks` instead of the placeholder and pass the launcher's verification arguments. Only new profiles count. Existing private scripts and personal shortcuts remain untouched. Route custom tests through Run or integrate the [reservation and monitoring functions](../Tools/StorageBudget.ps1) into the actual writer. Do not wrap personal rides, detached processes or tools writing elsewhere. Preview, Saddle Gap, regression and sound review have built-in accounting. Review custom outputs even when the producer exits successfully.
+
 Use [verify.ps1](../Tools/SaddleGap/verify.ps1) for compatible runs. [Preview.ps1](../Tools/Preview.ps1) uses the same runner. Pass `-KeepArtifacts` to either for signed-off controls, full seed replay or shader diagnosis. A `.keep` file in a run root before finalization also pins that run. The launcher, its seed and existing runs are outside automatic cleanup.
 
-- Check free space with `Get-PSDrive C` on the project drive. Set `-MaxNewMiB` on the runner for repeated work. For example, `-Runs Check,Views -MaxNewMiB 512` stops before Views if Check already wrote at least 512 MiB. The limit checks completed runs before cleanup. It cannot interrupt a run. A budget stop marks the batch unsuccessful and preserves the evidence. Zero disables the limit for compatibility.
+- `-MaxNewMiB` is an additional batch ceiling. Even the first run must fit. Zero leaves the assignment rules active. Forecasts include a profile allowance, views, film, CSV frames, shadow replay pose list and the fixed P021 crop where applicable. Increase the forecast for unusual settings with `-EstimateMiB` and supply `-Justification` when required. A budget stop fails the batch and preserves evidence.
 - Start with one view set. A 600-frame 960 by 360 BGRA crop alone costs about 791 MiB. Request raw captures only for frame analysis. Keep benchmarks capture-free unless specifically measuring capture cost. Reuse the accepted A control only when the relevant inputs still match.
 - [TestArtifacts.ps1](../Tools/TestArtifacts.ps1) records fresh run ownership in memory. Register the copied audio before launching. Only after the whole batch passes the render checker does it remove WAV copies matching both their original SHA-256 and the preserved source, identical shader key dumps backed by `Saved/ShaderRepresentatives`, and empty scratch directories. `scratch.jsonl` lists each proposed removal and its restore source. Check for a surviving copy first. To restore a missing file, verify the source hash, copy it under the run's Saved folder at `Copy` and verify again. Never overwrite a changed file.
 - Logs, images, recordings made during the run, raw comparisons, pose data, timings, settings and viewer links stay in place. Failed, timed-out, pinned and interrupted runs stay intact. No age-based cleanup. For new harnesses, reuse the runner or its fresh-run functions and evidence gate. Existing private launchers and custom scripts under Saved are unchanged and do not inherit this policy automatically.
-- The batch JSON includes each run's `Artifacts`, total `RetainedBytes` and `ScratchBytesSaved` after charging new shader representatives. These are logical file bytes, excluding batch metadata and unaccounted incomplete runs. Review warnings for runs over 512 MiB. [VerifyRegression.ps1](../Tools/VerifyRegression.ps1) records each case's `outputBytes` and leaves shared files intact. Never add those references to another total for the same files.
+- Batch JSON records each run's `Artifacts`, total `RetainedBytes` and `ScratchBytesSaved` after charging new shader representatives. Subtract recovery journal bytes for net savings. Incomplete measurements use null totals and observed bytes. These are logical file bytes excluding batch metadata. [VerifyRegression.ps1](../Tools/VerifyRegression.ps1) accounts for each case's referenced `outputBytes` and leaves shared files intact. Never add those references to another total for the same files.
 
-For offline validation run `.\Tools\TestWorkflow.ps1`. It uses synthetic profiles and simulated editor and game responses in a disposable directory. A live editor connection and actual ride still need their own evidence.
+For offline validation run `.\Tools\TestWorkflow.ps1` and `python -B Tools/test_recording_lifecycle.py`. See [Workflow 02 results](WORKFLOW_02.md) for the live study and limitations.

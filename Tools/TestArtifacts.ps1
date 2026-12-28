@@ -1,6 +1,7 @@
 # Private scratch for the current invocation only. Never discover old cleanup targets on disk.
 $script:MotoRoot=Split-Path -Parent $PSScriptRoot
 $script:MotoRuns=@{}
+. "$PSScriptRoot\StorageBudget.ps1"
 
 function Assert-MotoLocal([string]$Path) {
     $root=$script:MotoRoot
@@ -25,7 +26,7 @@ function Get-MotoFiles([string]$Path) {
 function New-MotoTestRun([string]$Folder) {
     $parent=Join-Path $script:MotoRoot 'Saved\SaddleGap01\Runs'
     if ([IO.Path]::GetDirectoryName($Folder) -cne $parent -or
-        [IO.Path]::GetFileName($Folder) -cnotmatch "^\d{8}-\d{6}-$PID-(Check|Views|Pace|Traverse|Film)[a-zA-Z0-9.-]*$") {
+        [IO.Path]::GetFileName($Folder) -notmatch "^\d{8}-\d{6}-$PID-(Check|Views|Pace|Traverse|Film)[0-4]?(-[0-9.]+){0,2}(-Down)?(-[A-Za-z0-9_]+)?$") {
         throw 'Expected a new automated run in this checkout'
     }
     Assert-MotoLocal (Split-Path -Parent $parent)

@@ -7,6 +7,7 @@ param(
     [string]$Engine = $env:UE59_ROOT
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\TestArtifacts.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 if (!$Engine) { $Engine = Join-Path $env:USERPROFILE 'Epic Games\UE_5.9' }
 $saved = Join-Path $root 'Saved'
@@ -118,6 +119,8 @@ function Read-Evidence($check, $path) {
 
 function Invoke-Check($check) {
     $id = $check.id
+    $estimate=if ($id -eq 'Profile' -or $check.tiers -contains 'Rendered') {384MB} else {64MB}
+    $ticket=Start-MotoOutput $folder $estimate "Regression $id"
     $since = [DateTime]::UtcNow
     $console = Join-Path $folder "$id.txt"
     $check.status = 'Running'
@@ -168,7 +171,7 @@ function Invoke-Check($check) {
     foreach ($output in ($check.outputs | Sort-Object -Unique)) {
         if ([IO.File]::Exists($output)) { $check.outputBytes += [IO.FileInfo]::new($output).Length }
     }
-    if ($check.outputBytes -gt 512MB) { Write-Warning "Large regression output for $id. Keep linked evidence and review storage before repeating." }
+    Complete-MotoOutput $ticket $check.status $check.outputBytes $check.outputBytes
     Write-Host "$id $($check.status) $($check.seconds)s, $($check.warnings.Count) warnings. $($check.reason)"
     Save-Report
 }
@@ -210,9 +213,25 @@ try {
                 path=$dll.FullName; builtUtc=$dll.LastWriteTimeUtc.ToString('o')
                 sha256=(Get-FileHash -LiteralPath $dll.FullName).Hash
             }
+            $shadeRoot=Join-Path $root 'Source\CountyShade'
+            $shade=$null
+            if (Test-Path -LiteralPath $shadeRoot) {
+                $shade=Get-Item -LiteralPath "$root\Binaries\Win64\UnrealEditor-CountyShade.dll"
+                $report.module.countyShadeSha256=(Get-FileHash -LiteralPath $shade.FullName).Hash
+            }
             if (!$Build -and !$full) {
+                # A private CountyShade implementation can be rebuilt without relinking the game.
+                # Shared headers and target rules still have to predate both products.
                 $newer = Get-ChildItem -LiteralPath (Join-Path $root 'Source') -Recurse -File |
-                    Where-Object { $_.LastWriteTimeUtc -gt $dll.LastWriteTimeUtc } | Select-Object -First 1
+                    Where-Object {
+                        if ($shade -and $_.DirectoryName -eq "$shadeRoot\Private" -and $_.Extension -eq '.cpp') {
+                            $_.LastWriteTimeUtc -gt $shade.LastWriteTimeUtc
+                        } else {
+                            $_.LastWriteTimeUtc -gt $dll.LastWriteTimeUtc -or
+                                ($shade -and $_.FullName -notlike "$root\Source\MotorcycleSimulator\*" -and
+                                $_.LastWriteTimeUtc -gt $shade.LastWriteTimeUtc)
+                        }
+                    } | Select-Object -First 1
                 if ($newer) { throw "$($newer.Name) newer than the Editor DLL. Repeat with -Build." }
             }
         }

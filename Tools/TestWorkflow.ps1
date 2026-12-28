@@ -77,7 +77,7 @@ try {
         'Saved\Logs','Source','Binaries\Win64','Route') {
         New-Item -ItemType Directory -Path "$lab\$d" | Out-Null
     }
-    foreach ($file in 'TestArtifacts.ps1','Preview.ps1','VerifyRegression.ps1','MapC\FarmPreview.ps1','MapC\FarmPreview.html') {
+    foreach ($file in 'TestArtifacts.ps1','StorageBudget.ps1','DevelopmentStorage.ps1','RecordingLifecycle.py','Preview.ps1','VerifyRegression.ps1','MapC\FarmPreview.ps1','MapC\FarmPreview.html') {
         Copy-Item -LiteralPath "$tools\$file" -Destination "$lab\Tools\$file"
     }
     foreach ($file in 'verify.ps1','check_render.ps1','test_render.ps1') {
@@ -108,6 +108,8 @@ try {
             [IO.File]::WriteAllText("$dir\Saved\$file",'preserve')
         }
         if ($case -eq 'Changed') {[IO.File]::AppendAllText("$dir\Saved\$wav",'new input')}
+        if ($case -eq 'Missing') {[IO.File]::Move("$seed\$wav","$seed\moved.wav")}
+        if ($case -eq 'Interrupted') {throw 'Synthetic process launch failure'}
         if ($case -eq 'Source') {[IO.File]::AppendAllText("$seed\$wav",'replaced')}
         if ($case -eq 'Pinned') {[IO.File]::WriteAllText("$dir\.keep",'pin')}
         $body=@'
@@ -141,24 +143,34 @@ Log file closed, fixture
         $task
     }
 
-    foreach ($case in 'Clean','Repeat','Changed','Source','Pinned','Keep','Failed','Budget') {
+    foreach ($case in 'Clean','Repeat','Changed','Source','Pinned','Keep','Failed','Budget','Missing','Interrupted','Lower_Case') {
         $mock=[Collections.Generic.List[string]]::new()
         $options=$settings.Clone()
         $options.Label=$case
         if ($case -eq 'Keep') {$options.KeepArtifacts=$true}
         if ($case -eq 'Budget') {$options.MaxNewMiB=1;$options.Runs=@('Check4-12','Check4-18')}
-        if ($case -in 'Failed','Budget') {
+        if ($case -eq 'Lower_Case') {$options.Runs=@('check4-12')}
+        if ($case -in 'Failed','Budget','Interrupted') {
             Assert-Refused {& $runner @options 6>$null}
         } else {
             $report=& $runner @options 6>$null
             $record=Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
             Assert-Workflow ($record.Result -eq 'Passed') $case
         }
+        if ($case -eq 'Budget') {
+            Assert-Workflow ($mock.Count -eq 0) 'batch limit before first launch'
+            continue
+        }
         Assert-Workflow ($mock.Count -eq 1) "$case launches"
         $p=$mock[0]
-        $clean=$case -in 'Clean','Repeat'
+        if ($case -eq 'Interrupted') {
+            $receipt=Get-Content -Raw (Get-ChildItem "$lab\Saved\SaddleGap01\Checks\*Interrupted.json").FullName | ConvertFrom-Json
+            Assert-Workflow ($receipt.RetainedBytes -gt 1MB -and $receipt.Result -eq 'Failed') 'incomplete launch charged'
+            continue
+        }
+        $clean=$case -in 'Clean','Repeat','Lower_Case'
         Assert-Workflow ((Test-Path "$p\Saved\$wav") -ne $clean) "$case audio"
-        if ($case -eq 'Source') {[IO.File]::WriteAllBytes("$seed\$wav",[byte[]]::new(1MB))}
+        if ($case -in 'Source','Missing') {[IO.File]::WriteAllBytes("$seed\$wav",[byte[]]::new(1MB))}
         Assert-Workflow ((Test-Path "$p\Saved\ShaderDebugInfo\SM6\Test\DDCKey-Editor.txt") -eq ($case -in 'Pinned','Keep','Failed','Budget')) "$case shader"
         if ($clean) {
             Assert-Workflow ($record.Runs[0].Artifacts.Removed -eq 2) 'batch accounting'
@@ -203,6 +215,70 @@ $log=Join-Path (Split-Path -Parent $PSScriptRoot) 'Saved\Logs\InputTest-60.log'
     $results=Get-ChildItem "$lab\Saved\Automation\Regression" -Recurse -Filter results.json
     $r=Get-Content -Raw -LiteralPath $results.FullName | ConvertFrom-Json
     Assert-Workflow ($r.status -eq 'Passed' -and ($r.tests | Where-Object id -eq Input).outputBytes -gt 0) 'regression accounting'
+    $cli="$lab\Tools\DevelopmentStorage.ps1"
+    $state=& $cli Status
+    Assert-Workflow ($state.Limit -eq 5GB -and $state.ChargedBytes -gt 10MB) 'default persistent budget'
+    $ledger="$lab\Saved\DevelopmentStorage\current.json"
+    $entries=(Get-Content $ledger -Raw | ConvertFrom-Json).Entries
+    Assert-Workflow (@($entries | Where-Object Purpose -like 'Preview Farm Daylight *').Count -eq 2) 'both variants charged'
+    Assert-Workflow (@($entries | Where-Object Status -eq 'Failed').Count -ge 2) 'failed and incomplete tests charged'
+    Assert-Refused {& $cli Begin -Assignment Reset}
+    Assert-Refused {& $cli Extend -Assignment $state.Assignment -LimitGiB 10}
+    Assert-Refused {Start-MotoOutput $mock[0] 1GB 'no justification'}
+    Assert-Refused {Start-MotoOutput $mock[0] 6GB 'oversize' 'large fixture'}
+    Assert-Workflow ((Get-MotoProjection Check '-P021Capture' 0 0) -ge 829440000) 'BGRA forecast'
+    & {
+        function Get-MotoFreeBytes {30GB+20MB}
+        Assert-Refused {Start-MotoOutput $mock[0] 96MB 'low disk'}
+        $fake=[pscustomobject]@{HasExited=$false}
+        $fake | Add-Member ScriptMethod Kill {$this.HasExited=$true}
+        $fake | Add-Member ScriptMethod WaitForExit {return $true}
+        Assert-Refused {Watch-MotoOutput @{Estimate=96MB} $fake}
+        Assert-Workflow $fake.HasExited 'active low space guard'
+    }
+    $ticket=Start-MotoOutput $mock[0] 4GB 'reserved future work' 'synthetic'
+    Assert-Refused {Start-MotoOutput $mock[0] 1GB 'cumulative' 'synthetic'}
+    Complete-MotoOutput $ticket 'Timeout' 10MB 10MB -Incomplete
+    $recovered=& $cli Status
+    Assert-Workflow ($recovered.OpenOrIncomplete -eq 0 -and $recovered.ChargedBytes -ge 4GB) 'crash recovery retains reservation'
+    Assert-Workflow ((& $cli Status).ChargedBytes -eq $recovered.ChargedBytes) 'repeat inventory'
+    & $cli End | Out-Null
+    & $cli End | Out-Null
+    $overnight=& $cli Begin -Assignment OvernightTest -Mode Overnight
+    Assert-Workflow ($overnight.Limit -eq 15GB -and !$overnight.Closed) 'overnight'
+    $extended=& $cli Extend -Assignment OvernightTest -LimitGiB 16 -Authorization 'synthetic test'
+    Assert-Workflow ($extended.Limit -eq 16GB) 'explicit extension'
+    Assert-Workflow ((& $cli Begin -Assignment OvernightTest -Mode Overnight).Limit -eq 16GB) 'idempotent begin'
+    & {
+        $checks="$lab\Saved\Private\Ride\Support\Checks"
+        New-Item -ItemType Directory -Path "$checks\Previous" | Out-Null
+        [IO.File]::WriteAllBytes("$checks\Previous\hold.png",[byte[]]::new(100))
+        function Start-Process($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,[switch]$PassThru) {
+            $dest=if ($ArgumentList -eq '-Verify') {(New-Item -ItemType Directory "$checks\New").FullName} else {$ArgumentList}
+            [IO.File]::WriteAllBytes("$dest\capture.png",[byte[]]::new(23))
+            $task=[pscustomobject]@{ExitCode=0;HasExited=$true}
+            $task | Add-Member ScriptMethod WaitForExit {return $true}
+            $task
+        }
+        & $cli Run -FilePath fixture -Arguments '-Verify' -ChecksRoot $checks -EstimateMiB 1 -Purpose Private 6>$null
+        Assert-Workflow ((& $cli Status).ChargedBytes -eq 23) 'private profile excludes older evidence'
+        & $cli Run -FilePath fixture -Arguments '{Output}' -EstimateMiB 1 -Purpose Custom 6>$null
+        $end=& $cli End
+        Assert-Workflow ($end.LastReview.unreviewed -eq 1 -and $end.ChargedBytes -gt 46) 'custom evidence pending review'
+    }
+    # The shader module is separately linked. Its public interface is still shared.
+    $private="$lab\Source\CountyShade\Private"
+    New-Item -ItemType Directory $private | Out-Null
+    $cpp="$private\CountyShade.cpp"
+    $product="$lab\Binaries\Win64\UnrealEditor-CountyShade.dll"
+    $cpp,$product | ForEach-Object {[IO.File]::WriteAllText($_,'fixture')}
+    [IO.File]::SetLastWriteTimeUtc($product,[datetime]::UtcNow.AddMinutes(1))
+    & "$lab\Tools\VerifyRegression.ps1" -Only Input -Engine "$lab\Mock" 6>$null
+    [IO.File]::SetLastWriteTimeUtc($cpp,[datetime]::UtcNow.AddMinutes(2))
+    Assert-Refused {& "$lab\Tools\VerifyRegression.ps1" -Only Input -Engine "$lab\Mock" 6>$null}
+    [IO.File]::SetLastWriteTimeUtc($cpp,[datetime]::UtcNow)
+    [IO.File]::WriteAllText("$private\Shared.h",'fixture')
+    Assert-Refused {& "$lab\Tools\VerifyRegression.ps1" -Only Input -Engine "$lab\Mock" 6>$null}
     Write-Host 'Offline workflow fixtures passed.'
 } finally {
     # Only this fresh GUID fixture, with no junctions.

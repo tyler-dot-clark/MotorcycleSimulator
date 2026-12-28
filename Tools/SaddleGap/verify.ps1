@@ -2,9 +2,10 @@
 param([string[]]$Runs=@('Check','Views'),[string]$Data='Saved\SaddleGap01\SaddleR07',
     [string]$Engine=$env:UE59_ROOT,[int]$Seconds=18,
     [ValidatePattern('^[A-Za-z0-9_]*$')][string]$Label='',
-    [string]$Extra='', [string]$Commands='', [int]$CsvFrames=0, [switch]$Personal,
+    [string]$Extra='', [string]$Commands='', [ValidateRange(0,10000000)][int]$CsvFrames=0, [switch]$Personal,
     [switch]$NoDevicePoll,[switch]$Farm3ESeed,[string]$Purpose='', [switch]$PassThru,
-    [switch]$KeepArtifacts,[ValidateRange(0,1048576)][int]$MaxNewMiB=0)
+    [switch]$KeepArtifacts,[ValidateRange(0,1048576)][int]$MaxNewMiB=0,
+    [ValidateRange(0,1048576)][int]$EstimateMiB=0,[string]$Justification='')
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\TestArtifacts.ps1"
 $started=[datetime]::UtcNow
@@ -49,6 +50,8 @@ $plan=@{Requested=$Runs.Count;Runs=$entries;DevicePolling=$pollDevice
     Purpose=if ($Purpose.Trim()) {$Purpose} else {("$Label "+($Runs -join ', ')).Trim()}
     Revision=$revision;ModuleSha256=if (Test-Path -LiteralPath $module) {(Get-FileHash -LiteralPath $module).Hash}}
 $launchFailure=$null
+$tickets=@{}
+$busy=$null
 Write-Host "Rendering manifest $batch"
 $lock=[IO.File]::Open((Join-Path $root 'Saved\MotorcycleSimulator.lock'),'OpenOrCreate','ReadWrite','None')
 try {
@@ -68,11 +71,21 @@ try {
         $direction=$entry.Direction
         $folder=Join-Path $root ('Saved\SaddleGap01\Runs\{0:yyyyMMdd-HHmmss}-{1}-{2}' -f (Get-Date),$PID,$run)
         if ($Label) {$folder+="-$Label"}
+        $estimate=Get-MotoProjection $entry.Mode $Extra $CsvFrames $EstimateMiB
+        $remaining=if ($MaxNewMiB) {$MaxNewMiB*1MB-$written} else {0}
         New-MotoTestRun $folder
+        try {
+            $tickets[$folder]=Start-MotoOutput $folder $estimate $plan.Purpose $Justification $remaining
+        } catch {
+            # The newly created empty directory cannot contain any test evidence.
+            [IO.Directory]::Delete($folder,$false)
+            throw
+        }
         $log=Join-Path $folder 'run.log'
         $runStart=[datetime]::UtcNow
         $entry.StartedUtc=$runStart.ToString('o')
         $entry.Log=$log
+        if ($KeepArtifacts) {[IO.File]::WriteAllText("$folder\.keep",'Pinned by verify.ps1')}
         $plan | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $batch -Encoding UTF8
         $flags='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -dx12 -noraytracing -nosplash -game -NoLiveCoding -SkipTitle -CountyTest -unattended -nosound -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -ExecCmds="r.MaxAnisotropy 16,r.Tonemapper.Sharpen 0.35,r.Lumen.Reflections.Allow 0,r.Lumen.DiffuseIndirect.Allow 0,r.VSync 0,t.MaxFPS 0"'
         # A phase seek alone cannot update a fixed sky. Select the right sky before BeginPlay.
@@ -125,19 +138,26 @@ try {
         $style=if ($Personal) {'Normal'} else {'Hidden'}
         if ($Personal -and !$KeepArtifacts) {Register-MotoAudio $folder $old}
         $proc=Start-Process -FilePath $editor -ArgumentList $options -WorkingDirectory $root -WindowStyle $style -PassThru
+        $busy=$folder
+        Set-MotoChild $tickets[$folder] $proc
         $deadline=(Get-Date).AddSeconds($timeout)
+        $recording=$test -in 'Views','Film','Check','Traverse' -or $Extra -match '-P021Capture|-MapCDrive|-StandViews|-FarmClip'
         while (!$proc.WaitForExit(1000)) {
+            Watch-MotoOutput $tickets[$folder] $proc -Measure:$recording
             if ((Get-Date) -gt $deadline) {throw "Timeout in $run, inspect PID $($proc.Id)"}
             if ($pollDevice) {
                 & nvidia-smi.exe --query-gpu=timestamp,memory.used,utilization.gpu --format=csv,noheader,nounits |
                     Add-Content -LiteralPath (Join-Path $folder 'device.csv')
             }
         }
+        $busy=$null
         $entry.ExitCode=$proc.ExitCode
         $runEnd=[datetime]::UtcNow
         $entry.FinishedUtc=$runEnd.ToString('o')
         $entry.ElapsedSeconds=[math]::Round(($runEnd-$runStart).TotalSeconds,3)
-        if ($MaxNewMiB) {foreach ($file in (Get-MotoFiles $folder)) {$written+=$file.Length}}
+        $actual=Measure-MotoOutput $folder
+        $written+=$actual
+        if ($actual -gt $estimate) {throw "Output exceeded its $estimate byte reservation. Preserve evidence and revise forecast."}
         if (Test-Path -LiteralPath $log) {
             Select-String -LiteralPath $log -Pattern 'Saddle(Pace end|Check courses|Survey| sweep complete)|FireTowerTest (PASSED|FAILED)' |
                 ForEach-Object {Write-Host $_.Line}
@@ -159,24 +179,35 @@ try {
     if ($plan.Result -ne 'Passed') {$plan.Result='Failed'}
     # Only finalize fresh profiles once the entire batch passes the evidence gate.
     foreach ($entry in $entries) {
-        if (!$entry.Log -or $null -eq $entry.ExitCode) {continue}
+        if (!$entry.Log) {continue}
+        $dir=Split-Path -Parent $entry.Log
+        $partial=$dir -eq $busy -and !$proc.HasExited
         try {
-            $entry.Artifacts=Complete-MotoTestRun (Split-Path -Parent $entry.Log) $plan.Result -Keep:$KeepArtifacts
+            $entry.Artifacts=Complete-MotoTestRun $dir $plan.Result -Keep:$KeepArtifacts
+            if ($partial) {$entry.Artifacts.Policy='Incomplete'}
             if ($entry.Artifacts.BytesKept -gt 512MB) {Write-Warning "Large run retained. Review storage before repeating $($entry.Log)"}
         } catch {
-            $entry.Artifacts=@{Policy='Incomplete';Error=$_.Exception.Message}
+            $entry.Artifacts=@{Policy='Incomplete';Error=$_.Exception.Message;BytesKept=$null;BytesBefore=$null}
             Write-Warning "Artifact accounting incomplete for $($entry.Log): $($_.Exception.Message)"
         }
+        $a=$entry.Artifacts
+        Complete-MotoOutput $tickets[$dir] $plan.Result $a.BytesBefore $a.BytesKept $a.NewCacheBytes -Incomplete:($a.Policy -eq 'Incomplete')
     }
     $plan.RetainedBytes=[long]0
     $plan.ScratchBytesSaved=[long]0
+    $plan.Accounting='Complete'
     foreach ($entry in $entries) {
         if ($entry.Artifacts) {
+            if ($entry.Artifacts.Policy -eq 'Incomplete') {$plan.Accounting='Incomplete'}
             $plan.RetainedBytes+=$entry.Artifacts.BytesKept+$entry.Artifacts.NewCacheBytes
             $plan.ScratchBytesSaved+=$entry.Artifacts.BytesRemoved-$entry.Artifacts.NewCacheBytes
         }
     }
-    Write-Host "Accounted run data: $($plan.RetainedBytes) bytes retained, $($plan.ScratchBytesSaved) scratch bytes saved."
+    if ($plan.Accounting -eq 'Incomplete') {
+        $plan.ObservedBytes=$plan.RetainedBytes
+        $plan.RetainedBytes=$null
+        Write-Warning "Storage incomplete. Observed $($plan.ObservedBytes) bytes. Reconcile with DevelopmentStorage.ps1 Status."
+    } else {Write-Host "Accounted run data: $($plan.RetainedBytes) bytes retained, $($plan.ScratchBytesSaved) scratch bytes saved."}
     $finished=[datetime]::UtcNow
     $plan.FinishedUtc=$finished.ToString('o')
     $plan.ElapsedSeconds=[math]::Round(($finished-$started).TotalSeconds,3)

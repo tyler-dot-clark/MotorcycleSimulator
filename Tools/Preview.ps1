@@ -20,6 +20,7 @@ if (Get-Process UnrealEditor,UnrealEditor-Cmd,MotorcycleSimulator,UnrealBuildToo
 }
 $started=[datetime]::UtcNow
 . "$PSScriptRoot\MapC\FarmPreview.ps1"
+. "$PSScriptRoot\TestArtifacts.ps1"
 $root=Split-Path -Parent $PSScriptRoot
 $data="$root\Saved\Land11\Yard07"
 $skin="$root\Saved\Land12\Turn\Landing.bin"
@@ -62,6 +63,7 @@ $page=Join-Path $dir.FullName 'index.html'
 $receipt=[ordered]@{Purpose="Visual preview $Area $Lighting $($variants -join '/') $edition";StartedUtc=$started.ToString('o')
     Result='Incomplete';Inputs=$null;Batches=@{}}
 $captures=@{}
+$ticket=Start-MotoOutput $dir.FullName 2MB $receipt.Purpose
 try {
     $receipt.Inputs=Get-PreviewInputs
     foreach ($v in $variants) {
@@ -86,6 +88,8 @@ try {
     $receipt.FinishedUtc=$finish.ToString('o')
     $receipt.ElapsedSeconds=[math]::Round(($finish-$started).TotalSeconds,3)
     $receipt | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $report -Encoding UTF8
+    $bytes=Measure-MotoOutput $dir.FullName
+    Complete-MotoOutput $ticket $receipt.Result $bytes $bytes
     Write-Host "$($receipt.Result) in $($receipt.ElapsedSeconds)s - $report"
 }
 $page

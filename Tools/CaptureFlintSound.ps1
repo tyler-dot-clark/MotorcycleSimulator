@@ -2,6 +2,10 @@
 param([string]$Windows,[ValidateSet('Before','Ride','Max','Fallback','Mix','Slide','Wind','WindPrevious','Film','FilmPrevious','Night','NightMissing')][string]$Pass='Ride',[string]$Engine=$env:UE59_ROOT,
     [string]$Bank,[ValidateSet('Body','Tire','All','MissingSteel','Missing')][string]$Impact)
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot\TestArtifacts.ps1"
+$ticket=$null
+$run=$null
+$result='Failed'
 $root=Split-Path -Parent $PSScriptRoot
 $lock=[IO.File]::Open("$root\Saved\MotorcycleSimulator.lock",'OpenOrCreate','ReadWrite','None')
 try {
@@ -13,6 +17,8 @@ try {
     $dir=Join-Path $root "Saved\$review\$(Get-Date -Format yyyyMMdd-HHmmss-fff)-$Pass"
     $save=Join-Path $dir 'Saved'
     New-Item -ItemType Directory -Path $save | Out-Null
+    $estimate=if ($night -or $film) {480MB} else {256MB}
+    $ticket=Start-MotoOutput $dir $estimate "Isolated sound review $Pass"
     $log="$dir\Review.log"
     Write-Host "Review $dir"
     $options='/Game/Maps/FlintBend -ManualRide -WheelRide -BalanceRide -County -CountyShowcase -CountyTest -SoundReview -AudioMixer -RenderOffscreen -windowed -ResX=1280 -ResY=720 -dx12 -noraytracing -nosplash -unattended -NoLiveCoding -nop4 -seconds=95 -ExecCmds="t.MaxFPS 60" -UserDir="'+$dir+'" -abslog="'+$log+'"'
@@ -67,7 +73,9 @@ try {
         $cwd=$root
         $options='"'+$root+'\MotorcycleSimulator.uproject" '+$options+' -game'
     }
-    $run=Start-Process -FilePath $exe -ArgumentList $options -WorkingDirectory $cwd -WindowStyle Hidden -PassThru -Wait
+    $run=Start-Process -FilePath $exe -ArgumentList $options -WorkingDirectory $cwd -WindowStyle Hidden -PassThru
+    Set-MotoChild $ticket $run
+    while (!$run.WaitForExit(1000)) {Watch-MotoOutput $ticket $run -Measure}
     $lines=Get-Content -LiteralPath $log
     $lines -match 'SoundReview (PASSED|FAILED|failure)|FlintEnvironment active|EngineVoice (V2|optional|local)|FlintMenuMusic loaded|: Error:'
     $passed=if ($film) { 'RiderReview PASSED Hz=30' } else { 'SoundReview PASSED' }
@@ -100,4 +108,11 @@ try {
         & $python "$PSScriptRoot\ExportRiderSound.py" "$dir"
         if ($LASTEXITCODE) { throw "WAV export failed. See $log" }
     }
-} finally { $lock.Dispose() }
+    $result='Passed'
+} finally {
+    $lock.Dispose()
+    if ($ticket) {
+        $bytes=Measure-MotoOutput $dir
+        Complete-MotoOutput $ticket $result $bytes $bytes -Incomplete:($run -and !$run.HasExited)
+    }
+}

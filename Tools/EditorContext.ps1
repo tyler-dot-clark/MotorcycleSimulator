@@ -1,8 +1,10 @@
 # Read the live editor, never launch it. No session reuse across projects or redirects.
 [CmdletBinding()]
-param([string]$ExpectedLevel, [switch]$Selection, [ValidateRange(1,65535)][int]$Port=8000)
+param([string]$ExpectedLevel, [switch]$Selection, [ValidateRange(1,65535)][int]$Port=8000,
+    [switch]$Scene, [ValidatePattern('^/Game/[\w/]+$')][string]$Mesh)
 $ErrorActionPreference='Stop'
 if ($Selection -and !$ExpectedLevel) {throw 'Specify the expected level before reading selected actors.'}
+if (($Scene -or $Mesh) -and !$ExpectedLevel) {throw 'Specify the expected level for scene or mesh inspection.'}
 
 function Get-MotoEditorOwner {
     if (!(Get-Process -Name UnrealEditor -ErrorAction SilentlyContinue)) {return}
@@ -45,6 +47,20 @@ function Send-MotoRequest($Method,$Parameters,$Id) {
     }
 }
 
+function Read-MotoProperty($Set,$Operation,$Values=@{}) {
+    $group="EditorToolset.${Set}Toolset"
+    $tool="$group.$Operation"
+    if ($tool -in $tools) {$request=@{name=$tool;arguments=$Values}}
+    elseif ($query.name -eq 'call_tool' -and ($catalog.content.text -join ' ') -match [regex]::Escape($group)) {
+        $request=@{name='call_tool';arguments=@{toolset_name=$group;tool_name=$Operation;arguments=$Values}}
+    } else {throw "Editor does not expose $tool"}
+    $response=Send-MotoRequest 'tools/call' $request ([guid]::NewGuid().ToString())
+    $value=$response.structuredContent
+    if (!$value) {$value=$response.content.text | ConvertFrom-Json}
+    if (!$value.PSObject.Properties['returnValue']) {throw "Missing return value for $tool"}
+    $value.returnValue
+}
+
 function Read-MotoLevel {
     $hello=Send-MotoRequest initialize @{protocolVersion='2025-11-25';capabilities=@{}
         clientInfo=@{name='MotoSim-EditorContext';version='1'}} 1
@@ -82,6 +98,25 @@ function Read-MotoLevel {
         } else {throw 'Editor selection inspection unavailable.'}
         $actors=Send-MotoRequest 'tools/call' $selectionQuery 5
         $context.Selection=if ($actors.structuredContent) {$actors.structuredContent} else {$actors.content.text}
+    }
+    if ($Scene -or $Mesh) {
+        if ((Read-MotoProperty EditorApp IsPIERunning) -ne $false) {throw 'Leave the play session alone.'}
+    }
+    if ($Scene) {
+        $context.Camera=Read-MotoProperty EditorApp GetCameraTransform
+        $actors=@(Read-MotoProperty Level FindActors @{filter=@{bLoadedOnly=$true}})
+        $context.LoadedActors=$actors.Count
+        $context.Sample=@($actors | Select-Object -First 12 -Property label,actorPath)
+    }
+    if ($Mesh) {
+        $asset=@{refPath="$Mesh.$(($Mesh -split '/')[-1])"}
+        $slots=@(Read-MotoProperty StaticMesh GetMaterialSlots @{mesh=$asset})
+        $context.Mesh=$asset.refPath
+        $context.Lods=Read-MotoProperty StaticMesh GetLodCount @{mesh=$asset}
+        $context.TrianglesLOD0=Read-MotoProperty StaticMesh GetTriangleCount @{mesh=$asset}
+        $context.Slots=@(foreach ($slot in $slots | Select-Object -First 8) {
+            [pscustomobject]@{Name=$slot;Material=(Read-MotoProperty StaticMesh GetMaterial @{mesh=$asset;slotName=$slot}).refPath}
+        })
     }
     [pscustomobject]$context
 }

@@ -44,6 +44,9 @@ if ($CountyRoad) {
     $options += '-County','-CountyPerformance'
 }
 if ($Inputs -and $Views) { $options += '-ControllerBench' }
+# The headless fixture injects every axis, including neutral and reconnect.
+# Live Windows device polling can replace that input between synthetic frames.
+if ($Inputs -and !$Views) { $options += '-NoGamepad' }
 
 $started = Get-Date
 & $editor $project @map -game -unattended -NoLiveCoding -nop4 -nosound -nosplash "-abslog=$log" -benchmark "-fps=$Rate" "-$mode" @options
