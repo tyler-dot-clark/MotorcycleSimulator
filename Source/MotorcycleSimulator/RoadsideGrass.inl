@@ -116,5 +116,83 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 			}
 		}
 	}
+	// The fine roadside strip runs out across the field even when looking
+	// sideways. Carry a much cheaper clumped silhouette onto open, gentle
+	// land using the existing 205 m detail pages and blade material.
+	if (FParse::Param(FCommandLine::Get(),TEXT("Graphics01")))
+	{
+		FPlant Tufts[]={FPlant(TEXT("ValleyGrassClipFieldGreen"),911),FPlant(TEXT("ValleyGrassClipFieldDry"),912)};
+		for (int32 K=0;K<2;++K)
+		{
+			auto& Shape=Tufts[K];
+			for (int32 I=0;I<8;++I)
+			{
+				const FVector Root=Horizontal(2.4*I+Shape.Range(-.38,.38))*(.32*FMath::Sqrt((I+.5)/8.));
+				const double Twist=Shape.Range(0.,6.283);
+				for (int32 J=0;J<2;++J)
+				{
+					const FVector D=Horizontal(Twist+1.57*J);
+					const FVector W=FVector::CrossProduct(Up,D)*Shape.Range(.031,.067);
+					const FVector Base=Root-Up*.024;
+					const FVector Tip=Root+D*Shape.Range(.034,.081)+Up*Shape.Range(.075,.182);
+					FLinearColor Tint=K ? FLinearColor(.269f,.24f,.091f) : FLinearColor(.133f,.194f,.055f);
+					Tint*=float(Shape.Range(.78,1.33));
+					auto Dark=Tint*.36f;
+					Dark.A=Tint.A=.32f;
+					Shape.Points.Append({Base-W,Base+W,Tip});
+					Shape.Colors.Append({Dark,Dark,Tint});
+				}
+			}
+		}
+		// Visit a coarse grid once for all road segments. The minimum distance
+		// avoids doubled patches or grass intruding at crossings and curves.
+		constexpr int32 Span=5;
+		constexpr double Stride=1.68,Block=Span*Stride;
+		TMap<FIntPoint,float> Blocks;
+		for (const auto& Road:Saddle::Roads())
+		{
+			double Next=-1.;
+			for (uint32 I=0;I<Road.Count;++I)
+			{
+				const auto& A=M.Samples[Road.First+I];
+				if (A.S<Next && I+1<Road.Count) continue;
+				Next=A.S+5.;
+				const int32 U=FMath::FloorToInt32(A.X/Block),V=FMath::FloorToInt32(A.Y/Block);
+				for (int32 X=U-23;X<=U+23;++X)
+				for (int32 Y=V-23;Y<=V+23;++Y)
+				{
+					const double Distance=FMath::Sqrt(FMath::Square((X+.5)*Block-A.X)+FMath::Square((Y+.5)*Block-A.Y))-Road.HalfWidth;
+					if (Distance>182.) continue;
+					float& Closest=Blocks.FindOrAdd(FIntPoint(X,Y),200.f);
+					Closest=FMath::Min(Closest,float(Distance));
+				}
+			}
+		}
+		int32 Clumps=0;
+		for (const auto& Pair:Blocks)
+		{
+			const double D=Pair.Value;
+			const double Cover=FMath::SmoothStep(12.,30.,D)*(1.-FMath::SmoothStep(154.,182.,D));
+			if (Cover<=0.) continue;
+			for (int32 I=0;I<Span*Span;++I)
+			{
+				const int32 U=Span*Pair.Key.X+I%Span,V=Span*Pair.Key.Y+I/Span;
+				FRandomStream R{int32(SeedAt(0x67726173,U,V))};
+				const double X=(U+R.FRandRange(.03f,.97f))*Stride,Y=(V+R.FRandRange(.03f,.97f))*Stride;
+				const double Swath=.5+.26*FMath::Sin(.42*X+.19*Y)+.24*FMath::Cos(.15*Y-.09*X);
+				if (R.FRand()>=Cover*(.42+.56*Swath) || !Reservations.Clear(X,Y)) continue;
+				FireTowerData::Hit H;
+				if (!M.Query(X,Y,H) || H.Kind || H.NZ<.97 || Radius(X,Y)<.46) continue;
+				const auto& F=M.Faces[H.FaceIndex];
+				if (!Free(Saddle::Cover(F.A)) || !Free(Saddle::Cover(F.B)) || !Free(Saddle::Cover(F.C))) continue;
+				const int32 Kind=R.FRand()<.09+.28*Swath ? 1 : 0;
+				const FQuat Turn=FRotationMatrix::MakeFromZX(FVector(H.NX,H.NY,H.NZ),Horizontal(R.FRand()*6.283)).ToQuat();
+				const double Height=(.61+.65*Swath)*R.FRandRange(.72f,1.24f);
+				Queue(S,Tufts[Kind],FTransform(Turn,FVector(X,Y,H.Z),FVector(1.,1.,Height)),ETier::Litter);
+				++Clumps;
+			}
+		}
+		UE_LOG(LogTemp,Display,TEXT("G01 field clumps=%d detail blocks=%d"),Clumps,Blocks.Num());
+	}
 	UE_LOG(LogTemp,Display,TEXT("Roadside clipped patches=%d drainage=%d stubble=%d extended=%d"),Total,Low,Cut,LongRange);
 }

@@ -176,6 +176,57 @@ return lerp(lerp(turf,loam,W.x),Leaves.rgb*1.08,W.y);
     return color,normal,r
 
 
+def distance_grass(s,blend,grass,soil,leaves,base,n,r):
+    """A filtered continuation of the near grass on the existing field, before seam blending."""
+    base,n,r=field(s,blend,grass,soil,leaves,base,n,r)
+    eye=s.node(u.MaterialExpressionCameraPositionWS)
+    # Use a larger footprint of the original cut grass scan for separated tussocks.
+    # This also supplies real, mip-filtered relief where individual blades are subpixel.
+    uv=s.uv_math("""
+float2 p=P.xy*.01;
+float2 w=float2(.93*p.x-.37*p.y,.37*p.x+.93*p.y);
+return (w+float2(1.8*sin(.095*w.y),1.4*sin(.073*w.x)))/float2(16.,10.);
+""",P=s.pos)
+    scan,nap=ART["scan"](s,"02",uv,2)
+    band=s.math("Pasture distance, dry pockets and swaths",ART["NOISE"]+"""
+float2 p=P.xy*.01;
+float pasture=max(1.-smoothstep(1.,1.9,abs(Owner.y)),saturate(Owner.x));
+float strength=pasture*B.z*(1.-B.y)*(1.-smoothstep(.05,.34,Use.y));
+float distanceM=length(Eye.xy-P.xy)*.01;
+float mixIn=smoothstep(9.,41.,distanceM);
+float moisture=f.N(p*.041+.7);
+float bend=p.y+.17*p.x+5.6*sin(.038*p.x+.9)+1.3*sin(.068*p.y)+1.7*f.N(p*.034);
+float angle=1.15*bend+.58*f.N(p*.09);
+float cut=sin(angle)*(1.-smoothstep(.7,3.,fwidth(angle)));
+float2 coords=float2(p.x,bend);
+float clump=f.N(coords*float2(.36,.52));
+float streak=f.N(coords*float2(.092,.27));
+float dry=saturate(.42+1.26*(moisture-.5)+.86*(streak-.5)+.52*(clump-.5));
+// At grazing angles a two-metre scan compresses into one texel. A second
+// world-space pattern spans the swaths and survives well past the clumps.
+float farMix=smoothstep(40.,118.,distanceM);
+float2 drift=float2(.84*p.x+.54*p.y,.84*p.y-.54*p.x);
+float broad=f.N(drift*.043+19.);
+float island=f.N(drift*float2(.167,.11)+broad);
+float tip=f.N(drift*float2(.76,.53)+island);
+float stems=(tip-.5)*(1.-smoothstep(1.,5.,max(fwidth(drift.x),fwidth(drift.y))));
+float nap=.52*cut+.96*(streak-.5)+.71*(clump-.5);
+float fringe=.75*(broad-.5)+1.1*(island-.5)+.84*stems;
+return float3(strength*mixIn,saturate(dry+farMix*.68*fringe),nap+farMix*1.57*fringe);
+""",3,-550,P=s.pos,Eye=eye,B=blend,Owner=s.coord(2),Use=s.coord(1))
+    color=s.math("Light tips over shaded roots","""
+float grain=smoothstep(.038,.20,dot(Scan.rgb,float3(.32,.58,.10)));
+float3 blades=lerp(float3(.61,.85,.52),float3(1.66,1.33,.76),Band.y);
+float value=clamp(.80+.46*grain+.32*Band.z,.55,1.65);
+return Base.rgb*lerp(float3(1.,1.,1.),blades*value,Band.x);
+""",Base=base,Band=band,Scan=scan)
+    normal=s.math("Bent swath normals","""
+float2 tilt=float2(.93*Nap.x+.37*Nap.y,.93*Nap.y-.37*Nap.x);
+return normalize(float3(N.xy+Band.x*(.51*tilt+float2(.022,.085)*Band.z),N.z));
+""",N=n,Nap=nap,Band=band)
+    return color,normal,r
+
+
 def strip(s,wear,c,n,r,g,gn,gr):
     m=noise(s,13)
     grit,alpha=layer(s,"Grit",s.uv_math("""
@@ -197,8 +248,14 @@ return lerp(finish,Grit.rgb,saturate(Alpha*(W.x+.18*M.b)))*(1.-W.y);
 def build(surface,ground,kickstand):
     if not ART["ROADSIDE"]:
         raise ValueError("Materials 01 requires -Roadside01")
-    inputs()
     command=u.SystemLibrary.get_command_line()
+    if "-DistanceFieldGrass" in command:
+        # Only the new private variant is written. Keep the original three assets intact.
+        def meadow(*args):
+            ART["field"](*args,finish=distance_grass)
+        ground(meadow,surface("FieldDistance",folder=ROOT))
+        return
+    inputs()
     lane(surface("Lane",folder=ROOT),"-Chip02" in command)
     if "-LaneOnly" not in command:
         def cover(*args):

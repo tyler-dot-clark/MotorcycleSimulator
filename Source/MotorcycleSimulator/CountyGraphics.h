@@ -72,7 +72,8 @@ namespace CountyGraphics
 	double MirrorInterval();
 
 	void Begin(AActor& Owner,UStaticMeshComponent* Dome,UPostProcessComponent* Grade);
-	void AddPlants(UInstancedStaticMeshComponent* Group,bool bGrass,int32 StartCm,int32 EndCm);
+	void AddPlants(UInstancedStaticMeshComponent* Group,bool bGrass,int32 StartCm,int32 EndCm,bool bLongGrass=false);
+	double BladeResidencyM();
 #if WITH_EDITOR
 	void CopyPlantBand(UInstancedStaticMeshComponent* Source,UInstancedStaticMeshComponent* Group);
 	void RemovePlantBand(UInstancedStaticMeshComponent* Group);

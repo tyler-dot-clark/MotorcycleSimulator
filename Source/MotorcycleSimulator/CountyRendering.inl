@@ -6,6 +6,7 @@ static void StudyQuality(FSettings& S)
 	if (!Graphics01() || !Flag(TEXT("CountyTest"))) return;
 	for (const auto& F:Fields())
 	{
+		if (F.Member==&FSettings::Resolution || F.Member==&FSettings::WindowMode) continue;
 		const FString Option=FString(TEXT("Study_"))+F.Key+TEXT("=");
 		int32 Value;
 		if (FParse::Value(FCommandLine::Get(),*Option,Value)) S.*F.Member=Value;
@@ -89,7 +90,7 @@ static void ApplyQuality(const FSettings& S)
 	UE_LOG(LogTemp,Display,TEXT("G01 preset=%d aa=%d quality=%d scale=%d textures=%d detail=%d AO=%d SSR=%d rear=%d shadows=%d reach=%d atmosphere=%d bloom=%d blur=%d"),
 		S.Preset,S.AA,Q,S.Scale,S.Textures,S.Detail,S.AO,S.Reflections,S.MirrorQuality,S.Shadows,S.ShadowDistance,S.Atmosphere,S.Bloom,S.MotionBlur);
 	for (const TCHAR* Name:{TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.TemporalAA.Quality"),
-		TEXT("r.TemporalAA.HistoryScreenPercentage"),TEXT("r.TSR.History.ScreenPercentage"),TEXT("r.Tonemapper.Sharpen"),
+		TEXT("r.TemporalAA.HistoryScreenPercentage"),TEXT("r.TSR.History.ScreenPercentage"),TEXT("r.TSR.History.UpdateQuality"),TEXT("r.Tonemapper.Sharpen"),
 		TEXT("r.MaxAnisotropy"),TEXT("r.MipMapLODBias"),TEXT("r.Streaming.PoolSize"),TEXT("r.Streaming.MipBias"),
 		TEXT("r.StaticMeshLODDistanceScale"),TEXT("r.AmbientOcclusionLevels"),TEXT("r.SSR.Quality"),TEXT("r.BloomQuality"),
 		TEXT("r.Shadow.MaxCSMResolution"),TEXT("r.VolumetricFog"),TEXT("r.VolumetricFog.GridPixelSize"),

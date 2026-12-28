@@ -423,7 +423,8 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 		{
 			// Start/end in centimetres. M_Leaves and M_Twigs both consume
 			// PerInstanceFadeAmount, including opaque cores and trunks.
-			if (Key.StartsWith(TEXT("ValleyGrassClipRun"))) CountyGraphics::AddPlants(Group,true,2100,5880);
+			if (Key.StartsWith(TEXT("ValleyGrassClipField"))) CountyGraphics::AddPlants(Group,true,8200,16000);
+			else if (Key.StartsWith(TEXT("ValleyGrassClipRun"))) CountyGraphics::AddPlants(Group,true,2100,5880,true);
 			else if (Key.StartsWith(TEXT("ValleyGrassClip"))) CountyGraphics::AddPlants(Group,true,1050,2940);
 			else if (Saddle::Enabled() && Grass && !Key.StartsWith(TEXT("ValleyGrassHeavy"))) CountyGraphics::AddPlants(Group,true,5700,8500);
 			// Only the opt-in Hymnal nursery emits these names. Keep even

@@ -29,7 +29,7 @@ struct FWoodsBudget06
 
 	static double Band(int32 M)
 	{
-		return M==BladeM ? 82. : Floor.bSplit && M==CrownM ? 450. : 205.;
+		return M==BladeM ? CountyGraphics::BladeResidencyM() : Floor.bSplit && M==CrownM ? 450. : 205.;
 	}
 
 	void Refresh(const FVector& P)

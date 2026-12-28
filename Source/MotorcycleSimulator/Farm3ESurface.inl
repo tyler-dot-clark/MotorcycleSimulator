@@ -218,9 +218,14 @@ namespace Farm3E
 				{
 					Travel=Lane;
 					Pasture=Field;
+					if (FParse::Param(Args,TEXT("Graphics01")))
+					{
+						if (auto* Meadow=Finish(TEXT("M_FieldDistance"))) Pasture=Meadow;
+						else UE_LOG(LogTemp,Warning,TEXT("G01 distance pasture unavailable, using Materials 01"));
+					}
 					StandFinish=Strip;
 					UE_LOG(LogTemp,Display,TEXT("Materials01 active=1 lane=%s field=%s parking=%s"),
-						*Lane->GetPathName(),*Field->GetPathName(),*Strip->GetPathName());
+						*Lane->GetPathName(),*Pasture->GetPathName(),*Strip->GetPathName());
 				}
 				else UE_LOG(LogTemp,Warning,TEXT("Materials01 active=0 incomplete private set, retaining Roadside"));
 			}

@@ -136,6 +136,10 @@ bool MapCPlan()
         L.VergeClip=L.Capture && FParse::Param(Args,TEXT("VergeClip"));
         if (L.VergeClip) L.Living=true;
         const auto Pass=VergePass();
+        // A straight-line probe for rendering at speed. Independent of the
+        // existing route 4 line test and of every motorcycle tuning value.
+        const bool FastProbe=L.Real && FParse::Param(Args,TEXT("CountyTest")) &&
+            FParse::Param(Args,TEXT("GraphicsFast")) && FMath::Abs(Pass.SignedRoad)==19;
         const bool Creep=L.Real && FParse::Param(Args,TEXT("P021Capture")) && FParse::Param(Args,TEXT("P021Slow"));
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
         if (!Road) return false;
@@ -148,7 +152,7 @@ bool MapCPlan()
             const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*.60);
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);
-            L.Limit.Add(Creep ? 2.35 : 8.);
+            L.Limit.Add(Creep ? 2.35 : FastProbe ? 16. : 8.);
         }
         return true;
     }

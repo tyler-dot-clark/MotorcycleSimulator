@@ -91,7 +91,7 @@ namespace SaddleWoods
 			const double Y=FMath::Max(0.,FMath::Abs(PositionM.Y-(Pair.Key.Y+.5)*PatchM)-PatchM*.5);
 			// Allow for the largest preset, mesh bounds and the 8 m update
 			// stride. Leave the forest floor and shrubs on the original window.
-			const double LoadM=Pair.Key.Z==BladeM ? 82. : Floor.bSplit && Pair.Key.Z==CrownM ? 450. : 205.;
+			const double LoadM=Pair.Key.Z==BladeM ? CountyGraphics::BladeResidencyM() : Floor.bSplit && Pair.Key.Z==CrownM ? 450. : 205.;
 			const bool bNeeded=X*X+Y*Y<FMath::Square(LoadM+(Patch.bResident ? 49. : 0.));
 			if (bNeeded==Patch.bResident) continue;
 #if WITH_DEV_AUTOMATION_TESTS

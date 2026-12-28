@@ -36,16 +36,23 @@
 
 namespace CountyGraphics
 {
+	// Long-range, lighter Roadside blades have their own streaming cells.
+	// Keep the largest live choice resident so an Apply never exposes an empty band.
+	constexpr float BladeRange[]={.51f,.78f,1.f,1.5f,1.8f};
+	double BladeResidencyM() { return Graphics01() ? 118. : 82.; }
+
 	struct FBand
 	{
 		TWeakObjectPtr<UInstancedStaticMeshComponent> Group;
 		bool bGrass;
 		int32 Start,End;
+		bool bLongGrass;
 
 		void Update(const FSettings& S) const
 		{
 			constexpr float Range[]={.51f,.78f,1.f,1.19f};
-			const float Scale=Range[bGrass ? S.Grass : S.Trees];
+			const float Scale=bLongGrass && Graphics01() ? BladeRange[S.Grass] :
+				Range[bGrass ? FMath::Min(S.Grass,3) : S.Trees];
 			if (auto* Mesh=Group.Get())
 				Mesh->SetCullDistances(FMath::RoundToInt(Start*Scale),FMath::RoundToInt(End*Scale));
 		}
@@ -149,9 +156,9 @@ namespace CountyGraphics
 				int32 AA,Scale,AAQuality,Sharpen,Textures,AF,Shadows,Distance,AO,Reflections,Atmosphere,Detail,MirrorQuality,Bloom;
 			};
 			static constexpr FQuality Levels[]={
-				{0,100,1, 0,1,16,1,2,0,0,0,2,0, 0},
-				{0,100,2, 5,2,16,2,2,1,1,0,2,1, 5},
-				{0,100,2,10,2,16,2,2,2,2,0,2,2,10},
+				{0, 75,2,15,2,16,1,2,0,0,0,2,0, 5},
+				{1, 75,1,10,2,16,2,2,1,1,0,2,1,10},
+				{1, 80,2,10,2,16,2,2,1,1,0,2,2,10},
 				{1,100,3,10,3,16,3,3,3,3,3,3,3,10}
 			};
 			const auto& Q=Levels[S.Preset];
@@ -161,7 +168,8 @@ namespace CountyGraphics
 			S.Sharpen=Q.Sharpen;
 			S.Textures=Q.Textures;
 			S.AF=Q.AF;
-			S.Grass=S.Trees=2;
+			S.Trees=2;
+			S.Grass=S.Preset==Ultra ? 3 : S.Preset==Cinematic ? 4 : 2;
 			S.Shadows=Q.Shadows;
 			S.ShadowDistance=Q.Distance;
 			S.AO=Q.AO;
@@ -295,7 +303,7 @@ namespace CountyGraphics
 				{TEXT("shadowDistance"),TEXT("Shadow distance"),TEXT("Control how far moving sunlight casts shadows."),EGroup::Environment,&FSettings::ShadowDistance,0,3,1},
 				{TEXT("ao"),TEXT("Ambient occlusion"),TEXT("Add contact shading under vegetation and around structures."),EGroup::Environment,&FSettings::AO,0,3,1},
 				{TEXT("reflections"),TEXT("Reflections"),TEXT("Adjust scene reflections independently of the rear cameras."),EGroup::Environment,&FSettings::Reflections,0,3,1},
-				{TEXT("grass"),TEXT("Grass range"),TEXT("Choose the roadside grass viewing distance."),EGroup::Environment,&FSettings::Grass,0,3,1},
+				{TEXT("grass"),TEXT("Grass range"),TEXT("Extend the fine roadside blades. Longer ranges cost more in open fields."),EGroup::Environment,&FSettings::Grass,0,4,1},
 				{TEXT("trees"),TEXT("Tree range"),TEXT("Choose the viewing distance for trees and shrubs."),EGroup::Environment,&FSettings::Trees,0,3,1},
 				{TEXT("detail"),TEXT("World detail"),TEXT("Adjust distant object detail without moving scenery."),EGroup::Environment,&FSettings::Detail,0,3,1},
 				{TEXT("atmosphere"),TEXT("Volumetric fog"),TEXT("Render light through mist. Valley haze is controlled separately."),EGroup::Environment,&FSettings::Atmosphere,0,3,1},
@@ -341,6 +349,8 @@ namespace CountyGraphics
 		if (Field==&FSettings::MirrorQuality && !HasMirrors()) return TEXT("Static");
 		if (Field==&FSettings::AAQuality && S.AA==3) return TEXT("Off");
 		if ((Field==&FSettings::AO || Field==&FSettings::Reflections || Field==&FSettings::Atmosphere) && Value==0) return TEXT("Off");
+		if (Graphics01() && Field==&FSettings::Grass)
+			return FString::Printf(TEXT("%.0f m"),58.8f*BladeRange[FMath::Clamp(Value,0,4)]);
 		if (Field==&FSettings::Grass || Field==&FSettings::Trees || Field==&FSettings::Shadows ||
 			F.Group==EGroup::Environment || Field==&FSettings::Textures || Field==&FSettings::AAQuality || Field==&FSettings::MirrorQuality)
 			return Detail[FMath::Clamp(Value,0,3)];
@@ -777,6 +787,9 @@ namespace CountyGraphics
 		if (Flag(TEXT("GoldenHour"))) { S.Light=1; S.Cycle=0; }
 		if (Flag(TEXT("CountyTSR"))) { S.AA=1; S.Scale=85; S.Preset=4; }
 		if (Flag(TEXT("CountyProfile")) && !Flag(TEXT("CountyShort"))) S.Scale=100;
+		// Seed the ride cap once. A saved display choice always wins.
+		if (Graphics01() && Flag(TEXT("GraphicsRideCap")) && !IFileManager::Get().FileExists(*File()))
+			S.FrameLimit=60;
 		StudyQuality(S);
 		Validate(S);
 		if (Graphics01()) RestoreDisplay(S);
@@ -808,10 +821,13 @@ namespace CountyGraphics
 		UE_LOG(LogTemp,Display,TEXT("County clock preset=%d cycle=%d hour=%.4f"),S.Light,S.Cycle,Scene.Phase.Hour());
 	}
 
-	void AddPlants(UInstancedStaticMeshComponent* Group,bool bGrass,int32 StartCm,int32 EndCm)
+	void AddPlants(UInstancedStaticMeshComponent* Group,bool bGrass,int32 StartCm,int32 EndCm,bool bLongGrass)
 	{
-		Scene.Bands.Add(FBand{Group,bGrass,StartCm,EndCm});
+		Scene.Bands.Add(FBand{Group,bGrass,StartCm,EndCm,bLongGrass});
 		Scene.Bands.Last().Update(Scene.Active);
+		if (bLongGrass && Graphics01())
+			UE_LOG(LogTemp,Display,TEXT("G01 blades startCm=%d endCm=%d residencyM=%.0f"),
+				Group->InstanceStartCullDistance,Group->InstanceEndCullDistance,BladeResidencyM());
 	}
 
 #if WITH_EDITOR
@@ -820,7 +836,7 @@ namespace CountyGraphics
 		for (const FBand& Band:Scene.Bands)
 			if (Band.Group.Get()==Source)
 			{
-				AddPlants(Group,Band.bGrass,Band.Start,Band.End);
+				AddPlants(Group,Band.bGrass,Band.Start,Band.End,Band.bLongGrass);
 				return;
 			}
 		Group->SetCullDistances(Source->InstanceStartCullDistance,Source->InstanceEndCullDistance);
@@ -912,7 +928,7 @@ namespace CountyGraphics
 				Reset.Grass!=I || Reset.Trees!=I || Reset.Shadows!=I) return false;
 		}
 		Recommend(Reset,135.f,260.f);
-		if (Reset.Preset!=Ultra || Reset.Mirrors!=3 || Reset.Grass!=2 || (!Graphics01() && Reset.Scale!=100)) return false;
+		if (Reset.Preset!=Ultra || Reset.Mirrors!=3 || Reset.Grass!=(Graphics01() ? 3 : 2) || (!Graphics01() && Reset.Scale!=100)) return false;
 		int32 Counts[int32(EGroup::Count)]{};
 		TSet<FString> Keys;
 		for (const auto& F : Fields())

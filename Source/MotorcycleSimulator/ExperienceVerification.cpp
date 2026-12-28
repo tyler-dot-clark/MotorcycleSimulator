@@ -5,6 +5,8 @@
 #include "PolishCockpitTest.h"
 #include "PolishSettingsTest.h"
 #include "CountyDisplay.h"
+#include "SCountyGraphics.h"
+#include "UnrealClient.h"
 #include "ExperienceMenuTest.h"
 #include "FlintMix.h"
 #include "Framework/Application/SlateApplication.h"
@@ -98,6 +100,30 @@ namespace ExperienceVerification
 				if(E.IsTitle())
 				{
 					if(E.Ready()) Tap(A);
+					return;
+				}
+				// Separate non-timed check. Let Slate lay out each page before capture.
+				if (FParse::Param(FCommandLine::Get(),TEXT("GraphicsMenuViews")))
+				{
+					if (FScreenshotRequest::IsScreenshotRequested()) return;
+					auto Page=[&](FName Id){ Go(Id); if (bPassed) Tap(A); };
+					switch (Phase++)
+					{
+					case 0: Freeze(); Page("Graphics"); break;
+					case 1: FScreenshotRequest::RequestScreenshot(TEXT("GraphicsMenu"),true,false); break;
+					case 2: Page("Rendering"); break;
+					case 3: FScreenshotRequest::RequestScreenshot(TEXT("RenderingMenu"),true,false); break;
+					case 4: Tap(Start); Tap(EKeys::F5); break;
+					case 5: FScreenshotRequest::RequestScreenshot(TEXT("GraphicsPanel"),true,false); break;
+					case 6:
+						if (auto Panel=PC->GetGraphicsPanel())
+							Panel->OnPreviewKeyDown(FGeometry(),FKeyEvent(EKeys::Tab,FModifierKeysState(),0,false,0,0));
+						else Check(false,TEXT("F5 panel visible"));
+						break;
+					case 7: FScreenshotRequest::RequestScreenshot(TEXT("GraphicsPanel2"),true,false); break;
+					default: return Finish();
+					}
+					Wait=.35;
 					return;
 				}
 				int32 SaveIndex=4;
