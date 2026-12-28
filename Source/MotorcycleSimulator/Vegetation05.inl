@@ -43,6 +43,7 @@ struct FVergeDetail
 
 	void Start()
 	{
+		CycleStems.Reset();
 		bEnabled=Vegetation04::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("TreeStreakFix")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("Vegetation05"));
 		bAudit=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
@@ -228,6 +229,7 @@ struct FVergeDetail
 		{
 			DisplayRevision=CountyGraphics::Revision();
 			SetGrouped(GroupCasters());
+			UpdateCycleStems();
 		}
 		const double Travel2=FVector::DistSquared2D(Last,P);
 		if (bStarted && !bPending && Travel2<64.) return;

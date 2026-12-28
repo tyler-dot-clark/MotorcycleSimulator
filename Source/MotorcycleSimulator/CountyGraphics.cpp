@@ -384,6 +384,22 @@ namespace CountyGraphics
 		auto* Grade=Scene.Grade.Get();
 		if (!Owner || !Dome || !Grade) return false;
 		if (!CountySky::Apply(*Owner,*Dome,*Grade,Scene.Clouds.Get(),S,Scene.bTitle)) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		// With a moving sun the coarse outer cascade can shimmer on pavement
+		// just beyond the first split. Keep both cameras on the same two maps.
+		// Reapply on mode changes only. Neither the orbit nor the clock is filtered.
+		if (Saddle::Performance021())
+		{
+			if (auto* Sun=Owner->FindComponentByClass<UDirectionalLightComponent>())
+			{
+				const bool Cycle=S.Cycle && !Scene.bTitle;
+				float Bias=Cycle ? 15.f : 22.f; // 512 / (1 + bias) metres
+				FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
+				Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,30.f));
+				UE_LOG(LogTemp,Display,TEXT("P021 cycle=%d splitBias=%.2f"),int32(Cycle),Sun->CascadeDistributionExponent);
+			}
+		}
+#endif
 		UpdateLamps(Owner->GetWorld(),true);
 		return true;
 	}

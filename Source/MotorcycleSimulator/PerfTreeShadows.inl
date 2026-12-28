@@ -2,6 +2,27 @@
 // band. Only the shadow copy can choose a coarser minimum geometric LOD.
 using FTreeISM=UInstancedStaticMeshComponent;
 
+// Only hidden stem proxies with both authored levels participate. A clock
+// mode change must also restore the approved fixed-light silhouette.
+TArray<TWeakObjectPtr<FTreeISM>> CycleStems;
+
+void UpdateCycleStems()
+{
+	if (CycleStems.IsEmpty()) return;
+	const int32 Level=CountyGraphics::Current().Cycle ? 3 : 2;
+	int32 ChangedStems=0;
+	for (auto& Weak:CycleStems)
+	{
+		if (auto* Proxy=Weak.Get(); Proxy && Proxy->MinLOD!=Level)
+		{
+			Proxy->MinLOD=Level;
+			Proxy->MarkRenderStateDirty();
+			++ChangedStems;
+		}
+	}
+	if (ChangedStems) UE_LOG(LogTemp,Display,TEXT("P021 stem shadows changed=%d lod=%d"),ChangedStems,Level);
+}
+
 int32 ShadowLevel(FTreeISM* Source,const TCHAR* Switch,const TCHAR* Tuning,int32 DefaultLOD) const
 {
 	if (!bLocalCasters || !Source || !Source->CastShadow || !Source->GetStaticMesh()) return INDEX_NONE;
@@ -72,12 +93,17 @@ void ShadowCrowns(FTreeISM* Source,const TArray<FTransform>& Poses)
 // Pair both variants so mode changes can atomically migrate active IDs.
 void BindShadows(int32 First,int32 Level,int32 Count)
 {
+	const bool TrackStem=Saddle::Performance021() && Pages.IsValidIndex(First) &&
+		Pages[First].Layer==Stem && Level==2 && !FParse::Param(FCommandLine::Get(),TEXT("P2Regions"));
 	TMap<FTreeISM*,FTreeISM*> Pairs;
 	auto Pair=[&](FTreeISM* Source)->FTreeISM*
 	{
 		if (!Source) return nullptr;
 		if (auto** Found=Pairs.Find(Source)) return *Found;
-		return Pairs.Add(Source,CreateShadow(Source,Level));
+		const bool Eligible=TrackStem && Source->GetStaticMesh()->GetNumLODs()>3;
+		auto* Proxy=CreateShadow(Source,Eligible && CountyGraphics::Current().Cycle ? 3 : Level);
+		if (Eligible && Proxy) CycleStems.Add(Proxy);
+		return Pairs.Add(Source,Proxy);
 	};
 	for (int32 I=First;I<Pages.Num();++I)
 	{
@@ -85,8 +111,9 @@ void BindShadows(int32 First,int32 Level,int32 Count)
 		Page.Shadow=Pair(Page.Near.Get());
 		Page.OtherShadow=Pair(Page.OtherNear.Get());
 	}
+	const auto* FirstProxy=Pages[First].Shadow.Get();
 	UE_LOG(LogTemp,Display,TEXT("P2 shadow stream=%s lod=%d groups=%d authored=%d"),
-		*Pages[First].Near->GetStaticMesh()->GetName(),Level,Pairs.Num(),Count);
+		*Pages[First].Near->GetStaticMesh()->GetName(),FirstProxy ? FirstProxy->MinLOD : INDEX_NONE,Pairs.Num(),Count);
 }
 
 static void RetireShadow(FPage& Page)

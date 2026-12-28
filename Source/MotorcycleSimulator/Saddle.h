@@ -46,6 +46,12 @@ namespace Saddle
 		return false;
 #endif
 	}
+	inline bool Performance021()
+	{
+		static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Performance021")) &&
+			!FParse::Param(FCommandLine::Get(),TEXT("P2VSM"));
+		return Requested && Performance02();
+	}
 	// Regional Map C cache. Axis stations are global, county edge distances
 	// are local to the included portion of a particular road.
 	struct FRoad
