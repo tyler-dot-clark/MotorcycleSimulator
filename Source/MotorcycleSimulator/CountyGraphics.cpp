@@ -479,6 +479,8 @@ namespace CountyGraphics
 			// Conventional directional shadow maps. Allocate a shared depth atlas
 			// with most texels on the near roadway while keeping the far tree line.
 			int32 Count=3,Resolution=2048,DistanceM=320;
+			float Bias=3.f;
+			FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Atlas="),Resolution);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
@@ -487,9 +489,10 @@ namespace CountyGraphics
 			if (Flag(TEXT("P2HZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
 			if (Flag(TEXT("P2Query"))) SetOption(TEXT("r.InstanceCulling.OcclusionQueries"),1);
 			if (Flag(TEXT("P2FieldCache"))) SetOption(TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),0);
+			if (Flag(TEXT("P2Bark")) && Flag(TEXT("CountyTest"))) SetOption(TEXT("r.Nanite"),0);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
-			Sun->SetCascadeDistributionExponent(3.f);
+			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,6.f));
 			Sun->SetCascadeTransitionFraction(.18f);
 			Sun->SetShadowDistanceFadeoutFraction(.18f);
 		}
@@ -515,7 +518,7 @@ namespace CountyGraphics
 		{
 			for (const TCHAR* Name:{TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.MaxCSMResolution"),
 				TEXT("r.InstanceCulling.OcclusionCull"),TEXT("r.InstanceCulling.OcclusionQueries"),
-				TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),
+				TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),TEXT("r.Nanite"),
 				TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold"),TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"),
 				TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.VSync")})
 				if (const auto* Var=IConsoleManager::Get().FindConsoleVariable(Name))

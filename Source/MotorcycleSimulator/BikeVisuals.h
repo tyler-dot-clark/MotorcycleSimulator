@@ -39,6 +39,9 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+#endif
 
 	// Presentation tuning for the current exposure. Intensities are UE unitless, not photometric data.
 	UPROPERTY(EditDefaultsOnly, Category="Lighting|Low beam", meta=(Units="m", ClampMin="10", ClampMax="80"))
@@ -145,6 +148,7 @@ private:
 	double NextRearFrame = 0.;
 	FVector LastRearLocation = FVector::ZeroVector;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	TSharedPtr<struct FRearLightGrid> RearGrid;
 	void SaddleRear(float Bars, float Lean, bool bRigidPose);
 	uint64 LastRearFrame=MAX_uint64;
 	double LastRearTime=0., LastRearInterval=0.;

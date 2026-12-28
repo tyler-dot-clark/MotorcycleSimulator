@@ -31,17 +31,68 @@
 #include "TextureResource.h"
 #include "UnrealClient.h"
 #include "SceneViewExtension.h"
+#include "EngineModule.h"
+#include "RendererInterface.h"
+#include "SceneManagement.h"
+#include "UObject/GCObject.h"
+
+// Owned on the game thread by the bike. The renderer shares only the global
+// distance field with the rider. Keep independent temporal and occlusion state.
+struct FRearLightGrid final : FGCObject
+{
+	TWeakObjectPtr<USceneCaptureComponent2D> Capture;
+	FSceneViewStateInterface* Local=nullptr;
+	uint32 RiderKey=0;
+	virtual FString GetReferencerName() const override { return TEXT("FRearLightGrid"); }
+	virtual void AddReferencedObjects(FReferenceCollector& Collector) override
+	{
+		if (Local) Local->AddReferencedObjects(Collector);
+	}
+	virtual ~FRearLightGrid() override
+	{
+		if (Local) Local->Destroy();
+	}
+	void Bind(FSceneView& Rear)
+	{
+		const auto* Camera=Capture.Get();
+		const auto* Family=Camera ? Camera->MainViewFamily : nullptr;
+		if (!Family || Family->Views.Num()!=1 || !Rear.bIsSceneCapture || !Rear.State ||
+			Family->Scene!=Rear.Family->Scene) return;
+		const auto* Rider=Family->Views[0];
+		if (!Rider || !Rider->State || Rider->bIsSceneCapture ||
+			FVector::DistSquared(Rider->ViewLocation,Rear.ViewLocation)>FMath::Square(250.)) return;
+		if (!Local || RiderKey!=Rider->State->GetViewKey())
+		{
+			if (Local) Local->Destroy();
+			RiderKey=Rider->State->GetViewKey();
+			Local=GetRendererModule().AllocateViewState(Rear.GetFeatureLevel(),Rider->State);
+			UE_LOG(LogTemp,Display,TEXT("P02 paired distance field rider=%u rear=%u"),RiderKey,Local->GetViewKey());
+		}
+		Rear.State=Local;
+	}
+};
 
 // Only this capture receives the extension. Keep the full light distance,
 // with a single map for the narrow glass instead of duplicating all splits.
 class FRearCascades final : public ISceneViewExtension
 {
 	bool bReported=false;
+	int32 Limit=1;
 public:
+	TWeakPtr<FRearLightGrid> Grid;
+	virtual void SetupView(FSceneViewFamily&, FSceneView& View) override
+	{
+		if (auto Pinned=Grid.Pin()) Pinned->Bind(View);
+	}
+	FRearCascades()
+	{
+		FParse::Value(FCommandLine::Get(),TEXT("P2GlassSplits="),Limit);
+		Limit=FMath::Clamp(Limit,1,4);
+	}
 	virtual void PreRenderView_RenderThread(FRDGBuilder&,FSceneView& View) override
 	{
 		if (!View.bIsSceneCapture) return;
-		View.MaxShadowCascades=FMath::Min(1,View.MaxShadowCascades);
+		View.MaxShadowCascades=FMath::Min(Limit,View.MaxShadowCascades);
 		if (!bReported)
 		{
 			UE_LOG(LogTemp,Display,TEXT("P02 rear cascade limit=%d"),View.MaxShadowCascades);
@@ -1271,6 +1322,16 @@ UBikeVisuals::UBikeVisuals()
 	White = Solid.Object;
 }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+void UBikeVisuals::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RearCascades.Reset();
+	RearGrid.Reset();
+	P2Delivery.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+#endif
+
 void UBikeVisuals::BeginPlay()
 {
 	Super::BeginPlay();
@@ -1299,7 +1360,15 @@ void UBikeVisuals::BeginPlay()
 				if (Saddle::Enabled() && (FParse::Param(FCommandLine::Get(),TEXT("P2GlassShadow")) ||
 					FParse::Param(FCommandLine::Get(),TEXT("Performance02"))))
 				{
-					RearCascades=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
+					auto RearExtension=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
+					if (FParse::Param(FCommandLine::Get(),TEXT("P2ShareOrigin")))
+					{
+						RearView->bMainViewFamily=true;
+						RearGrid=MakeShared<FRearLightGrid>();
+						RearGrid->Capture=RearView.Get();
+						RearExtension->Grid=RearGrid;
+					}
+					RearCascades=RearExtension;
 					RearView->SceneViewExtensions.Add(RearCascades);
 				}
 #endif

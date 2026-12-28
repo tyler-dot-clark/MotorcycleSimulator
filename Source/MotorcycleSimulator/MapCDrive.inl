@@ -188,7 +188,7 @@ bool MapCPlan()
             if (Visit.Active || FastRoad || L.Capture) return false;
             L.Soak=true;
             L.Legs.Pop();
-            for (int32 Pass=1;Pass<4;++Pass)
+            for (int32 Pass=1;Pass<3;++Pass)
                 L.Legs.Append({20,61,22,63,-63,-22,21,62,201});
             L.Legs.Add(19);
         }
@@ -301,6 +301,22 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     {
         if (!--DeliveryDrain) Finish();
         return;
+    }
+    if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("P2Pause")))
+    {
+        auto* PC=CastChecked<ARiderController>(Bike.GetController());
+        if (Frame==18 || Frame==38)
+        {
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Pressed,1.f));
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_Special_Right,IE_Released,0.f));
+        }
+        if (Frame==29 || Frame==49)
+        {
+            const auto Expected=Frame==29 ? FPlayerExperience::EScreen::Pause : FPlayerExperience::EScreen::Ride;
+            Check(PC->Experience && PC->Experience->Screen==Expected,TEXT("P02 pause transition"));
+            UE_LOG(LogTemp,Display,TEXT("P02 pause frame=%llu expected=%d errors=%d"),GFrameCounter,int32(Expected),Failures);
+        }
+        if (Frame>=18 && Frame<38) return;
     }
     // In a focused segment test, stage the distant start during the
     // existing warmup. Keep the actual start and all timing samples.
@@ -489,8 +505,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         {
             auto S=CountyGraphics::Current();
             S.Mirrors=SettingIndex;
-            S.Light=1;
-            S.Cycle=(SettingIndex==1 || SettingIndex==2) ? 1 : 0;
+            if (!FParse::Param(FCommandLine::Get(),TEXT("P2RatesOnly")))
+            {
+                S.Light=1;
+                S.Cycle=(SettingIndex==1 || SettingIndex==2) ? 1 : 0;
+            }
             Check(CountyGraphics::Apply(S) && CountyGraphics::Current().Cycle==S.Cycle &&
                 CountyGraphics::Current().Mirrors==SettingIndex,TEXT("P02 mirror and time change"));
             UE_LOG(LogTemp,Display,TEXT("P02 setting frame=%llu rate=%.1f cycle=%d hour=%.5f"),

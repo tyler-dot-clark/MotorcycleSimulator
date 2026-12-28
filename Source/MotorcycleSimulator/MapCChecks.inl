@@ -1187,6 +1187,28 @@ void MapCViews(AMotorcyclePawn& Bike)
         UE_LOG(LogTemp,Display,TEXT("SaddleView %s"),*Label);
         FScreenshotRequest::RequestScreenshot(Label,false,false);
     }
+    // Visual witness only. Move the actual cycle clock at 60 fixed steps/s
+    // while the bike remains parked. Screenshot stalls are never scored.
+    if (Survey06 && !LightSurvey && View==3 && Wait>CaptureAt &&
+        FParse::Param(FCommandLine::Get(),TEXT("P2Park")))
+    {
+        const int32 Step=Wait-CaptureAt;
+        if (Step<=720)
+        {
+            CountyClock::Advance(Bike.GetWorld(),1.f/60.f);
+            if (Step%15==0)
+            {
+                const FString ParkName=FString::Printf(TEXT("Park_%03d"),Step/15);
+                UE_LOG(LogTemp,Display,TEXT("P02 parked %s hour=%.7f yaw=%.7f"),*ParkName,
+                    CountyClock::Hour(Bike.GetWorld()),CountySky::MeasuredSunYaw(Bike.GetWorld()));
+                FScreenshotRequest::RequestScreenshot(ParkName,false,false);
+            }
+            return;
+        }
+        if (Step<725 || FScreenshotRequest::IsScreenshotRequested()) return;
+        Finish();
+        return;
+    }
     if (Wait>CaptureAt+3 && !FScreenshotRequest::IsScreenshotRequested())
     {
         Wait=0;

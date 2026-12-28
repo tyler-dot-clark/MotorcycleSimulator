@@ -41,7 +41,7 @@ struct FVergeDetail
 		bAudit=FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
 		bLocalCasters=bEnabled && FParse::Param(FCommandLine::Get(),TEXT("Vegetation06")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("Performance01"));
-		bGrouped=bLocalCasters && !CountyGraphics::Current().Cycle;
+		bGrouped=bLocalCasters && GroupCasters();
 		DisplayRevision=CountyGraphics::Revision();
 		if (bEnabled && bAudit && FParse::Param(FCommandLine::Get(),TEXT("VergeScale"))) Copies=4;
 	}
@@ -196,13 +196,20 @@ struct FVergeDetail
 			int32(bGrouped),Moved,1000.*(FPlatformTime::Seconds()-Start));
 	}
 
+	bool GroupCasters() const
+	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("P2Regions"))) return true;
+		if (FParse::Param(FCommandLine::Get(),TEXT("P2Unified"))) return false;
+		return !CountyGraphics::Current().Cycle;
+	}
+
 	void Tick(FVector P)
 	{
 		if (!bEnabled || Pages.IsEmpty()) return;
 		if (bLocalCasters && DisplayRevision!=CountyGraphics::Revision())
 		{
 			DisplayRevision=CountyGraphics::Revision();
-			SetGrouped(!CountyGraphics::Current().Cycle);
+			SetGrouped(GroupCasters());
 		}
 		const double Travel2=FVector::DistSquared2D(Last,P);
 		if (bStarted && !bPending && Travel2<64.) return;

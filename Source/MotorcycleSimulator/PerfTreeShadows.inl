@@ -20,6 +20,7 @@ int32 ShadowLevel(FTreeISM* Source,const TCHAR* Switch,const TCHAR* Tuning,int32
 static void ConfigureShadow(FTreeISM* Source,FTreeISM* Group,int32 Level)
 {
 	Group->SetRelativeTransform(Source->GetRelativeTransform());
+	if (FParse::Param(FCommandLine::Get(),TEXT("P2BarkShadow"))) Group->bDisallowNanite=true;
 	Group->InstancingRandomSeed=Source->InstancingRandomSeed;
 	Group->bOverrideMinLOD=true;
 	Group->MinLOD=Level;
