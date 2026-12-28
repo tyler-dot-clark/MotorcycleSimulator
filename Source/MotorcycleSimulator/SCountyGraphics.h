@@ -23,6 +23,10 @@ public:
 #endif
 
 private:
+	TSharedRef<SWidget> Pages();
+	bool SecondPage() const;
+	void SwitchPage();
+	void RevertMode();
 	TSharedRef<SWidget> Column(CountyGraphics::EGroup Group, const TCHAR* Heading);
 	FText Readout(int32 Index) const;
 	void Step(int32 Index, int32 Direction);
@@ -35,5 +39,6 @@ private:
 	CountyGraphics::FSettings Draft;
 	int32 Selected = 0;
 	int32 BenchmarkDelay = 0;
+	bool bTestingMode = false;
 	FText Message;
 };

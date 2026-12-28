@@ -25,11 +25,16 @@ namespace CountyGraphics
 		// in tenths of a degree. The dipped cutoff is measured below horizontal.
 		int32 LowGain=100, LowSpread=32, LowCutoff=12;
 		int32 HighGain=100, HighSpread=9, HighPitch=-10;
+		// Graphics 01. Presentation, clock, headlight and comfort choices survive preset changes.
+		int32 WindowMode=1, Resolution=0, VSync=0, FrameLimit=0;
+		int32 AAQuality=2, Sharpen=10, Textures=2, AF=16;
+		int32 ShadowDistance=2, AO=2, Reflections=2, Atmosphere=0, Detail=2;
+		int32 MirrorQuality=2, Bloom=10, MotionBlur=0;
 		bool operator==(const FSettings&) const = default;
 	};
 
 	// Key is also the v1 profile key. Never use a row offset for identity.
-	enum class EGroup : uint8 { LightAir, Rendering, LowBeam, HighBeam };
+	enum class EGroup : uint8 { LightAir, Rendering, LowBeam, HighBeam, Display, Environment, Image, RearView, Count };
 	struct FField
 	{
 		const TCHAR* Key;
@@ -42,9 +47,12 @@ namespace CountyGraphics
 	};
 
 	TConstArrayView<FField> Fields();
+	bool Graphics01();
+	const TCHAR* PresetName(int32 Preset);
+	FString Description(const FSettings& Draft,const FField& Field);
 	const TCHAR* LightName(int32 Light);
 	FString Readout(const FSettings& Draft,const FField& Field);
-	FString DisabledReason(const FField& Field);
+	FString DisabledReason(const FField& Field,const FSettings& Draft);
 	bool Adjust(FSettings& Draft,const FField& Field,int32 Direction);
 	bool ReapplyPreset(FSettings& Draft);
 
@@ -52,6 +60,7 @@ namespace CountyGraphics
 	uint32 Revision();
 	void PreviewLight(int32 Light);
 	FSettings Defaults();
+	void RestoreDisplay(FSettings& S);
 	void SetPreset(FSettings& S,int32 Index);
 	FString Adapter();
 	bool Apply(const FSettings& S);
@@ -70,6 +79,7 @@ namespace CountyGraphics
 #endif
 	UMaterialInstanceDynamic* LeafMaterial(UMaterialInterface* Parent);
 #if WITH_DEV_AUTOMATION_TESTS
+	bool NextQualityStudy(int32 Pass);
 	bool CheckState();
 	bool VerifyTimeProfiles();
 	bool VerifyFields(AMotorcyclePawn& Bike);

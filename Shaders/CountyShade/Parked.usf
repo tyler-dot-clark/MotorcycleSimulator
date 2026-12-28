@@ -6,6 +6,30 @@ Texture2D WorldDepth;
 float NearLimit;
 float FrameSeconds;
 
+#if COUNTY_RECONSTRUCTED
+float4 DisplayToDepth;
+float2 DepthSize;
+
+float PrimaryDepth(float2 Position)
+{
+	// The four nearest primary samples can straddle a reconstructed cockpit
+	// edge. Exclude the entire footprint there. Elsewhere take the nearest
+	// sample, never an interpolated depth between a leaf and its background.
+	float2 P = Position * DisplayToDepth.xy + DisplayToDepth.zw;
+	float2 Base = floor(P - .5);
+	int2 A = int2(clamp(Base, 0, DepthSize - 1));
+	int2 B = int2(clamp(Base + 1, 0, DepthSize - 1));
+	float D00 = WorldDepth.Load(int3(A, 0)).r;
+	float D10 = WorldDepth.Load(int3(B.x, A.y, 0)).r;
+	float D01 = WorldDepth.Load(int3(A.x, B.y, 0)).r;
+	float D11 = WorldDepth.Load(int3(B, 0)).r;
+	float Closest = max(max(D00, D10), max(D01, D11));
+	float Top = P.x >= Base.x + 1 ? D10 : D00;
+	float Bottom = P.x >= Base.x + 1 ? D11 : D01;
+	return Closest >= NearLimit ? Closest : (P.y >= Base.y + 1 ? Bottom : Top);
+}
+#endif
+
 #if COUNTY_TRAVEL
 Texture2D PreviousDepth;
 SamplerState HistorySampler;
@@ -95,7 +119,12 @@ void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out fl
 	Color = CurrentImage.Load(Pixel);
 	const float3 Weights = float3(.2126, .7152, .0722);
 	float Luma = dot(Color.rgb, Weights);
+#if COUNTY_RECONSTRUCTED
+	float Depth = PrimaryDepth(Position.xy);
+#else
+	// Preserve the native TAA control's exact pixel lookup.
 	float Depth = WorldDepth.Load(Pixel).r;
+#endif
 #if COUNTY_TRAVEL
 	DepthHistory = Depth;
 	if (Moving != 0)
@@ -107,6 +136,14 @@ void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out fl
 #endif
 	if (FrameSeconds > 0 && Depth < NearLimit)
 	{
+#if COUNTY_RECONSTRUCTED && COUNTY_TRAVEL
+		// Even at rest, jitter can uncover a display pixel at the mirror rim.
+		if (PreviousDepth.Load(Pixel).r >= NearLimit)
+		{
+			History = float4(Color.rgb, Luma);
+			return;
+		}
+#endif
 		float4 Prev = PreviousShade.Load(Pixel);
 		// A brief flash has a large difference from the previous raw sample.
 		// Let persistent changes (including moving sun bands) settle faster.

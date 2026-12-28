@@ -4,6 +4,7 @@
 #include "AfterDarkSettingsTest.h"
 #include "PolishCockpitTest.h"
 #include "PolishSettingsTest.h"
+#include "CountyDisplay.h"
 #include "ExperienceMenuTest.h"
 #include "FlintMix.h"
 #include "Framework/Application/SlateApplication.h"
@@ -86,6 +87,68 @@ namespace ExperienceVerification
 				for(int32 N=0;N<FMath::Abs(Delta);++N) Tap(Delta<0 ? Up : Down);
 				Check(E.Menu.SelectedId()==Id,*Id.ToString());
 			};
+			if(FParse::Param(FCommandLine::Get(),TEXT("GraphicsSettingsTest")))
+			{
+				using namespace CountyGraphics;
+				if(!Graphics01() || !FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+				{
+					Check(false,TEXT("GraphicsSettingsTest requires Graphics01 and CountyTest"));
+					return Finish();
+				}
+				if(E.IsTitle())
+				{
+					if(E.Ready()) Tap(A);
+					return;
+				}
+				int32 SaveIndex=4;
+				FParse::Value(FCommandLine::Get(),TEXT("GraphicsSavePreset="),SaveIndex);
+				Check(FMath::IsWithinInclusive(SaveIndex,0,4),TEXT("preset index"));
+				Check(VerifyFields(*Bike),TEXT("registry, migration and presets"));
+				Check(Video::VerifyRollback(),TEXT("simulated display rejection, cancel and timeout"));
+				if(!bPassed) return Finish();
+				const auto Initial=Current();
+				const auto Settings=E.Settings;
+				auto Final=Initial;
+				SetPreset(Final,SaveIndex==4 ? 2 : SaveIndex);
+				if(SaveIndex==4)
+				{
+					Final.Sharpen=Final.Sharpen>50 ? 5 : 85;
+					Final.Preset=4;
+				}
+				if(FParse::Param(FCommandLine::Get(),TEXT("CountyReloadGraphics")))
+				{
+					Check(Current()==Final && CheckState(),TEXT("cross-process graphics reload"));
+					return Finish();
+				}
+				Check(Apply(Initial) && CheckState(),TEXT("initial profile save"));
+				if(!bPassed) return Finish();
+				Freeze();
+				auto Page=[&](FName Id){Go(Id); if(bPassed) Tap(A);};
+				Page("Graphics");
+				Page("Rendering");
+				Go("sharpen");
+				Tap(Initial.Sharpen<100 ? Right : EKeys::Gamepad_DPad_Left);
+				Check(E.Menu.GraphicsDraft()!=Initial && Current()==Initial,TEXT("draft isolation"));
+				Tap(B); Page("Discard");
+				Check(E.Menu.GraphicsDraft()==Initial && CheckState(),TEXT("discard"));
+				if(!bPassed) return Finish();
+				for(int32 Index : {0,1,2,3,2})
+				{
+					Page("Rendering"); Go("preset");
+					for(int32 N=0;N<4 && E.Menu.GraphicsDraft().Preset!=Index;++N)
+						Tap(E.Menu.GraphicsDraft().Preset<Index ? Right : EKeys::Gamepad_DPad_Left);
+					Tap(B); Page("Apply");
+					auto Expected=Initial;
+					SetPreset(Expected,Index);
+					Check(Current()==Expected && CheckState() && Frozen(),TEXT("pause preset apply and readback"));
+					if(!bPassed) return Finish();
+				}
+				Tap(Start);
+				Check(VerifyF5(*PC),TEXT("cross-panel edits and cancel"));
+				Check(E.Settings==Settings,TEXT("graphics preserves audio and controls"));
+				Check(Apply(Final) && Current()==Final && CheckState(),TEXT("final graphics save"));
+				return Finish();
+			}
 			if(FParse::Param(FCommandLine::Get(),TEXT("PolishTest")))
 			{
 				if(!Phase)

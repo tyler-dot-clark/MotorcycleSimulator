@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Texture.h"
+#include "ContentStreaming.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/UObjectIterator.h"
 #include "Camera/CameraActor.h"

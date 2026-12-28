@@ -38,7 +38,7 @@ private:
 	friend class FPlayerExperience;
 	enum class EPage : uint8 { Main, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
 		Graphics, Display, Audio, EngineMix, EnvironmentMix };
-	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending };
+	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending, VideoMode };
 	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide };
 	struct FRow
 	{
@@ -64,6 +64,7 @@ private:
 	EPrompt Prompt=EPrompt::None;
 	int32 SwapIndex=INDEX_NONE,Answer=0,BenchFrames=0;
 	bool bBinding=false,bPreview=false,bResumePending=false,bBikeDirty=false;
+	bool bLeaveAfterVideo=false;
 	FString Error,Notice,Buffer;
 	FName Editing;
 	int32 Cursor=0,TextPage=0;
@@ -78,7 +79,8 @@ private:
 	void Focus(int32 Index);
 	void Ask(EPrompt Question);
 	void Adjust(ARiderController& PC,int32 Direction);
-	bool ApplyGraphics();
+	bool ApplyGraphics(bool bLeaving=false);
+	void RevertVideo();
 	ERideChoice Leave(ARiderController& PC,bool bResume);
 	ERideChoice Select(ARiderController& PC);
 	ERideChoice Confirm(ARiderController& PC);

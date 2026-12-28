@@ -206,11 +206,14 @@ inline bool VerifyPolishSettings(ARiderController& PC,AMotorcyclePawn& Bike)
 	using EGroup=CountyGraphics::EGroup;
 	struct FGroup { EGroup Group; FName Id; };
 	const FGroup Groups[]={{EGroup::LightAir,"LightAir"},{EGroup::Rendering,"Rendering"},
-		{EGroup::LowBeam,"LowBeam"},{EGroup::HighBeam,"HighBeam"}};
+		{EGroup::LowBeam,"LowBeam"},{EGroup::HighBeam,"HighBeam"},
+		{EGroup::Display,"Display"},{EGroup::Environment,"Environment"},
+		{EGroup::Image,"Image"},{EGroup::RearView,"RearView"}};
 	auto Expected=Original;
 	TSet<FName> Keys;
 	for (const auto& Group : Groups)
 	{
+		if (!CountyGraphics::Graphics01() && Group.Group>=EGroup::Display) continue;
 		if (!Select(Group.Id)) return false;
 		int32 Count=0;
 		for (const auto& F : CountyGraphics::Fields())
@@ -220,8 +223,8 @@ inline bool VerifyPolishSettings(ARiderController& PC,AMotorcyclePawn& Bike)
 			if (Keys.Contains(Id) || !Focus(Id)) return Fail(TEXT("graphics keys"),Id);
 			Keys.Add(Id);
 			++Count;
-			const bool bEnabled=CountyGraphics::DisabledReason(F).IsEmpty();
-			const int32 Direction=Expected.*F.Member<F.High ? 1 : -1;
+			const bool bEnabled=CountyGraphics::DisabledReason(F,Expected).IsEmpty();
+			const int32 Direction=F.Member==&CountyGraphics::FSettings::Preset && Expected.Preset>0 ? -1 : Expected.*F.Member<F.High ? 1 : -1;
 			const bool bChanged=CountyGraphics::Adjust(Expected,F,Direction);
 			Tap(Direction>0 ? Right : Left);
 			if (bChanged!=bEnabled || Menu.GraphicsDraft()!=Expected || CountyGraphics::Current()!=Original)

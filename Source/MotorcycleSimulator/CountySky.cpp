@@ -117,7 +117,7 @@ namespace CountySky
 		Fog.SetDirectionalInscatteringColor(Late ? FLinearColor(.64f,.314f,.142f) : FLinearColor::Black);
 		auto& Post=Grade.Settings;
 		Post.ColorSaturation=FVector4(1.,.92,.97,Late ? .91 : .86);
-		Post.BloomIntensity=Late ? .176f : .235f;
+		Post.BloomIntensity=(Late ? .176f : .235f)*(CountyGraphics::Graphics01() ? S.Bloom*.1f : 1.f);
 		Post.AutoExposureBias=(Late ? .53f : .74f)+.1f*S.Exposure;
 		Grade.MarkRenderStateDirty();
 	}
@@ -196,7 +196,7 @@ namespace CountySky
 		Fog->SetDirectionalInscatteringColor(FLinearColor(.64f,.314f,.142f+Mist*.19f)*((1.f-Day)*Beam));
 		auto& Post=Grade->Settings;
 		Post.ColorSaturation=FVector4(1.,.92,.97,.86+.05*Warm);
-		Post.BloomIntensity=FMath::Lerp(.102f,.235f-.059f*Warm,Twilight);
+		Post.BloomIntensity=FMath::Lerp(.102f,.235f-.059f*Warm,Twilight)*(CountyGraphics::Graphics01() ? S.Bloom*.1f : 1.f);
 		Post.AutoExposureBias=FMath::Lerp(.75f,.74f-.21f*Warm,Twilight)+.1f*S.Exposure;
 	}
 

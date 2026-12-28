@@ -1,4 +1,5 @@
 #include "SCountyGraphics.h"
+#include "CountyDisplay.h"
 
 #include "RiderController.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -109,36 +110,24 @@ void SCountyGraphics::Construct(const FArguments& Args)
 						]
 						+ SHorizontalBox::Slot().AutoWidth()[ SNew(SRidge) ]
 					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0,16,0,0)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[ Column(EGroup::LightAir,TEXT("LIGHT & AIR")) ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0,13,0,0)[ Caption(CountyGraphics::Adapter(),10,Muted,true) ]
-						]
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(EGroup::Rendering,TEXT("RENDERING")) ]
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)[ Column(EGroup::LowBeam,TEXT("HEADLIGHT    /    LOW BEAM")) ]
-						+ SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0)[ Column(EGroup::HighBeam,TEXT("HEADLIGHT    /    HIGH BEAM")) ]
-					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[ Pages() ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,14)
 					[
 						SNew(STextBlock).Text_Lambda([this]{
+							if (bTestingMode)
+								return FText::FromString(FString::Printf(TEXT("Keep this display mode? Restoring the previous mode in %d seconds."),CountyGraphics::Video::Seconds()));
 							const auto& Field=CountyGraphics::Fields()[Selected];
+							if (CountyGraphics::Graphics01() && !BenchmarkDelay)
+								return FText::FromString(Message.ToString()+TEXT("\n")+CountyGraphics::Description(Draft,Field));
 							if (!BenchmarkDelay && Field.Member==&CountyGraphics::FSettings::Cycle)
 								return FText::FromString(Message.ToString()+TEXT("\n")+Field.Help);
-							const auto Why=CountyGraphics::DisabledReason(Field);
+							const auto Why=CountyGraphics::DisabledReason(Field,Draft);
 							return Why.IsEmpty() || BenchmarkDelay ? Message : FText::FromString(Message.ToString()+TEXT("\n")+Why);
 						}).Font(Type(11)).ColorAndOpacity(Gold).WrapTextAt(760)
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SNew(SHorizontalBox)
+						SNew(SHorizontalBox).Visibility_Lambda([this]{ return bTestingMode ? EVisibility::Collapsed : EVisibility::Visible; })
 						+ SHorizontalBox::Slot().AutoWidth()[ Action(TEXT("B   Benchmark"),[this]{ Benchmark(); }) ]
 						+ SHorizontalBox::Slot().AutoWidth().Padding(8,0)[ Action(TEXT("D   Defaults"),[this]{ Restore(); }) ]
 						+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -151,10 +140,68 @@ void SCountyGraphics::Construct(const FArguments& Args)
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[ Action(TEXT("F5   Close"),[this]{ Close(); }) ]
 						+ SHorizontalBox::Slot().AutoWidth()[ Action(TEXT("Enter   Apply & save"),[this]{ Commit(); },true) ]
 					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox).Visibility_Lambda([this]{ return bTestingMode ? EVisibility::Visible : EVisibility::Collapsed; })
+						+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[ Action(TEXT("Esc / B   Revert"),[this]{ RevertMode(); }) ]
+						+ SHorizontalBox::Slot().FillWidth(1)[ Action(TEXT("Enter / A   Keep & save"),[this]{ Commit(); },true) ]
+					]
 				]
 			]
 		]
 	];
+}
+
+bool SCountyGraphics::SecondPage() const
+{
+	using namespace CountyPanel;
+	const auto G=Fields()[Selected].Group;
+	return CountyGraphics::Graphics01() && (G==EGroup::Display || G==EGroup::Environment || G==EGroup::LowBeam || G==EGroup::HighBeam);
+}
+
+void SCountyGraphics::SwitchPage()
+{
+	if (bTestingMode || BenchmarkDelay || !CountyGraphics::Graphics01()) return;
+	Selected=SecondPage() ? 0 : CountyGraphics::Fields().IndexOfByPredicate([](const auto& F){ return F.Group==CountyGraphics::EGroup::Display; });
+}
+
+TSharedRef<SWidget> SCountyGraphics::Pages()
+{
+	using namespace CountyPanel;
+	auto List=SNew(SVerticalBox).IsEnabled_Lambda([this]{ return !bTestingMode; });
+	const bool Expanded=CountyGraphics::Graphics01();
+	if (Expanded)
+	{
+		List->AddSlot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text_Lambda([this]{
+					return FText::FromString(SecondPage() ? TEXT("02    DISPLAY, WORLD & BEAMS") : TEXT("01    LIGHT, IMAGE & MIRRORS"));
+				}).Font(Type(11,true)).ColorAndOpacity(Accent)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()[ Action(TEXT("Tab / LB   Switch page"),[this]{ SwitchPage(); }) ]
+		];
+	}
+	auto Pair=[&](bool bSecond,EGroup A,const TCHAR* LabelA,EGroup B,const TCHAR* LabelB)
+	{
+		List->AddSlot().AutoHeight().Padding(0,12,0,0)
+		[
+			SNew(SHorizontalBox).Visibility_Lambda([this,bSecond]{ return SecondPage()==bSecond ? EVisibility::Visible : EVisibility::Collapsed; })
+			+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,10,0)[ Column(A,LabelA) ]
+			+ SHorizontalBox::Slot().FillWidth(1).Padding(10,0,0,0)[ Column(B,LabelB) ]
+		];
+	};
+	Pair(false,EGroup::LightAir,TEXT("LIGHT & AIR"),EGroup::Rendering,TEXT("RENDERING"));
+	if (Expanded)
+	{
+		Pair(false,EGroup::Image,TEXT("IMAGE & MOTION"),EGroup::RearView,TEXT("MIRRORS"));
+		Pair(true,EGroup::Display,TEXT("DISPLAY"),EGroup::Environment,TEXT("ENVIRONMENT"));
+	}
+	Pair(Expanded,EGroup::LowBeam,TEXT("HEADLIGHT    /    LOW BEAM"),EGroup::HighBeam,TEXT("HEADLIGHT    /    HIGH BEAM"));
+	List->AddSlot().AutoHeight().Padding(0,10,0,0)[ Caption(CountyGraphics::Adapter(),10,Muted,true) ];
+	return List;
 }
 
 TSharedRef<SWidget> SCountyGraphics::Column(CountyGraphics::EGroup Group, const TCHAR* Heading)
@@ -167,23 +214,21 @@ TSharedRef<SWidget> SCountyGraphics::Column(CountyGraphics::EGroup Group, const 
 	{
 		const auto& Field=Fields()[I];
 		if (Field.Group!=Group) continue;
-		const FString Reason=CountyGraphics::DisabledReason(Field);
-		const bool Enabled=Reason.IsEmpty();
+		const auto Enabled=[this,I]{return CountyGraphics::DisabledReason(Fields()[I],Draft).IsEmpty();};
 		const bool Preset=Field.Member==&CountyGraphics::FSettings::Preset;
-		const FString Help=Preset ? FString(TEXT("Click the preset name to reapply it.")) : FString(Field.Help);
 		List->AddSlot().AutoHeight().Padding(0,2)
 		[
 			SNew(SBorder).BorderImage(&RowBackground).Padding(FMargin(10,4,5,4))
-			.ToolTipText(FText::FromString(Enabled ? Help : Reason))
+			.ToolTipText_Lambda([this,I]{ return FText::FromString(CountyGraphics::Description(Draft,Fields()[I])); })
 			.BorderBackgroundColor_Lambda([this,I]() -> FSlateColor {
 				return Selected==I ? FLinearColor(.023f,.13f,.138f) : FLinearColor(.016f,.031f,.045f);
 			})
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-				[ Caption(Field.Label,11,Enabled ? FLinearColor::White : Muted) ]
+				[ SNew(STextBlock).Text(FText::FromString(Field.Label)).Font(Type(11)).ColorAndOpacity_Lambda([Enabled]() -> FSlateColor { return Enabled() ? FLinearColor::White : Muted; }) ]
 				+ SHorizontalBox::Slot().AutoWidth()
-				[ SNew(SBox).WidthOverride(35).IsEnabled(Enabled)[ Action(TEXT("<"),[this,I]{Step(I,-1);}) ] ]
+				[ SNew(SBox).WidthOverride(35).IsEnabled_Lambda(Enabled)[ Action(TEXT("<"),[this,I]{Step(I,-1);}) ] ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
 					SNew(SBox).WidthOverride(126).HAlign(HAlign_Center)
@@ -196,12 +241,12 @@ TSharedRef<SWidget> SCountyGraphics::Column(CountyGraphics::EGroup Group, const 
 						})
 						[
 							SNew(STextBlock).Text_Lambda([this,I]{return Readout(I);}).Font(Type(11,true))
-							.ColorAndOpacity(Enabled ? Accent : Muted)
+							.ColorAndOpacity_Lambda([Enabled]() -> FSlateColor { return Enabled() ? Accent : Muted; })
 						]
 					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
-				[ SNew(SBox).WidthOverride(35).IsEnabled(Enabled)[ Action(TEXT(">"),[this,I]{Step(I,1);}) ] ]
+				[ SNew(SBox).WidthOverride(35).IsEnabled_Lambda(Enabled)[ Action(TEXT(">"),[this,I]{Step(I,1);}) ] ]
 			]
 		];
 	}
@@ -243,12 +288,27 @@ void SCountyGraphics::Restore()
 void SCountyGraphics::Commit()
 {
 	if (BenchmarkDelay) return;
-	if (CountyGraphics::Apply(Draft))
+	if (!bTestingMode && CountyGraphics::Video::Changed(Draft))
+	{
+		bTestingMode=CountyGraphics::Video::Preview(Draft);
+		if (!bTestingMode) Message=FText::FromString(TEXT("That display mode is unavailable. Choose a different size."));
+		return;
+	}
+	const bool bSaved=bTestingMode ? CountyGraphics::Video::Commit(Draft) : CountyGraphics::Apply(Draft);
+	bTestingMode=false;
+	if (bSaved)
 	{
 		Draft=CountyGraphics::Current();
 		Message=FText::FromString(TEXT("Settings saved. Press F5 to return to the ride."));
 	}
 	else Message=FText::FromString(TEXT("Could not save the settings. Check the game log before closing."));
+}
+
+void SCountyGraphics::RevertMode()
+{
+	CountyGraphics::Video::Revert(Draft);
+	bTestingMode=false;
+	Message=FText::FromString(TEXT("Previous display mode restored. Other edits remain in your draft."));
 }
 
 void SCountyGraphics::Benchmark()
@@ -261,6 +321,7 @@ void SCountyGraphics::Benchmark()
 void SCountyGraphics::Tick(const FGeometry& Geometry, double Time, float Delta)
 {
 	SCompoundWidget::Tick(Geometry,Time,Delta);
+	if (bTestingMode && !CountyGraphics::Video::Seconds()) RevertMode();
 	if (BenchmarkDelay && --BenchmarkDelay==0)
 		Message=FText::FromString(CountyGraphics::Benchmark(Draft));
 }
@@ -273,6 +334,12 @@ void SCountyGraphics::Close()
 FReply SCountyGraphics::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
 	const FKey Key=Event.GetKey();
+	if (bTestingMode)
+	{
+		if (!Event.IsRepeat() && (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Bottom)) Commit();
+		else if (Key==EKeys::Escape || Key==EKeys::F5 || Key==EKeys::Gamepad_FaceButton_Right) RevertMode();
+		return FReply::Handled();
+	}
 	if (Key==EKeys::Up || Key==EKeys::Gamepad_DPad_Up)
 		Selected=(Selected+CountyGraphics::Fields().Num()-1)%CountyGraphics::Fields().Num();
 	else if (Key==EKeys::Down || Key==EKeys::Gamepad_DPad_Down)
@@ -286,6 +353,7 @@ FReply SCountyGraphics::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Even
 		else if (Key==EKeys::D || Key==EKeys::Gamepad_FaceButton_Left) Restore();
 		else if (Key==EKeys::B || Key==EKeys::Gamepad_FaceButton_Top) Benchmark();
 		else if (Key==EKeys::R || Key==EKeys::Gamepad_RightShoulder) Step(Selected,0);
+		else if (Key==EKeys::Tab || Key==EKeys::Gamepad_LeftShoulder) SwitchPage();
 		else return FReply::Unhandled();
 	}
 	return FReply::Handled();
@@ -332,10 +400,16 @@ bool CountyGraphics::VerifyF5(ARiderController& PC)
 	auto Legacy=Initial;
 	SetPreset(Legacy,2);
 	const auto Expanded=Legacy;
-	Legacy.Mirrors=2;
+	Legacy.Mirrors=Graphics01() ? 4 : 2;
+	if (Graphics01()) Legacy.Preset=4;
 	if (!Apply(Legacy) || Current()!=Legacy || !CheckState()) return false;
 	Panel=Open();
 	if (!Panel || Panel->PendingSettings()!=Legacy || !Select(&FSettings::Preset)) return false;
+	if (Graphics01())
+	{
+		Press(EKeys::Gamepad_DPad_Left);
+		Press(EKeys::Gamepad_DPad_Left);
+	}
 	Press(EKeys::Gamepad_RightShoulder);
 	if (Panel->PendingSettings()!=Expanded || Expanded.Mirrors!=3 || Current()!=Legacy) return false;
 	Press(EKeys::Escape);

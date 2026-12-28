@@ -7,6 +7,7 @@
 #include "PixelShaderUtils.h"
 #include "PostProcess/PostProcessMaterialInputs.h"
 #include "RenderGraphBuilder.h"
+#include "SceneUtils.h"
 #include "SceneViewExtension.h"
 #include "ShaderCore.h"
 #include "ShaderParameterStruct.h"
@@ -27,7 +28,8 @@ class FCountyShadePS final : public FGlobalShader
 	SHADER_USE_PARAMETER_STRUCT(FCountyShadePS, FGlobalShader);
 public:
 	class FTravel : SHADER_PERMUTATION_BOOL("COUNTY_TRAVEL");
-	using FPermutationDomain = TShaderPermutationDomain<FTravel>;
+	class FReconstructed : SHADER_PERMUTATION_BOOL("COUNTY_RECONSTRUCTED");
+	using FPermutationDomain = TShaderPermutationDomain<FTravel, FReconstructed>;
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, CurrentImage)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousShade)
@@ -36,6 +38,8 @@ public:
 		SHADER_PARAMETER_SAMPLER(SamplerState, HistorySampler)
 		SHADER_PARAMETER(FMatrix44f, ToPreviousClip)
 		SHADER_PARAMETER(FVector2f, ImageSize)
+		SHADER_PARAMETER(FVector4f, DisplayToDepth)
+		SHADER_PARAMETER(FVector2f, DepthSize)
 		SHADER_PARAMETER(uint32, Moving)
 		SHADER_PARAMETER(float, NearLimit)
 		SHADER_PARAMETER(float, FrameSeconds)
@@ -64,7 +68,10 @@ namespace CountyShade
 		FMatrix44f Reprojection = FMatrix44f::Identity;
 		FMatrix LastView = FMatrix::Identity;
 		FMatrix LastProjection = FMatrix::Identity;
+		FIntPoint LastDepthSize = FIntPoint::ZeroValue;
+		EAntiAliasingMethod LastAA = AAM_None;
 		uint32 LastFrame = 0;
+		bool bBypassed = false;
 		bool bReported = false;
 		bool bReportedRelease = false;
 
@@ -113,12 +120,26 @@ namespace CountyShade
 			const auto Rect = Input.ViewRect;
 			const auto Extent = Rect.Size();
 			const auto* Textures = Inputs.SceneTextures.SceneTextures ? Inputs.SceneTextures.SceneTextures->GetContents() : nullptr;
-			// Never sample the wrong depth pixel at a different render scale.
-			if (!Textures || !Textures->SceneDepthTexture || Rect.Min != FIntPoint::ZeroValue ||
-				View.UnscaledViewRect != Rect || Textures->SceneDepthTexture->Desc.Extent.X < Extent.X ||
-				Textures->SceneDepthTexture->Desc.Extent.Y < Extent.Y ||
+			// UE 5.9 deferred PostProcessing.cpp supplies Velocity with the same PrimaryViewRect
+			// as scene depth, even when SceneColor has been reconstructed to the display size.
+			// Only use the rect. Texture allocations can include padding or a larger past view.
+			const auto DepthRect = Inputs.GetInput(EPostProcessMaterialInput::Velocity).ViewRect;
+			const auto DepthExtent = DepthRect.Size();
+			if (!IsTemporalAccumulationBasedMethod(View.AntiAliasingMethod) || View.Family->GetTemporalUpscalerInterface() ||
+				!Textures || !Textures->SceneDepthTexture || Rect.Min != FIntPoint::ZeroValue ||
+				View.UnscaledViewRect != Rect || DepthRect.Min != FIntPoint::ZeroValue ||
+				DepthExtent.X <= 0 || DepthExtent.Y <= 0 || Extent.X <= 0 || Extent.Y <= 0 ||
+				DepthExtent.X > Textures->SceneDepthTexture->Desc.Extent.X ||
+				DepthExtent.Y > Textures->SceneDepthTexture->Desc.Extent.Y ||
+				(DepthRect != Rect && View.PrimaryScreenPercentageMethod != EPrimaryScreenPercentageMethod::TemporalUpscale) ||
 				(Inputs.OverrideOutput.IsValid() && Inputs.OverrideOutput.ViewRect != Rect))
 			{
+				if (!bBypassed)
+				{
+					UE_LOG(LogTemp, Display, TEXT("CountyShade bypass AA=%d primary=%dx%d color=%dx%d"),
+						int32(View.AntiAliasingMethod), DepthExtent.X, DepthExtent.Y, Extent.X, Extent.Y);
+					bBypassed = true;
+				}
 				History.SafeRelease();
 				DepthHistory.SafeRelease();
 				return Inputs.ReturnUntouchedSceneColorForPostProcessing(Graph);
@@ -130,13 +151,34 @@ namespace CountyShade
 			{
 				Output = FScreenPassRenderTarget::CreateFromInput(Graph, Source, ERenderTargetLoadAction::ENoAction, TEXT("CountyShade.Color"));
 			}
-			const bool bReuse = History && History->GetDesc().Extent == Extent && (!bTravel || DepthHistory);
+			// Keep history, motion thresholds and unjittered reprojection in display pixels.
+			// A primary resolution or AA change can leave the display extent unchanged.
+			const bool bReconstructed = DepthRect != Rect || View.AntiAliasingMethod == AAM_TSR;
+			const bool bReuse = History && History->GetDesc().Extent == Extent &&
+				LastDepthSize == DepthExtent && LastAA == View.AntiAliasingMethod &&
+				(!bTravel || (DepthHistory && DepthHistory->GetDesc().Extent == Extent));
+			if (!bReuse)
+			{
+				UE_LOG(LogTemp, Display, TEXT("CountyShade seed AA=%d primary=%dx%d color=%dx%d remap=%d"),
+					int32(View.AntiAliasingMethod), DepthExtent.X, DepthExtent.Y, Extent.X, Extent.Y, int32(bReconstructed));
+				bReportedMotion = bReported = bBypassed = false;
+			}
+			LastDepthSize = DepthExtent;
+			LastAA = View.AntiAliasingMethod;
 			auto* Next = Graph.CreateTexture(FRDGTextureDesc::Create2D(Extent, PF_FloatRGBA, FClearValueBinding::None,
 				TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("CountyShade.Next"));
 			auto* Params = Graph.AllocParameters<FCountyShadePS::FParameters>();
 			Params->CurrentImage = Source.Texture;
 			Params->PreviousShade = bReuse ? Graph.RegisterExternalTexture(History) : Source.Texture;
 			Params->WorldDepth = Textures->SceneDepthTexture;
+			if (bReconstructed)
+			{
+				// Projection jitter is in clip units. Depth is jittered, resolved colour is not.
+				const auto Jitter = View.ViewMatrices.GetTemporalAAJitter();
+				Params->DepthSize = FVector2f(float(DepthExtent.X), float(DepthExtent.Y));
+				Params->DisplayToDepth = FVector4f(float(DepthExtent.X) / Extent.X, float(DepthExtent.Y) / Extent.Y,
+					float(.5 * Jitter.X * DepthExtent.X), float(-.5 * Jitter.Y * DepthExtent.Y));
+			}
 			FRDGTextureRef NextDepth = nullptr;
 			if (bTravel)
 			{
@@ -157,6 +199,7 @@ namespace CountyShade
 			auto* Map = GetGlobalShaderMap(View.GetFeatureLevel());
 			FCountyShadePS::FPermutationDomain Permutation;
 			Permutation.Set<FCountyShadePS::FTravel>(bTravel);
+			Permutation.Set<FCountyShadePS::FReconstructed>(bReconstructed);
 			TShaderMapRef<FCountyShadePS> Shader(Map, Permutation);
 			FPixelShaderUtils::AddFullscreenPass(Graph, Map, RDG_EVENT_NAME("CountyShade"), Shader, Params, Rect);
 			Graph.QueueTextureExtraction(Next, &History);

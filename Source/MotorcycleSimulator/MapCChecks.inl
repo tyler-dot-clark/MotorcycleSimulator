@@ -953,6 +953,8 @@ void MapCViews(AMotorcyclePawn& Bike)
         // Stage those test-only sightlines from its surveyed centerline.
         if (Survey06)
         {
+            if (!Wait && View>0 && FParse::Param(FCommandLine::Get(),TEXT("StudyViews")))
+                Check(CountyGraphics::NextQualityStudy(View-1),TEXT("Graphics study view variant"));
             TArray<FString> Values;
             if (StandViews06[View].ParseIntoArrayWS(Values)!=(LightSurvey ? 5 : 3))
             {

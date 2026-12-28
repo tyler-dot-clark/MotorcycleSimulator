@@ -45,12 +45,13 @@ bool LightingPace() const
     return FParse::Param(FCommandLine::Get(),TEXT("LightingPace"));
 }
 int32 VergePassIndex=0;
+int64 PeakOverBudget=-1;
 // Single 82 m diagnostic across a chosen station. Keep route 11 unchanged
 // unless both a signed road and an explicit starting station are supplied.
 FVergePass VergePass() const
 {
     if (LightingPace()) return LightingPasses[VergePassIndex];
-    FVergePass Pass=VergePasses[VergePassIndex];
+    FVergePass Pass=VergePasses[VergePassIndex%UE_ARRAY_COUNT(VergePasses)];
     int32 Id=0;
     double Start=0.;
     if (FParse::Value(FCommandLine::Get(),TEXT("VergeRoad="),Id) && Id && Id>-10000 && Id<10000 &&
@@ -474,6 +475,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     {
         const double Ms=1000.*(Now-L.LastWall);
         L.Wall.Add(float(Ms));
+        if (L.Metrics && CountyGraphics::Graphics01() && IStreamingManager::Get().IsTextureStreamingEnabled())
+            PeakOverBudget=FMath::Max(PeakOverBudget,IStreamingManager::Get().GetRenderAssetStreamingManager().GetMemoryOverBudget());
         L.Csv.Appendf(TEXT("%d,%.6f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d"),L.Frames,L.Elapsed,
             L.Meters[L.Index],int32(R.CountyPose.RoadId),R.CountyPose.D,R.GetSignedSpeedKmh()/3.6,Ms,
             FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
@@ -857,6 +860,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             Check(L.Probe->Save(File),TEXT("P021 diagnostic CSV"));
             L.Probe.Reset();
         }
+        if (PeakOverBudget>=0)
+        {
+            UE_LOG(LogTemp,Display,TEXT("G01 peakOverBudgetBytes=%lld"),PeakOverBudget);
+            PeakOverBudget=-1;
+        }
         L.Wall.Sort();
         UE_LOG(LogTemp,Display,TEXT("MapCLap pace frames=%d p50=%.3f p95=%.3f p99=%.3f max=%.3f csv=%s"),
             L.Wall.Num(),L.Wall[L.Wall.Num()/2],L.Wall[95*L.Wall.Num()/100],L.Wall[99*L.Wall.Num()/100],L.Wall.Last(),*File);
@@ -870,6 +878,20 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
+    if (L.Route==11 && L.Real && !Failures && !LightingPace() &&
+        FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
+        FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad=")) &&
+        CountyGraphics::NextQualityStudy(VergePassIndex))
+    {
+        ++VergePassIndex;
+        Frame=0;
+        double Hour;
+        if (FParse::Value(FCommandLine::Get(),TEXT("AfterDarkHour="),Hour))
+            CountyClock::Seek(Bike.GetWorld(),Hour);
+        Course=FStudyRoute{};
+        Lap=FMapCLap{};
+        return;
+    }
     if (L.Route==11 && !Failures && !FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
         (LightingPace() || !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad="))) &&
         ++VergePassIndex<(LightingPace() ? int32(UE_ARRAY_COUNT(LightingPasses)) : int32(UE_ARRAY_COUNT(VergePasses))))

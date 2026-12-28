@@ -4,6 +4,7 @@
 #include "CountyArt.h"
 #include "WheelIndicators.h"
 #include "CountyGraphics.h"
+#include "CountyDisplay.h"
 #include "FireTower.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -89,6 +90,7 @@ namespace RideMenuUI
 
 void FRideMenu::Reset(ARiderController& PC)
 {
+	if(Prompt==EPrompt::VideoMode) RevertVideo();
 	*this=FRideMenu{};
 	Enter(PC,EPage::Main);
 }
@@ -176,8 +178,21 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 		break;
 	case EPage::Graphics:
 		Draft=CountyGraphics::Current();
-		Add("LightAir",TEXT("Light & Air"),TEXT("Change the time of day, atmosphere and exposure."),Link,int32(CountyGraphics::EGroup::LightAir));
-		Add("Rendering",TEXT("Rendering"),TEXT("Adjust image quality, vegetation distance and mirror refresh."),Link,int32(CountyGraphics::EGroup::Rendering));
+		if(CountyGraphics::Graphics01())
+		{
+			using Group=CountyGraphics::EGroup;
+			Add("Rendering",TEXT("Rendering"),TEXT("Choose a preset or customize smoothing, resolution scale and texture detail."),Link,int32(Group::Rendering));
+			Add("Display",TEXT("Display"),TEXT("Choose the window size, frame limit and synchronization."),Link,int32(Group::Display));
+			Add("Environment",TEXT("Environment"),TEXT("Adjust shadows, surface reflections and landscape detail."),Link,int32(Group::Environment));
+			Add("Image",TEXT("Image & Motion"),TEXT("Tune exposure, bloom and motion effects."),Link,int32(Group::Image));
+			Add("RearView",TEXT("Mirrors"),TEXT("Choose the image detail and refresh rate for both rear cameras."),Link,int32(Group::RearView));
+			Add("LightAir",TEXT("Light & Air"),TEXT("Set the starting light, cycle, cloud shade and breeze."),Link,int32(Group::LightAir));
+		}
+		else
+		{
+			Add("LightAir",TEXT("Light & Air"),TEXT("Change the time of day, atmosphere and exposure."),Link,int32(CountyGraphics::EGroup::LightAir));
+			Add("Rendering",TEXT("Rendering"),TEXT("Adjust image quality, vegetation distance and mirror refresh."),Link,int32(CountyGraphics::EGroup::Rendering));
+		}
 		Add("LowBeam",TEXT("Low Beam"),TEXT("Adjust dipped beam intensity, width and cutoff."),Link,int32(CountyGraphics::EGroup::LowBeam));
 		Add("HighBeam",TEXT("High Beam"),TEXT("Set the reach and direction of the high beam."),Link,int32(CountyGraphics::EGroup::HighBeam));
 		Add("Benchmark",TEXT("Benchmark"),TEXT("Test this device. Review the recommended preset before applying."));
@@ -258,6 +273,7 @@ bool FRideMenu::Adjustable(EKind Kind)
 
 void FRideMenu::Tick()
 {
+	if(Prompt==EPrompt::VideoMode && !CountyGraphics::Video::Seconds()) RevertVideo();
 	if(BenchFrames && --BenchFrames==0) Notice=CountyGraphics::Benchmark(Draft);
 }
 
@@ -306,8 +322,25 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 	}
 }
 
-bool FRideMenu::ApplyGraphics()
+void FRideMenu::RevertVideo()
 {
+	CountyGraphics::Video::Revert(Draft);
+	Prompt=EPrompt::None;
+	Notice=TEXT("Previous display restored. Other changes remain in the draft.");
+}
+
+bool FRideMenu::ApplyGraphics(bool bLeaving)
+{
+	if(CountyGraphics::Video::Changed(Draft))
+	{
+		if(CountyGraphics::Video::Preview(Draft))
+		{
+			bLeaveAfterVideo=bLeaving;
+			Ask(EPrompt::VideoMode);
+		}
+		else Error=TEXT("This display mode is unavailable. Choose another size.");
+		return false;
+	}
 	if(CountyGraphics::Apply(Draft))
 	{
 		Draft=CountyGraphics::Current();
@@ -356,6 +389,7 @@ ERideChoice FRideMenu::Confirm(ARiderController& PC)
 	Answer=0;
 	if(!Choice)
 	{
+		if(Previous==EPrompt::VideoMode) RevertVideo();
 		if(Previous==EPrompt::Overwrite) Editing="Save";
 		return ERideChoice::None;
 	}
@@ -380,9 +414,19 @@ ERideChoice FRideMenu::Confirm(ARiderController& PC)
 		Notice=T->Message();
 		break;
 	case EPrompt::Pending:
-		if(Choice==1 && !ApplyGraphics()) break;
+		if(Choice==1 && !ApplyGraphics(true)) break;
 		Draft=CountyGraphics::Current();
 		return Leave(PC,bResumePending);
+	case EPrompt::VideoMode:
+		if(!CountyGraphics::Video::Commit(Draft))
+		{
+			Error=TEXT("Could not confirm the display. Previous mode restored.");
+			break;
+		}
+		Draft=CountyGraphics::Current();
+		Notice=TEXT("Display settings saved.");
+		if(bLeaveAfterVideo) return Leave(PC,bResumePending);
+		break;
 	case EPrompt::Overwrite:
 		if(!T->Save(Buffer,true)) { Error=T->Message(); Editing="Save"; }
 		else { Notice=T->Message(); bBikeDirty=true; }
@@ -649,6 +693,10 @@ FString FRideMenu::Value(ARiderController& PC,const FRow& R) const
 			return FString::Printf(TEXT("%.2f%s"),P.*L.Member,L.Unit);
 		}
 	case EKind::Bind: return Button(P.Buttons[I]);
+	case EKind::Link:
+		if(Active.Page==EPage::Graphics && CountyGraphics::Graphics01() && R.Id=="Rendering")
+			return CountyGraphics::PresetName(Draft.Preset);
+		return FString();
 	case EKind::Graphic: return CountyGraphics::Readout(Draft,CountyGraphics::Fields()[I]);
 	case EKind::Environment: return Percent(P.EnvironmentMix[I]);
 	case EKind::Engine: return Percent(FAudioV2Settings::Get().*AudioV2Menu::Channels[I].Member);
@@ -760,7 +808,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const float B=RowStart+RowHeight*(I-Active.First+.5f);
 		const bool Channel=Row.Kind==EKind::Environment;
 		const bool Graphic=Row.Kind==EKind::Graphic;
-		const bool Disabled=Graphic && !CountyGraphics::DisabledReason(CountyGraphics::Fields()[Row.Item]).IsEmpty();
+		const bool Disabled=Graphic && !CountyGraphics::DisabledReason(CountyGraphics::Fields()[Row.Item],Draft).IsEmpty();
 		const auto Option=Value(PC,Row);
 		const auto Ink=Current ? Navy : Disabled ? Dim : Ice;
 		if(Current) Box(94,B-24,568,48,Mint,7);
@@ -793,7 +841,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	Box(104,757,548,1,Rule);
 	Chip(bPad ? (bBinding ? TEXT("Start") : TEXT("B")) : TEXT("Esc"),110,799,57);
 	Text(Page==EPage::Main ? TEXT("Resume") : bBinding ? TEXT("Cancel") : TEXT("Back"),179,799,14,Ice);
-	if(!bBinding && R.Kind!=EKind::Guide && (R.Kind!=EKind::Graphic || CountyGraphics::DisabledReason(CountyGraphics::Fields()[R.Item]).IsEmpty()))
+	if(!bBinding && R.Kind!=EKind::Guide && (R.Kind!=EKind::Graphic || CountyGraphics::DisabledReason(CountyGraphics::Fields()[R.Item],Draft).IsEmpty()))
 	{
 		const bool Field=R.Kind==EKind::Field,Env=R.Kind==EKind::Environment;
 		const bool PadAdjust=Adjustable(R.Kind);
@@ -971,10 +1019,12 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			if(R.Kind==EKind::Graphic)
 			{
 				const auto& F=CountyGraphics::Fields()[R.Item];
-				const FString Reason=CountyGraphics::DisabledReason(F);
-				if(!Reason.IsEmpty()) Help=Reason;
-				else if(F.Member==&CountyGraphics::FSettings::Preset) Help+=bPad ? TEXT(" Press A to reapply.") : TEXT(" Press Enter to reapply.");
-				else if(F.High-F.Low>4) Fill=float(Draft.*F.Member-F.Low)/(F.High-F.Low);
+				Help=CountyGraphics::Description(Draft,F);
+				if(F.Member==&CountyGraphics::FSettings::Preset && Draft.Preset!=4) Help+=bPad ? TEXT(" Press A to reapply.") : TEXT(" Press Enter to reapply.");
+				else if(F.High-F.Low>4 && F.Member!=&CountyGraphics::FSettings::Resolution && F.Member!=&CountyGraphics::FSettings::FrameLimit)
+					Fill=float(Draft.*F.Member-F.Low)/(F.High-F.Low);
+				if(CountyGraphics::Graphics01() && Draft.*F.Member!=G.*F.Member)
+					Detail=TEXT("Current    ")+CountyGraphics::Readout(G,F)+TEXT("      /      Apply & Save to keep changes");
 			}
 		}
 		if(Page==EPage::Controls) Detail=TEXT("Saved automatically on this device.");
@@ -1070,6 +1120,10 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Question=TEXT("Replace this preset?"); Help=Buffer; Confirm=TEXT("Overwrite"); break;
 		case EPrompt::Pending:
 			Question=TEXT("Keep display changes?"); Help=TEXT("Cancel to keep editing, apply your draft or leave it behind."); Confirm=TEXT("Apply & Save"); break;
+		case EPrompt::VideoMode:
+			Question=TEXT("Keep this display mode?");
+			Help=FString::Printf(TEXT("Reverting in %d seconds. Cancel to restore the previous mode."),CountyGraphics::Video::Seconds());
+			Confirm=TEXT("Keep & Save"); break;
 		default: break;
 		}
 		Text(Question,Start+10,367,26,Ice,true,false,312*N-20);

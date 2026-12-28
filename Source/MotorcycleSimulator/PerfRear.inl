@@ -67,17 +67,18 @@ struct FP2RearDelivery : TSharedFromThis<FP2RearDelivery,ESPMode::ThreadSafe>
 	{
 		TUniquePtr<FRHIGPUTextureReadback> Copy;
 		FStamp Stamp;
+		int32 Width=0, Height=0;
 	};
 	static constexpr int32 Capacity=12;
 	FSlot Slots[Capacity];
 	int32 Head=0, Pending=0;
 
-	static uint32 ImageId(const uint16* RGBA,int32 Pitch,int32 X)
+	static uint32 ImageId(const uint16* RGBA,int32 Pitch,int32 X,int32 Top)
 	{
 		// LiveGlass UV centers .705 and .295. Disjoint 112 x 64 interiors
 		// exclude the overlapping central lane, invisible corners and alpha.
 		uint32 Crc=0;
-		for (int32 Y=65; Y<129; ++Y)
+		for (int32 Y=Top; Y<Top+64; ++Y)
 		{
 			const uint16* Src=RGBA+4*(Y*Pitch+X);
 			uint16 RGB[112*3];
@@ -97,9 +98,11 @@ struct FP2RearDelivery : TSharedFromThis<FP2RearDelivery,ESPMode::ThreadSafe>
 			int32 Pitch=0, Height=0;
 			const auto* Pixels=static_cast<const uint16*>(Slot.Copy->Lock(Pitch,&Height));
 			const auto& S=Slot.Stamp;
-			if (Pixels && Pitch>=576 && Height>=176)
+			if (Pixels && Pitch>=Slot.Width && Height>=Slot.Height)
 			{
-				const uint32 Left=ImageId(Pixels,Pitch,350), Right=ImageId(Pixels,Pitch,114);
+				const int32 Top=97*Slot.Height/176-32;
+				const uint32 Left=ImageId(Pixels,Pitch,406*Slot.Width/576-56,Top);
+				const uint32 Right=ImageId(Pixels,Pitch,170*Slot.Width/576-56,Top);
 				UE_LOG(LogTemp,Display,TEXT("P2Delivery frame=%llu time=%.6f request=%llu submitted=%.6f hz=%.1f bound=%d left=%08x right=%08x bars=%.4f lean=%.4f"),
 					S.Frame,S.Time,S.Request,S.Submitted,S.Hz,S.Bound,Left,Right,S.Bars,S.Lean);
 			}
@@ -108,14 +111,16 @@ struct FP2RearDelivery : TSharedFromThis<FP2RearDelivery,ESPMode::ThreadSafe>
 			Head=(Head+1)%Capacity;
 			--Pending;
 		}
-		if (!Texture || Texture->GetFormat()!=PF_FloatRGBA || Texture->GetSizeX()!=576 ||
-			Texture->GetSizeY()!=176 || Pending==Capacity)
+		if (!Texture || Texture->GetFormat()!=PF_FloatRGBA || Texture->GetSizeX()<576 ||
+			Texture->GetSizeY()<176 || Texture->GetSizeX()*11!=Texture->GetSizeY()*36 || Pending==Capacity)
 		{
 			UE_LOG(LogTemp,Warning,TEXT("P2Delivery skipped frame=%llu pending=%d"),Sample.Frame,Pending);
 			return;
 		}
 		auto& Slot=Slots[(Head+Pending)%Capacity];
 		Slot.Stamp=Sample;
+		Slot.Width=Texture->GetSizeX();
+		Slot.Height=Texture->GetSizeY();
 		if (!Slot.Copy) Slot.Copy=MakeUnique<FRHIGPUTextureReadback>(FName(TEXT("P2Delivery")));
 		Cmd.Transition(FRHITransitionInfo(Texture,ERHIAccess::SRVMask,ERHIAccess::CopySrc));
 		Slot.Copy->EnqueueCopy(Cmd,Texture);
