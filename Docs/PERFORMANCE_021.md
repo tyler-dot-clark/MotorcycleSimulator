@@ -1,5 +1,29 @@
 # Performance 02.1 | Moving tree shadows
 
+## Rider follow-up D | Stationary view
+
+Tyler still saw the flashes on C. The personal session logged the correct 18:02 return hill, 162 m, two cascades and exponent 10.5. Changing the split alone was insufficient. D keeps C and adds `-Steady021` to isolate one change. Use `Ride/Park D - Return hill.lnk` or `Ride/D - Steady.lnk` under `Saved/Performance021`. Open `SteadyCrest.html` for blind C/D playback. Use C for the prior behavior.
+
+For the rotating sun at 100% TAA, the main stationary view keeps a short per-pixel color history after tonemapping. It tracks sustained changes faster than single flashes. It samples no neighboring pixels. Depth excludes the nearest 2.5 m including the cockpit. This operates on the distant image, so wind motion and lighting changes can also soften briefly. The characteristic response is 125 ms, dropping to 28 ms for sustained large changes. A change in the unjittered camera transform or projection, a cut or a missed frame drops history. Riding, looking around and engine vibration that moves the helmet can therefore still show C's shimmer. Fixed lighting, title, mirrors, other scales and TSR bypass the effect. No changes to the solar clock, shadow casters or motorcycle.
+
+The dedicated CountyShade module registers its global shader at PostConfigInit, before the game module can load. The first trial failed during shader registration because a module of type Editor loads too late under `-game`. Runtime with an Editor target allowlist fixes that load order while limiting this experiment to the Editor target. The view extension lives with the active graphics scene. Built MotorcycleSimulatorEditor Win64 Development (seven final actions, pre-existing toolchain and Fab dependency warnings).
+
+Matched 600-frame windows, same masks and thresholds as C below, using `-P021Top=115`. Values are percent of tested pixel windows at each spacing, not a subjective score.
+
+| Mask | Adjacent C → D | Six frames C → D | 95th–5th percentile contrast C → D |
+|---|---|---|---|
+| Crest tree 18:02 | 1.1656 → 0.0043 | 4.7360 → 0.2650 | 54 → 52 |
+| Crest gap | 0.4632 → 0.0017 | 2.2186 → 0.1087 | 48 → 48 |
+| Rentals gap 18:55 | 1.4899 → 0.0038 | 5.5665 → 0.0633 | 46 → 45 |
+| Rentals tree | 0.7204 → 0.0012 | 2.6845 → 0.0173 | 57 → 57 |
+| Outfitter crown 12:23 | 0.1617 → 0.0019 | 2.9276 → 0.1044 | 114 → 113 |
+
+Separate offscreen real-time helmet check `FreeD2B` used no lock or forced step. Camera stayed still over 600 consecutive samples while sun yaw moved 161.479° to 162.110° in 6.34 seconds. Crest tree adjacent reversals were 0.0015%. The D2B run labels refer to the B launch profile with both C and D switches. Check the transition from stopped to moving and back in a personal ride before adoption.
+
+The focused moving run `MShadeD2B` logged history release on view change. With captures off at 18:00, route 11 wooded starts and Farm Lane averaged 83.76 / 82.98 / 92.09 FPS after warmup. P99 was 15.96 / 15.66 / 14.74 ms, worst 24.34 / 18.07 / 18.30 ms. No frames over 33.3 ms or dropped steps. Mirrors measured 30.03 / 29.97 / 29.98 Hz. Verified 10,557 replacements, zero fallbacks, local engine recording, 10,971 checks with no failures. No repeat of the full A/B matrix, dedicated mirror delivery, fixed-light comparison or physical controller test for D. Tyler reported a large initial visual improvement. The local D shortcuts were checked in verify mode. No adoption decision.
+
+## Original A/B scope
+
 Tyler reviews this local Development Editor experiment. Branch `codex/performance-02-1` starts at `4e8d10e` (Performance 02, tested code `fb6b31c`). Instrumentation is at `abe7dcb` and the tested change at `2610b19`. Phase 4.2 maintenance only. At the rider's eye keep the fine bands of sunlight in motion. Protect the outfitter's approach and canopy without changing plantings, access or district boundaries. No adoption decision or roadmap change.
 
 ## Ride and rollback

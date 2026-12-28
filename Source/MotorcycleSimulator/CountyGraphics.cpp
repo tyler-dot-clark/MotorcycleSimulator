@@ -1,4 +1,8 @@
 #include "CountyGraphics.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "CountyShade.h"
+#include "Engine/World.h"
+#endif
 #include "CountyClock.h"
 #include "CountySky.h"
 #include "Saddle.h"
@@ -50,6 +54,9 @@ namespace CountyGraphics
 	struct FRuntime
 	{
 		FSettings Active;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		TSharedPtr<ISceneViewExtension,ESPMode::ThreadSafe> ParkedShade;
+#endif
 		CountyClock::FPhase Phase;
 		struct FFixture
 		{
@@ -391,6 +398,11 @@ namespace CountyGraphics
 			if (auto* Sun=Owner->FindComponentByClass<UDirectionalLightComponent>())
 			{
 				const bool Cycle=S.Cycle && !Scene.bTitle;
+				if (Cycle && S.Scale==100 && !S.AA && Flag(TEXT("Steady021")))
+				{
+					if (!Scene.ParkedShade) Scene.ParkedShade=CountyShade::Create(Owner->GetWorld()->Scene);
+				}
+				else Scene.ParkedShade.Reset();
 				// With two maps the first split is 512 / (1 + bias) metres.
 				// C includes more of the roadside canopy (44.5 m vs B's 32 m)
 				// before blending into the coarse outer map. Fixed light stays at 22 m.

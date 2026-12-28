@@ -5,6 +5,12 @@
 	"Description": "",
 	"Modules": [
 		{
+			"Name": "CountyShade",
+			"Type": "Runtime",
+			"TargetAllowList": [ "Editor" ],
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
 			"Name": "MotorcycleSimulator",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

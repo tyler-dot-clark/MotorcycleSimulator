@@ -13,6 +13,10 @@ public class MotorcycleSimulator : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "MoviePlayer", "ApplicationCore", "Json", "Slate", "SlateCore", "ProceduralMeshComponent", "AudioExtensions", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore" });
 		PrivateDependencyModuleNames.Add("ImageWrapper");
+		if (Target.Type == TargetType.Editor)
+		{
+			PrivateDependencyModuleNames.Add("CountyShade");
+		}
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib", "user32.lib" });

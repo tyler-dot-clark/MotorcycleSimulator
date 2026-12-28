@@ -1,0 +1,28 @@
+#include "/Engine/Public/Platform.ush"
+
+Texture2D CurrentImage;
+Texture2D PreviousShade;
+Texture2D WorldDepth;
+float NearLimit;
+float FrameSeconds;
+
+// One display pixel per history entry. No spatial taps or camera reprojection.
+void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out float4 History : SV_Target1)
+{
+	int3 Pixel = int3(Position.xy, 0);
+	Color = CurrentImage.Load(Pixel);
+	const float3 Weights = float3(.2126, .7152, .0722);
+	float Luma = dot(Color.rgb, Weights);
+	if (FrameSeconds > 0 && WorldDepth.Load(Pixel).r < NearLimit)
+	{
+		float4 Prev = PreviousShade.Load(Pixel);
+		// A brief flash has a large difference from the previous raw sample.
+		// Let persistent changes (including moving sun bands) settle faster.
+		float Error = abs(Luma - dot(Prev.rgb, Weights));
+		float Jump = abs(Luma - Prev.a);
+		float Sustained = smoothstep(.06, .27, Error - Jump);
+		float Rate = lerp(8.0, 36.0, Sustained);
+		Color.rgb = lerp(Prev.rgb, Color.rgb, 1 - exp(-Rate * FrameSeconds));
+	}
+	History = float4(Color.rgb, Luma);
+}
