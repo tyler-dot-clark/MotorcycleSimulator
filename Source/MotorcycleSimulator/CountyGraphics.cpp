@@ -495,8 +495,10 @@ namespace CountyGraphics
 		{
 			// Conventional directional shadow maps. Allocate a shared depth atlas
 			// with most texels on the near roadway while keeping the far tree line.
-			int32 Count=Candidate ? 2:3,DistanceM=320;
-			float Bias=Candidate ? 8.f:3.f;
+			// Cover the full 512 m directional field with the second cascade.
+			// Bias the first toward the rider to retain narrow bands of sunlight.
+			int32 Count=Candidate ? 2:3,DistanceM=Candidate ? 512:320;
+			float Bias=Candidate ? 10.f:3.f;
 			FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
