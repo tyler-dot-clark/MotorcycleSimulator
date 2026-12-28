@@ -1,6 +1,7 @@
 # One atomic ledger per checkout. Never infer a new assignment from PID, day or branch.
 $script:BudgetRoot=Split-Path -Parent $PSScriptRoot
 $script:BudgetHome=Join-Path $script:BudgetRoot 'Saved\DevelopmentStorage'
+. "$PSScriptRoot\RegressionInventory.ps1"
 
 function Get-MotoFreeBytes {
     [IO.DriveInfo]::new([IO.Path]::GetPathRoot($script:BudgetRoot)).AvailableFreeSpace
@@ -13,6 +14,7 @@ function Measure-MotoOutput([string]$Folder) {
 }
 
 function Measure-MotoTicket($Ticket) {
+    if ($Ticket.Regression) {return (Get-MotoRegressionInventory $Ticket).Bytes}
     if (!$Ticket.PrivateRoot) {return Measure-MotoOutput $Ticket.Folder}
     # Private verification launchers allocate one new profile per invocation.
     # Ignore existing profiles and never register them as cleanup candidates.
@@ -24,22 +26,15 @@ function Measure-MotoTicket($Ticket) {
     $bytes
 }
 
-function Get-MotoCaptureInventory($Book) {
-    # Audit only. An entry is never permission to remove anything.
-    foreach ($row in $Book.Entries) {
-        if ($row.PrivateRoot) {
-            Assert-MotoLocal $row.PrivateRoot
-            $paths=@([IO.Directory]::EnumerateDirectories($row.PrivateRoot) |
-                Where-Object {[IO.Path]::GetFileName($_) -notin $row.Existing})
-        } else {$paths=@($row.Folder)}
-        foreach ($path in $paths) {
-            if (![IO.Directory]::Exists($path)) {continue}
-            $media=@(Get-MotoFiles $path | Where-Object Extension -in '.bgra','.mp4','.mov','.avi','.webm','.png','.jpg','.jpeg','.exr','.mkv','.raw')
-            if (!$media.Count) {continue}
-            [pscustomobject]@{Folder=$path;Purpose=$row.Purpose;Count=$media.Count
-                Bytes=($media | Measure-Object Length -Sum).Sum;Pinned=(Test-Path -LiteralPath "$path\.keep")
-                Status=$row.Status}
-        }
+function Set-MotoInventoryScope($Row,[string[]]$Paths) {
+    # Freeze the actual output scope. A second private run can share this parent.
+    if ($Row.Regression) {
+        $Row | Add-Member NoteProperty OutputPaths @($Paths | Where-Object {$_}) -Force
+    } elseif ($Row.PrivateRoot) {
+        Assert-MotoLocal $Row.PrivateRoot
+        $profiles=@([IO.Directory]::EnumerateDirectories($Row.PrivateRoot) |
+            Where-Object {[IO.Path]::GetFileName($_) -notin $Row.Existing})
+        $Row | Add-Member NoteProperty Profiles $profiles -Force
     }
 }
 
@@ -84,7 +79,7 @@ function Get-MotoUsage($Book) {
     $total
 }
 
-function Start-MotoOutput([string]$Folder,[long]$Estimate,[string]$Purpose,[string]$Justification='',[long]$BatchRoom=0,[switch]$Private) {
+function Start-MotoOutput([string]$Folder,[long]$Estimate,[string]$Purpose,[string]$Justification='',[long]$BatchRoom=0,[switch]$Private,[switch]$Regression) {
     Assert-MotoLocal $Folder
     if ($Estimate -le 0 -or !$Purpose.Trim()) {throw 'Specify output estimate and purpose'}
     if ($Estimate -ge 512MB) {Write-Warning "Large projected test output: $Estimate bytes"}
@@ -96,6 +91,9 @@ function Start-MotoOutput([string]$Folder,[long]$Estimate,[string]$Purpose,[stri
         $free=Get-MotoFreeBytes
         foreach ($item in $book.Entries) {
             if ($item.Open) {$free-=$item.Estimate}
+            if ($item.Open -and (($Regression -and $item.Regression) -or ($Private -and $item.PrivateRoot -eq $Folder))) {
+                throw 'Reconcile the prior writer before reusing shared outputs.'
+            }
         }
         $room=[Math]::Min([long]$room,[long]($free-30GB-256MB))
         if ($Estimate -gt $room) {
@@ -108,6 +106,10 @@ function Start-MotoOutput([string]$Folder,[long]$Estimate,[string]$Purpose,[stri
         if ($Private) {
             $ticket | Add-Member NoteProperty PrivateRoot $Folder
             $ticket | Add-Member NoteProperty Existing @([IO.Directory]::EnumerateDirectories($Folder) | ForEach-Object {[IO.Path]::GetFileName($_)})
+        }
+        if ($Regression) {
+            $ticket | Add-Member NoteProperty Regression $true
+            Initialize-MotoRegressionInventory $ticket
         }
         $book.Entries+=@($ticket)
         $ticket
@@ -123,7 +125,7 @@ function Set-MotoChild($Ticket,$Process) {
     }
 }
 
-function Complete-MotoOutput($Ticket,$Status,$Generated,$Kept,[long]$Cache=0,[switch]$Incomplete) {
+function Complete-MotoOutput($Ticket,$Status,$Generated,$Kept,[long]$Cache=0,[switch]$Incomplete,[string[]]$Paths) {
     if (!$Ticket) {return}
     Invoke-MotoLedger {
         $row=$book.Entries | Where-Object Id -eq $Ticket.Id
@@ -132,8 +134,9 @@ function Complete-MotoOutput($Ticket,$Status,$Generated,$Kept,[long]$Cache=0,[sw
         $row.Generated=$Generated
         $row.Kept=$Kept
         $row.Cache=$Cache
-        $row.Open=[bool]$Incomplete
-        if ($Incomplete) {$row.Writer=0}
+        $row.Open=$Incomplete -or $null -eq $Generated -or $null -eq $Kept
+        if ($row.Open) {$row.Writer=0}
+        else {Set-MotoInventoryScope $row $Paths}
         if ($Generated -ge 512MB) {Write-Warning "Large actual test output: $Generated bytes"}
     }
 }

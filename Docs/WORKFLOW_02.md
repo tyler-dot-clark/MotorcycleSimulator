@@ -1,5 +1,7 @@
 # MotoSim development workflow 02
 
+**Historical snapshot.** [Workflow 02.1](WORKFLOW_021.md) supersedes the Performance 02.1 raw retention decision and adds mandatory recording review and regression accounting.
+
 28 December 2026 · Review for Tyler and project management · Base `2bd0da8`
 
 **Use the editor to answer asset questions, then run only the simulation check needed to verify the ride.** Charge repeated tests to the same assignment. Keep their conclusions, current controls and necessary comparisons. Close temporary media after analysis. See the [operator guide](DEVELOPMENT_WORKFLOW.md#test-storage) and [recording review](RECORDING_LIFECYCLE.md).

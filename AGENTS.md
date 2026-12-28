@@ -18,6 +18,10 @@ If no editor is available, use matching saved evidence or the smallest supported
 
 ### Test storage
 
+Historical references alone never justify permanent storage. Tyler's standing approval covers verified obsolete MotoSim test recordings. When a study closes, preserve conclusions, measurements, settings, code and reproduction steps. Migrate or explicitly retire obsolete playback dependencies, verify surviving links and measure recovery. Prefer fresh diagnostics if a defect returns. Retiring evidence does not mean the defect is fixed.
+
+Require `Closed=True` at handoff. If `End` reports `PendingReview`, inspect its notes and private pending report. Classify every capture with the assignment, originating test, purpose, reason and release condition. Repair missing links and incomplete accounting. Repeat End under the same ID. Never declare a pending assignment complete or remove uncertain media to clear it.
+
 At the start of every assignment run [DevelopmentStorage.ps1](Tools/DevelopmentStorage.ps1) Status and then Begin with a unique assignment ID and the agreed mode. Resume the same ID across sessions and A/B runs. Reconcile interrupted work before ending a previous assignment. Review free space, holds and abandoned captures. At handoff run End and report generated, recovered and retained bytes, remaining free space, unresolved outputs and viewer failures. Use the [operator guide](Docs/DEVELOPMENT_WORKFLOW.md#test-storage). Never reset a budget to continue a task.
 
 Use the managed runners or guarded Run adapter for private test launchers and custom producers. Allow 5 GiB cumulative output per assignment, 15 GiB Overnight. Keep 30 GiB free, warn at 512 MiB and record a justification from 1 GiB. Only Tyler can authorize an increase. Near the reserve, stop large operations, run verified housekeeping, recheck, report and continue low-storage work. Never sacrifice protected evidence to meet a limit.

@@ -1,5 +1,6 @@
 """Synthetic-only coverage. No real checkout files or live media enter these tests."""
 from pathlib import Path
+import json
 import tempfile
 import types
 import unittest
@@ -144,6 +145,90 @@ class Lifecycle(unittest.TestCase):
     def test_unreviewed_and_unregistered_held(self):
         self.assertEqual(self.sweep()["unreviewed"], 1)
         self.assertKept()
+
+    def test_saddle_inventory_independent_of_log_success(self):
+        base = media.RUNS + "/20261228-101500-123-Views4-12-Down-Cut_01"
+        clip = self.write(base + "/Saved/Park.bgra")
+        self.write(base + "/run.log", ("LogInit: Command Line: /Game/Maps/FlintBend -CountyTest -UserDir="
+                   + str(self.root / base) + " -SaddleViews\nLog file closed,\n").encode())
+        media.check_media(self.root, clip)
+        self.assertEqual(self.sweep()["unreviewed"], 2)
+        self.write(base + "/run.log", b"crashed")
+        self.write(base + "/Saved/nested/frame.raw.part", b"")
+        self.assertEqual(self.sweep()["unreviewed"], 3)
+        with self.assertRaises(ValueError):
+            self.review(clip)
+
+    def test_multiple_locations_and_shared_parent(self):
+        private = "Saved/Performance021/Ride/Support/Checks/"
+        profiles = [str(self.root / private / n) for n in ("RunA", "RunB")]
+        for n in ("RunA", "RunB"):
+            self.write(private + n + "/Saved/Park.bgra")
+        self.write("Saved/Automation/Crash/Camera.mov")
+        self.write("Saved/Screenshots/p1.exr")
+        self.write("Saved/Performance021/probe.gray")
+        self.write("Saved/Performance021/Ride/Support/Checks/RunA/Saved/EngineAudio/MT07.wav")
+        scope = dict(assignment="Test", opened="2000-01-01T00:00:00Z",
+                     entries=[dict(Open=False, PrivateRoot=private, Profiles=p, Purpose="test")
+                              for p in (profiles[:1], profiles)])
+        report = media.housekeeping(self.root, scope=scope)
+        self.assertEqual((report["unreviewed"], report["recordings"]), (6, 6))
+        self.assertEqual(report["recordingBytes"], 6 * len(b"disposable synthetic bytes"))
+        self.assertEqual(len(json.loads((self.root / report["pendingReport"]).read_text())), 6)
+
+    def test_sequence_review_and_invalidated_hold(self):
+        paths = [self.write(f"Saved/Automation/Frames/cut{i}.jpg") for i in range(30)]
+        listing = self.write("Saved/frames.lst", "\n".join(paths).encode())
+        args = ["review", "--files-from", listing, *self.meta, "--test", "Track01",
+                "--status", "comparison", "--reason", "A/B", "--until", "Ride decision"]
+        for field in ("--until", "--reason", "--test"):
+            bad = args.copy()
+            bad[bad.index(field)+1] = "  "
+            with self.assertRaises(ValueError):
+                media.main(self.root, bad)
+        media.main(self.root, args)
+        self.assertEqual(self.sweep()["protected"], 30)
+        self.write(paths[1], b"replacement")
+        self.assertEqual(self.sweep()["uncertain"], 1)
+        with self.assertRaises(ValueError):
+            self.review(paths[0], "resolved", "--release", "comparison")
+
+    def test_retirement_requires_new_decision_after_migration(self):
+        page = self.write("Saved/Previews/Old.html", b'<a href="../' +
+                          self.test.removeprefix("Saved/").encode() + b'">Playback</a>')
+        self.review()
+        self.assertEqual(self.sweep()["pending"], 1)
+        self.write(page, b'<p>Retired. See findings.</p>')
+        self.assertEqual(self.sweep()["uncertain"], 1)
+        self.review(self.test, "resolved", "--release", "uncertain")
+        self.assertEqual(self.sweep()["removed"], 1)
+        self.assertEqual(self.sweep()["recordings"], 0)
+
+    def test_pending_inventory_is_not_a_viewer(self):
+        scope = dict(assignment="Test", opened="2000-01-01T00:00:00Z", entries=[])
+        self.assertEqual(media.housekeeping(self.root, scope=scope)["unreviewed"], 1)
+        self.review()
+        self.assertEqual(media.housekeeping(self.root, True, scope=scope)["removed"], 1)
+        self.assertEqual(media.housekeeping(self.root, True, scope=scope)["unreviewed"], 0)
+
+    def test_private_payloads_partial_video_and_original_audio(self):
+        self.write("Saved/Performance021/Study/p1-0.js")
+        self.write("Saved/VideoCaptures/drive.mov.tmp")
+        track = self.write("Saved/Automation/Film/track.wav")
+        self.assertEqual(self.sweep()["unreviewed"], 4)
+        self.review(track, "original", "--test", "Movie")
+        self.assertEqual(self.sweep()["protected"], 1)
+        with self.assertRaises(ValueError):
+            self.review(track, "resolved", "--release", "active")
+        self.assertTrue((self.root / track).is_file())
+
+    def test_missing_hold_metadata_cannot_pass(self):
+        self.review(self.test, "baseline")
+        with media.registry(self.root, True) as db:
+            row = json.loads(db.execute("SELECT data FROM reviews").fetchone()[0])
+            row.pop("until")
+            db.execute("UPDATE reviews SET data=?", (json.dumps(row),))
+        self.assertEqual(self.sweep()["uncertain"], 1)
 
     def test_generated_reference_by_folder(self):
         self.review()

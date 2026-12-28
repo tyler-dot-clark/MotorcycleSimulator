@@ -24,7 +24,8 @@ $report = [ordered]@{
 function New-Check($id, $tiers, $suite, $log, $options, $required) {
     [ordered]@{
         id=$id; tiers=$tiers.Split(','); suite=$suite; log=$log; options=$options; required=@($required)
-        status='Skipped'; reason='Outside selection'; seconds=0; warnings=@(); measurements=@(); outputs=@(); outputBytes=0L
+        status='Skipped'; reason='Outside selection'; seconds=0; warnings=@(); measurements=@(); outputs=@(); outputBytes=$null
+        storage='Not started'; storageError=$null
     }
 }
 
@@ -117,16 +118,9 @@ function Read-Evidence($check, $path) {
     }
 }
 
-function Invoke-Check($check) {
+function Invoke-RegressionCase($check,$since) {
     $id = $check.id
-    $estimate=if ($id -eq 'Profile' -or $check.tiers -contains 'Rendered') {384MB} else {64MB}
-    $ticket=Start-MotoOutput $folder $estimate "Regression $id"
-    $since = [DateTime]::UtcNow
     $console = Join-Path $folder "$id.txt"
-    $check.status = 'Running'
-    $check.reason = $null
-    Write-Host "Running $id"
-    Save-Report
     try {
         $path = $console
         if ($id -eq 'Build') {
@@ -147,33 +141,63 @@ function Invoke-Check($check) {
         $check.reason = $_.Exception.Message
     }
     try {
-        $check.outputs = @($console)
         if ((Get-Item -LiteralPath $path).LastWriteTimeUtc -lt $since) { throw "Stale log $path" }
         if ($id -ne 'Build') {
             $archive = Join-Path $folder "$id.log"
             Copy-Item -LiteralPath $path -Destination $archive
-            $check.outputs += $archive
-        }
-        foreach ($dir in 'Screenshots\WindowsEditor','Automation','Automation\EngineBench','Profiling\CSV') {
-            $files = @(Get-ChildItem -LiteralPath (Join-Path $saved $dir) -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.LastWriteTimeUtc -ge $since -and $_.Length -gt 0 -and $_.Extension -in '.png','.csv','.wav' })
-            $check.outputs += @($files | ForEach-Object FullName)
         }
         Read-Evidence $check $path
-        if ($id -eq 'Profile' -and @($check.outputs -like '*\Profiling\CSV\*.csv').Count -ne 3) {
-            throw 'Expected three fresh CSV captures'
+        if ($id -eq 'Profile') {
+            $fresh=@(Get-ChildItem -LiteralPath "$saved\Profiling\CSV" -File -Filter '*.csv' |
+                Where-Object { $_.LastWriteTimeUtc -ge $since -and $_.Length -gt 0 })
+            if ($fresh.Count -ne 3) {throw 'Expected three fresh CSV captures'}
         }
     } catch {
         if ($check.status -ne 'Failed') { $check.reason = $_.Exception.Message }
         $check.status = 'Failed'
     }
-    $check.seconds = [Math]::Round(([DateTime]::UtcNow - $since).TotalSeconds,2)
-    foreach ($output in ($check.outputs | Sort-Object -Unique)) {
-        if ([IO.File]::Exists($output)) { $check.outputBytes += [IO.FileInfo]::new($output).Length }
+}
+
+function Invoke-Check($check) {
+    $id=$check.id
+    # Fixed-size cases only. Snapshot outside timed passes, never crawl shared files during profiling.
+    $estimate=if ($id -in 'Profile','Atlas','Views','Tuning' -or $check.tiers -contains 'Rendered') {384MB} else {64MB}
+    $ticket=Start-MotoOutput $folder $estimate "Regression $id" -Regression
+    $since=[DateTime]::UtcNow
+    $check.status='Running'
+    $check.reason=$null
+    $check.storage='Pending'
+    try {
+        Write-Host "Running $id"
+        Save-Report
+        Invoke-RegressionCase $check $since
+    } finally {
+        $check.seconds=[Math]::Round(([DateTime]::UtcNow - $since).TotalSeconds,2)
+        if ($check.status -eq 'Running') {$check.status='Interrupted'}
+        try {
+            $inventory=Get-MotoRegressionInventory $ticket
+            $check.outputs=$inventory.Paths
+            $check.outputBytes=$inventory.Bytes
+            if (Get-Process UnrealEditor*,MotorcycleSimulator*,UnrealBuildTool* -ErrorAction SilentlyContinue) {
+                throw 'Possible writer still running. Output is a lower bound until reconciled.'
+            }
+            $check.storage='Measured'
+        } catch {
+            $check.storage='Incomplete'
+            $check.storageError=$_.Exception.Message
+        }
+        $incomplete=$check.storage -eq 'Incomplete'
+        try {
+            Complete-MotoOutput $ticket $check.status $check.outputBytes $check.outputBytes -Paths $check.outputs -Incomplete:$incomplete
+        } catch {
+            $check.storage='Incomplete'
+            $check.storageError=$_.Exception.Message
+            throw
+        } finally {Save-Report}
+        if (!$incomplete) {Remove-MotoRegressionSnapshot $ticket}
     }
-    Complete-MotoOutput $ticket $check.status $check.outputBytes $check.outputBytes
-    Write-Host "$id $($check.status) $($check.seconds)s, $($check.warnings.Count) warnings. $($check.reason)"
-    Save-Report
+    if ($incomplete) {throw "Storage inventory incomplete for $id. $($check.storageError)"}
+    Write-Host "$id $($check.status) $($check.seconds)s, $($check.warnings.Count) warnings, $($check.outputBytes) bytes. $($check.reason)"
 }
 
 $lock = $null

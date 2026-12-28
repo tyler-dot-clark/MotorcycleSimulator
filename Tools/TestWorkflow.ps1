@@ -77,7 +77,7 @@ try {
         'Saved\Logs','Source','Binaries\Win64','Route') {
         New-Item -ItemType Directory -Path "$lab\$d" | Out-Null
     }
-    foreach ($file in 'TestArtifacts.ps1','StorageBudget.ps1','DevelopmentStorage.ps1','RecordingLifecycle.py','Preview.ps1','VerifyRegression.ps1','MapC\FarmPreview.ps1','MapC\FarmPreview.html') {
+    foreach ($file in 'TestArtifacts.ps1','StorageBudget.ps1','RegressionInventory.ps1','DevelopmentStorage.ps1','RecordingLifecycle.py','Preview.ps1','VerifyRegression.ps1','MapC\FarmPreview.ps1','MapC\FarmPreview.html') {
         Copy-Item -LiteralPath "$tools\$file" -Destination "$lab\Tools\$file"
     }
     foreach ($file in 'verify.ps1','check_render.ps1','test_render.ps1') {
@@ -242,19 +242,34 @@ $log=Join-Path (Split-Path -Parent $PSScriptRoot) 'Saved\Logs\InputTest-60.log'
     $recovered=& $cli Status
     Assert-Workflow ($recovered.OpenOrIncomplete -eq 0 -and $recovered.ChargedBytes -ge 4GB) 'crash recovery retains reservation'
     Assert-Workflow ((& $cli Status).ChargedBytes -eq $recovered.ChargedBytes) 'repeat inventory'
-    & $cli End | Out-Null
-    & $cli End | Out-Null
+    $end=& $cli End
+    Assert-Workflow (!$end.Closed -and $end.State -eq 'PendingReview' -and $end.LastReview.unreviewed -ge 28) 'Saddle Gap captures block closure'
+    Assert-Workflow (!(Test-Path "$lab\Saved\DevelopmentStorage\closed-$($state.Assignment).json")) 'no false archive'
+    $py=if ($env:UE59_ROOT) {"$env:UE59_ROOT\Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe"} else {
+        "$HOME\Epic Games\UE_5.9\Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe"}
+    if (!(Test-Path $py)) {$py='python'}
+    function Set-FixtureHold($review,$classification) {
+        $paths=Get-Content -Raw -LiteralPath "$lab\$($review.pendingReport)" | ConvertFrom-Json
+        [IO.File]::WriteAllLines("$lab\sequence.txt",[string[]]$paths.path)
+        & $py -B "$lab\Tools\RecordingLifecycle.py" review --files-from sequence.txt --assignment $state.Assignment --purpose 'Exercise retention' --test 'Fixture runs' --status $classification --reason 'Test evidence' --until 'Fixture exits' | Out-Null
+        Assert-Workflow ($LASTEXITCODE -eq 0) 'review accepted'
+    }
+    Set-FixtureHold $end.LastReview uncertain
+    $end=& $cli End
+    Assert-Workflow (!$end.Closed -and $end.LastReview.uncertain -gt 0) 'uncertain is protected and pending'
+    Set-FixtureHold $end.LastReview comparison
+    Assert-Workflow ((& $cli End).Closed -and (& $cli End).Closed) 'reviewed closure and repeat'
+    $checks="$lab\Saved\Private\Ride\Support\Checks"
+    New-Item -ItemType Directory -Path "$checks\Previous" | Out-Null
+    [IO.File]::WriteAllBytes("$checks\Previous\hold.png",[byte[]]::new(100))
     $overnight=& $cli Begin -Assignment OvernightTest -Mode Overnight
     Assert-Workflow ($overnight.Limit -eq 15GB -and !$overnight.Closed) 'overnight'
     $extended=& $cli Extend -Assignment OvernightTest -LimitGiB 16 -Authorization 'synthetic test'
     Assert-Workflow ($extended.Limit -eq 16GB) 'explicit extension'
     Assert-Workflow ((& $cli Begin -Assignment OvernightTest -Mode Overnight).Limit -eq 16GB) 'idempotent begin'
     & {
-        $checks="$lab\Saved\Private\Ride\Support\Checks"
-        New-Item -ItemType Directory -Path "$checks\Previous" | Out-Null
-        [IO.File]::WriteAllBytes("$checks\Previous\hold.png",[byte[]]::new(100))
         function Start-Process($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,[switch]$PassThru) {
-            $dest=if ($ArgumentList -eq '-Verify') {(New-Item -ItemType Directory "$checks\New").FullName} else {$ArgumentList}
+            $dest=if ($ArgumentList -like '-Verify*') {(New-Item -ItemType Directory "$checks\New$ArgumentList").FullName} else {$ArgumentList}
             [IO.File]::WriteAllBytes("$dest\capture.png",[byte[]]::new(23))
             $task=[pscustomobject]@{ExitCode=0;HasExited=$true}
             $task | Add-Member ScriptMethod WaitForExit {return $true}
@@ -262,9 +277,26 @@ $log=Join-Path (Split-Path -Parent $PSScriptRoot) 'Saved\Logs\InputTest-60.log'
         }
         & $cli Run -FilePath fixture -Arguments '-Verify' -ChecksRoot $checks -EstimateMiB 1 -Purpose Private 6>$null
         Assert-Workflow ((& $cli Status).ChargedBytes -eq 23) 'private profile excludes older evidence'
+        & $cli Run -FilePath fixture -Arguments '-Verify2' -ChecksRoot $checks -EstimateMiB 1 -Purpose Private2 6>$null
         & $cli Run -FilePath fixture -Arguments '{Output}' -EstimateMiB 1 -Purpose Custom 6>$null
         $end=& $cli End
-        Assert-Workflow ($end.LastReview.unreviewed -eq 1 -and $end.ChargedBytes -gt 46) 'custom evidence pending review'
+        Assert-Workflow (!$end.Closed -and $end.LastReview.unreviewed -eq 3 -and $end.LastReview.recordingBytes -eq 69 -and $end.ChargedBytes -gt 69) 'two private runs and custom evidence each counted once'
+        $state=$overnight
+        Set-FixtureHold $end.LastReview comparison
+        $session=(& $py -B "$lab\Tools\RecordingLifecycle.py" new --assignment OvernightTest --purpose Smoke | ConvertFrom-Json)
+        $clip="$($session.directory)/synthetic-unique-$id.mp4"
+        [IO.File]::WriteAllText("$lab\$clip",'retired')
+        [IO.File]::WriteAllText("$lab\Saved\findings.md",'Fixture result')
+        & $py -B "$lab\Tools\RecordingLifecycle.py" review $clip --assignment OvernightTest --purpose Smoke --status analyzed --reason 'Analysis complete' --until 'Captured finding' --verified --evidence Saved/findings.md | Out-Null
+        Assert-Workflow ($LASTEXITCODE -eq 0) 'synthetic removal certified'
+        $viewer="$lab\Saved\Previews\broken.html"
+        [IO.File]::WriteAllText($viewer,'<img src="missing.png">')
+        $blocked=& $cli End
+        Assert-Workflow (!$blocked.Closed -and $blocked.LastReview.viewerIssues -eq 1 -and (Test-Path "$lab\$clip")) 'viewer blocks cleanup and closure'
+        [IO.File]::WriteAllText($viewer,'<p>Retired preview</p>')
+        & $py -B "$lab\Tools\RecordingLifecycle.py" review $clip --assignment OvernightTest --purpose Smoke --status analyzed --release uncertain --reason 'Resolved' --until 'Captured finding' --verified --evidence Saved/findings.md | Out-Null
+        $closed=& $cli End
+        Assert-Workflow ($closed.Closed -and $closed.LastReview.removed -eq 1 -and !(Test-Path "$lab\$clip")) 'verified removal allows clean closure'
     }
     # The shader module is separately linked. Its public interface is still shared.
     $private="$lab\Source\CountyShade\Private"

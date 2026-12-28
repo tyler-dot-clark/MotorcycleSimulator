@@ -12,6 +12,8 @@ Use `-Build` after source, dependency or engine changes, including branch switch
 
 The headless Input fixture uses synthetic axes with Windows gamepad polling disabled in that process to keep physical stick events from replacing injected values. The rendered bench, riding controls and hardware validation remain separate. See [storage controls](DEVELOPMENT_WORKFLOW.md#test-storage) before starting a batch.
 
+Each case reserves an estimate and records its pre-launch output inventory. Finalization measures changed files independently of exit, log or evidence validation. `storage` and `outputBytes` report measurement separately from the case verdict. Incomplete accounting blocks subsequent shared regression writes. Leave the baseline TSV intact, stop the writer and run DevelopmentStorage Status. If the baseline is unavailable, preserve the reservation and investigate. Never treat an unknown measurement as zero. The suite summary and compiler products are outside case totals. Use [offline regression fixtures](../Tools/TestRegressionAccounting.ps1) for failure and interruption tests.
+
 ## Selection
 
 Combine tiers with commas and no spaces. The runner executes shared checks once. For a focused retry use `-Only` with case names from the table, omitting `-Tier`. A retry covers just those cases. See the [test plan](TEST_PLAN.md) for fixtures, tolerances and manual observations.

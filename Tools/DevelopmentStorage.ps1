@@ -11,14 +11,20 @@ param(
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\TestArtifacts.ps1"
 
-function Invoke-MotoReviews {
+function Invoke-MotoReviews($Book) {
     if (!$Python) {
         $bundled=if ($env:UE59_ROOT) {$env:UE59_ROOT} else {"$env:USERPROFILE\Epic Games\UE_5.9"}
         $Python="$bundled\Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe"
         if (!(Test-Path -LiteralPath $Python)) {$Python='python'}
     }
-    $result=& $Python -B "$PSScriptRoot\RecordingLifecycle.py" housekeeping --apply
-    if ($LASTEXITCODE -ne 0) {throw "Recording review incomplete: $result"}
+    # Pass this locked transaction's scope, including newly reconciled writers.
+    $scope="$script:BudgetHome\scope-$([guid]::NewGuid().ToString('N')).json"
+    $snapshot=@{assignment=$Book.Id;opened=([datetime]$Book.Opened).ToUniversalTime().ToString('o');entries=$Book.Entries}
+    [IO.File]::WriteAllText($scope,($snapshot | ConvertTo-Json -Depth 6))
+    try {
+        $result=& $Python -B "$PSScriptRoot\RecordingLifecycle.py" housekeeping --apply --scope $scope
+        if ($LASTEXITCODE -ne 0) {throw "Recording review incomplete: $result"}
+    } finally {[IO.File]::Delete($scope)}
     $result | ConvertFrom-Json
 }
 
@@ -70,6 +76,7 @@ if ($Action -eq 'Run') {
     return
 }
 
+$settled=[Collections.Generic.List[object]]::new()
 Invoke-MotoLedger {
     if ($Action -eq 'Begin') {
         if (!$Assignment) {throw 'Specify a unique assignment ID'}
@@ -102,10 +109,23 @@ Invoke-MotoLedger {
             $alive=@(foreach ($n in $entry.Writer,$entry.Child) {
                 if ($n) {try {[Diagnostics.Process]::GetProcessById($n).Id} catch [ArgumentException] {}}
             })
-            if (!$alive.Count -and !(Get-Process UnrealEditor*,MotorcycleSimulator* -ErrorAction SilentlyContinue)) {
-                $observed=Measure-MotoTicket $entry
+            if (!$alive.Count -and !(Get-Process UnrealEditor*,MotorcycleSimulator*,UnrealBuildTool* -ErrorAction SilentlyContinue)) {
+                try {
+                    if ($entry.Regression) {
+                        $delta=Get-MotoRegressionInventory $entry
+                        $observed=$delta.Bytes
+                        Set-MotoInventoryScope $entry $delta.Paths
+                        $settled.Add($entry)
+                    } else {
+                        $observed=Measure-MotoTicket $entry
+                        Set-MotoInventoryScope $entry
+                    }
+                } catch {
+                    Write-Warning "Storage unknown for $($entry.Id). Reservation held. $_"
+                    continue
+                }
                 $entry.Status='Interrupted (recovered inventory)'
-                $entry.Generated=[math]::Max([long]$entry.Estimate,[long]$observed)
+                $entry.Generated=[math]::Max([long]$entry.Estimate,[math]::Max([long]$entry.Generated,[long]$observed))
                 $entry.Kept=$observed
                 $entry.Open=$false
                 $pending--
@@ -116,21 +136,32 @@ Invoke-MotoLedger {
     $free=Get-MotoFreeBytes
     if ($free -lt 31GB) {Write-Warning 'Low space. Stop large outputs and review storage.'}
     if (!$book.Closed -and ($Action -in 'Begin','End' -or $free -lt 31GB)) {
-        if ($pending) {throw 'Open writers or unresolved output. Inspect the current ledger before cleanup.'}
-        if (Get-Process UnrealEditor*,MotorcycleSimulator*,UnrealBuildTool* -ErrorAction SilentlyContinue) {
-            throw 'Leave the active session alone. Run housekeeping once it finishes.'
+        try {
+            if ($pending) {throw 'Open writers or unresolved output. Inspect the current ledger before cleanup.'}
+            if (Get-Process UnrealEditor*,MotorcycleSimulator*,UnrealBuildTool* -ErrorAction SilentlyContinue) {
+                throw 'Leave the active session alone. Run housekeeping once it finishes.'
+            }
+            $review=Invoke-MotoReviews $book
+            if ($null -eq $review.unreviewed -or !$review.inventoryComplete) {throw 'Incomplete recording inventory'}
+        } catch {
+            $review=[pscustomobject]@{errors=1;inventoryComplete=$false;notes=@("$($_.Exception.Message)")}
         }
-        $review=Invoke-MotoReviews
-        $review | Add-Member NoteProperty Captures @(Get-MotoCaptureInventory $book)
         $book.Housekeeping+=@($review)
         $free=Get-MotoFreeBytes
-        if ($Action -eq 'End') {
+        if ($review.errors -or $review.viewerIssues -or $review.pending -or $review.unreviewed -or
+            $review.uncertain -or !$review.inventoryComplete) {
+            Write-Warning "Pending review for $($book.Id). $($review.notes -join ' ')"
+        } elseif ($Action -eq 'End') {
             $book.Closed=$true
             $book | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$script:BudgetHome\closed-$($book.Id).json" -Encoding UTF8
         }
     }
     if ($pending) {Write-Warning 'Output inventory incomplete. Open reservations remain charged.'}
-    [pscustomobject]@{Assignment=$book.Id;Mode=$book.Mode;Closed=$book.Closed;FreeBytes=$free;Limit=$book.Limit
+    $last=$book.Housekeeping[-1]
+    $state=if ($book.Closed) {'Closed'} elseif ($pending -or $last.errors -or $last.viewerIssues -or
+        $last.pending -or $last.unreviewed -or $last.uncertain) {'PendingReview'} else {'Open'}
+    [pscustomobject]@{Assignment=$book.Id;Mode=$book.Mode;Closed=$book.Closed;State=$state;FreeBytes=$free;Limit=$book.Limit
         ChargedBytes=Get-MotoUsage $book;ObservedRetainedAtFinalization=$retained;OpenOrIncomplete=$pending
         Runs=$book.Entries.Count;LastReview=$book.Housekeeping[-1]}
 }
+foreach ($entry in $settled) {Remove-MotoRegressionSnapshot $entry}

@@ -1,6 +1,7 @@
 """Local test media reviews. No discovery-based deletion and no audit replay."""
 import argparse
 import contextlib
+import datetime
 import hashlib
 import html
 import json
@@ -21,6 +22,12 @@ RUNS = "Saved/SaddleGap01/Runs"
 RUN = re.compile(r"\d{8}-\d{6}-\d+-(?:Check|Traverse|Views|Pace|Film)[0-4]?"
                  r"(?:-[0-9.]+){0,2}(?:-Down)?(?:-[A-Za-z0-9_]+)?", re.I)
 MEDIA = {".bgra", ".png", ".jpg", ".jpeg", ".bmp", ".exr", ".mp4", ".webm", ".avi", ".mkv"}
+# Inventory is intentionally wider than deletion authority. Never add audio,
+# incomplete writes or arbitrary private roots to check_media's allowlist.
+INVENTORY = MEDIA | {".mov", ".raw", ".rgba", ".gray", ".rgb", ".yuv", ".m4v", ".mjpeg",
+                     ".mpg", ".mpeg", ".tga", ".webp", ".tif", ".tiff", ".gif", ".wav",
+                     ".flac", ".mp3", ".ogg", ".m4a", ".part", ".partial"}
+SEEDS = {"engineaudio", "menumusic", "flintenvironment", "impactaudio"}
 PROTECTED = {"active", "baseline", "comparison", "defect", "pinned", "original", "uncertain"}
 CLOSED = {"analyzed", "superseded", "resolved", "converted", "duplicate", "selected"}
 TEXT = {".md", ".html", ".htm", ".css", ".js", ".mjs", ".json", ".txt", ".py",
@@ -129,15 +136,30 @@ def review(root, args):
         require(args.verified and args.evidence, "verify origin, closure, findings and dependencies first")
     if args.status in ("duplicate", "converted"):
         require(args.preserve, "name the independent surviving copy")
+    if args.test:
+        require(args.test.strip(), "missing originating test")
+    if args.files_from:
+        args.files.extend(local(root, args.files_from).read_text(encoding="utf-8-sig").splitlines())
+    require(args.files, "supply exact paths or a sequence list")
     with registry(root, True) as db:
         dependencies = {json.loads(r[0]).get("preserve", "").casefold()
                         for r in db.execute("SELECT data FROM reviews")}
         for key in args.files:
-            path, proof = check_media(root, key)
+            if args.test and args.status in PROTECTED:
+                # A hold can describe an interrupted, pinned or private output.
+                # It grants no permission to delete that output.
+                path = local(root, key)
+                require(args.test.strip() and path.is_relative_to(root / "Saved") and path.is_file()
+                        and recorded(path), "expected a test recording under Saved")
+                proof = None
+            else:
+                path, proof = check_media(root, key)
             name = path.relative_to(root).as_posix()
             row = dict(path=name, assignment=args.assignment, purpose=args.purpose, reason=args.reason,
                        until=args.until, classification=args.status, verified=args.verified,
-                       bytes=path.stat().st_size, media=fingerprint(path), origin=fingerprint(proof))
+                       test=args.test or proof.parent.name, bytes=path.stat().st_size,
+                       media=fingerprint(path) if proof else {"identity": stamp(path)},
+                       origin=fingerprint(proof) if proof else None)
             if args.evidence:
                 evidence = local(root, args.evidence)
                 require(evidence.suffix.lower() in {".md", ".json", ".csv", ".txt", ".log"}
@@ -201,7 +223,7 @@ def verify_viewers(root, viewers, result):
             paths.update(f"{folder}/{frame[0]}.jpg" for folder in folders
                          for group in clips for frame in group)
         for url in paths:
-            if not url.lower().split("?", 1)[0].split("#", 1)[0].endswith(tuple(MEDIA)):
+            if not url.lower().split("?", 1)[0].split("#", 1)[0].endswith(tuple(INVENTORY)):
                 continue
             ref = urlsplit(url)
             if ref.netloc or (ref.scheme not in ("", "file") and len(ref.scheme) != 1):
@@ -230,9 +252,11 @@ def references(root, candidates):
     for document in tree(root):
         if not watch:
             break
-        receipt = document.suffix == ".json" and (
-            document.parent == root / "Saved/SaddleGap01/Checks" or
-            document.is_relative_to(root / "Saved/DevelopmentStorage"))
+        if document.parent == root / "Saved/DevelopmentStorage" and (
+                document.name in {"current.json", "previous.json"} or
+                re.fullmatch(r"(closed|pending|scope)-[a-zA-Z0-9_-]+\.json", document.name)):
+            continue  # Ledger receipts contain exact paths and do not play media.
+        receipt = document.suffix == ".json" and document.parent == root / "Saved/SaddleGap01/Checks"
         tail = ""
         with document.open("rb") as f:
             while data := f.read(1024 * 1024):
@@ -260,34 +284,142 @@ def interrupted(db, result, apply):
             db.execute("UPDATE manifest SET outcome='interrupted' WHERE rowid=?", (index,))
 
 
-def unreviewed(root, rows, result):
-    folder = local(root, CUSTOM, missing=True)
-    if not folder.exists():
-        return
-    reviewed = {r["path"].casefold() for r in rows}
-    for capture in folder.iterdir():
-        if not re.fullmatch("[0-9a-f]{32}", capture.name):
+def recorded(file):
+    suffix = file.suffix.lower()
+    if suffix == ".js" and re.fullmatch(r"p[01]-\d+\.js", file.name):
+        return True  # Paired lossless viewer chunks, never eligible for automated deletion.
+    if suffix in (".tmp", ".incomplete"):
+        suffix = Path(file.stem).suffix.lower()
+    return suffix in INVENTORY
+
+
+def stamp(file):
+    s = file.stat()
+    return [s.st_dev, s.st_ino, s.st_mtime_ns, s.st_size]
+
+
+def capture_inventory(root, scope):
+    """Find media independently of eligibility for automatic retirement."""
+    saved = local(root, "Saved", missing=True)
+    files, pages = {}, set()
+    if not saved.exists():
+        return files, pages
+    since = datetime.datetime.fromisoformat(scope["opened"]).timestamp() if scope else None
+
+    def add(path, test, owned, info=None):
+        if not (recorded(path) or path.suffix.lower() in {".html", ".htm"}):
+            return
+        name = path.relative_to(root).as_posix()
+        require(path.is_relative_to(saved), "outside test storage")
+        if path.suffix.lower() == ".wav" and SEEDS.intersection(
+                part.casefold() for part in path.relative_to(saved).parts[:-1]):
+            return
+        info = info or path.lstat()
+        if not owned and since is not None and max(info.st_mtime, info.st_birthtime
+                if hasattr(info, "st_birthtime") else info.st_ctime) < since:
+            return
+        require(not path.is_symlink() and ".." not in path.parts,
+                "linked or invalid recording")
+        if not recorded(path):
+            pages.add(path)
+        else:
+            files[name.casefold()] = (path, test)
+
+    def walk(folder, test=None):
+        local(root, folder.relative_to(root).as_posix())
+        queue = [folder]
+        while queue:
+            with os.scandir(queue.pop()) as entries:
+                for item in entries:
+                    if item.is_symlink() or item.is_junction():
+                        raise ValueError(f"linked recording path {item.name}")
+                    if item.is_dir(follow_symlinks=False):
+                        if item.name not in ("Intermediate", "DerivedDataCache"):
+                            queue.append(item.path)
+                    else:
+                        path = Path(item.path)
+                        add(path, test or path.parent.name, test is not None, item.stat(follow_symlinks=False))
+
+    # Catch direct producers and abandoned profiles, even without a reservation.
+    # A global audit includes earlier assignments. End only owns new/changed
+    # files and explicitly reserved outputs, never old personal profiles.
+    for key in (CUSTOM, RUNS, "Saved/Automation", "Saved/Screenshots", "Saved/VideoCaptures",
+                "Saved/MovieRenders", "Saved/AudioReview", "Saved/RiderExperience2", "Saved/Previews"):
+        folder = local(root, key, missing=True)
+        if folder.is_dir():
+            walk(folder)
+    for study in saved.iterdir():
+        if study.name.lower().startswith("performance") and study.is_dir():
+            walk(study)
+        elif study.is_dir() and not study.is_junction() and not study.is_symlink():
+            checks = study / "Ride/Support/Checks"
+            if checks.is_dir():
+                walk(checks)
+        elif study.is_file():
+            add(study, "Saved", False)
+    if scope:
+        for entry in scope["entries"]:
+            require(not entry["Open"], "writer is active or measurement incomplete")
+            if entry.get("Regression"):
+                for path in entry["OutputPaths"]:
+                    p = Path(path)
+                    if p.exists() and (recorded(p) or p.suffix.lower() in (".html", ".htm")):
+                        local(root, p.relative_to(root).as_posix())
+                        add(p, entry["Purpose"], True)
+            elif entry.get("PrivateRoot"):
+                for profile in entry["Profiles"]:
+                    walk(Path(profile), entry["Purpose"])
+            else:
+                walk(Path(entry["Folder"]), entry["Purpose"])
+    return files, pages
+
+
+def disposition(root, files, rows, result, scope):
+    reviewed = {r["path"].casefold(): r for r in rows}
+    pending = []
+    result.update(recordings=0, recordingBytes=0, uncertain=0, protected=0)
+    for key, (path, test) in files.items():
+        name = path.relative_to(root).as_posix()
+        row = reviewed.get(key)
+        current = stamp(path)
+        result["recordings"] += 1
+        result["recordingBytes"] += current[-1]
+        if not row:
+            state = "unreviewed"
+        elif (row.get("classification") not in PROTECTED - {"uncertain"}
+              or not all(str(row.get(k) or "").strip() for k in ("assignment", "purpose", "reason", "until", "test"))
+              or row.get("media", {}).get("identity") != current or row.get("bytes") != current[-1]):
+            state = "uncertain"
+        else:
+            result["protected"] += 1
             continue
-        local(root, capture.relative_to(root).as_posix())
-        for file in capture.iterdir():
-            name = file.relative_to(root).as_posix()
-            if file.suffix.lower() in MEDIA and name.casefold() not in reviewed:
-                result["unreviewed"] += 1
-                if result["unreviewed"] <= 10:
-                    result["notes"].append(f"Needs a recording review: {name}")
+        result[state] += 1
+        pending.append(dict(path=name, test=test, bytes=current[-1], status=state))
+        if len(result["notes"]) < 10:
+            result["notes"].append(f"{state}: {name}")
+    if scope:
+        require(re.fullmatch("[a-zA-Z0-9_-]{1,80}", scope["assignment"]), "invalid assignment")
+        key = f"Saved/DevelopmentStorage/pending-{scope['assignment']}.json"
+        report = local(root, key, missing=True)
+        if pending or report.exists():
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps(pending, indent=1), encoding="utf8")
+        if pending:
+            result["pendingReport"] = key
+    result["inventoryComplete"] = True
 
 
-def housekeeping(root, apply=False, viewers=()):
+def housekeeping(root, apply=False, viewers=(), scope=None):
     result = dict(reviewed=0, removed=0, retained=0, pending=0, errors=0, recoveredBytes=0,
                   viewerLinks=0, viewerIssues=0, unreviewed=0, notes=[], manifest=REGISTRY)
-    verify_viewers(root, {local(root, v) for v in viewers}, result)
+    files, pages = capture_inventory(root, scope)
+    verify_viewers(root, pages | {local(root, v) for v in viewers}, result)
     if not local(root, REGISTRY, missing=True).exists():
-        unreviewed(root, [], result)
+        disposition(root, files, [], result, scope)
         return result
     with registry(root, apply) as db:
         interrupted(db, result, apply)
         rows = [json.loads(r[0]) for r in db.execute("SELECT data FROM reviews")]
-        unreviewed(root, rows, result)
         result["reviewed"] = len(rows)
         protected = {r["preserve"].casefold() for r in rows if "preserve" in r}
         candidates = [r for r in rows if r["classification"] in CLOSED]
@@ -324,15 +456,18 @@ def housekeeping(root, apply=False, viewers=()):
                            (row["bytes"], cursor.lastrowid))
                 db.commit()
                 result["removed"] += 1
+                files.pop(name, None)
                 result["recoveredBytes"] += row["bytes"]
             except (ValueError, OSError, KeyError) as exc:
                 result["notes"].append(f"Retained {name}: {exc}")
+                result["pending"] += 1
                 if apply:
                     # A later missing viewer or unpinned profile must not resurrect an old decision.
                     hold = dict(row, classification="uncertain", verified=False, hold=str(exc))
                     db.execute("UPDATE reviews SET data=? WHERE path=? AND data=?",
                                (json.dumps(hold), name, json.dumps(row)))
         result["retained"] = len(rows) - result["removed"]
+        disposition(root, files, rows, result, scope)
         result["errors"] += db.execute("SELECT count(*) FROM manifest WHERE outcome='intent'").fetchone()[0]
     return result
 
@@ -345,7 +480,9 @@ def main(root, argv):
     for entry in (new, enroll):
         entry.add_argument("--assignment", required=True)
         entry.add_argument("--purpose", required=True)
-    enroll.add_argument("files", nargs="+")
+    enroll.add_argument("files", nargs="*")
+    enroll.add_argument("--files-from", help="checkout-relative text file with one exact path per line")
+    enroll.add_argument("--test", help="originating test for a retention-only review")
     enroll.add_argument("--status", choices=sorted(CLOSED | PROTECTED), required=True)
     enroll.add_argument("--reason", required=True)
     enroll.add_argument("--until", required=True)
@@ -355,11 +492,13 @@ def main(root, argv):
     enroll.add_argument("--release", choices=sorted(PROTECTED - {"original"}))
     finish = sub.add_parser("housekeeping")
     finish.add_argument("--apply", action="store_true")
+    finish.add_argument("--scope", help="locked assignment snapshot from DevelopmentStorage")
     finish.add_argument("--viewer", action="append", default=[])
     sub.add_parser("inventory")
     args = parser.parse_args(argv)
     if args.command == "housekeeping":
-        return housekeeping(root, args.apply, args.viewer)
+        scope = json.loads(Path(args.scope).read_text(encoding="utf-8-sig")) if args.scope else None
+        return housekeeping(root, args.apply, args.viewer, scope)
     if args.command == "new":
         require(args.assignment.strip() and args.purpose.strip(), "specify assignment and purpose")
         token = uuid.uuid4().hex

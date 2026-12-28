@@ -55,13 +55,25 @@ For converted or duplicate data also supply --preserve with the independently re
 
 ## Assignment housekeeping
 
+Begin and End use the locked assignment scope. The independent inventory covers managed run folders, private profiles created by Run, regression output deltas, direct captures under Saved, Saddle Gap runs, automation, screenshots, movie and video outputs, performance studies, sound reviews, previews and conventional private Ride/Support/Checks folders. It also finds partial files, empty markers and paired viewer chunks. Copied audio banks are excluded. Arbitrary producers must use Run or an integrated reservation. Historical files outside reserved roots are separated using creation or modification time for reporting only. Never use a timestamp to authorize deletion.
+
+The same path counts once, including in shared directories. A review binds the assignment, test, exact path, size, identity, purpose, reason and release condition. Unreviewed or uncertain items, changed holds, unresolved cleanup, incomplete accounting and viewer errors prevent clean closure. Check the returned state in automation. Resolve the reason under the same assignment ID. Do not reset the ledger.
+
+For a group, inspect the pending report, then put exact checkout-relative paths for **one** sequence into a UTF-8 text file, one per line, without globs. Use a private `.lst` file. Supply `--test` for a retention-only decision, including incomplete or private media without confirmed cleanup provenance. This never expands the automatic deletion allowlist.
+
+~~~powershell
+python -B Tools/RecordingLifecycle.py review --files-from Saved/sequence.lst --assignment MirrorStudy --test SlowApproachB --purpose "Check mirror cadence" --status comparison --reason "Matched control for rider review" --until "Rider accepts the replacement"
+~~~
+
+For verified retirement use the same list mechanism with the earlier verification procedure and a suitable closed classification. Omit `--test` so the tool derives the run from the proof. Private, partial, audio and otherwise unsupported inputs remain protected from automatic deletion. Review those separately. Preserve conclusions and reproducibility when replacing obsolete playback with static results. Never allow old references alone to turn temporary recordings into permanent storage.
+
 ~~~powershell
 python -B Tools/RecordingLifecycle.py housekeeping
 python -B Tools/RecordingLifecycle.py housekeeping --apply
 python -B Tools/RecordingLifecycle.py inventory
 ~~~
 
-The first command is a dry run. The second consumes only eligible closed reviews. At start and finish inspect warnings, unreviewed custom media and protected decisions. Resolve open classifications before handoff. The inventory exposes active reviews and the separate audit table in the local Saved/RecordingLifecycle/registry.sqlite file. Keep this data private. Recovery totals are logical bytes. Interrupted operations have unknown recovery and require a fresh review if the file survived.
+Without an assignment snapshot, housekeeping audits all supported locations including older studies. Expect legacy media without ledger decisions and possible false positives from generated paths. Use DevelopmentStorage End for assignment closeout. The first command is a dry run. The second consumes eligible closed reviews and turns blocked retirements into holds. The inventory command exposes active reviews and the separate audit table in the private Saved/RecordingLifecycle/registry.sqlite file. Recovery totals are logical bytes. Interrupted operations have unknown recovery and require a fresh review if the file survived.
 
 Housekeeping checks literal local media links in the preview and custom recording HTML pages. Pass --viewer with each additional review page. The command never loads scripts or contacts a server. When a closed review exists it also screens checkout text for the file name and test directory identifier. It avoids binary, generated build, linked, Git and IDE trees. A literal match can be conservative. A missing viewer target, changed source, dependent file, pin or failed check retains the candidate for investigation. A blocked review becomes uncertain on apply. Repair the dependency and verify again. Scripts, external references, encoded payloads and generated browser paths still need the explicit review above.
 
