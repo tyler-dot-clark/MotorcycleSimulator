@@ -28,6 +28,13 @@ struct FVergeDetail
 	bool bLocalCasters=false,bGrouped=false;
 	uint32 DisplayRevision=0;
 	TMap<FIntPoint,UInstancedStaticMeshComponent*> FarRegions;
+	struct FAnchor
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
+		FPrimitiveInstanceId Id;
+		FTransform Pose;
+	};
+	TArray<FAnchor> Anchors;
 
 	static FIntPoint Cell(FVector P)
 	{
@@ -86,14 +93,25 @@ struct FVergeDetail
 		const double Radius=Layer==Stem ? (FParse::Param(FCommandLine::Get(),TEXT("Vegetation06")) ? 155. : StemM)
 			: Layer==Tips ? 345. : 200.;
 		const int32 First=Pages.Num();
+		// The seven small shade-pocket groups otherwise all cross zero on
+		// the same frame. Keep one real authored instance in each so UE can
+		// build the scene proxies during setup. Same band, no extra plants.
+		const bool Anchor=Layer==Accent && Saddle::Performance02() &&
+			!FParse::Param(FCommandLine::Get(),TEXT("P2ColdAccents"));
+		if (Anchor)
+		{
+			Anchors.Add(FAnchor{Mesh,Mesh->AddInstanceById(Poses[0]),Poses[0]});
+			++Live[Layer];
+		}
 		TMap<FIntPoint,int32> Current;
 		TMap<FIntPoint,UInstancedStaticMeshComponent*> Regions;
 		for (int32 Copy=0;Copy<=Copies;++Copy)
 		{
 			// QA only. Repeat the actual detail distribution in remote cells.
 			// No duplication of permanent scenery or collision in the ride.
-			for (auto Pose:Poses)
+			for (int32 J=Anchor && Copy==0 ? 1:0;J<Poses.Num();++J)
 			{
+				auto Pose=Poses[J];
 				if (Copy) Pose.AddToTranslation(FVector(800000.+(Copy-1)*300.,(Copy-1)*500.,0.));
 				const FIntPoint Key=Cell(Pose.GetLocation()*.01);
 				auto& Index=Current.FindOrAdd(Key,INDEX_NONE);
@@ -291,6 +309,18 @@ struct FVergeDetail
 			if (bLocalCasters && Step<2) SetGrouped(!bGrouped);
 			TMap<UInstancedStaticMeshComponent*,int32> Expected;
 			int32 Verified=0;
+			for (const auto& Anchor:Anchors)
+			{
+				auto* Mesh=Anchor.Mesh.Get();
+				FTransform Actual;
+				if (!Mesh || !Mesh->IsValidId(Anchor.Id) ||
+					!Mesh->GetInstanceTransform(Mesh->GetInstanceIndexForId(Anchor.Id),Actual) ||
+					!Actual.GetLocation().Equals(Anchor.Pose.GetLocation(),.15) ||
+					!Actual.GetRotation().Equals(Anchor.Pose.GetRotation(),.001) ||
+					!Actual.GetScale3D().Equals(Anchor.Pose.GetScale3D(),.001)) ++Errors;
+				else ++Verified;
+				if (Mesh) ++Expected.FindOrAdd(Mesh);
+			}
 			for (const auto& Page:Pages)
 			{
 				auto* NearMesh=Page.Near.Get();
