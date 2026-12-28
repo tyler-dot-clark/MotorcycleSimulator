@@ -153,7 +153,15 @@ namespace CountySky
 #if WITH_DEV_AUTOMATION_TESTS
 		static const bool bHold=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("P2Hold"));
-		if (bHold) Sun->SetRelativeRotation(FRotator(-9.4,161.,0.));
+		// Hold only the direction at the specified witness hour for a moving-camera control.
+		static const FRotator Control=[]()
+		{
+			double At=18.;
+			FParse::Value(FCommandLine::Get(),TEXT("P021HoldHour="),At);
+			const double A=(FMath::Clamp(At,0.,24.)-12.)*UE_DOUBLE_PI/12.;
+			return FRotator(-(5.8+21.2*FMath::Cos(A)+3.6*FMath::Sin(A)),51.+15.*(At-12.)+20.*FMath::Sin(A),0.);
+		}();
+		if (bHold) Sun->SetRelativeRotation(Control);
 		else
 #endif
 		if (Beam>0.f) Sun->SetRelativeRotation(Incoming);

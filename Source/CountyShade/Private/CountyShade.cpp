@@ -58,6 +58,7 @@ namespace CountyShade
 		TRefCountPtr<IPooledRenderTarget> History;
 		TRefCountPtr<IPooledRenderTarget> DepthHistory;
 		const bool bTravel = FParse::Param(FCommandLine::Get(), TEXT("Travel021"));
+		const bool bLowLight = FParse::Param(FCommandLine::Get(), TEXT("Dusk021"));
 		bool bMoving = false;
 		bool bReportedMotion = false;
 		FMatrix44f Reprojection = FMatrix44f::Identity;
@@ -145,7 +146,7 @@ namespace CountyShade
 				Params->HistorySampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp>::GetRHI();
 				Params->ToPreviousClip = Reprojection;
 				Params->ImageSize = FVector2f(float(Extent.X), float(Extent.Y));
-				Params->Moving = bMoving ? 1u : 0u;
+				Params->Moving = bMoving ? (bLowLight ? 2u : 1u) : 0u;
 				Params->RenderTargets[2] = FRenderTargetBinding(NextDepth, ERenderTargetLoadAction::ENoAction);
 			}
 			// Reversed-Z, ignore everything within 2.5 metres (including mirrors and dash).
@@ -163,7 +164,7 @@ namespace CountyShade
 			if (bReuse && bMoving && !bReportedMotion)
 			{
 				bReportedMotion = true;
-				UE_LOG(LogTemp, Display, TEXT("P021 moving shade reprojection active %dx%d"), Extent.X, Extent.Y);
+				UE_LOG(LogTemp, Display, TEXT("P021 moving shade reprojection active %dx%d dusk=%d"), Extent.X, Extent.Y, int32(bLowLight));
 			}
 			if (bReuse && !bMoving && !bReported)
 			{

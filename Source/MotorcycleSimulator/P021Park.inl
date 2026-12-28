@@ -27,7 +27,7 @@ struct FRecorder : TSharedFromThis<FRecorder,ESPMode::ThreadSafe>
 	int32 Head=0,Pending=0,Written=0;
 	TUniquePtr<FArchive> File;
 	FString Index=TEXT("sample,frame,wall,hour,yaw,pitch,x,y,z,camYaw,camPitch,roll\n");
-	int32 Frames=0,Count=600,Top=220;
+	int32 Frames=0,Count=600,Top=220,Left=480;
 	bool Fixed=false,Lock=false;
 	FTransform Pose;
 	FDelegateHandle Draw;
@@ -79,7 +79,7 @@ struct FRecorder : TSharedFromThis<FRecorder,ESPMode::ThreadSafe>
 		Slot.Row=MoveTemp(Row);
 		if (!Slot.Copy) Slot.Copy=MakeUnique<FRHIGPUTextureReadback>(FName(TEXT("ParkCrop")));
 		Cmd.Transition(FRHITransitionInfo(Texture,ERHIAccess::Unknown,ERHIAccess::CopySrc));
-		Slot.Copy->EnqueueCopy(Cmd,Texture,FIntVector(480,Top,0),0,FIntVector(Width,Height,1));
+		Slot.Copy->EnqueueCopy(Cmd,Texture,FIntVector(Left,Top,0),0,FIntVector(Width,Height,1));
 		Cmd.Transition(FRHITransitionInfo(Texture,ERHIAccess::CopySrc,ERHIAccess::RTV));
 		++Pending;
 	}
@@ -138,7 +138,9 @@ static void Setup(AMotorcyclePawn& Bike,UCameraComponent* Camera,FTransform& Ini
 	// Use the same native crop size for foliage above the original pavement masks.
 	FParse::Value(Args,TEXT("P021Top="),Recorder->Top);
 	Recorder->Top=FMath::Clamp(Recorder->Top,0,1080-FRecorder::Height);
-	UE_LOG(LogTemp,Display,TEXT("P021 crop x=480 y=%d"),Recorder->Top);
+	FParse::Value(Args,TEXT("P021Left="),Recorder->Left);
+	Recorder->Left=FMath::Clamp(Recorder->Left,0,1920-FRecorder::Width);
+	UE_LOG(LogTemp,Display,TEXT("P021 crop x=%d y=%d"),Recorder->Left,Recorder->Top);
 	Recorder->Lock=FParse::Param(Args,TEXT("P021Lock"));
 	Recorder->Fixed=!FParse::Param(Args,TEXT("P021Live"));
 	if (Recorder->Fixed)

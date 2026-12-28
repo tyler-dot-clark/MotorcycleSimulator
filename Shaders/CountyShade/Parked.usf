@@ -46,6 +46,16 @@ float3 TravelShade(float2 P, float Depth, float3 Now)
 	float OldDepth = PreviousDepth.Load(int3(Q,0)).r;
 	float Expected = Clip.z / Clip.w;
 	float Mismatch = abs(OldDepth - Expected) / max(Expected, 1e-6);
+	// A dark crown often spans many depth layers in a single pixel. One
+	// point-sampled depth can alternate between the branches and the sky.
+	float Dark = Moving == 2 ? 1 - smoothstep(.085,.165,dot(Now,float3(.2126,.7152,.0722))) : 0;
+	if (Dark > 0 && OldDepth < NearLimit)
+	{
+		float4 Diff = abs(PreviousDepth.GatherRed(HistorySampler,Q/ImageSize) - Expected) / max(Expected,1e-6);
+		// Require at least two nearby taps to agree before relaxing a rejection.
+		float Two = min(min(max(Diff.x,Diff.y),max(Diff.z,Diff.w)),max(min(Diff.x,Diff.y),min(Diff.z,Diff.w)));
+		Mismatch = lerp(Mismatch,min(Mismatch,Two),Dark);
+	}
 	if (OldDepth >= NearLimit || Mismatch > .12) return Now;
 
 	float3 Prev = HistoryAt(Q).rgb;
@@ -61,10 +71,16 @@ float3 TravelShade(float2 P, float Depth, float3 Now)
 	}
 	float Delta = max(abs(Prev.r-Now.r),max(abs(Prev.g-Now.g),abs(Prev.b-Now.b)));
 	float Keep = (1-smoothstep(.035,.12,Mismatch)) * (1-smoothstep(.11,.31,Delta));
+	// A four-code change in deep shade can be a quarter of its brightness.
+	// Keep the response steady there instead of toggling the grain threshold.
+	// Drop history on large changes, at a bright edge or during a fast glance.
+	float Confidence = Dark * (1-smoothstep(.05,.13,Delta));
+	float Retain = lerp(.18,1.0,smoothstep(.002,.019,Delta));
+	float Motion = 1-smoothstep(1.0,7.0,Speed);
 	// Keep low-amplitude surface texture such as asphalt grain. A match
 	// within a few display codes needs very little temporal correction.
-	Keep *= lerp(.18,1.0,smoothstep(.002,.019,Delta));
-	Keep *= (1-smoothstep(1.0,7.0,Speed)) * exp(-FrameSeconds*10);
+	Keep *= lerp(Retain,1.0,Confidence);
+	Keep *= lerp(Motion,1-smoothstep(3.5,7.0,Speed),Confidence) * exp(-FrameSeconds*lerp(10.0,4.5,Confidence));
 	return lerp(Now,clamp(Prev,Lo-.025,Hi+.025),Keep);
 }
 #endif

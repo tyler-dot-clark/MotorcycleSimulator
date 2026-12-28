@@ -1,5 +1,23 @@
 # Performance 02.1 | Moving tree shadows
 
+## Rider follow-up F | Dusk on the return to Paddles & Bait
+
+Tyler reported pulsing while rolling past the woods in E. F is a local comparison. In `Saved/Performance021/Ride`, use `Park F - Paddles 7.15 PM.lnk` and roll at roughly 6 mph watching the left canopy, then stop. Use `F - Dusk.lnk` for the regular 18:00 start. Return to E by omitting `-Dusk021` from the F flags or using the previous E ride. Open `Saved/Performance021/PulseDusk.html` for simultaneous blind crops and Reveal. The two ten-second runs match on every logged camera and sun pose.
+
+In moving deep shade E could reject history on one mismatched leaf depth or vary its correction strongly over a few display codes. F allows two nearby agreeing depths to support a missed sample, then steadies small variations below 0.085 display luma, tapering to E by 0.165. This applies to all dark distant surfaces. Large changes and fast movement still reject history. The stationary filter, cockpit exclusion, moving sun, headlight, vegetation and handling are unchanged.
+
+Win64 Development Editor, 1080p. The 60 Hz diagnostic drive used E plus `-AfterDarkHour=19.24666667 -P021Start=-63 -P021At=108 -P021Capture -P021Top=45 -P021Left=0 -SaddleCheck -MapCDrive -MapCRoute=11 -MapCReal -VergeSettle -PaceClock -PaceSingle -VergeRoad=-63 -VergeFrom=108 -P021Slow`. Captures start at 19:16. Holding E's sun direction at the first sample with `-CountyTest -P2Hold -P021HoldHour=19.26666667` barely changed the result. Other lighting still follows the clock.
+
+| Separation each side of a sample | E | E held sun | F |
+|---|---:|---:|---:|
+| 100 ms | 0.3160 | 0.3135 | 0.1997 |
+| 200 ms | 0.3891 | 0.3877 | 0.3206 |
+| 267 ms | 0.4180 | 0.4226 | 0.3735 |
+
+Values are RMS brightness reversals in 8-bit luma units across over 5,100 matched dark 17×17 patches per row. Local tracking uses E's patch offsets for all three runs and measures the smaller excursion on either side of a peak or trough, zero otherwise. Tracking from F instead preserved the direction of the result. This measures local fluctuation, including some parallax. Broad fixed-screen variation did **not** improve (0.232 to 0.239 after removing a half-second running mean). Near foliage horizontal contrast fell from 1.57 to 1.39. Check for softer leaves and trailing trunks. At the earlier 18:37 bend shaded-crown adjacent reversals fell from 0.0754% to 0.0576%, road gradient 1.0051 to 1.0047.
+
+One warmed running-cycle pass starting 18:00 with live mirrors, local engine recording, no capture and 10,557 replacements, zero fallbacks. FC-0022 from 70 m, 90 m and Farm Lane averaged 81.69 / 78.42 / 92.82 FPS with p99 18.22 / 16.39 / 14.45 ms. No dropped steps or frames over 33.3 ms after warmup. E previously averaged 86.20 / 86.11 / 94.38. First leg exceeds 16.67 ms at p99. No claim of identical cost or complete pulse removal. Tyler to compare slow rolling and stop/start at dusk before adoption. If broad pulsing persists, isolate camera motion and indirect lighting on this same route before increasing smoothing.
+
 ## Rider follow-up E | Moving shade
 
 D stopped using its history the instant the view moved. Tyler saw shaded crowns flash again while riding slowly, especially around 18:37. The new local E option adds `-Travel021` to D. Use `Ride/Park E - Wooded bend 6.37 PM.lnk` to approach the shaded trees on the right, or `Ride/E - Moving shade.lnk` for the usual departure. Return to D for the previous behavior. No change to the headlight, orbit, route or handling.
