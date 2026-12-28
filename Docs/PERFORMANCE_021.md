@@ -1,5 +1,25 @@
 # Performance 02.1 | Moving tree shadows
 
+## Rider follow-up E | Moving shade
+
+D stopped using its history the instant the view moved. Tyler saw shaded crowns flash again while riding slowly, especially around 18:37. The new local E option adds `-Travel021` to D. Use `Ride/Park E - Wooded bend 6.37 PM.lnk` to approach the shaded trees on the right, or `Ride/E - Moving shade.lnk` for the usual departure. Return to D for the previous behavior. No change to the headlight, orbit, route or handling.
+
+E uses current depth and the two camera transforms to find the previous screen position of each visible point. It checks the previous depth, clamps old colour to the current neighbourhood and rejects large changes, uncovered surfaces and fast motion. At seven pixels per frame it uses the current image alone. The stationary path stays in place. The extra half-float depth history is about 4 MiB per 1080p image. A first attempt requested history before the render pass produced it. Moving extraction after the producing pass resolved the startup assertion. The first running version softened pavement grain. The final shader reduces temporal correction for small colour differences, bringing pavement horizontal contrast from 0.84 to 1.01 versus 1.05 in D.
+
+Open `Saved/Performance021/TravelCreep.html` for the blind moving comparisons. Each pair uses 600 consecutive frames with matching recorded camera and solar poses, a fixed 60 Hz simulation and a powered route 11 approach. FC-0022 station 45 m approximates the pictured bend. Use `-P021Capture -P021Start=22 -P021At=45 -P021Top=60 -AfterDarkHour=18.6 -SaddleCheck -MapCDrive -MapCRoute=11 -MapCReal -VergeSettle -PaceClock -PaceSingle -VergeRoad=22 -VergeFrom=45 -P021Slow` in the existing check harness. Add `-P021High` for high beam. Omit the slow flag and begin at 25 m for the faster view. The slow flag sets only the diagnostic driver's target. Logged camera travel averaged 6.44 and 15.01 mph respectively.
+
+| Adjacent reversals in a fixed screen patch | D | E |
+|---|---:|---:|
+| Slow, low beam, shaded crown | 1.3716% | 0.0754% |
+| Slow, high beam, same patch | 1.2221% | 0.0670% |
+| Slow, low beam, wider tree patch | 1.7264% | 0.2554% |
+| Faster, wider tree patch | 3.6522% | 1.8005% |
+| Parked 18:02 crest tree | 0.0043% | 0.0043% |
+
+In the slow low-beam patch (60 × 72 at 548,136 within the crop), peak mean pulse fell from 1.626 to 0.291 luma codes, with 95th–5th percentile contrast 46 in both. At six-frame spacing reversals fell from 10.76% to 6.78%. Real movement across fixed screen pixels also contributes to these counts. The headlight raised shaded mean brightness from 28.08 to 29.63 on D. High beam from this path only partially suppressed the effect, so this does not prove the cause of Tyler's aim-dependent observation. The filter assumes static geometry. Check for residual shimmer and trails on moving leaves, quick glances, nearby trunks and brake-to-stop transitions before adopting E.
+
+The focused `MTravelE3B` pass used the existing 18:00 route 11 command with captures off, both mirrors live and 10,557 replacements. Wooded 70 m / 90 m and Farm Lane measured 86.20 / 86.11 / 94.38 FPS after warmup. P99 was 14.93 / 14.75 / 14.32 ms, worst 15.79 / 15.92 / 17.97 ms. No frames over 33.3 ms or dropped steps, 11,373 checks passed. Mirror rates were 29.90 / 29.97 / 29.97 Hz. This single run is a budget check. It does not establish a speedup. Win64 Development Editor built in four final actions. All six moving clips checked for camera, solar and frame continuity. Parked crest reversals matched D. Both E shortcuts passed launch-argument verification. No new full regression matrix, packaged build, fixed-light survey or controller ride by the developer.
+
 ## Rider follow-up D | Stationary view
 
 Tyler still saw the flashes on C. The personal session logged the correct 18:02 return hill, 162 m, two cascades and exponent 10.5. Changing the split alone was insufficient. D keeps C and adds `-Steady021` to isolate one change. Use `Ride/Park D - Return hill.lnk` or `Ride/D - Steady.lnk` under `Saved/Performance021`. Open `SteadyCrest.html` for blind C/D playback. Use C for the prior behavior.

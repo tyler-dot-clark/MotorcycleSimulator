@@ -135,6 +135,7 @@ bool MapCPlan()
         L.VergeClip=L.Capture && FParse::Param(Args,TEXT("VergeClip"));
         if (L.VergeClip) L.Living=true;
         const auto Pass=VergePass();
+        const bool Creep=L.Real && FParse::Param(Args,TEXT("P021Capture")) && FParse::Param(Args,TEXT("P021Slow"));
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
         if (!Road) return false;
         const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
@@ -146,7 +147,7 @@ bool MapCPlan()
             const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*.60);
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);
-            L.Limit.Add(8.);
+            L.Limit.Add(Creep ? 2.35 : 8.);
         }
         return true;
     }
@@ -367,6 +368,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             return;
         }
         Bike.SetActorTickEnabled(false);
+        if (L.Route==11 && FParse::Param(FCommandLine::Get(),TEXT("P021Capture")))
+        {
+            if (auto* Rider=Cast<ARiderController>(Bike.GetController()))
+            {
+                if (FParse::Param(FCommandLine::Get(),TEXT("P021High"))) Rider->bHighBeam=true;
+                UE_LOG(LogTemp,Display,TEXT("P021 approach target=%.2f high=%d"),L.Limit[0],int32(Rider->bHighBeam));
+            }
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("P2Inventory")))
         {
             TSet<UStaticMesh*> Unique;

@@ -6,14 +6,90 @@ Texture2D WorldDepth;
 float NearLimit;
 float FrameSeconds;
 
-// One display pixel per history entry. No spatial taps or camera reprojection.
-void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out float4 History : SV_Target1)
+#if COUNTY_TRAVEL
+Texture2D PreviousDepth;
+SamplerState HistorySampler;
+float4x4 ToPreviousClip;
+float2 ImageSize;
+uint Moving;
+
+// Five-tap cubic history reconstruction. The four outside corners have
+// negligible weight. Normalization keeps a constant colour constant.
+float4 HistoryAt(float2 P)
+{
+	float2 B = floor(P - .5) + .5;
+	float2 F = P - B;
+	float2 L = -.5 * F * (1-F) * (1-F);
+	float2 R = -.5 * F * F * (1-F);
+	float2 M = 1 - L - R;
+	float2 T = (B + (.5*F + F*F*(2 - 1.5*F))/M) / ImageSize;
+	float2 A = (B-1) / ImageSize;
+	float2 Z = (B+2) / ImageSize;
+	float4 V = PreviousShade.SampleLevel(HistorySampler,T,0) * (M.x*M.y);
+	V += PreviousShade.SampleLevel(HistorySampler,float2(A.x,T.y),0) * (L.x*M.y);
+	V += PreviousShade.SampleLevel(HistorySampler,float2(Z.x,T.y),0) * (R.x*M.y);
+	V += PreviousShade.SampleLevel(HistorySampler,float2(T.x,A.y),0) * (M.x*L.y);
+	V += PreviousShade.SampleLevel(HistorySampler,float2(T.x,Z.y),0) * (M.x*R.y);
+	return V / (M.x + M.y - M.x*M.y);
+}
+
+float3 TravelShade(float2 P, float Depth, float3 Now)
+{
+	float2 XY = (P / ImageSize - .5) * float2(2,-2);
+	float4 Clip = mul(float4(XY, Depth, 1), ToPreviousClip);
+	if (Clip.w <= 0 || Depth <= 0) return Now;
+	float2 Q = (Clip.xy / Clip.w * float2(.5,-.5) + .5) * ImageSize;
+	float Speed = length(Q-P);
+	if (Speed >= 7 || any(Q < 2) || any(Q >= ImageSize-2)) return Now;
+
+	// Avoid trails where an occluder reveals a different surface.
+	float OldDepth = PreviousDepth.Load(int3(Q,0)).r;
+	float Expected = Clip.z / Clip.w;
+	float Mismatch = abs(OldDepth - Expected) / max(Expected, 1e-6);
+	if (OldDepth >= NearLimit || Mismatch > .12) return Now;
+
+	float3 Prev = HistoryAt(Q).rgb;
+	float3 Lo = Now, Hi = Now;
+	// Bound the previous colour by this frame. Never average the current
+	// image across a tree edge or pull another surface into a new opening.
+	[unroll] for (int i = 0; i < 4; ++i)
+	{
+		int2 Axis = i < 2 ? int2(1,0) : int2(0,1);
+		float3 N = CurrentImage.Load(int3(int2(P) + Axis * (i%2 ? 1 : -1),0)).rgb;
+		Lo = min(Lo,N);
+		Hi = max(Hi,N);
+	}
+	float Delta = max(abs(Prev.r-Now.r),max(abs(Prev.g-Now.g),abs(Prev.b-Now.b)));
+	float Keep = (1-smoothstep(.035,.12,Mismatch)) * (1-smoothstep(.11,.31,Delta));
+	// Keep low-amplitude surface texture such as asphalt grain. A match
+	// within a few display codes needs very little temporal correction.
+	Keep *= lerp(.18,1.0,smoothstep(.002,.019,Delta));
+	Keep *= (1-smoothstep(1.0,7.0,Speed)) * exp(-FrameSeconds*10);
+	return lerp(Now,clamp(Prev,Lo-.025,Hi+.025),Keep);
+}
+#endif
+
+void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out float4 History : SV_Target1
+#if COUNTY_TRAVEL
+	, out float DepthHistory : SV_Target2
+#endif
+)
 {
 	int3 Pixel = int3(Position.xy, 0);
 	Color = CurrentImage.Load(Pixel);
 	const float3 Weights = float3(.2126, .7152, .0722);
 	float Luma = dot(Color.rgb, Weights);
-	if (FrameSeconds > 0 && WorldDepth.Load(Pixel).r < NearLimit)
+	float Depth = WorldDepth.Load(Pixel).r;
+#if COUNTY_TRAVEL
+	DepthHistory = Depth;
+	if (Moving != 0)
+	{
+		if (FrameSeconds > 0 && Depth < NearLimit)
+			Color.rgb = TravelShade(Position.xy,Depth,Color.rgb);
+	}
+	else
+#endif
+	if (FrameSeconds > 0 && Depth < NearLimit)
 	{
 		float4 Prev = PreviousShade.Load(Pixel);
 		// A brief flash has a large difference from the previous raw sample.

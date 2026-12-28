@@ -2,6 +2,7 @@
 
 #include "GlobalShader.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
 #include "Modules/ModuleManager.h"
 #include "PixelShaderUtils.h"
 #include "PostProcess/PostProcessMaterialInputs.h"
@@ -25,10 +26,17 @@ class FCountyShadePS final : public FGlobalShader
 	DECLARE_GLOBAL_SHADER(FCountyShadePS);
 	SHADER_USE_PARAMETER_STRUCT(FCountyShadePS, FGlobalShader);
 public:
+	class FTravel : SHADER_PERMUTATION_BOOL("COUNTY_TRAVEL");
+	using FPermutationDomain = TShaderPermutationDomain<FTravel>;
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, CurrentImage)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousShade)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, WorldDepth)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousDepth)
+		SHADER_PARAMETER_SAMPLER(SamplerState, HistorySampler)
+		SHADER_PARAMETER(FMatrix44f, ToPreviousClip)
+		SHADER_PARAMETER(FVector2f, ImageSize)
+		SHADER_PARAMETER(uint32, Moving)
 		SHADER_PARAMETER(float, NearLimit)
 		SHADER_PARAMETER(float, FrameSeconds)
 		RENDER_TARGET_BINDING_SLOTS()
@@ -48,6 +56,11 @@ namespace CountyShade
 	{
 		const FSceneInterface* Scene;
 		TRefCountPtr<IPooledRenderTarget> History;
+		TRefCountPtr<IPooledRenderTarget> DepthHistory;
+		const bool bTravel = FParse::Param(FCommandLine::Get(), TEXT("Travel021"));
+		bool bMoving = false;
+		bool bReportedMotion = false;
+		FMatrix44f Reprojection = FMatrix44f::Identity;
 		FMatrix LastView = FMatrix::Identity;
 		FMatrix LastProjection = FMatrix::Identity;
 		uint32 LastFrame = 0;
@@ -66,13 +79,20 @@ namespace CountyShade
 				View.GetFeatureLevel() < ERHIFeatureLevel::SM5) return;
 
 			const auto& Matrices = View.ViewMatrices;
-			const bool bStable = !View.bCameraCut && View.Family->FrameNumber == LastFrame + 1 &&
-				Matrices.GetWorldToView().Equals(LastView, 1.e-7) &&
-				Matrices.GetViewToClipNoAA().Equals(LastProjection, 1.e-7);
+			const FMatrix& Projection = Matrices.GetViewToClipNoAA();
+			const FMatrix& WorldToView = Matrices.GetWorldToView();
+			bMoving = !WorldToView.Equals(LastView, 1.e-7) || !Projection.Equals(LastProjection, 1.e-7);
+			const bool bContinuous = !View.bCameraCut && View.Family->FrameNumber == LastFrame + 1 &&
+				View.Family->Time.GetDeltaRealTimeSeconds() < .08f;
+			if (bTravel && bMoving && bContinuous)
+			{
+				// Compose before narrowing to float. The world origin can be kilometres away.
+				Reprojection = FMatrix44f((WorldToView * Projection).Inverse() * (LastView * LastProjection));
+			}
 			LastFrame = View.Family->FrameNumber;
 			LastView = Matrices.GetWorldToView();
 			LastProjection = Matrices.GetViewToClipNoAA();
-			if (!bStable)
+			if (!bContinuous || (bMoving && !bTravel))
 			{
 				if (History && !bReportedRelease)
 				{
@@ -80,6 +100,7 @@ namespace CountyShade
 					UE_LOG(LogTemp, Display, TEXT("P021 stationary shade history released on view change"));
 				}
 				History.SafeRelease();
+				DepthHistory.SafeRelease();
 				return;
 			}
 			Callbacks.Add(FPostProcessingPassDelegate::CreateRaw(this, &FParkedView::Resolve));
@@ -98,6 +119,7 @@ namespace CountyShade
 				(Inputs.OverrideOutput.IsValid() && Inputs.OverrideOutput.ViewRect != Rect))
 			{
 				History.SafeRelease();
+				DepthHistory.SafeRelease();
 				return Inputs.ReturnUntouchedSceneColorForPostProcessing(Graph);
 			}
 
@@ -107,23 +129,43 @@ namespace CountyShade
 			{
 				Output = FScreenPassRenderTarget::CreateFromInput(Graph, Source, ERenderTargetLoadAction::ENoAction, TEXT("CountyShade.Color"));
 			}
-			const bool bReuse = History && History->GetDesc().Extent == Extent;
+			const bool bReuse = History && History->GetDesc().Extent == Extent && (!bTravel || DepthHistory);
 			auto* Next = Graph.CreateTexture(FRDGTextureDesc::Create2D(Extent, PF_FloatRGBA, FClearValueBinding::None,
 				TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("CountyShade.Next"));
 			auto* Params = Graph.AllocParameters<FCountyShadePS::FParameters>();
 			Params->CurrentImage = Source.Texture;
 			Params->PreviousShade = bReuse ? Graph.RegisterExternalTexture(History) : Source.Texture;
 			Params->WorldDepth = Textures->SceneDepthTexture;
+			FRDGTextureRef NextDepth = nullptr;
+			if (bTravel)
+			{
+				NextDepth = Graph.CreateTexture(FRDGTextureDesc::Create2D(Extent, PF_R16F, FClearValueBinding::None,
+					TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("CountyShade.Depth"));
+				Params->PreviousDepth = bReuse ? Graph.RegisterExternalTexture(DepthHistory) : Params->WorldDepth;
+				Params->HistorySampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp>::GetRHI();
+				Params->ToPreviousClip = Reprojection;
+				Params->ImageSize = FVector2f(float(Extent.X), float(Extent.Y));
+				Params->Moving = bMoving ? 1u : 0u;
+				Params->RenderTargets[2] = FRenderTargetBinding(NextDepth, ERenderTargetLoadAction::ENoAction);
+			}
 			// Reversed-Z, ignore everything within 2.5 metres (including mirrors and dash).
 			Params->NearLimit = float(LastProjection.M[2][2] + LastProjection.M[3][2] / 250.);
 			Params->FrameSeconds = bReuse ? FMath::Clamp(View.Family->Time.GetDeltaRealTimeSeconds(), .001f, .1f) : 0.f;
 			Params->RenderTargets[0] = Output.GetRenderTargetBinding();
 			Params->RenderTargets[1] = FRenderTargetBinding(Next, ERenderTargetLoadAction::ENoAction);
 			auto* Map = GetGlobalShaderMap(View.GetFeatureLevel());
-			TShaderMapRef<FCountyShadePS> Shader(Map);
-			FPixelShaderUtils::AddFullscreenPass(Graph, Map, RDG_EVENT_NAME("CountyParkedShade"), Shader, Params, Rect);
+			FCountyShadePS::FPermutationDomain Permutation;
+			Permutation.Set<FCountyShadePS::FTravel>(bTravel);
+			TShaderMapRef<FCountyShadePS> Shader(Map, Permutation);
+			FPixelShaderUtils::AddFullscreenPass(Graph, Map, RDG_EVENT_NAME("CountyShade"), Shader, Params, Rect);
 			Graph.QueueTextureExtraction(Next, &History);
-			if (bReuse && !bReported)
+			if (NextDepth) Graph.QueueTextureExtraction(NextDepth, &DepthHistory);
+			if (bReuse && bMoving && !bReportedMotion)
+			{
+				bReportedMotion = true;
+				UE_LOG(LogTemp, Display, TEXT("P021 moving shade reprojection active %dx%d"), Extent.X, Extent.Y);
+			}
+			if (bReuse && !bMoving && !bReported)
 			{
 				bReported = true;
 				UE_LOG(LogTemp, Display, TEXT("P021 stationary shade history active %dx%d"), Extent.X, Extent.Y);
