@@ -150,6 +150,9 @@ private:
 	double LastRearTime=0., LastRearInterval=0.;
 	int32 LastRearReset=INDEX_NONE;
 	bool bRearRigid=false;
+	bool bP2RearHeld=false;
+	TSharedPtr<class ISceneViewExtension,ESPMode::ThreadSafe> RearCascades;
+	TSharedPtr<struct FP2RearDelivery,ESPMode::ThreadSafe> P2Delivery;
 	double PreviousPoseTime=0.;
 	uint64 PreviousPoseFrame=MAX_uint64;
 	FTransform PreviousSteering=FTransform::Identity;

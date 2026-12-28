@@ -30,6 +30,25 @@
 #include "ImageUtils.h"
 #include "TextureResource.h"
 #include "UnrealClient.h"
+#include "SceneViewExtension.h"
+
+// Only this capture receives the extension. Keep the full light distance,
+// with a single map for the narrow glass instead of duplicating all splits.
+class FRearCascades final : public ISceneViewExtension
+{
+	bool bReported=false;
+public:
+	virtual void PreRenderView_RenderThread(FRDGBuilder&,FSceneView& View) override
+	{
+		if (!View.bIsSceneCapture) return;
+		View.MaxShadowCascades=FMath::Min(1,View.MaxShadowCascades);
+		if (!bReported)
+		{
+			UE_LOG(LogTemp,Display,TEXT("P02 rear cascade limit=%d"),View.MaxShadowCascades);
+			bReported=true;
+		}
+	}
+};
 #endif
 
 namespace BikeArt
@@ -123,6 +142,31 @@ namespace BikeArt
 		Target->UpdateResourceImmediate();
 		Capture->TextureTarget=Target;
 		Capture->RegisterComponent();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::Enabled())
+		{
+			// OnRegister rebuilds ShowFlags from the archetype and persisted
+			// settings. Inspect the control *after* that reset. Keep the same
+			// post chain, history and tint, testing only the redundant shadow pass.
+			const bool OriginalShadows=Capture->ShowFlags.DynamicShadows;
+			const bool LeanRear=FParse::Param(FCommandLine::Get(),TEXT("P2Rear"));
+			if (LeanRear)
+			{
+				auto Overrides=Capture->GetShowFlagSettings();
+				auto& Entry=Overrides.AddDefaulted_GetRef();
+				Entry.ShowFlagName=TEXT("DynamicShadows");
+				Entry.Enabled=false;
+				Capture->SetShowFlagSettings(Overrides);
+			}
+			const auto& Flags=Capture->ShowFlags;
+			UE_LOG(LogTemp,Display,TEXT("P2Rear enabled=%d registeredShadows=%d shadows=%d aa=%d ssr=%d lumenGI=%d lumenRefl=%d cloud=%d post=%d source=%d size=%dx%d fov=%.2f reachCm=%.1f lod=%.2f persist=%d fill=%d"),
+				int32(LeanRear),int32(OriginalShadows),int32(Flags.DynamicShadows),int32(Flags.AntiAliasing),
+				int32(Flags.ScreenSpaceReflections),int32(Flags.LumenGlobalIllumination),int32(Flags.LumenReflections),
+				int32(Flags.Cloud),int32(Flags.PostProcessing),int32(Capture->CaptureSource),
+				Target->SizeX,Target->SizeY,Capture->FOVAngle,Capture->MaxViewDistanceOverride,
+				Capture->LODDistanceFactor,int32(Capture->bAlwaysPersistRenderingState),int32(FillMID!=nullptr));
+		}
+#endif
 		return Capture;
 	}
 
@@ -1233,6 +1277,13 @@ void UBikeVisuals::BeginPlay()
 			if (auto* Rear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Flint/M_CountyRear.M_CountyRear")))
 			{
 				RearView=RearCamera(this,RearFill);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+				if (Saddle::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("P2GlassShadow")))
+				{
+					RearCascades=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
+					RearView->SceneViewExtensions.Add(RearCascades);
+				}
+#endif
 				auto* Reflection=UMaterialInstanceDynamic::Create(Rear,this);
 				RearGlass=Reflection;
 				Reflection->SetTextureParameterValue(TEXT("RearCamera"),RearView->TextureTarget.Get());
@@ -1492,6 +1543,9 @@ bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
 #endif
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if WITH_DEV_AUTOMATION_TESTS
+#include "PerfRear.inl"
+#endif
 #include "SaddleRear.inl"
 #endif
 

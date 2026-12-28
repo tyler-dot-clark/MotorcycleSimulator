@@ -17,7 +17,28 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 	const double Period=CountyGraphics::MirrorInterval();
 	const bool Restart=Jump || Recover || LastRearInterval!=Period;
 	const bool Due=Old ? (Now>=NextRearFrame || Jump) : (Restart || Now>=NextRearFrame);
-	const bool Capture=RearView && Due && LastRearFrame!=GFrameCounter &&
+#if WITH_DEV_AUTOMATION_TESTS
+	// Diagnostic only. Confirm a non-clear image once at startup before
+	// holding the target. No readbacks in normal rides or scored passes.
+	static const bool Hold=FParse::Param(FCommandLine::Get(),TEXT("P2Freeze")) &&
+		FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+	if (Hold && !bP2RearHeld && RearView && NewFrame && LastRearFrame<GFrameCounter)
+	{
+		auto* Target=RearView->TextureTarget.Get();
+		auto* Resource=Target->GameThread_GetRenderTargetResource();
+		TArray<FColor> Pixels;
+		if (Resource && Resource->ReadPixels(Pixels) && Pixels.Num()==Target->SizeX*Target->SizeY)
+		{
+			bP2RearHeld=Pixels.ContainsByPredicate([&](FColor C)
+			{
+				return C.R!=Pixels[0].R || C.G!=Pixels[0].G || C.B!=Pixels[0].B;
+			});
+			if (bP2RearHeld)
+				UE_LOG(LogTemp,Display,TEXT("P2Freeze holding valid image from frame=%llu checked=%llu"),LastRearFrame,GFrameCounter);
+		}
+	}
+#endif
+	const bool Capture=RearView && !bP2RearHeld && Due && LastRearFrame!=GFrameCounter &&
 		(!Freeze || LastRearFrame==MAX_uint64);
 
 	if (Dump && NewFrame && RearView && GFrameCounter>=125 && GFrameCounter<=135)
@@ -60,6 +81,24 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 		PreviousPoseTime=Now;
 	}
 	PreviousPoseFrame=GFrameCounter;
+#if WITH_DEV_AUTOMATION_TESTS
+	static const bool Delivery=FParse::Param(FCommandLine::Get(),TEXT("P2Delivery")) &&
+		FParse::Param(FCommandLine::Get(),TEXT("CountyTest"));
+	if (Delivery && RearView && RearGlass)
+	{
+		if (!P2Delivery)
+		{
+			P2Delivery=MakeShared<FP2RearDelivery,ESPMode::ThreadSafe>(RearView.Get(),Steering.Get(),RearGlass.Get());
+			FCoreDelegates::OnEndFrame.AddSP(P2Delivery.ToSharedRef(),&FP2RearDelivery::EndFrame);
+		}
+		auto& Stamp=P2Delivery->Current;
+		Stamp.Request=Capture ? GFrameCounter : LastRearFrame;
+		Stamp.Submitted=Capture ? Now : LastRearTime;
+		Stamp.Hz=1./Period;
+		Stamp.Bars=Bars;
+		Stamp.Lean=Lean;
+	}
+#endif
 	if (!Capture) return;
 #if WITH_DEV_AUTOMATION_TESTS
 	Saddle::MirrorFrame=GFrameCounter;
