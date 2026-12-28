@@ -207,9 +207,11 @@ struct FVergePilot
 		for (auto& T:Trees)
 		{
 			if (FarStem)
-				Detail05.Queue(T.Trunk.Component,T.Trunk.Poses,FVergeDetail::Stem,FarStem,T.Height);
+				Detail05.Queue(T.Trunk.Component,T.Trunk.Poses,FVergeDetail::Stem,FarStem,T.Height,
+					Detail05.ShadowLevel(T.Trunk.Component,TEXT("P2Trunk"),TEXT("P2TrunkLOD="),2));
 			else T.Trunk.Submit();
 			T.Branches.Submit();
+			Detail05.ShadowCrowns(T.Branches.Component,T.Branches.Poses);
 		}
 		for (int32 I=0;I<2;++I)
 			UE_LOG(LogTemp,Display,TEXT("Veg04 site=%s source04=%d replacements=%d fallback=%d"),

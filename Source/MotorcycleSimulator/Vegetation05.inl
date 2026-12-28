@@ -9,8 +9,9 @@ struct FVergeDetail
 	{
 		TWeakObjectPtr<UInstancedStaticMeshComponent> Near,Far;
 		TWeakObjectPtr<UInstancedStaticMeshComponent> OtherNear,OtherFar;
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Shadow,OtherShadow;
 		TArray<FTransform> Poses,Distant;
-		TArray<FPrimitiveInstanceId> Ids;
+		TArray<FPrimitiveInstanceId> Ids,ShadowIds;
 		FVector2D Center;
 		ELayer Layer=Tips;
 		double LoadM=0.;
@@ -47,7 +48,7 @@ struct FVergeDetail
 
 	// Moving a distant instance invalidates the whole primitive in the shadow cache.
 	// Keep rigid groups spatially local. Pages, IDs and loading radii are unchanged.
-	static UInstancedStaticMeshComponent* LocalCaster(UInstancedStaticMeshComponent* Source)
+	static UInstancedStaticMeshComponent* LocalCaster(UInstancedStaticMeshComponent* Source,int32 ShadowLOD=INDEX_NONE)
 	{
 		auto* Group=NewObject<UInstancedStaticMeshComponent>(Source->GetOwner(),NAME_None,RF_Transient);
 		Group->SetupAttachment(Source->GetAttachParent());
@@ -63,15 +64,18 @@ struct FVergeDetail
 		Group->SetCastShadow(Source->CastShadow);
 		Group->ShadowCacheInvalidationBehavior=Source->ShadowCacheInvalidationBehavior;
 		for (int32 I=0;I<Source->GetNumMaterials();++I) Group->SetMaterial(I,Source->GetMaterial(I));
+		if (ShadowLOD!=INDEX_NONE) ConfigureShadow(Source,Group,ShadowLOD);
 		CountyGraphics::CopyPlantBand(Source,Group);
 		Group->RegisterComponent();
 		return Group;
 	}
 
+	#include "PerfTreeShadows.inl"
+
 	// Each source component owns one form, material, shadow and quality band.
 	// The order within a page is stable even after ISM remove-swap.
 	void Queue(UInstancedStaticMeshComponent* Mesh,const TArray<FTransform>& Poses,ELayer Layer,
-		UInstancedStaticMeshComponent* Far=nullptr,double HeightM=0.)
+		UInstancedStaticMeshComponent* Far=nullptr,double HeightM=0.,int32 ShadowLOD=INDEX_NONE)
 	{
 		if (Poses.IsEmpty()) return;
 		Mesh->SetRemoveSwap();
@@ -142,6 +146,7 @@ struct FVergeDetail
 				}
 			}
 		}
+		if (ShadowLOD!=INDEX_NONE) BindShadows(First,ShadowLOD,Poses.Num());
 		for (int32 I=First;I<Pages.Num();++I)
 		{
 			auto& Page=Pages[I];
@@ -172,7 +177,13 @@ struct FVergeDetail
 		for (auto& Page:Pages)
 		{
 			auto* Old=(Page.bNear ? Page.Near : Page.Far).Get();
-			if (Page.OtherNear.IsValid()) Swap(Page.Near,Page.OtherNear);
+			if (Page.OtherNear.IsValid())
+			{
+				Swap(Page.Near,Page.OtherNear);
+				if (Page.bNear) RetireShadow(Page);
+				Swap(Page.Shadow,Page.OtherShadow);
+				if (Page.bNear) LoadShadow(Page);
+			}
 			if (Page.OtherFar.IsValid()) Swap(Page.Far,Page.OtherFar);
 			auto* Next=(Page.bNear ? Page.Near : Page.Far).Get();
 			if (!Old || Old==Next) continue;
@@ -227,6 +238,7 @@ struct FVergeDetail
 			{
 				Mesh->RemoveInstancesById(Page.Ids,false);
 				Page.Ids.Reset();
+				RetireShadow(Page);
 				if (Far) Page.Ids=Far->AddInstancesById(Page.Distant,false,false);
 				Active.Remove(I);
 				Live[Page.Layer]-=Count;
@@ -236,6 +248,7 @@ struct FVergeDetail
 			{
 				if (Far) Far->RemoveInstancesById(Page.Ids,false);
 				Page.Ids=Mesh->AddInstancesById(Page.Poses,false,false);
+				LoadShadow(Page);
 				Active.Add(I);
 				Live[Page.Layer]+=Count;
 				Added+=Count;
@@ -279,6 +292,20 @@ struct FVergeDetail
 				if (FarMesh) Expected.FindOrAdd(FarMesh);
 				if (auto* Other=Page.OtherNear.Get()) Expected.FindOrAdd(Other);
 				if (auto* Other=Page.OtherFar.Get()) Expected.FindOrAdd(Other);
+				if (auto* Other=Page.OtherShadow.Get()) Expected.FindOrAdd(Other);
+				if (auto* Shadow=Page.Shadow.Get())
+				{
+					const int32 Count=Page.bNear ? Page.Poses.Num() : 0;
+					Expected.FindOrAdd(Shadow)+=Count;
+					if (Page.ShadowIds.Num()!=Count || !ShadowPairValid(NearMesh,Shadow)) ++Errors;
+					else for (int32 I=0;I<Count;++I)
+					{
+						FTransform Actual;
+						const auto Id=Page.ShadowIds[I];
+						if (!Shadow->IsValidId(Id) || !Shadow->GetInstanceTransform(Shadow->GetInstanceIndexForId(Id),Actual) ||
+							!Actual.Equals(Page.Poses[I],.001)) ++Errors;
+					}
+				}
 				auto* Mesh=Page.bNear ? NearMesh:FarMesh;
 				const auto& Poses=Page.bNear ? Page.Poses:Page.Distant;
 				if (Page.Ids.Num()!=Poses.Num()) { ++Errors; continue; }

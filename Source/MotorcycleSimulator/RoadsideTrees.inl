@@ -226,7 +226,8 @@ struct FRoadsideTrees
 				if (Poses[I][J].IsEmpty()) continue;
 				if (Detail05.bEnabled)
 				{
-					Detail05.Queue(Groups[I][J],Poses[I][J],FVergeDetail::Tips);
+					Detail05.Queue(Groups[I][J],Poses[I][J],FVergeDetail::Tips,nullptr,0.,
+						Detail05.ShadowLevel(Groups[I][J],TEXT("P2Oak"),TEXT("P2OakLOD="),3));
 					Count+=Poses[I][J].Num();
 					continue;
 				}

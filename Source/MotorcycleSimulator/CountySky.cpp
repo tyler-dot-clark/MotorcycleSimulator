@@ -150,6 +150,12 @@ namespace CountySky
 		static const FName AxisName(TEXT("SolarAxis")),WeightsName(TEXT("PhaseWeights"));
 		Dome->SetVectorParameterValue(AxisName,FLinearColor(float(Axis.X),float(Axis.Y),float(Axis.Z)));
 		Dome->SetVectorParameterValue(WeightsName,FLinearColor(Day,Twilight,Dawn));
+#if WITH_DEV_AUTOMATION_TESTS
+		static const bool bHold=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("P2Hold"));
+		if (bHold) Sun->SetRelativeRotation(FRotator(-9.4,161.,0.));
+		else
+#endif
 		if (Beam>0.f) Sun->SetRelativeRotation(Incoming);
 		Sun->SetIntensity(FMath::Lerp(9.25f-.65f*Dawn,6.4f,Day)*Beam*S.Sun*.01f);
 		// M_CycleSky captures its noon reference, unlike the fixed panorama.

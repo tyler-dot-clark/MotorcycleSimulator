@@ -472,6 +472,24 @@ namespace CountyGraphics
 		{
 			if (ReadSettings(S)) UE_LOG(LogTemp,Display,TEXT("County graphics loaded local profile"));
 		}
+#if WITH_EDITOR
+		if (Sun && Flag(TEXT("Vegetation06")) && Flag(TEXT("P2CSM")))
+		{
+			// Conventional directional shadow maps. Allocate a shared depth atlas
+			// with most texels on the near roadway while keeping the far tree line.
+			int32 Count=3,Resolution=2048,DistanceM=320;
+			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
+			FParse::Value(FCommandLine::Get(),TEXT("P2Atlas="),Resolution);
+			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
+			SetOption(TEXT("r.Shadow.Virtual.Enable"),0);
+			SetOption(TEXT("r.Shadow.MaxCSMResolution"),FMath::Clamp(Resolution,1024,4096));
+			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
+			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
+			Sun->SetCascadeDistributionExponent(3.f);
+			Sun->SetCascadeTransitionFraction(.18f);
+			Sun->SetShadowDistanceFadeoutFraction(.18f);
+		}
+#endif
 		if (Flag(TEXT("CountyDaylight"))) { S.Light=0; S.Cycle=0; }
 		if (Flag(TEXT("GoldenHour"))) { S.Light=1; S.Cycle=0; }
 		if (Flag(TEXT("CountyTSR"))) { S.AA=1; S.Scale=85; S.Preset=4; }
@@ -488,6 +506,17 @@ namespace CountyGraphics
 		}
 #endif
 		if (!Update(S,true)) UE_LOG(LogTemp,Error,TEXT("County lighting initialization failed"));
+#if WITH_EDITOR
+		if (Sun && Flag(TEXT("Performance01")))
+		{
+			for (const TCHAR* Name:{TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.MaxCSMResolution"),
+				TEXT("r.Shadow.Virtual.Cache.FramesStaticThreshold"),TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"),
+				TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.VSync")})
+				if (const auto* Var=IConsoleManager::Get().FindConsoleVariable(Name))
+					UE_LOG(LogTemp,Display,TEXT("P02 rendering %s=%s"),Name,*Var->GetString());
+			UE_LOG(LogTemp,Display,TEXT("P02 sun cascades=%d distance_cm=%.0f"),Sun->DynamicShadowCascades,Sun->DynamicShadowDistanceMovableLight);
+		}
+#endif
 		UE_LOG(LogTemp,Display,TEXT("County clock preset=%d cycle=%d hour=%.4f"),S.Light,S.Cycle,Scene.Phase.Hour());
 	}
 
