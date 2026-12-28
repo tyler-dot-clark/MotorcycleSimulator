@@ -86,7 +86,7 @@ public:
 	}
 	FRearCascades()
 	{
-		if (FParse::Param(FCommandLine::Get(),TEXT("Performance02"))) Limit=2;
+		if (Saddle::Performance02()) Limit=2;
 		FParse::Value(FCommandLine::Get(),TEXT("P2GlassSplits="),Limit);
 		Limit=FMath::Clamp(Limit,1,4);
 	}
@@ -1359,10 +1359,10 @@ void UBikeVisuals::BeginPlay()
 				RearView=RearCamera(this,RearFill);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 				if (Saddle::Enabled() && (FParse::Param(FCommandLine::Get(),TEXT("P2GlassShadow")) ||
-					FParse::Param(FCommandLine::Get(),TEXT("Performance02"))))
+					Saddle::Performance02()))
 				{
 					auto RearExtension=MakeShared<FRearCascades,ESPMode::ThreadSafe>();
-					if ((FParse::Param(FCommandLine::Get(),TEXT("Performance02")) &&
+					if ((Saddle::Performance02() &&
 						!FParse::Param(FCommandLine::Get(),TEXT("P2Separate"))) ||
 						FParse::Param(FCommandLine::Get(),TEXT("P2ShareOrigin")))
 					{

@@ -33,6 +33,19 @@ namespace Saddle
     bool SaveSweep();
 #endif
 	bool Enabled();
+	// Only the standalone Editor game has the reviewed vegetation, shadow
+	// bindings and an isolated renderer. Never switch the host editor or PIE.
+	inline bool Performance02()
+	{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Performance02")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("Performance01")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("Vegetation06"));
+		return Requested && !GIsEditor && FApp::IsGame() && Enabled();
+#else
+		return false;
+#endif
+	}
 	// Regional Map C cache. Axis stations are global, county edge distances
 	// are local to the included portion of a particular road.
 	struct FRoad

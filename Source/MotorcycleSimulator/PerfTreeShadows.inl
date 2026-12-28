@@ -7,7 +7,7 @@ int32 ShadowLevel(FTreeISM* Source,const TCHAR* Switch,const TCHAR* Tuning,int32
 	if (!bLocalCasters || !Source || !Source->CastShadow || !Source->GetStaticMesh()) return INDEX_NONE;
 	const auto* Args=FCommandLine::Get();
 	if (FParse::Param(Args,TEXT("P2OriginalCasters"))) return INDEX_NONE;
-	if (!FParse::Param(Args,TEXT("Performance02")) && !FParse::Param(Args,TEXT("P2Proxies")) &&
+	if (!Saddle::Performance02() && !FParse::Param(Args,TEXT("P2Proxies")) &&
 		!FParse::Param(Args,Switch)) return INDEX_NONE;
 	// #73/#74 have only the original mesh. Never replace them by another species.
 	const int32 LastLOD=Source->GetStaticMesh()->GetNumLODs()-1;
@@ -21,7 +21,6 @@ int32 ShadowLevel(FTreeISM* Source,const TCHAR* Switch,const TCHAR* Tuning,int32
 static void ConfigureShadow(FTreeISM* Source,FTreeISM* Group,int32 Level)
 {
 	Group->SetRelativeTransform(Source->GetRelativeTransform());
-	if (FParse::Param(FCommandLine::Get(),TEXT("P2BarkShadow"))) Group->bDisallowNanite=true;
 	Group->InstancingRandomSeed=Source->InstancingRandomSeed;
 	Group->bOverrideMinLOD=true;
 	Group->MinLOD=Level;

@@ -87,8 +87,7 @@ struct FWoodsBudget06
 		// Give that pass a clear interval when there's still a full
 		// eight-metre streaming stride to spare. Never wait twice, on a jump
 		// or for pending visible coverage. No dependency in the other direction.
-		static const bool Pace=FParse::Param(FCommandLine::Get(),TEXT("P2Stagger"));
-		static const bool Spread=FParse::Param(FCommandLine::Get(),TEXT("P2Spread"));
+		static const bool Pace=Saddle::Performance02() && !FParse::Param(FCommandLine::Get(),TEXT("P2Immediate"));
 		const bool Busy=Pace && GFrameCounter>0 && Saddle::RearSubmission==GFrameCounter-1;
 		if (Busy && !Jump && !bDeferred && !Jobs.IsEmpty() &&
 			(!Jobs.Last().bAdd || Jobs.Last().Priority>=8.+FMath::Sqrt(FVector::DistSquared2D(P,Floor.Last))))
@@ -97,9 +96,8 @@ struct FWoodsBudget06
 			return;
 		}
 		bDeferred=false;
-		const int32 MaxCalls=Spread && !Jump && !Jobs.IsEmpty() && Jobs.Last().Priority>=8. ? 2:Calls;
 		int32 Added=0,Removed=0,Groups=0;
-		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Writes && Groups<MaxCalls)))
+		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Writes && Groups<Calls)))
 		{
 			const auto Job=Jobs.Last();
 			auto& B=*Job.Batch;

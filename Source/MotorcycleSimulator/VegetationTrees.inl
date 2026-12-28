@@ -113,14 +113,6 @@ struct FVergePilot
 				else UE_LOG(LogTemp,Warning,TEXT("Veg06 absent reduction %s, using source detail"),*CardName);
 			}
 			T.Trunk.Component=FOakStudy::Group(S,Trunk,true,false,true);
-#if WITH_EDITOR
-			if (bCounty && !Extra && Trunk->GetNumLODs()==4 &&
-				FParse::Param(FCommandLine::Get(),TEXT("P2StemRaster")))
-			{
-				T.Trunk.Component->bDisallowNanite=true;
-				T.Trunk.Component->MarkRenderStateDirty();
-			}
-#endif
 			T.Trunk.Component->SetMaterial(0,StemMaterial);
 			T.Branches.Component=FOakStudy::Group(S,Crown,true,false,true);
 			if (bCounty)

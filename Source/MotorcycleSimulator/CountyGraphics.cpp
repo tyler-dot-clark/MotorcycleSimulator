@@ -1,6 +1,7 @@
 #include "CountyGraphics.h"
 #include "CountyClock.h"
 #include "CountySky.h"
+#include "Saddle.h"
 #include "Components/PointLightComponent.h"
 #include "County.h"
 #include "Components/DirectionalLightComponent.h"
@@ -324,6 +325,13 @@ namespace CountyGraphics
 		constexpr int32 Samples[]={1,2,4,6};
 		SetOption(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),Samples[S.Shadows]);
 		SetOption(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),S.Shadows<2 ? 1 : 0);
+		if (Saddle::Performance02() && !Flag(TEXT("P2VSM")))
+		{
+			static constexpr int32 Atlas[]={1024,1536,2048,4096};
+			int32 Resolution=Atlas[S.Shadows];
+			FParse::Value(FCommandLine::Get(),TEXT("P2Atlas="),Resolution);
+			SetOption(TEXT("r.Shadow.MaxCSMResolution"),FMath::Clamp(Resolution,1024,4096));
+		}
 #if WITH_EDITOR
 		// A streamed rigid group is stationary immediately after its edit. Give
 		// it five clean frames before recaching instead of redrawing for 100.
@@ -473,37 +481,35 @@ namespace CountyGraphics
 			if (ReadSettings(S)) UE_LOG(LogTemp,Display,TEXT("County graphics loaded local profile"));
 		}
 #if WITH_EDITOR
+		const bool Candidate=Saddle::Performance02();
+		if (Candidate)
+		{
+			if (!Flag(TEXT("P2NoHZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
+			// All eight Nanite meshes in this scene are detailed V06 trunks
+			// with authored raster LODs. Retain Nanite if proxies are disallowed.
+			const auto* ProxyMode=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProxyRenderMode"));
+			if (ProxyMode && ProxyMode->GetInt()==0 && !Flag(TEXT("P2Nanite"))) SetOption(TEXT("r.Nanite"),0);
+		}
 		if (Sun && Flag(TEXT("Vegetation06")) && Flag(TEXT("Performance01")) &&
-			(Flag(TEXT("Performance02")) || Flag(TEXT("P2CSM"))))
+			((Candidate && !Flag(TEXT("P2VSM"))) || Flag(TEXT("P2CSM"))))
 		{
 			// Conventional directional shadow maps. Allocate a shared depth atlas
 			// with most texels on the near roadway while keeping the far tree line.
-			const bool Candidate=Flag(TEXT("Performance02")) && FApp::IsGame() && !GIsEditor;
-			int32 Count=Candidate ? 2:3,Resolution=2048,DistanceM=320;
-			float Bias=Candidate ? 5.f:3.f;
+			int32 Count=Candidate ? 2:3,DistanceM=320;
+			float Bias=Candidate ? 8.f:3.f;
 			FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Splits="),Count);
-			FParse::Value(FCommandLine::Get(),TEXT("P2Atlas="),Resolution);
 			FParse::Value(FCommandLine::Get(),TEXT("P2Reach="),DistanceM);
 			SetOption(TEXT("r.Shadow.Virtual.Enable"),0);
-			SetOption(TEXT("r.Shadow.MaxCSMResolution"),FMath::Clamp(Resolution,1024,4096));
-			if ((Candidate && !Flag(TEXT("P2NoHZB"))) || Flag(TEXT("P2HZB"))) SetOption(TEXT("r.InstanceCulling.OcclusionCull"),1);
-			if (Flag(TEXT("P2Query"))) SetOption(TEXT("r.InstanceCulling.OcclusionQueries"),1);
-			if (Flag(TEXT("P2FieldCache"))) SetOption(TEXT("r.AOGlobalDistanceFieldCacheMostlyStaticSeparately"),0);
-			// Standalone Map C has just eight Nanite assets. They are all trunks
-			// with authored raster LODs. Never change the editor's renderer.
-			const auto* ProxyMode=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProxyRenderMode"));
-			if (Candidate && ProxyMode && ProxyMode->GetInt()==0 && !Flag(TEXT("P2Nanite")) &&
-				!Flag(TEXT("P2StemRaster"))) SetOption(TEXT("r.Nanite"),0);
-			if (Flag(TEXT("P2ForceCull"))) SetOption(TEXT("r.InstanceCulling.ForceInstanceCulling"),1);
 			Sun->SetDynamicShadowDistanceMovableLight(100.f*FMath::Clamp(DistanceM,100,600));
 			Sun->SetDynamicShadowCascades(FMath::Clamp(Count,1,4));
 			Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,10.f));
 			Sun->SetCascadeTransitionFraction(.18f);
 			Sun->SetShadowDistanceFadeoutFraction(.18f);
-			float Definition=0.f;
-			if (FParse::Value(FCommandLine::Get(),TEXT("P2Penumbra="),Definition))
+			if (Candidate)
 			{
+				float Definition=.36f;
+				FParse::Value(FCommandLine::Get(),TEXT("P2Penumbra="),Definition);
 				Sun->ShadowSharpen=FMath::Clamp(Definition,0.f,1.f);
 				Sun->MarkRenderStateDirty();
 			}
@@ -535,7 +541,8 @@ namespace CountyGraphics
 				TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.VSync")})
 				if (const auto* Var=IConsoleManager::Get().FindConsoleVariable(Name))
 					UE_LOG(LogTemp,Display,TEXT("P02 rendering %s=%s"),Name,*Var->GetString());
-			UE_LOG(LogTemp,Display,TEXT("P02 sun cascades=%d distance_cm=%.0f"),Sun->DynamicShadowCascades,Sun->DynamicShadowDistanceMovableLight);
+			UE_LOG(LogTemp,Display,TEXT("P02 sun cascades=%d distance_cm=%.0f distribution=%.2f sharpen=%.2f candidate=%d"),
+				Sun->DynamicShadowCascades,Sun->DynamicShadowDistanceMovableLight,Sun->CascadeDistributionExponent,Sun->ShadowSharpen,int32(Candidate));
 		}
 #endif
 		UE_LOG(LogTemp,Display,TEXT("County clock preset=%d cycle=%d hour=%.4f"),S.Light,S.Cycle,Scene.Phase.Hour());
