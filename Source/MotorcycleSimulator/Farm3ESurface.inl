@@ -40,12 +40,14 @@ namespace Farm3E
 				return FFileHelper::LoadFileToArray(Buffer,*Path) && FCrc::MemCrc32(Buffer.GetData(),Buffer.Num())==Crc;
 			};
 			FString Skin;
-			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,0xf21f6ac6u)) return Reject(TEXT("skin"));
+			const bool Revised=FParse::Param(Args,TEXT("LandingFields01"));
+			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,Revised ? 0x83468379u : 0xf21f6ac6u))
+				return Reject(TEXT("skin"));
 			const struct {const TCHAR* Name; uint32 Crc;} Inputs[]={
-				{TEXT("Surface.bin"),0x0dfc88ecu},{TEXT("FaceInfo.bin"),0xefa458d7u},
+				{TEXT("Surface.bin"),0x0dfc88ecu},{TEXT("FaceInfo.bin"),Revised ? 0x3ebf673du : 0xefa458d7u},
 				{TEXT("RiverDetails.txt"),0x6005d2f2u},{TEXT("Water.txt"),0x0925bef4u},{TEXT("Woods.bin"),0x00ccd1e4u},
 				{TEXT("Roads.txt"),0x2e9fe1d8u},{TEXT("FarmSites.txt"),0x0b84c58bu},
-				{TEXT("Cover.bin"),0xaf82c3ffu},{TEXT("Living.bin"),0x06d5d8b0u},
+				{TEXT("Cover.bin"),Revised ? 0xc5892a1fu : 0xaf82c3ffu},{TEXT("Living.bin"),Revised ? 0xbb96a1c2u : 0x06d5d8b0u},
 				{TEXT("FieldRows.txt"),0x8a4b20b9u},{TEXT("Paddles.txt"),0x37557c94u}};
 			for (const auto& Entry:Inputs)
 				if (!Match(Saddle::Directory()/Entry.Name,Entry.Crc)) return Reject(Entry.Name);

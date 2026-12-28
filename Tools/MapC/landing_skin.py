@@ -85,7 +85,7 @@ def wear(xy, radius, half, inset):
     return np.clip(weight+approach*smooth((half+.45-abs(right))/.26)*(.72-weight),0.,1.)
 
 
-def landing(kit, deck):
+def landing(kit, deck, setback=0., paths=()):
     m, center, frame, half, radius = survey(kit,deck)
     rim = margin(center,frame,radius)
     distance = np.linalg.norm(m.xyz[:,:2]-center,axis=1)
@@ -95,18 +95,26 @@ def landing(kit, deck):
                  (tags==0).all(1)), 'Unexpected feature in the public turn')
     tri = m.xyz[m.faces[ids,:3],:2]
     lane = tags[:,3]==LANE
-    check((tags[lane,2]==1).all(), 'Review approach material')
+    if setback:
+        # The last lane faces retain route ownership but now carry pad gravel.
+        end = ((tri-center)@frame)[:,:,0].mean(1)>-setback
+        check(np.all(tags[lane,2]==np.where(end[lane],2,1)), 'Review terminal station')
+        lane &= ~end
+    check(lane.any() and (tags[lane,2]==1).all(), 'Review approach material')
     seal = sh.union_all(sh.polygons(tri[lane]))
     rows = road_skin.cuts(tri,ids,seal,rim)
     # Keep the actual bitumen and 18 cm shoulder. Only the worn perimeter
     # spans a mix of two traction classes on the original coarse triangles.
     rows['finish'][m.tags[rows['face'],3]==SHOULDER] = 2
-    check(np.array_equal(rows['finish']==4,m.tags[rows['face'],3]==LANE),'Seal mismatch')
+    source = m.tags[rows['face']]
+    if setback:
+        rows['finish'][(source[:,3]==LANE)&(source[:,2]==2)] = 2
+    check(np.array_equal(rows['finish']==4,(source[:,3]==LANE)&(source[:,2]==1)),'Seal mismatch')
     # Sample wear over long diagonals. Resolve crumbling paint-free bitumen
     # separately over the last metre rather than densifying the entire turn.
     for level in range(4):
         p = (position(rows,m)-center)@frame
-        lip = (rows['finish']==4)&(p[:,:,0].max(1)>-.92)
+        lip = (rows['finish']==4)&(p[:,:,0].max(1)>-setback-.92)
         broad = (rows['finish']!=4)&(np.linalg.norm(np.roll(p,1,1)-p,axis=2).max(1)>.86)
         rows = refine(rows,lip | (broad & (level<2)))
     rows = rows[np.argsort(rows['face'],kind='stable')]
@@ -115,18 +123,28 @@ def landing(kit, deck):
     d = sh.distance(sh.points(pts),rim.boundary)
     loose = rows['finish']==2
     d[loose] = wear(local[loose],radius,half,d[loose])
+    # A pedestrian tie wears through the grassy perimeter on both sides.
+    # Fade back into the existing gravel and walking surface within a metre.
+    if paths:
+        near = (rows['finish']!=4) & (np.abs(np.linalg.norm(local,axis=2)-radius).min(1)<1.5)
+        for path,half_width in paths:
+            distance = sh.distance(sh.points(pts[near]),path)
+            weight = smooth((half_width+.48-distance)/.86)
+            weight *= smooth(1.-abs(np.linalg.norm(local[near],axis=2)-radius)/1.35)
+            target = np.where(loose[near,None],.56,1.)
+            d[near] = np.maximum(d[near],weight*target)
     sealed = rows['finish']==4
     along, right = local[sealed].transpose(2,0,1)
     chip = .08*np.sin(right*5.9)+.046*np.sin(right*16.+along*3.1)
     retreat = .13+chip+.19*smooth((abs(right)-half+.48)/.48)
-    d[sealed] = np.maximum(0.,-along-retreat)
+    d[sealed] = np.maximum(0.,-along-setback-retreat)
     rows['corners'][:,:,2] = d
     print('Landing cuts',len(rows),'finish 0/2/4',np.bincount(rows['finish'])[::2])
     return rows
 
 
-def bake(kit, deck):
-    rows = landing(kit,deck)
+def bake(kit, deck, setback=0., paths=()):
+    rows = landing(kit,deck,setback,paths)
     hashes = [zlib.crc32((deck/k).read_bytes()) for k in ('Surface.bin','FaceInfo.bin')]
     return struct.pack('<8s4I',b'ROADCUT1',*hashes,len(rows),zlib.crc32(rows))+rows.tobytes()
 

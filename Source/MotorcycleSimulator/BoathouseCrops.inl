@@ -115,7 +115,7 @@ namespace CropTrial
 
 		// A band stands for several drills. Keep roots inside the former
 		// triangle footprint and leave the authored equipment gaps untouched.
-		bool Survey(const TArray<TArray<double>>& Rows,bool Corn)
+		bool Survey(const TArray<TArray<double>>& Rows,bool Corn,bool WholeField)
 		{
 			double Along=0.;
 			bool Selected=false;
@@ -132,11 +132,11 @@ namespace CropTrial
 					Selected=Corn ? A[1]>=-6173. && A[1]<-6089. && A[2]>6220. :
 						A[1]>=-6311.5 && A[1]<-6222. && A[2]>6440.;
 				}
-				if (!Selected) continue;
+				if (!WholeField && !Selected) continue;
 				const FVector Start(A[1],A[2],0.), Delta(B[1]-A[1],B[2]-A[2],0.);
 				const double Length=Delta.Size();
 				Along+=Length;
-				if (Along>32.) continue;
+				if (!WholeField && Along>32.) continue;
 				if (Length<.25 || Length>5.1) return false;
 				const FVector Across(-Delta.Y/Length,Delta.X/Length,0.);
 				const int32 N=FMath::Max(1,FMath::RoundToInt32(Length/(Corn ? .59 : .77)));
@@ -169,7 +169,7 @@ namespace CropTrial
 			return Count>0;
 		}
 
-		bool Render(FFlintScene& S,bool Corn) const
+		bool Render(FFlintScene& S,bool Corn,bool WholeField) const
 		{
 			TArray<UInstancedStaticMeshComponent*> Made;
 			int32 Placed=0;
@@ -179,9 +179,20 @@ namespace CropTrial
 				const FName Model(*FString::Printf(TEXT("Boathouse%s%d"),Corn ? TEXT("Corn") : TEXT("Cotton"),I));
 				FForm Form;
 				Form.Grow(Corn,I);
-				for (const auto& T:Roots[I]) S.Plant(Model,T,Form.Points,Form.Colors);
+				// Register the normal mesh, material and draw distances once.
+				// Full fields are non-colliding annuals. Upload the remaining
+				// roots in one local-space batch per variant.
+				if (WholeField) S.Plant(Model,Roots[I][0],Form.Points,Form.Colors);
+				else for (const auto& T:Roots[I]) S.Plant(Model,T,Form.Points,Form.Colors);
 				auto* Group=S.Impl.Plants.FindRef(Model);
 				if (!Group) break;
+				if (WholeField && Roots[I].Num()>1)
+				{
+					TArray<FTransform> Batch(Roots[I].GetData()+1,Roots[I].Num()-1);
+					for (auto& T:Batch) T.ScaleTranslation(100.);
+					Group->AddInstances(Batch,false,false,false);
+					S.Impl.Instances+=Batch.Num();
+				}
 				Made.Add(Group);
 				Group->SetCastShadow(false);
 				const UStaticMesh* Mesh=Group->GetStaticMesh();
@@ -236,6 +247,7 @@ namespace CropTrial
 	{
 		const TCHAR* Args=FCommandLine::Get();
 		if (!FParse::Param(Args,TEXT("BoathouseCropTrial"))) return;
+		const bool WholeField=FParse::Param(Args,TEXT("LandingFields01"));
 		FString Skin;
 		auto Matches=[](const FString& File,uint32 CRC)
 		{
@@ -244,7 +256,7 @@ namespace CropTrial
 		};
 		if (!Saddle::IsPilot() || !County::Showcase() || !FParse::Param(Args,TEXT("PaddlesParking")) ||
 			!FParse::Param(Args,TEXT("PaddlesMargins")) || !FParse::Value(Args,TEXT("RoadSkin="),Skin) ||
-			!Matches(Skin,0xf21f6ac6u) || !Matches(Saddle::Directory()/TEXT("FieldRows.txt"),0x8a4b20b9u) ||
+			!Matches(Skin,WholeField ? 0x83468379u : 0xf21f6ac6u) || !Matches(Saddle::Directory()/TEXT("FieldRows.txt"),0x8a4b20b9u) ||
 			!Matches(Saddle::Directory()/TEXT("Paddles.txt"),0x37557c94u))
 		{
 			UE_LOG(LogTemp,Display,TEXT("BoathouseCrop active=0 fallback=expected-Yard07-and-Land12"));
@@ -257,8 +269,8 @@ namespace CropTrial
 			FPlot Plot;
 			FString Path;
 			const bool Custom=Corn && FParse::Value(Args,TEXT("BoathouseCornMesh="),Path);
-			const bool Grounded=Plot.Survey(Rows,Corn);
-			if (!Grounded || !(Custom ? Plot.ReplaceCorn(S,Path) : Plot.Render(S,Corn)))
+			const bool Grounded=Plot.Survey(Rows,Corn,WholeField);
+			if (!Grounded || !(Custom ? Plot.ReplaceCorn(S,Path) : Plot.Render(S,Corn,WholeField)))
 			{
 				const TCHAR* Why=!Grounded ? TEXT("invalid-root") : Custom ? TEXT("unavailable-mesh") : TEXT("invalid-form");
 				UE_LOG(LogTemp,Display,TEXT("BoathouseCrop %s active=0 fallback=%s retained-original"),Label,Why);

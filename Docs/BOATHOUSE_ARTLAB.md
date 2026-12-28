@@ -2,6 +2,16 @@
 
 Tyler Clark reviews this Phase 4.2 experiment. See the [decision check](BOATHOUSE_LIVING_LANDSCAPE.md#artlab-comparison--phase-42-decision-check) and [surface control](CANOE_LANDING_PADDLES_AND_BAIT.md). This does not advance the phase. The two private drafts, art project, profiles, recordings, bakes, screenshots and shortcuts stay local.
 
+## Canoe Landing and full fields · Materials 01 follow-up
+
+Tyler reviews this local Phase 4.2 correction. Make the gravel boundary readable from the saddle, keep the carry pedestrian and preserve the working fields and their access gaps. The turnaround stays at its surveyed diameter. The shop path and west carry meet the gravel separately. The former perimeter walk returns to grass, with a small worn area for the canoe racks.
+
+Use QGIS Python to run `Tools/MapC/landing_fields.py KIT YARD07 NEW_OUTPUT` with the Canoe Landing R2 study directory and the untouched Yard07 deck. Run the Materials 01 B development ride with `-BoathouseCropTrial -LandingFields01`, pointing `-SaddleGap` at the new `Yard` and `-RoadSkin` at its sibling `Landing.bin`. To revert, restore the original Yard07 and Land12 skin together and omit `-LandingFields01`. The frontage-only trial below remains the control.
+
+The final 12.93 m of FC-0063 use pad gravel on 52 existing triangles. Geometry and recovery ownership stay unchanged. Generation checks the seal against contact, checks both path cores and rejects residual loop clearance. If the source survey changes, regenerate and inspect the outputs before updating the input checks in Farm3ESurface and BoathouseCrops.
+
+All 2,693 POINT and 6,616 BEND segments use the existing generated corn and cotton variants in batches. The noon review recorded 43,024 corn and 119,073 cotton plants. For comparison, look along the rows beyond 32 m, enter the landing, turn and look toward the shop. The accelerated route 3 missed-turn ride passed on the revised contact data before the final path finish. Final verification covered 11 rider views and a byte-identical rebake. Real-time field performance and controller review remain open.
+
 ## Reproduce the control
 
 Use UE 5.9 Win64 Development Editor. This test needs the owner's existing Land11 Yard07, Land12 Turn, LandingSurfaces0 profile and separate sibling MotoSim_ArtLab project. A clean checkout alone cannot run it.
