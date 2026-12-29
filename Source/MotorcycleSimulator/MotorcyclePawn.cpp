@@ -191,6 +191,10 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
             GetActorForwardVector()*(Ride->GetSignedSpeedKmh()/3.6);
         bool bLive=Saddle::PinCells(GetActorLocation()*.01,SafePose.GetLocation()*.01,Home ? &Target : nullptr,Approach);
 		const bool bReset=Rider && (Input.bReset || bRecover || Home);
+        // An unreadable neighbouring cell must not lock out an explicit
+        // return to the permanent start. Keep the exact recovery tests below.
+        if (!bLive && Home && bReset && Saddle::Expansion02() && Saddle::Generation(Saddle::Cell(Target)))
+            bLive=true;
 		if (bLive && bReset)
 		{
 			const auto Restored=FireTower::Locate(Target,Pose.GetRotation().GetForwardVector(),{},true);

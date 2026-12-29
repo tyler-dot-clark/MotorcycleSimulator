@@ -7,6 +7,8 @@
 #include "Engine/StaticMesh.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Async/Async.h"
+#include "Misc/Compression.h"
+#include "Async/ParallelFor.h"
 #include "StaticMeshAttributes.h"
 #include "MeshDescription.h"
 #include "StaticMeshResources.h"
@@ -67,6 +69,7 @@ namespace SaddleWoods
 	constexpr int32 BladeM=24, DetailM=125, CrownM=1000;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	#include "WoodsBudget06.inl"
+	#include "ExpansionFloor.inl"
 #endif
 
 	void Advance(FVector PositionM)
@@ -77,6 +80,7 @@ namespace SaddleWoods
 		if (WoodsBudget06.bEnabled)
 		{
 			if (!Floor.bStarted) WoodsBudget06.Audit();
+			if (Saddle::Expansion02()) ExpansionFloor.Tick(PositionM);
 			WoodsBudget06.Tick(PositionM);
 			return;
 		}
@@ -953,7 +957,10 @@ namespace SaddleWoods
 				for (int32 I=Poses.Num()-1;I>0;--I) Poses.Swap(I,Stream.RandRange(0,I));
 			}
 		}
-		UE_LOG(LogTemp,Display,TEXT("Saddle forest near=%d middle=%d distant=%d solidTrunks=%d brush=%d detail=%d patches=%d rejected=%d fringes=%d"),
+		#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Saddle::Expansion02() && WoodsBudget06.bEnabled) ExpansionFloor.Build();
+#endif
+        UE_LOG(LogTemp,Display,TEXT("Saddle forest near=%d middle=%d distant=%d solidTrunks=%d brush=%d detail=%d patches=%d rejected=%d fringes=%d"),
 			Near,Intermediate,Far,Trunks,Under,Debris,Floor.Patches.Num(),Rejected,Fringes);
 	}
 }

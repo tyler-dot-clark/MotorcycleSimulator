@@ -305,14 +305,13 @@ static bool Restore(const FireTowerData::Mesh& Root,int32 Id,FContactPage& Slot)
 	if (Slot.bLive) return true;
 	if (Slot.bExternal) return false;
 	FireTowerData::Mesh Next;
-	TArray<int32> Remap;
-	Remap.Init(INDEX_NONE,int32(Root.Vertices.size()));
+	TMap<uint32,uint32> Remap;
+	Remap.Reserve(Slot.SourceFaces.Num()/2+64);
 	const auto Vertex=[&](uint32 Master)
 	{
-		int32& Local=Remap[Master];
-		if (Local==INDEX_NONE)
+		if (const auto* Existing=Remap.Find(Master)) return *Existing;
+		const uint32 Local=Remap.Add(Master,uint32(Next.Vertices.size()));
 		{
-			Local=int32(Next.Vertices.size());
 			Next.Vertices.push_back(Root.Vertices[Master]);
 			Next.Deck.push_back(Root.Deck[Master]);
 			Next.Stations.push_back(Root.Stations[Master]);

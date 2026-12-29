@@ -1,10 +1,28 @@
 // Inside Saddle. One gameplay writer, immutable source after IndexNetwork.
 // The shared surface still feeds rendering. Only a validated leaf may support wheels.
+bool Expansion02()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Expansion02"));
+    return Requested && IsPilot() && Performance02();
+#else
+    return false;
+#endif
+}
+
+static TMap<FString,uint32> TrialInputs;
+bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy)
+{
+    if (!Expansion02()) return Observed==Legacy;
+    const auto* Digest=TrialInputs.Find(Name);
+    return Digest && *Digest==Observed;
+}
+
 bool Expansion()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Expansion01"));
-    return Requested && IsPilot() && Performance02();
+    return Expansion02() || (Requested && IsPilot() && Performance02());
 #else
     return false;
 #endif
@@ -17,18 +35,20 @@ struct FPage
 {
     int32 Id=0,Bytes=0;
     uint32 CRC=0;
-    double Start=0.;
-    bool Failed=false,Obsolete=false,Held=false;
+    double Start=0.,RetryAt=0.;
+    bool Failed=false,Obsolete=false,Held=false,Injected=false;
     TFuture<TUniquePtr<FMesh>> Task;
 };
 static TArray<FPage> Pages;
 
 static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uint32 Digest,
-    const FMesh& Root,const TArray<uint32>& Source)
+    const FMesh& Root,const TArray<uint32>& Source,bool Damage)
 {
     TArray<uint8> Raw;
     if (IFileManager::Get().FileSize(*File)!=SizeBytes || !FFileHelper::LoadFileToArray(Raw,*File) ||
-        Raw.Num()!=SizeBytes || FCrc::MemCrc32(Raw.GetData(),Raw.Num())!=Digest ||
+        Raw.Num()!=SizeBytes) return nullptr;
+    if (Damage) Raw.Last()^=1; // Only the test copy. Never change an on-disk page.
+    if (FCrc::MemCrc32(Raw.GetData(),Raw.Num())!=Digest ||
         FMemory::Memcmp(Raw.GetData(),"EXPAND01",8)!=0) return nullptr;
     const uint8* Cursor=Raw.GetData()+8;
     auto Read=[&](auto& Value){FMemory::Memcpy(&Value,Cursor,sizeof(Value)); Cursor+=sizeof(Value);};
@@ -39,8 +59,8 @@ static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uin
     Leaf->Faces.reserve(Count);
     Leaf->Parents.reserve(Count);
     Leaf->Tags.reserve(Count);
-    TArray<int32> Local;
-    Local.Init(INDEX_NONE,int32(Root.Vertices.size()));
+    TMap<uint32,uint32> Local;
+    Local.Reserve(Count/2+64);
     for (uint32 Expected:Source)
     {
         uint32 Parent,Kind;
@@ -57,14 +77,14 @@ static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uin
             const uint32 Key=V[J];
             if (FMemory::Memcmp(&XYZ[J],&Root.Vertices[Key],sizeof(XYZ[J])) ||
                 Station!=Root.Stations[Key] || Offset!=Root.Deck[Key].Offset) return nullptr;
-            if (Local[Key]==INDEX_NONE)
+            if (const auto* Existing=Local.Find(Key)) V[J]=*Existing;
+            else
             {
-                Local[Key]=int32(Leaf->Vertices.size());
+                V[J]=Local.Add(Key,uint32(Leaf->Vertices.size()));
                 Leaf->Vertices.push_back(XYZ[J]);
                 Leaf->Stations.push_back(Station);
                 Leaf->Deck.push_back({0,0,Offset});
             }
-            V[J]=Local[Key];
         }
         Read(Kind);
         if (Kind!=F.Kind) return nullptr;
@@ -79,6 +99,20 @@ static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uin
 static bool Configure()
 {
     TArray<FString> Lines;
+    if (Expansion02())
+    {
+        TrialInputs.Reset();
+        if (!FFileHelper::LoadFileToStringArray(Lines,*(Directory()/TEXT("ExpansionInputs.txt")))) return false;
+        for (const FString& Row:Lines)
+        {
+            TArray<FString> Fields;
+            uint32 CRC;
+            if (Row.ParseIntoArrayWS(Fields)!=2 || !LexTryParseString(CRC,*Fields[1]) || TrialInputs.Contains(Fields[0])) return false;
+            TrialInputs.Add(Fields[0],CRC);
+        }
+        if (!TrialInputs.Contains(TEXT("Landing.bin"))) return false;
+        Lines.Reset();
+    }
     if (!FFileHelper::LoadFileToStringArray(Lines,*(Directory()/TEXT("Expansion.txt"))) || Lines.IsEmpty()) return false;
     for (const FString& Line:Lines)
     {
@@ -102,6 +136,9 @@ static bool Configure()
 static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
 {
     bool Allowed=true;
+    int32 Reading=0;
+    for (const auto& P:Pages) Reading+=P.Task.IsValid();
+    const double Clock=FPlatformTime::Seconds();
     for (auto& Page:Pages)
     {
         auto& Slot=ContactPages.FindChecked(Page.Id);
@@ -128,10 +165,12 @@ static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
                 else if (!Next)
                 {
                     Page.Failed=true;
+                    Page.RetryAt=Publish+2.;
                     UE_LOG(LogTemp,Error,TEXT("Expansion refused id=%d invalid page, retaining verified support"),Page.Id);
                 }
                 else
                 {
+                    Page.Failed=false;
                     Slot.Leaf=MoveTemp(*Next);
                     Slot.bLive=true;
                     ++Slot.Epoch;
@@ -147,8 +186,10 @@ static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
             Slot.Leaf=FMesh{};
             UE_LOG(LogTemp,Display,TEXT("Expansion release id=%d generation=%d bytes=%llu"),Page.Id,Slot.Epoch,CellBytes(Page.Id));
         }
-        if (Need && !Slot.bLive && !Page.Failed && !Page.Task.IsValid())
+        if (Need && !Slot.bLive && !Page.Task.IsValid() && (!Page.Failed || (Expansion02() && Clock>=Page.RetryAt))
+            && (Reading<3 || Slot.bPinned || Now<Guard))
         {
+            ++Reading;
             Page.Start=FPlatformTime::Seconds();
             Page.Obsolete=false;
             const FString File=Directory()/FString::Printf(TEXT("Expansion-%d.bin"),Page.Id);
@@ -156,10 +197,14 @@ static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
             if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
                 FParse::Value(FCommandLine::Get(),TEXT("ExpansionDelayMs="),Delay);
             UE_LOG(LogTemp,Display,TEXT("Expansion request id=%d disk=%d margin=%.2f"),Page.Id,Page.Bytes,Now);
+            const bool Damage=!Page.Injected && Page.Id==2005 && Pending &&
+                FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("ExpansionDamage"));
+            Page.Injected|=Damage;
             Page.Task=Async(EAsyncExecution::ThreadPool,[File,Id=Page.Id,Length=Page.Bytes,CRC=Page.CRC,
-                Root=&FireTower::Data(),Source=&Slot.SourceFaces,Delay]{
+                Root=&FireTower::Data(),Source=&Slot.SourceFaces,Delay,Damage]{
                 if (Delay>0) FPlatformProcess::Sleep(FMath::Min(Delay,2000)*.001f);
-                return Decode(File,Id,Length,CRC,*Root,*Source);
+                return Decode(File,Id,Length,CRC,*Root,*Source,Damage);
             });
         }
         const bool Wait=!Slot.bLive && (Slot.bPinned || Travel || Now<Guard);

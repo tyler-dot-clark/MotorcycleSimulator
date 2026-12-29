@@ -18,6 +18,9 @@ struct Vertex { double X, Y, Z; };
 struct Face { std::uint32_t A, B, C, Kind; };
 // QTCELL05 face attributes. Kind remains the actual tire material.
 struct Tag { std::uint8_t Road, Role, Recovery, Reserved; };
+// A runtime-only bit, set before Map C splits its contact pages. Never
+// overload the road role or material to decide vertical layer ownership.
+inline constexpr std::uint8_t ElevatedDeck=1,ChannelBed=2;
 enum : std::uint8_t { NoRoad=0, QT=1, WO=2 };
 enum : std::uint8_t { Ground=0, Lane=1, Shoulder=2, Apron=3, Cap=4, Ditch=5, Bank=6, TimberCarry=7 };
 struct Hit
@@ -357,7 +360,11 @@ public:
             const double height = a.Z + (wb*uz + wc*vz)/nz;
             // XY-only surveys see the top. A physical probe farther below
             // the carry than wheel reach must retain the underlying channel.
-            if (rank==3 && !Tags.empty() && Tags[Ids[id]].Role==TimberCarry && probeZ+.25<height) continue;
+            if (!Tags.empty() && probeZ+.25<height)
+            {
+                const auto& tag=Tags[Ids[id]];
+                if ((tag.Reserved & ElevatedDeck) || (rank==3 && tag.Role==TimberCarry)) continue;
+            }
             const double nx = uy*vz - uz*vy, ny = uz*vx - ux*vz;
             const double mag = std::sqrt(nx*nx + ny*ny + nz*nz);
             out.NX = nx/mag; out.NY = ny/mag; out.NZ = nz/mag;

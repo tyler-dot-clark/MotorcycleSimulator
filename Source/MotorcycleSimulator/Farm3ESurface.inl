@@ -34,11 +34,11 @@ namespace Farm3E
 			auto Reject=[](const TCHAR* Why){UE_LOG(LogTemp,Display,TEXT("Farm3E active=0 fallback=%s"),Why);};
 			const bool Extended=Saddle::Expansion();
 			if (!ValidSkin || !Saddle::IsPilot() || !County::Showcase() ||
-				!Saddle::HasLivingCover() || Saddle::Roads().Num()!=(Extended ? 15 : 13) || !FParse::Param(Args,TEXT("PaddlesParking")))
+				!Saddle::HasLivingCover() || (Saddle::Expansion02() ? Saddle::Roads().Num()<15 : Saddle::Roads().Num()!=(Extended ? 15 : 13)) || !FParse::Param(Args,TEXT("PaddlesParking")))
 				return Reject(TEXT("requires Yard07 showcase and accepted skin"));
 			TArray<uint8> Buffer;
 			auto Match=[&](const FString& Path,uint32 Crc){
-				return FFileHelper::LoadFileToArray(Buffer,*Path) && FCrc::MemCrc32(Buffer.GetData(),Buffer.Num())==Crc;
+				return FFileHelper::LoadFileToArray(Buffer,*Path) && Saddle::CheckInput(*FPaths::GetCleanFilename(Path),FCrc::MemCrc32(Buffer.GetData(),Buffer.Num()),Crc);
 			};
 			FString Skin;
 			const bool Revised=FParse::Param(Args,TEXT("LandingFields01"));
@@ -73,7 +73,7 @@ namespace Farm3E
 					else Seen.Add(Key,Info.Material);
 				}
 			}
-			if (Seam.Num()!=(Extended ? 20 : 11)) return Reject(TEXT("contact edges"));
+			if (Saddle::Expansion02() ? Seam.Num()<11 : Seam.Num()!=(Extended ? 20 : 11)) return Reject(TEXT("contact edges"));
 			TSet<uint64> Outside;
 			TSet<uint32> Shoulder;
 			const bool bRoadside=Roadside();

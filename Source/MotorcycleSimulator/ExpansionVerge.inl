@@ -8,14 +8,24 @@ struct FVergePage
     TFuture<TArray<uint8>> Read;
     TArray<uint8> Seeds;
 
-    void Tick()
+    void Tick(int32& Budget,int32& Scan,int32& Writes)
     {
         const int32 Generation=Saddle::Generation(Id);
         if (Epoch && Epoch!=Generation)
         {
             for (auto& Form:Forms)
             {
-                if (Form.Group) Form.Group->ClearInstances();
+                if (Form.Group && Form.Group->GetInstanceCount())
+                {
+                    const int32 Last=Form.Group->GetInstanceCount()-1;
+                    const int32 N=FMath::Min(Writes,Last+1);
+                    if (!N) return;
+                    TArray<int32> Tail;
+                    for (int32 I=0;I<N;++I) Tail.Add(Last-I);
+                    Form.Group->RemoveInstances(Tail,true);
+                    Writes-=N;
+                    if (Form.Group->GetInstanceCount()) return;
+                }
                 Form.Poses.Empty();
             }
             Seeds.Empty();
@@ -50,9 +60,8 @@ struct FVergePage
         const auto& Surface=FireTower::Data();
         // Cap both input scans and projection work per tick. Seed by position
         // so travel direction and unrelated additions never reseed the stand.
-        int32 Budget=48;
-        const int32 Stop=FMath::Min(Cursor+900,int32(Seeds.Num()/sizeof(FSite)));
-        for (;Cursor<Stop && Budget>0;++Cursor)
+        const int32 Stop=FMath::Min(Cursor+Scan,int32(Seeds.Num()/sizeof(FSite)));
+        for (;Cursor<Stop && Budget>0;++Cursor,--Scan)
         {
             FSite Row;
             FMemory::Memcpy(&Row,Seeds.GetData()+Cursor*sizeof(Row),sizeof(Row));
@@ -78,12 +87,19 @@ struct FVergePage
                 Form.Poses.Emplace(Rot.ToQuat(),P*100.,FVector(Scale));
             }
         }
-        // Submit one species per frame, once. No changes to nav or physics.
+        // Share the same write allowance with every loading and retiring district.
         if (Cursor<int32(Seeds.Num()/sizeof(FSite))) return;
         for (auto& Form:Forms)
         {
             if (!Form.Poses.Num()) continue;
-            Form.Group->AddInstances(Form.Poses,false,false,false);
+            const int32 Count=FMath::Min(Writes,Form.Poses.Num());
+            if (!Count) return;
+            TArray<FTransform> Slice;
+            Slice.Append(Form.Poses.GetData()+Form.Poses.Num()-Count,Count);
+            Form.Group->AddInstances(Slice,false,false,false);
+            Form.Poses.SetNum(Form.Poses.Num()-Count,EAllowShrinking::No);
+            Writes-=Count;
+            if (!Form.Poses.IsEmpty()) return;
             Form.Poses.Empty();
             UE_LOG(LogTemp,Display,TEXT("Expansion verge id=%d epoch=%d mesh=%s mat=%s instances=%d"),
                 Id,Epoch,*Form.Group->GetStaticMesh()->GetName(),*GetNameSafe(Form.Group->GetMaterial(0)),Form.Group->GetInstanceCount());
@@ -113,6 +129,14 @@ struct FVergeDistricts
             AccentMeshes(S,Page.Forms);
         }
     }
-    void Tick() { for (auto& Page:Pages) Page.Tick(); }
+    int32 First=0;
+    void Tick()
+    {
+        if (Pages.IsEmpty()) return;
+        int32 Project=48,Scan=900,Writes=144;
+        First=(First+1)%Pages.Num();
+        for (int32 J=0;J<Pages.Num();++J)
+            Pages[(First+J)%Pages.Num()].Tick(Project,Scan,Writes);
+    }
 };
 static FVergeDistricts DistrictVerge;

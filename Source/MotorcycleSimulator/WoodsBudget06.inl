@@ -66,7 +66,10 @@ struct FWoodsBudget06
 			{
 				auto& B=Pair.Value;
 				if (B.Active.Num()==(Load ? B.Poses.Num():0)) continue;
-				Jobs.Add(FJob{&B,Cell,Load ? Slack:RetainM+1.,Load});
+				// On a long trip additions can otherwise starve every
+                // removal. Reclaim expired groups before speculative work.
+                const bool Expired=Saddle::Expansion02() && !Load && Slack>120.;
+                Jobs.Add(FJob{&B,Cell,Load ? Slack:Expired ? -Slack:RetainM+1.,Load});
 				HasWork=true;
 			}
 			if (!HasWork && !Load) It.RemoveCurrent();
@@ -97,7 +100,10 @@ struct FWoodsBudget06
 		}
 		bDeferred=false;
 		int32 Added=0,Removed=0,Groups=0;
-		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Writes && Groups<Calls)))
+        // The powered harness may take twenty simulation updates per render.
+        // Scale the bounded queue by actual backlog, never by a route or flag.
+        const int32 Rate=Saddle::Expansion02() && Jobs.Num()>96 ? 3:1;
+		while (!Jobs.IsEmpty() && (Jump || (Added+Removed<Rate*Writes && Groups<Rate*Calls)))
 		{
 			const auto Job=Jobs.Last();
 			auto& B=*Job.Batch;
@@ -111,8 +117,8 @@ struct FWoodsBudget06
 			const int32 Need=Job.bAdd ? B.Poses.Num()-Live:Live;
 			// Keep an ordinary group in a single submission. Only oversized
 			// batches should dirty the same component split over several frames.
-			if (!Jump && Groups && Need>Writes-Added-Removed) break;
-			const int32 N=Jump ? Need:FMath::Min(Writes-Added-Removed,Need);
+			if (!Jump && Groups && Need>Rate*Writes-Added-Removed) break;
+			const int32 N=Jump ? Need:FMath::Min(Rate*Writes-Added-Removed,Need);
 			// Keep a prefix of poses in stable ID order, regardless of the
 			// component's internal remove-swap order. Reversals resume from it.
 			if (Job.bAdd)

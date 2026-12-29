@@ -1,3 +1,4 @@
+#include "ExpansionBridge.h"
 #include "Saddle.h"
 #include "County.h"
 #include "FireTower.h"
@@ -155,6 +156,7 @@ namespace Saddle
 		}
 		UE_LOG(LogTemp,Display,TEXT("Saddle %s %.2f..%.2f m axis=%u vertices=%u faces=%u layer=%d"),
 			*RoadId,First,Last,N[0],N[1],N[2],Layer());
+		if (Expansion02() && (!Network || !ExpansionBridge::Load(Data))) return false;
 		return Network ? IndexNetwork(Data) : SaddleImport::Index(Data);
 	}
 }

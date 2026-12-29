@@ -1,5 +1,6 @@
 #include "CrashGeometry.h"
 #include "CountySurface.h"
+#include "ExpansionBridge.h"
 #include "CrashBrush.h"
 #include "Components/InstancedStaticMeshComponent.h"
 
@@ -153,8 +154,23 @@ namespace CrashModel
 
 	// A bridge overhead is not a solid ceiling for an object in the river.
 	// Support below water comes from the actual triangles of the excavated bed.
-	static CountySurface::FHit Surface(FVector P,FVector Forward,double CenterZ)
+	static CountySurface::FHit Surface(FVector P,FVector Forward,double CenterZ,double* WaterLevel=nullptr)
 	{
+		for (const auto& Span:ExpansionBridge::Spans())
+		{
+			if (!Span.WetBounds.ExpandBy(20.).IsInsideOrOnXY(P)) continue;
+			// Do not let a probe rising from below reach through the slab.
+			// Resolve the surveyed bed independently of the local water skin.
+			P.Z=FMath::Min(P.Z,CenterZ);
+			auto Contact=CountySurface::Query(P,Forward,{});
+			double Level;
+			if (Contact.bValid && !Contact.Road.bValid && ExpansionBridge::WaterHeight(P,Level) && Contact.Z<Level)
+			{
+				Contact.Kind=Material::Water;
+				if (WaterLevel) *WaterLevel=Level;
+			}
+			return Contact;
+		}
 		auto Hit=CountySurface::Query(P,Forward,{});
 		if (Hit.bValid && CenterZ<Hit.Z-.08 && Hit.Road.bValid && !Hit.Road.bWorks &&
 			Hit.Road.Edge>=0 && FCounty::Get().Edges[Hit.Road.Edge].bBridge)
@@ -266,23 +282,25 @@ void FCrashBody::Ground(double Dt)
 	bool TiresOnly=true;
 	double Closing=0., Wet=0., Total=0., Deepest=0.;
 	FVector WetPoint=Center;
+	double WetLevel=County::WaterZ;
 	FVector Up=FVector::ZeroVector;
 	const FVector Forward=Orientation.GetAxisX();
 	for (const auto& Probe : Shape.Probes)
 	{
 		const FVector Offset=Orientation.RotateVector(Probe.Position);
 		const FVector P=Center+Offset;
-		const auto Hit=Surface(P,Forward,Center.Z);
+		double Level=County::WaterZ;
+		const auto Hit=Surface(P,Forward,Center.Z,&Level);
 		if (Hit.Kind==Material::Outside) return Strand(EStop::Outside);
 		const double R=Probe.Radius;
 		const double Weight=R*R*R;
 		Total+=Weight;
 		if (Hit.Kind==Material::Water)
 		{
-			const double Depth=County::WaterZ+R-P.Z;
+			const double Depth=Level+R-P.Z;
 			// Spherical cap volume divided by full sphere volume, in [0,1].
 			Wet+=Weight*FMath::SmoothStep(0.,2.*R,Depth);
-			if (Depth>Deepest) { WetPoint=P; Deepest=Depth; }
+			if (Depth>Deepest) { WetPoint=P; WetLevel=Level; Deepest=Depth; }
 		}
 		if (!Hit.bValid || (Probe.TrimBit & YieldedTrim)) continue;
 		const FVector N=Hit.Normal;
@@ -305,7 +323,8 @@ void FCrashBody::Ground(double Dt)
 	if (bWet)
 	{
 		const FVector Intake=Center+Orientation.GetAxisZ()*(.765-Height);
-		if (Surface(Intake,Forward,Center.Z).Kind==Material::Water) IntakeDepthM=FMath::Max(0.,County::WaterZ-Intake.Z);
+		double Level=County::WaterZ;
+		if (Surface(Intake,Forward,Center.Z,&Level).Kind==Material::Water) IntakeDepthM=FMath::Max(0.,Level-Intake.Z);
 		if (FirstWetSeconds<0.) FirstWetSeconds=Elapsed;
 		DrySeconds=0.;
 		WetSeconds+=Dt;
@@ -314,7 +333,7 @@ void FCrashBody::Ground(double Dt)
 		{
 			bSplashed=true;
 			++SplashCount;
-			SplashPointM=FVector(WetPoint.X,WetPoint.Y,County::WaterZ);
+			SplashPointM=FVector(WetPoint.X,WetPoint.Y,WetLevel);
 			SplashMps=FMath::Max(0.,-Velocity.Z)+.40*Velocity.Size2D();
 			FEvent Splash;
 			Splash.Material=FlintContact::ESurface::Water;

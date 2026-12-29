@@ -62,6 +62,14 @@ bool RecoveryTarget(const FCountyPosition& Here,FTransform& Out)
     if (Saddle::IsNetwork())
     {
         const auto* R=Saddle::ByRoad(Here.RoadId);
+        // Recovery targets are dry, supported lane anchors. A stale or
+        // submerged anchor with road metadata must not project onto a deck.
+        if (R) for (const auto& Span:ExpansionBridge::Spans())
+        {
+            if (Span.Road!=R->Road || Here.D<Span.Start-2. || Here.D>Span.Stop+2.) continue;
+            const auto K=Data().At(R->Begin+Here.D);
+            if (!(FMath::Abs(Here.Z-K.Z)<.15)) return false;
+        }
         return R && Here.bValid && Here.Node==INDEX_NONE && Here.Edge==R->Edge &&
             Here.SurfaceRole==FireTowerData::Lane && Here.Recovery && Here.SurfaceGeneration>0 &&
             Here.SurfaceGeneration==Saddle::Generation(Here.SurfaceOwner) &&

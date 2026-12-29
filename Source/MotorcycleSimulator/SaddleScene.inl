@@ -17,6 +17,8 @@ namespace SaddleWoods
 
 #include "MapCPlaces.inl"
 #include "Farm3ESurface.inl"
+#include "ExpansionBridgeScene.inl"
+#include "ExpansionParish.inl"
 
 namespace SaddleScene
 {
@@ -27,6 +29,7 @@ namespace SaddleScene
 		TMap<uint64,uint32> Wear;
 		TArray<int32> Replaced;
 		TMap<ECountyLayer,FProcMeshSection> Cuts;
+		bool Channel=false;
 	};
 
 	// Tools/MapC/road_skin.py. An optional, sorted set of render-only splits
@@ -402,6 +405,9 @@ namespace SaddleScene
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
 				2*(Stand ? ParkingLayer : int32(Finish))+int32(Corridor));
 			auto& Patch=Patches.FindOrAdd(Key);
+			// Cook the actual channel sheet in its ordinary terrain patch.
+			// A separate coplanar collision mesh can drift from the bank.
+			if (M.Tags[I].Reserved&FireTowerData::ChannelBed) Patch.Channel=true;
 			auto& Section=Patch.Section;
 			auto Add=[&](uint32 Id)
 			{
@@ -595,7 +601,7 @@ namespace SaddleScene
 				C->SetCastShadow(false);
 				C->SetVisibleInRayTracing(false);
 			}
-			if (Key.Z&1)
+			if ((Key.Z&1) || Pair.Value.Channel)
 			{
 				// The planks supply the visible top and shadows. Cook their
 				// continuous support once, without a second coplanar finish.
@@ -715,6 +721,11 @@ namespace SaddleScene
 		auto Window=MakeShared<FWindow>();
 		Window->Prepare(S.Owner());
 		Surface(S,*Window);
+		if (Saddle::Expansion02())
+		{
+			ExpansionBridge::Build(S);
+			ExpansionParish::Build(S);
+		}
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::IsNetwork() && Saddle::Layer()>=1) MapCPlaces::Build(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);

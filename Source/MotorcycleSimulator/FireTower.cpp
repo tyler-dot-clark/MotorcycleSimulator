@@ -1,4 +1,5 @@
 #include "FireTower.h"
+#include "ExpansionBridge.h"
 #include "Saddle.h"
 #include "RideSupport.h"
 #include "WheelDynamics.h"

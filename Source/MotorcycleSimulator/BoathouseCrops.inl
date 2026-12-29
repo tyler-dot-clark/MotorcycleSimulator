@@ -252,7 +252,7 @@ namespace CropTrial
 		auto Matches=[](const FString& File,uint32 CRC)
 		{
 			TArray<uint8> Bytes;
-			return FFileHelper::LoadFileToArray(Bytes,*File) && FCrc::MemCrc32(Bytes.GetData(),Bytes.Num())==CRC;
+			return FFileHelper::LoadFileToArray(Bytes,*File) && Saddle::CheckInput(*FPaths::GetCleanFilename(File),FCrc::MemCrc32(Bytes.GetData(),Bytes.Num()),CRC);
 		};
 		if (!Saddle::IsPilot() || !County::Showcase() || !FParse::Param(Args,TEXT("PaddlesParking")) ||
 			!FParse::Param(Args,TEXT("PaddlesMargins")) || !FParse::Value(Args,TEXT("RoadSkin="),Skin) ||
