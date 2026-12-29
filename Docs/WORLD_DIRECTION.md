@@ -30,6 +30,33 @@ Tyler rejected the uniform, inaccessible agricultural pattern on December 23. A 
 - Keep working openings clear. At the river allow woods, low channels, cultivated flats and occasional homes on favorable ground. Protect the route to the water at Canoe Landing. Let a field below a mountain end in turning space, younger growth and older woods. Check transitions from the saddle, from a ridge and on the navigation map.
 - Keep permanent identities independent of array order, segment numbers, mesh indices and streaming cells. Preserve place anchors and authored exceptions. A moved driveway should not replant a distant tree belt.
 
+## World-building techniques
+
+Use these precedents where the terrain, local history and intended trip support them. The active brief defines the work. Check the target ride before borrowing dimensions or enabling an experimental feature.
+
+### Use tree lines to frame open land
+
+- **Tree lines.** From the saddle, find where you can see straight through empty ground to another road. Put a broken belt of trees along a plausible rear field boundary, drainage course or remnant woodlot beyond the equipment turning area. Vary depth, age and gaps with slope and existing canopy. Check the pattern from above, then ride both ways. Keep gates, junction views, the church steeple and selected long views across 155 open. See [Living County 01](LIVING_COUNTY_01.md) and [`windbreaks()`](../Tools/MapC/living_county.py).
+- **Depth and upkeep.** Let a cut verge drop into a grassy ditch and rise toward the field. Carry a driveway over the drainage and leave room for water to pass. Change the height and density of grass, weeds, saplings and canopy as maintenance falls away. Keep glimpses between trunks. Carry ground color and texture beyond the last visible grass, and check the transition in motion. See [Living Landscape 02](LIVING_LANDSCAPE_02.md).
+
+### Let road class and access shape the edges
+
+| Situation | Treatment to carry forward |
+| --- | --- |
+| Through road | Read the GIS class, parent alignment, speed, lane count and shoulder surface together. On the [01.1 stretch of Highway 155](LIVING_COUNTY_011.md), four lanes and sealed shoulders continue across W04. Keep paint, crossfall and usable width continuous through segment and bridge joins. |
+| County road | Use the approved center and edge markings. Carry dash spacing along the parent road across segment joins. Vary the transition from pavement through gravel and exposed soil to grass with wear and drainage. |
+| Local lane or gravel | Keep quiet lanes unstriped where appropriate. A gravel shoulder alone does not create a rideable branch. A gravel road needs its own alignment, grade, entry and continuous tire support. |
+| Public junction | Flare the approach for the actual turns. Round inside corners with arcs tangent to both edges and grade the verge to the turn so grass cannot jut into the rider’s path. At Workshop Drive, check the stop bar against the incoming lane and the view right from the stop. |
+| Private drive or sealed entrance | Follow the existing edge through the opening. Keep private gravel off the through lane and its paint. Taper wheel wear. Where pavement continues into a lot, share the edge blend across the opening so a dirt stripe cannot cut across it. Compare the field gate with the [First Baptist entrance](LIVING_COUNTY_011.md). |
+
+Set priority before placing signs. On 155, side traffic stops. At the slow Canoe Yard exit, clear views both ways support a yield. Match the face, orientation and pavement markings to the controlled approach. Keep private drives and closed stubs out of public turn guidance. Check arrows against legal public turns and read the signs from the moving bike and under headlights. Reuse [Roads 01](ROADS_01.md), [corner geometry](../Tools/MapC/living_returns.py) and [driveway joins](../Tools/MapC/living_drives.py).
+
+### Connect the things people use
+
+- **Properties.** Trace the whole trip from the road to the door, equipment aisle, parking space or water. Size a church lot for a gathering. Keep the workshop apron usable. At [Canoe Landing](MATERIALS_01.md), the walks meet the gravel turnaround directly and the visible change of surface matches the change in grip.
+- **Power.** Start with occupied sites and trace every service through a transformer and connected spans to a feed. Favor one verge, branch at junctions and cross deliberately. Leave an empty stretch open when nothing needs service. Check the full sag against traffic, roofs, other wires and mature crowns, including generated tree lines. Keep poles out of ditches, entrances and sightlines. Reroute before pruning. Follow the Mill Creek mailbox example in [Living County 01.2](LIVING_COUNTY_012.md) and its [network checks](../Tools/MapC/test_living_power.py).
+- **Regeneration.** Anchor features to the GIS road, property or building by stable identity. Keep [visual asset roles](WATERFRONT_ASSETS.md) separate from placement and functional collision. When changing generation rules, move one relevant input in a disposable copy. Verify that dependent details follow, unrelated placements stay put and the route still works. For surface changes, check [both wheel paths](HYMNAL_RIDE_QUALITY.md) against the rendered surface through the join.
+
 ## County continuity
 
 Keep established facts, local lore, proposals and open decisions distinct. Treat example gameplay ideas as proposals until Tyler assigns them. Never make an accidental placename, generator artifact or numeric ID into a story decision.
@@ -46,7 +73,7 @@ Write this in the existing brief **before planning or editing**. Cite the sectio
 2. **Ride and place.** Give the Design philosophy principle and the choice it changes. Give the World Bible constraint and how it changes the design. Name any missing draft and its substitute.
 3. **Sequence and change.** Give the roadmap section and the decision it drives. Identify what may move and what must survive, including IDs, access and sightlines.
 4. **Acceptance.** State observable pass conditions, the control for comparison, how to check the return trip where relevant and what success enables next.
-5. **[Prior work and reuse](ARCHITECTURE.md#prior-work-and-reuse).** Cite the closest code and test, identify what runs on the target ride, what to reuse, any gaps and why a replacement is needed. If no match, give the search scope.
+5. **[Prior work and reuse](ARCHITECTURE.md#prior-work-and-reuse).** Check the [world-building techniques](#world-building-techniques). Where one fits, say where to apply it, what to leave open or unchanged and how to check the result on the return trip. Cite the closest code and test, identify what runs on the target ride, what to reuse, any gaps and why a replacement is needed. If no match, give the search scope.
 
 For a shared improvement, recheck earlier districts as well as new work. Apply the rule wherever it fits, preserve intentional local exceptions by stable identity and report coverage and gaps against a prior control.
 
