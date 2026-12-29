@@ -24,6 +24,7 @@ Name each unavailable private draft and the shared section used instead. Keep pr
 ## Evidence
 Use “not run” where applicable.
 
+- **[Editor evidence](../Docs/DEVELOPMENT_WORKFLOW.md#editor-evidence-at-handoff)** · Client, finding and decision or reason unavailable or offline, open runtime checks. Keep raw evidence private.
 - **Build** · Target and result, including zero compile actions
 - **Runtime and regression** · Scenarios, commands and results. Separate automated checks from human rides.
 - **Physical validation** · Independent reference, conditions, tolerance and measurement

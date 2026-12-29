@@ -100,7 +100,10 @@ function Read-MotoLevel {
         $context.Selection=if ($actors.structuredContent) {$actors.structuredContent} else {$actors.content.text}
     }
     if ($Scene -or $Mesh) {
-        if ((Read-MotoProperty EditorApp IsPIERunning) -ne $false) {throw 'Leave the play session alone.'}
+        $playing=Read-MotoProperty EditorApp IsPIERunning
+        if ($playing -isnot [bool] -or $playing) {throw 'Leave the play session alone.'}
+        $context.Playing=$playing
+        $context.Project=(Resolve-Path (Join-Path $PSScriptRoot '..\MotorcycleSimulator.uproject')).Path
     }
     if ($Scene) {
         $context.Camera=Read-MotoProperty EditorApp GetCameraTransform

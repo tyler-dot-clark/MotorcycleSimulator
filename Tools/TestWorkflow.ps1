@@ -62,6 +62,21 @@ $tools=$PSScriptRoot
         Assert-Refused {Read-MotoLevel}
         $ExpectedLevel='/Game/Maps/FlintBend'
         Assert-Workflow ((Read-MotoLevel).Selection -ceq 'FixtureActor') 'selected actors'
+        $Mesh='/Game/Tree'
+        $Selection=$false
+        $calls=[Collections.Generic.List[string]]::new()
+        function Read-MotoProperty($Set,$Operation,$Values) {
+            $calls.Add($Operation)
+            if ($Operation -eq 'IsPIERunning') {return $active}
+            throw 'MCP refused'
+        }
+        $active=$true
+        Assert-Refused {Read-MotoLevel}
+        Assert-Workflow (($calls -join ',') -eq 'IsPIERunning') 'active play blocks reads'
+        $calls.Clear()
+        $active=$false
+        Assert-Refused {Read-MotoLevel}
+        Assert-Workflow (($calls -join ',') -eq 'IsPIERunning,GetMaterialSlots') 'stop at refusal without retry'
         $answer='No current level'
         Assert-Refused {Read-MotoLevel}
     } finally {$client.Dispose()}
@@ -72,6 +87,63 @@ $id=[guid]::NewGuid().ToString('N')
 $lab=Join-Path $parent $id
 New-Item -ItemType Directory -Path $lab | Out-Null
 try {
+    # No network or Unreal. Exercise the same receipt validation used at handoff.
+    & {
+        $check="$tools\TestEditorHandoff.ps1"
+        $record="$lab\record.json"
+        $file="$lab\proof.json"
+        $proj=(Resolve-Path "$tools\..\MotorcycleSimulator.uproject").Path
+        $row=@{Milestone='Oak';Revision='fixture';Context='build1';Status='Verified via repository MCP probe'
+            Project=$proj;Session='123';Level='/Game/Maps/FlintBend';Client='probe';Target='/Game/Test.Oak'
+            Operation='GetLodCount';Result='3';Evidence='proof.json';Decision='keep';Runtime='check placement'}
+        $proof=$row.Clone()
+        $proof.Playing=$false
+        $proof.Output=@{Status='Inspected';Level=$row.Level;Project=$proj;EditorPid=123;Mesh=$row.Target;Playing=$false;Lods=3}
+        function Write-Proof {
+            $proof | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $file -Encoding UTF8
+            $row.SHA256=(Get-FileHash $file).Hash
+        }
+        function Confirm-Example {
+            ConvertTo-Json -InputObject @($row) -Depth 5 | Set-Content $record -Encoding UTF8
+            & $check -Record $record -Revision fixture -Context build1 -Milestone Oak
+        }
+        Write-Proof
+        Assert-Workflow (Confirm-Example).Complete 'probe object'
+        $row.Status=''
+        Assert-Refused {Confirm-Example}
+        $row.Status='Verified via registered MCP'
+        $row.Client=$proof.Client='registered'
+        $proof.Output=@{returnValue=3}
+        Write-Proof
+        Assert-Workflow (Confirm-Example).Complete 'registered object'
+        $row.Revision='stale'
+        Assert-Refused {Confirm-Example}
+        $row.Revision='fixture'
+        $row.Evidence='missing.json'
+        Assert-Refused {Confirm-Example}
+        $row.Evidence='proof.json'
+        foreach ($bad in @(@{Playing=$true},@{Denied=$true},@{Level='/Game/Other'},@{Project='Wrong'},
+            @{Output=@{serverInfo='handshake'}},@{Operation='GetCurrentLevel'},@{Target='/Game/Other'})) {
+            $original=$proof.Clone()
+            foreach ($k in $bad.Keys) {$proof[$k]=$bad[$k]}
+            Write-Proof
+            Assert-Refused {Confirm-Example}
+            $proof=$original
+        }
+        $row.Status='Blocked or unavailable'
+        Assert-Refused {Confirm-Example}
+        $row.Reason='Editor unavailable'
+        $row.Alternate='Read runtime log'
+        Assert-Workflow (!(Confirm-Example).Complete) 'unavailable stays open'
+        $row.Status='Runtime or offline only'
+        $row.Client='none'
+        $row.Reason='Road graph has no editor representation'
+        $row.Target='network.json'
+        $row.Operation='test_network'
+        $row.Result='passed'
+        $row.Alternate='offline GIS assertions'
+        Assert-Workflow (Confirm-Example).Complete 'offline GIS'
+    }
     foreach ($d in 'Tools\SaddleGap','Tools\MapC','Saved\ArtLab01\Seed\County','Saved\ArtLab01\Seed\EngineAudio',
         'Saved\Land11\Yard07','Saved\Land12\Turn','Content\County','Content\ArtLab\Batch01\Meshes',
         'Saved\Logs','Source','Binaries\Win64','Route') {

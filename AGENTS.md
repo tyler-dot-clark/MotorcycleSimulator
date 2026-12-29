@@ -16,6 +16,8 @@ Start visual and asset work with the [live editor check](Docs/DEVELOPMENT_WORKFL
 
 If no editor is available, use matching saved evidence or the smallest supported preview. Do not start a second editor for inspection. Check runtime-generated scenery from the rider view and keep the appropriate standalone, performance, physics and input gates. Follow the same workflow in delegated tasks.
 
+In every mode, including delegated work, make a relevant live object read before editor-visible decisions when available. Recheck changed inputs and validate the [handoff evidence](Docs/DEVELOPMENT_WORKFLOW.md#editor-evidence-at-handoff) or report the specific gap. Keep offline work independent of Unreal.
+
 ### Test storage
 
 Historical references alone never justify permanent storage. Tyler's standing approval covers verified obsolete MotoSim test recordings. When a study closes, preserve conclusions, measurements, settings, code and reproduction steps. Migrate or explicitly retire obsolete playback dependencies, verify surviving links and measure recovery. Prefer fresh diagnostics if a defect returns. Retiring evidence does not mean the defect is fixed.

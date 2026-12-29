@@ -20,6 +20,24 @@ The last example reads the camera, loaded actor count and up to 12 sample paths 
 
 Keep GIS and generation code authoritative. A temporary viewport edit is a study. Apply accepted changes in the owning source, then verify regeneration where relevant. Start configuration questions with a direct read and isolated logic with focused tests. The runtime creates much of Flint County during play. Use the actual rider view for those placements, shadow motion, mirrors and cockpit visibility. Use warmed standalone measurements for performance. Preserve all contact, collision, controller, recording and packaged checks required by the change.
 
+One person or agent owns live reads. Verify the checkout, running project, expected map from launch arguments and idle play state before inspecting an object. Prefer registered tools. Use the repository probe only when registered tools are absent. Stop on refusal, mismatch, active play or uncertainty. Never switch clients after a refusal. Make the read before deciding, then repeat for changed assets or bindings. Reconfirm identity after an editor, build, level, worktree or session change. Share evidence only for matching inputs. Group reads outside timed runs. When unavailable, continue independent work and retry at the next suitable authorized session.
+
+## Editor evidence at handoff
+
+Before handoff in every mode, check a private JSON array of records alongside the brief. Include all expected milestones from the brief, even when blocked. Run this separately from storage closure and performance tests.
+
+```powershell
+.\Tools\TestEditorHandoff.ps1 -Record Saved/Study/Editor.json -Revision (git rev-parse HEAD) -Context 'profile and input version' -Milestone Oak,Graph
+```
+
+Every row has nonempty strings for Milestone, Revision, Context, Status, Client, Operation, Target, Result, Decision and Runtime (remaining check). Use a context identifying the actual build and inputs, including uncommitted changes. Use distinct milestones for different reads. Validate separate files for different revisions or contexts.
+
+- **Runtime or offline only** for GIS, test logic or runtime-only claims. Set Client to none. Include Reason and Alternate (the appropriate source or test). No Editor needed.
+- **Blocked or unavailable** requires Reason and Alternate too. Keep the item open until it can be verified. Report partial verification when Complete is false.
+- **Verified via registered MCP** (Client registered) or **Verified via repository MCP probe** (Client probe). Include Project (absolute project file), Level, Session (PID string for probe), Operation (object getter), Target (full object path), Result (compact JSON string for the returned value), Evidence (relative JSON filename) and SHA256 from Get-FileHash. Save a private evidence object containing Revision, Context, Project, Level, Session, Client, Playing (boolean false), Operation, Target and Output. For the probe keep its full returned object as Output. Use GetLodCount, GetTriangleCount or GetMaterialSlots for Lods, TrianglesLOD0 or Slots. For registered reads preserve the successful returnValue in Output alongside the request identity. Keep original tool output for manual comparison. A level or handshake alone fails.
+
+The checker never connects to an editor. It checks required rows, identity, content hash and reported values. The reviewer still checks original transcripts, time, coverage and relevance. A hash cannot prove provenance. Distinguish mesh defaults from component overrides and runtime placements. Summarize the finding, decision, remaining checks and any blocker in the local handoff. Only share non-sensitive summaries in reviews.
+
 ## Preview first
 
 For visual work establish the intended rider-visible difference, actual assets, limitations and representative views. Keep the control unchanged. Share the first useful link immediately, flag substitutions and ask for direction on significant creative uncertainty before broad rollout. Keep working on independent tasks. Use [world direction](WORLD_DIRECTION.md#design-decision-check) whenever the work affects the world.
