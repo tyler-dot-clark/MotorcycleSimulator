@@ -160,52 +160,97 @@ namespace RoadsSigns
         });
     }
 
-    // Reflective regulatory plates. The dark galvanized reverse has no legend.
+    // Upright block capitals. Coordinates in millimetres on the face.
+    // Keep the square ends on S/T/P while rounding the bowls and counters.
+    static void StopLegend(const MapCPlaces::FSite& B,FLinearColor Ink)
+    {
+        using V=FVector2D;
+        auto At=[&](V P){return B.At(-.017,P.X*.001,2.22+P.Y*.001);};
+        auto Bar=[&](double X,double Y,double W,double H)
+        {
+            B.S.Quad(At({X,Y}),At({X,Y+H}),At({X+W,Y+H}),At({X+W,Y}),Ink);
+        };
+        // S, with a continuous tangent at each connection.
+        auto Curve=[&](V A,V C,V D,V E)
+        {
+            V L=A,R=A;
+            for (int32 I=0;I<=10;++I)
+            {
+                const double U=I*.1,F=1.-U;
+                const V P=A*(F*F*F)+C*(3.*U*F*F)+D*(3.*F*U*U)+E*(U*U*U);
+                const V Tangent=((C-A)*(F*F)+(D-C)*(2.*F*U)+(E-D)*(U*U)).GetSafeNormal();
+                const V N=V(-Tangent.Y,Tangent.X)*20.;
+                if (I) B.S.Quad(At(L),At(P+N),At(P-N),At(R),Ink);
+                L=P+N;
+                R=P-N;
+            }
+        };
+        Curve({-227,70},{-227,140},{-347,146},{-347,64});
+        Curve({-347,64},{-347,-14},{-223,24},{-223,-61});
+        Curve({-223,-61},{-223,-146},{-352,-140},{-352,-63});
+        Bar(-180,99,148,40);
+        Bar(-126,-139,40,238);
+        // O and the bowl of P.
+        auto Arc=[&](V Center,double W,double H,int32 Count,double Start)
+        {
+            auto Point=[&](int32 I,double Inset)
+            {
+                const double A=Start+I*UE_DOUBLE_PI/20.;
+                return At(Center+V((W-Inset)*FMath::Cos(A),(H-Inset)*FMath::Sin(A)));
+            };
+            for (int32 I=0;I<Count;++I)
+                B.S.Quad(Point(I+1,0),Point(I,0),Point(I,40),Point(I+1,40),Ink);
+        };
+        Arc({82,0},87,143,40,0.);
+        Bar(208,-139,40,278);
+        Bar(248,99,44,40);
+        Bar(248,-23,44,40);
+        Arc({292,58},81,81,20,-UE_DOUBLE_PI*.5);
+    }
+
+    // The outer white edge follows a constant offset around the corner.
+    // The white centre of YIELD is a separate, more tightly rounded triangle.
     static void ControlPlate(const MapCPlaces::FSite& B,bool GiveWay)
     {
-        const FLinearColor Metal(.26f,.27f,.28f),White(.94f,.93f,.88f),Red(.413f,.0025f,.005f);
-        Channel(B,0,-.18,2.38);
-        const int32 Corners=GiveWay ? 3:8,Sides=Corners*5;
-        const FVector Hub=B.At(-.012,0,2.22),Rear=.010*B.T;
-        // Octagon measured across flats. The yield triangle points down.
-        auto Edge=[&](int32 I,double Scale)
+        const FLinearColor Metal(.26f,.27f,.28f),White(.94f,.93f,.88f),Red(.355f,.0015f,.006f);
+        const double Height=GiveWay ? 2.31:2.22;
+        Channel(B,0,-.18,Height+(GiveWay ? .306:.403));
+        const int32 Corners=GiveWay ? 3:8,Steps=GiveWay ? 12:4,Sides=Corners*(Steps+1);
+        const FVector Hub=B.At(-.012,0,Height),Rear=.010*B.T;
+        auto Edge=[&](int32 I,int32 Ring)
         {
-            // Fillet the cut aluminium corners. Use the same curve at each
-            // inset to keep adjacent borders joined at every distance.
-            auto Vertex=[&](int32 J)
-            {
-                const double A=(GiveWay ? -.5:.125)*UE_DOUBLE_PI+J*(2.*UE_DOUBLE_PI/Corners);
-                return (GiveWay ? .702:.495)*Scale*(B.R*FMath::Cos(A)+FVector::UpVector*FMath::Sin(A));
-            };
-            const int32 K=(I%Sides)/5;
-            const double U=(I%5)*.25,Trim=GiveWay ? .085:.050;
-            const FVector V=Vertex(K);
-            return Hub+V+Trim*(FMath::Square(1.-U)*(Vertex(K-1)-V)+U*U*(Vertex(K+1)-V));
+            const double Step=2.*UE_DOUBLE_PI/Corners;
+            const double A=(GiveWay ? -.5:.125)*UE_DOUBLE_PI+(I/(Steps+1))*Step;
+            const double Theta=A+Step*(double(I%(Steps+1))/Steps-.5);
+            const double Radius=GiveWay ? (Ring==2 ? .038:Ring==1 ? .041:.063) : (Ring==0 ? .026:.010);
+            const double Center=GiveWay ? (Ring==2 ? .241:.602) : (Ring==0 ? .467:.452);
+            auto Unit=[&](double T){return B.R*FMath::Cos(T)+FVector::UpVector*FMath::Sin(T);};
+            return Hub+Center*Unit(A)+Radius*Unit(Theta);
         };
         for (int32 I=0;I<Sides;++I)
         {
-            const auto A=Edge(I,1.),C=Edge(I+1,1.);
+            const auto A=Edge(I,0),C=Edge(I+1,0);
             B.S.Tri(Hub+Rear,A+Rear,C+Rear,Metal);
             B.S.Quad(A,C,C+Rear,A+Rear,Metal);
         }
         TGuardValue<bool> Sheet(B.S.Impl.bSignSheet,true);
         for (int32 I=0;I<Sides;++I)
         {
-            const double Inner=GiveWay ? .688:.964;
-            const auto A=Edge(I,Inner),C=Edge(I+1,Inner);
-            B.S.Quad(Edge(I+1,1.),Edge(I,1.),A,C,Red);
-            if (GiveWay) B.S.Tri(Hub,C,A,White);
-            else
+            const auto A=Edge(I,1),C=Edge(I+1,1);
+            B.S.Quad(Edge(I+1,0),Edge(I,0),A,C,White);
+            if (GiveWay)
             {
-                const auto L=Edge(I,.901),R=Edge(I+1,.901);
-                B.S.Quad(C,A,L,R,White);
-                B.S.Tri(Hub,R,L,Red);
+                const auto L=Edge(I,2),R=Edge(I+1,2);
+                B.S.Quad(C,A,L,R,Red);
+                B.S.Tri(Hub,R,L,White);
             }
+            else B.S.Tri(Hub,C,A,Red);
         }
-        Bolt(B,-.015,0,GiveWay ? 2.482:2.534);
-        Bolt(B,-.015,0,GiveWay ? 1.933:1.906);
-        CountyRoads::Label(B.S,B.R,B.At(-.017,0,GiveWay ? 2.322:2.22),
-            GiveWay ? TEXT("YIELD"):TEXT("STOP"),GiveWay ? .132:.242,GiveWay ? .478:.681,GiveWay ? Red:White);
+        Bolt(B,-.015,0,Height+(GiveWay ? .268:.368));
+        Bolt(B,-.015,0,Height-(GiveWay ? .478:.368));
+        if (GiveWay)
+            CountyRoads::Label(B.S,B.R,B.At(-.017,0,Height+.048),TEXT("YIELD"),.112,.313,Red);
+        else StopLegend(B,White);
     }
 
     static void Controls(FFlintScene& S)
