@@ -8,6 +8,7 @@
 #include "Valley.h"
 #include "County.h"
 #include "MotorWorks.h"
+#include "WorksArt.h"
 #include "CountyGraphics.h"
 #include "Engine/Texture2D.h"
 #include "Components/VolumetricCloudComponent.h"
@@ -229,6 +230,9 @@ struct FFlintImpl
 					bSteep ? Local(-V.Z,-Origin.Z) : Local(V.Y,Origin.Y));
 				Item.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(bYZ ? FVector::RightVector : FVector::ForwardVector,N).GetSafeNormal(),false);
 			}
+			// The ground shader interprets world UVs as grit. Reflective film
+			// needs a uniform finish even at a grazing angle.
+			if (bSignSheet) Item.UV0=FVector2D(.37,.57);
 			Section.SectionLocalBox+=Item.Position;
 		};
 		AddVertex(A); AddVertex(B); AddVertex(C);

@@ -111,7 +111,7 @@ static bool Configure()
         {
             // Bind the visible treatments to the same terrain and contact manifest.
             const TCHAR* Names[]={TEXT("ExpansionInputs.txt"),TEXT("RoadsPaint.bin"),TEXT("RoadsSigns.txt"),
-                                  TEXT("RoadsLot.txt"),TEXT("ParkingProbe.txt")};
+                                  TEXT("RoadsLot.txt"),TEXT("ParkingProbe.txt"),TEXT("RoadsControls.txt")};
             TArray<FString> Checks;
             if (!FFileHelper::LoadFileToStringArray(Checks,*(Directory()/TEXT("Roads01.txt"))) ||
                 Checks.Num()!=UE_ARRAY_COUNT(Names)) return false;
