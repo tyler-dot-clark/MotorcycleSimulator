@@ -40,6 +40,8 @@ int32 DeliveryDrain=0;
 struct FVergePass { int32 SignedRoad; double LocalM; };
 static constexpr FVergePass VergePasses[]={{-19,322.},{19,240.},{202,101.},{-202,183.}};
 static constexpr FVergePass LightingPasses[]={{22,70.},{22,90.},{202,143.}};
+TArray<FVergePass> ExpansionPasses;
+double ExpansionHour=0.;
 bool LightingPace() const
 {
     return FParse::Param(FCommandLine::Get(),TEXT("LightingPace"));
@@ -50,6 +52,7 @@ int64 PeakOverBudget=-1;
 // unless both a signed road and an explicit starting station are supplied.
 FVergePass VergePass() const
 {
+    if (ExpansionPasses.IsValidIndex(VergePassIndex)) return ExpansionPasses[VergePassIndex];
     if (LightingPace()) return LightingPasses[VergePassIndex];
     FVergePass Pass=VergePasses[VergePassIndex%UE_ARRAY_COUNT(VergePasses)];
     int32 Id=0;
@@ -61,6 +64,7 @@ FVergePass VergePass() const
 }
 bool WoodWarmed=false;
 #include "PaddlesDrive.inl"
+#include "ExpansionRide.inl"
 
 bool MapCPlan()
 {
@@ -73,8 +77,8 @@ bool MapCPlan()
     L.Hands=L.Metrics && L.Route==11 && FParse::Param(Args,TEXT("P2Hands"));
     L.Switches=L.Metrics && L.Route==11 && FParse::Param(Args,TEXT("P2Settings")) &&
         FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("CountyReloadGraphics"));
-    L.PaceClock=L.Real && ((L.Route==11 && LightingPace()) || FParse::Param(Args,TEXT("PaceClock")));
-    const bool FastRoad=L.Real && (L.Route==3 || L.Route==4) && FParse::Param(Args,TEXT("PaceFast"));
+    L.PaceClock=L.Real && ((L.Route==11 && (LightingPace() || !ExpansionPasses.IsEmpty())) || FParse::Param(Args,TEXT("PaceClock")));
+    const bool FastRoad=((L.Real && (L.Route==3 || L.Route==4)) || L.Route>=12) && FParse::Param(Args,TEXT("PaceFast"));
     L.Capture=FParse::Param(Args,TEXT("MapCShots"));
     L.Slow=L.Capture && FParse::Param(Args,TEXT("LandSlow"));
     L.Wood=FParse::Param(Args,TEXT("WoodPass"));
@@ -138,8 +142,10 @@ bool MapCPlan()
         const auto Pass=VergePass();
         // A straight-line probe for rendering at speed. Independent of the
         // existing route 4 line test and of every motorcycle tuning value.
+        const int32 ProbeRoad=FMath::Abs(Pass.SignedRoad);
         const bool FastProbe=L.Real && FParse::Param(Args,TEXT("CountyTest")) &&
-            FParse::Param(Args,TEXT("GraphicsFast")) && FMath::Abs(Pass.SignedRoad)==19;
+            FParse::Param(Args,TEXT("GraphicsFast")) &&
+            (ProbeRoad==19 || (Saddle::Expansion02() && (ProbeRoad==5 || ProbeRoad==69)));
         const bool ShadeCheck=FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("P021ShadeCheck"));
         const bool Creep=L.Real && (ShadeCheck || FParse::Param(Args,TEXT("P021Capture"))) && FParse::Param(Args,TEXT("P021Slow"));
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
@@ -163,6 +169,10 @@ bool MapCPlan()
             L.Limit.Add(Creep ? 2.35 : FastProbe ? 16. : 8.);
         }
         return true;
+    }
+    else if (Saddle::Expansion02() && L.Route>=12)
+    {
+        if (!ExpansionPlan()) return false;
     }
     else if (L.Route==1) L.Legs={-19,20,61,21,62,19};
     else if (L.Route==2) L.Legs={-19,-62,-21,-61,-20,19};
@@ -226,16 +236,28 @@ bool MapCPlan()
         if (Visit.Active && !Visit.Miss && Leg==-63) continue;
         const auto* Road=Saddle::ByRoad(FMath::Abs(Leg));
         if (!Road) return false;
+        const bool Shuttle=((L.Route==16 || L.Route==19) && Road->Road==68) || (L.Route==20 && Road->Road==72);
+        const bool ReverseHere=Shuttle && I>0 && L.Legs[I-1]==-Leg;
+        const bool ReverseNext=Shuttle && I+1<L.Legs.Num() && L.Legs[I+1]==-Leg;
+        const double FarTurn=L.Route==20 ? 4000. : L.Route==19 ? 398.:770.;
+        const double Spin=Road->Begin+(Sign>0 ? FarTurn:125.);
+        const double PrevSpin=Road->Begin+(Sign>0 ? 125.:FarTurn);
         const bool PadEnd=Saddle::IsHymnal() && Road->Road==3;
         const bool Turn=PadEnd || Road->Road==63 || Road->Road==202;
         const double TurnEnd=Road->End-(Road->Road==202 ? 18.:0.);
         const double A=Sign>0 ? Road->Begin : TurnEnd;
         const double B=Sign>0 ? TurnEnd : Road->Begin;
         const bool Last=I==L.Legs.Num()-1;
-        const double Start=I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Road->End-22.) : A+Sign*(Turn && Sign<0 ? 0.:8.);
-        const double Goal=Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Road->End-22.) : B-Sign*(Turn && Sign>0 ? 0.:8.);
+        const double Start=ReverseHere ? PrevSpin : I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Road->End-22.) : A+Sign*(Turn && Sign<0 ? 0.:8.);
+        const double Goal=ReverseNext ? Spin : Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Road->End-22.) : B-Sign*(Turn && Sign>0 ? 0.:8.);
         auto Point=[&](double Station)
         {
+            if (Shuttle)
+            {
+                const double Gap=FMath::Min(ReverseHere ? FMath::Abs(Start-Station) : 100.,
+                    ReverseNext ? FMath::Abs(Goal-Station) : 100.);
+                return StudyPoint(Mesh,Station,Sign*FMath::Lerp(3.1,.60,FMath::SmoothStep(0.,19.,Gap)));
+            }
             if (PadEnd)
             {
                 // The reserved bulb lies to the right of the last tangent.
@@ -258,7 +280,17 @@ bool MapCPlan()
             const double Flare=Turn ? FMath::SmoothStep(-11.,-.5,Station-TurnEnd) : 0.;
             return StudyPoint(Mesh,Station,Sign*(.60+3.90*Flare));
         };
-        if (Turn && Sign<0)
+        if (ReverseHere)
+        {
+            // Powered U-turn across the empty, supported carriageway and shoulder.
+            const FVector F=StudyAxis(Mesh,Start,-Sign),Right(-F.Y,F.X,0.);
+            for (int32 J=1;J<42;++J)
+            {
+                const double Angle=UE_DOUBLE_PI*J/42.;
+                Add(StudyPoint(Mesh,Start)+(F*FMath::Sin(Angle)+Right*FMath::Cos(Angle))*3.1,2.85);
+            }
+        }
+        else if (Turn && Sign<0)
         {
             // One broad left semicircle on the supported turning pad.
             const auto K=Mesh.At(A);
@@ -287,7 +319,7 @@ bool MapCPlan()
         }
         for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
         {
-            const double Margin=FMath::Min(FMath::Abs(A-S),FMath::Abs(B-S));
+            const double Margin=FMath::Min(FMath::Abs((ReverseHere ? Start:A)-S),FMath::Abs((ReverseNext ? Goal:B)-S));
             Add(Point(S),Margin<21. ? 3.2 : FastRoad && !Turn && Margin>40. ? 16. : 9.4);
         }
         Add(Point(Goal),3.2);
@@ -310,9 +342,12 @@ bool MapCPlan()
 }
 
 #include "ExpansionChecks.inl"
+#include "ExpansionBridgeChecks.inl"
 
 void MapCLap(AMotorcyclePawn& Bike,float Dt)
 {
+    if (FParse::Param(FCommandLine::Get(),TEXT("ExpansionBridgeChecks"))) { CheckExpansionBridges(Bike); return; }
+    if (ExpansionPhotos(Bike)) return;
     const bool Photos=FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews"));
     const bool Fault=FParse::Param(FCommandLine::Get(),TEXT("ExpansionFault"));
     if (Photos || Fault || FParse::Param(FCommandLine::Get(),TEXT("ExpansionRoundTrips")))
@@ -327,6 +362,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (!--DeliveryDrain) Finish();
         return;
     }
+    if (!Lap.Frames && StageExpansionPace(Bike)) return;
     if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("P2Pause")))
     {
         auto* PC=CastChecked<ARiderController>(Bike.GetController());
@@ -407,6 +443,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             Finish();
             return;
         }
+        if (L.Route>=12 && !DistrictRun.Warm) DistrictRun.Start=Bike.GetActorTransform();
         Bike.SetActorTickEnabled(false);
         if (L.Route==11 && FParse::Param(FCommandLine::Get(),TEXT("P021Capture")))
         {
@@ -473,14 +510,17 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Sequence=1;
         C.SampleTimeSeconds=Now;
         Course.Events.Accept(C,Now,true);
-        if (L.Route==6 || L.Route==11 || Saddle::IsHymnal() || (L.Route==3 && L.Real))
+        if (L.Route==6 || L.Route>=11 || Saddle::IsHymnal() || (L.Route==3 && L.Real))
         {
             // Reset clears contacts. A fast render frame may be shorter than
             // the 120 Hz physics step. Establish support at rest before timing.
             C.Clutch=1.f;
             C.RearBrake=.2f;
             R.Advance(1.f/60,C,&Course.Events);
-            const auto StartKind=L.Route==11 && FMath::Abs(L.Legs[0])==202 ? Kind::Gravel : Kind::Asphalt;
+            const int32 FirstId=FMath::Abs(L.Legs[0]);
+            const auto SurfaceCode=R.CountyPose.MaterialId;
+            const bool GravelRoad=FirstId==202 || (Saddle::Expansion02() && (SurfaceCode==2 || SurfaceCode==3));
+            const auto StartKind=L.Route==11 && GravelRoad ? Kind::Gravel : Kind::Asphalt;
             Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
                 R.FrontPatch.Kind==StartKind && R.RearPatch.Kind==StartKind,
                 TEXT("MapCLap powered start support"));
@@ -720,7 +760,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             InputStamp=FPlatformTime::Seconds();
         }
         if (EventRow) EventStamp=FPlatformTime::Seconds();
-        Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01),TEXT("MapCLap pin"),Progress);
+        const FVector Approach=Saddle::Expansion02() ? Bike.GetActorForwardVector()*V : FVector::ZeroVector;
+        Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01,nullptr,Approach),TEXT("MapCLap pin"),Progress);
         if (EventRow) EventRow->Pin=1000.*(FPlatformTime::Seconds()-EventStamp);
         float StepDistance;
         {
@@ -738,6 +779,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         const double Offset=FVector::Dist2D(P,L.Points[L.Index]);
         L.Worst=FMath::Max(L.Worst,Offset);
         L.Peak=FMath::Max(L.Peak,V);
+        if (Saddle::Expansion02()) RecordExpansion(Site,StepDistance,R.Wheels());
+        if (L.Route>=12) ExpansionProgress(Bike,Progress);
         L.Pad|=Site.SurfaceRole==FireTowerData::Cap && (Site.RoadId==63 || Site.RoadId==202 || (Saddle::IsHymnal() && Site.RoadId==3));
         if (L.NextLeg<L.Legs.Num() && Site.Recovery && Site.RoadId*Site.Direction==L.Legs[L.NextLeg])
         {
@@ -751,7 +794,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             Site.bValid && (T<7. || V>.10);
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
-            Offset<2.25 && T-L.CircuitStart<1300.,TEXT("MapCLap powered contact"),Progress,Offset);
+            Offset<2.25 && T-L.CircuitStart<(L.Route>=12 ? 3600.:1300.),TEXT("MapCLap powered contact"),Progress,Offset);
         if (EventRow)
         {
             EventRow->Check=1000.*(FPlatformTime::Seconds()-EventStamp);
@@ -861,12 +904,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     else if (L.Living && !Warmup)
         for (int32 Count:L.ClipShots) Check(Count>=40,TEXT("Living complete moving window"),Count);
     if (Visit.Active && !Failures) VisitorResult(int32(R.Clock.DroppedSteps()-L.Dropped));
+    if (Saddle::Expansion02()) ReportExpansionTravel();
+    if (L.Route==16 && !Failures)
+        Check(DistrictRun.Cycles==10 && DistrictRun.Released==10,TEXT("ten powered cycles"),DistrictRun.Cycles,DistrictRun.Released);
     if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==11 ? R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==6 ? R.CountyPose.RoadId==62 && R.CountyPose.Direction==-1 :
-            (L.Route<3 || L.Pad || (Visit.Active && !Visit.Miss)) &&
+            (L.Route<3 || (L.Route>=12 && !L.Legs.Contains(63)) || L.Pad || (Visit.Active && !Visit.Miss)) &&
             R.CountyPose.RoadId==19 && R.CountyPose.Direction==1),TEXT("MapCLap whole route"),L.NextLeg,L.Legs.Num());
     if (Warmup && !Failures)
     {
@@ -917,7 +963,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
-    if (L.Route==11 && L.Real && !Failures && !LightingPace() &&
+    if (L.Route==11 && !ExpansionPasses.IsEmpty() && !Failures && VergePassIndex+1<ExpansionPasses.Num())
+    {
+        ++VergePassIndex;
+        Course=FStudyRoute{};
+        Lap=FMapCLap{};
+        DistrictRun.Settle=DistrictRun.Waiting=0;
+        return;
+    }
+    if (L.Route==11 && ExpansionPasses.IsEmpty() && L.Real && !Failures && !LightingPace() &&
         FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
         FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad=")) &&
         CountyGraphics::NextQualityStudy(VergePassIndex))
@@ -931,7 +985,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Lap=FMapCLap{};
         return;
     }
-    if (L.Route==11 && !Failures && !FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
+    if (L.Route==11 && ExpansionPasses.IsEmpty() && !Failures && !FParse::Param(FCommandLine::Get(),TEXT("PaceSingle")) &&
         (LightingPace() || !FCString::Stristr(FCommandLine::Get(),TEXT("VergeRoad="))) &&
         ++VergePassIndex<(LightingPace() ? int32(UE_ARRAY_COUNT(LightingPasses)) : int32(UE_ARRAY_COUNT(VergePasses))))
     {
@@ -946,6 +1000,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Lap=FMapCLap{};
         return;
     }
+    if (L.Route>=12 && !Failures && RepeatExpansion(Bike)) return;
     if (L.Real && !Failures && FParse::Param(FCommandLine::Get(),TEXT("P2Delivery")))
     {
         DeliveryDrain=10;

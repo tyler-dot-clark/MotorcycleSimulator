@@ -7,6 +7,7 @@
 #include "Engine/Canvas.h"
 #include "Framework/Application/SlateApplication.h"
 #include "MotorcyclePawn.h"
+#include "Saddle.h"
 
 namespace CountyCartography
 {
@@ -495,6 +496,71 @@ namespace CountyCartography
 	}
 }
 
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// F3 only. Map C has no legacy photography, destination list or discovery
+// writes. The immutable trial graph is an addition to FCounty, not all of it.
+void FCountyMap::DrawDistrict(UCanvas& Canvas,const AMotorcyclePawn& Bike)
+{
+	using namespace CountyCartography;
+	if (!Saddle::Expansion02() || !FSlateApplication::IsInitialized()) return;
+	struct FInsetLine
+	{
+		TArray<V> Path;
+		FBox2D Area=FBox2D(ForceInit);
+		bool OneWay=false;
+	};
+	static const TArray<FInsetLine> Lines=[]
+	{
+		TArray<FInsetLine> Result;
+		const auto& Map=FCounty::Get();
+		for (const auto& Piece:Saddle::Roads())
+		{
+			if (!Map.Edges.IsValidIndex(Piece.Edge)) continue;
+			const auto& Samples=Map.Edges[Piece.Edge].Samples;
+			if (Samples.Num()<2) continue;
+			auto& Item=Result.AddDefaulted_GetRef();
+			Item.OneWay=Piece.SegmentKey==TEXT("segment:FC-0171");
+			TArray<V> Axis;
+			for (const auto& K:Samples) { Axis.Add(V(K.P)); Item.Area+=Axis.Last(); }
+			Item.Path.Add(Axis[0]);
+			Reduce(Axis,Item.Path,0,Axis.Num()-1,1.);
+		}
+		UE_LOG(LogTemp,Display,TEXT("Expansion 02 F3 road inset axes=%d"),Result.Num());
+		return Result;
+	}();
+	const double S=FMath::Min(Canvas.SizeX/1600.,Canvas.SizeY/900.);
+	FCountyProjection Lens;
+	Lens.Center=Lens.ToMetres(Bike.GetActorLocation());
+	Lens.Size=V(280,155)*S;
+	Lens.Scale=Lens.Size.X/770.;
+	const V Origin(Canvas.SizeX-304*S,24*S);
+	FArt Art(Canvas,S);
+	Art.Box(Origin-V(2,2)*S,Lens.Size+V(4,4)*S,Alpha(Ink,.96));
+	Art.Box(Origin,Lens.Size,C(.013f,.057f,.049f,.94f));
+	const FBox2D Visible(Lens.Unproject(V::ZeroVector),Lens.Unproject(Lens.Size));
+	for (const auto& Item:Lines)
+	{
+		if (!Item.Area.Intersect(Visible)) continue;
+		const C Color=Item.OneWay ? C(1.f,.62f,.21f) : C(.96f,.9f,.76f);
+		for (int32 I=1;I<Item.Path.Num();++I)
+		{
+			V A=Lens.Project(Item.Path[I-1]),B=Lens.Project(Item.Path[I]);
+			if (!Lens.Clip(A,B)) continue;
+			Art.Line(Origin+A,Origin+B,2.8*S,Color);
+			if (Item.OneWay && (B-A).Size()>18.*S)
+			{
+				const V Mid=Origin+(A+B)*.5,F=(B-A).GetSafeNormal(),Side(-F.Y,F.X);
+				for (double Sign:{-1.,1.}) Art.Line(Mid+F*(3.*S),Mid+(Side*Sign-F)*(4.*S),2.*S,Color);
+			}
+		}
+	}
+	Rider(Art,Origin+Lens.Size*.5,V(Bike.GetActorForwardVector()).GetSafeNormal(),13.*S);
+	Art.Gradient(Origin,V(280,37)*S,Alpha(Ink,.93),Alpha(Ink,0.));
+	Art.Label(TEXT("FLINT COUNTY"),Origin+V(14,17)*S,11,White,0.,TEXT("BlackItalic"));
+	Art.Label(TEXT("N"),Origin+V(262,17)*S,10,White,.5,TEXT("BlackItalic"));
+}
+#endif
 
 void FCountyMap::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike,bool bExpanded) const
 {

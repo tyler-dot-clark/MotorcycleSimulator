@@ -30,6 +30,7 @@ struct FExpansionFloor
     FVector Last=FVector::ZeroVector;
     int64 Live=0,Peak=0;
     int32 Pending=0;
+    bool bRescan=false;
     bool bFirst=true;
 
     void Build()
@@ -112,8 +113,9 @@ struct FExpansionFloor
 
     void Tick(const FVector& P)
     {
-        if (!bFirst && !Pending && FVector::DistSquared2D(P,Last)<64.) return;
+        if (!bFirst && !Pending && !bRescan && FVector::DistSquared2D(P,Last)<64.) return;
         Last=P;
+        bRescan=false;
         int32 Changes=0;
         bool Refresh=false;
         for (auto& C:Chunks)
@@ -122,10 +124,11 @@ struct FExpansionFloor
             const double Slack=FWoodsBudget06::Distance(C.Key,P)-FWoodsBudget06::Band(C.Band);
             if (C.bResident)
             {
-                if (Slack<225. || Changes>=2) continue;
+                if (Slack<225.) continue;
+                if (Changes>=2) { bRescan=true; continue; }
                 // Never release a batch still addressed by the V06 scheduler.
                 if (C.Entries.ContainsByPredicate(
-                    [](const FRange& E){return !E.Batch->Active.IsEmpty();})) continue;
+                    [](const FRange& E){return !E.Batch->Active.IsEmpty();})) { bRescan=true; continue; }
                 for (auto& E:C.Entries) E.Batch->Poses.Empty();
                 C.bResident=false;
                 Live-=C.Cold->Bytes;
@@ -136,7 +139,7 @@ struct FExpansionFloor
             }
             if (!C.Task.IsValid() && Slack<155.)
             {
-                if (!bFirst && Pending>=4) continue;
+                if (!bFirst && Pending>=4) { bRescan=true; continue; }
                 C.Start=FPlatformTime::Seconds();
                 C.bCancelled=false;
                 ++Pending;
@@ -150,7 +153,7 @@ struct FExpansionFloor
             if (!C.Task.IsReady() || (Changes>=2 && Slack>30.)) continue;
             auto Buffers=C.Task.Consume();
             --Pending;
-            if (C.bCancelled) continue;
+            if (C.bCancelled) { bRescan=true; continue; }
             if (Buffers.Num()!=C.Entries.Num())
             {
                 C.bInvalid=true;

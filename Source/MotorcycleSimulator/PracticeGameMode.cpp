@@ -301,6 +301,14 @@ void APracticeHUD::DrawHUD()
 	// instrument stack. Crash prompts and transient tire warnings stay live.
 	if (Bike->IsCounty())
 	{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::Expansion02() && !Rider->IsTuningOpen() && Canvas->SizeX>930*S)
+		{
+			static const bool bReview=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+				FParse::Param(FCommandLine::Get(),TEXT("ExpansionNavView"));
+			if (Rider->ShowTelemetry() || bReview) FCountyMap::DrawDistrict(*Canvas,*Bike);
+		}
+#endif
 		if (const auto* Atlas = Rider->GetCountyMap(); Atlas && !Rider->IsTuningOpen() &&
 			!Rider->HidePanels() && Canvas->SizeX > 560*S)
 			Atlas->Draw(*this,*Canvas,*Bike,false);
@@ -430,6 +438,17 @@ void APracticeHUD::DrawHUD()
 	if (Bike->IsCounty())
 	{
 		Prompt = Saddle::Enabled() ? *Saddle::Name() : FireTower::Enabled() ? TEXT("Forest Service Road 2") : TEXT("Flint County");
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::Expansion02() && Bike->CountyPosition().bValid)
+		{
+			if (const auto* Piece=Saddle::ByRoad(Bike->CountyPosition().RoadId))
+			{
+				static const TCHAR* const Octants[]={TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW"),TEXT("N"),TEXT("NE")};
+				const int32 Sector=FMath::RoundToInt(Bike->GetActorRotation().Yaw/45.) & 7;
+				Prompt=Piece->Name+TEXT("   /   ")+Octants[Sector];
+			}
+		}
+#endif
 		if (const auto* Atlas = Rider->GetCountyMap()) Prompt = Atlas->Location(Bike->CountyPosition());
 		bRouteWarning = Bike->OffRoute() && (!bLive || !Bike->CountyPosition().bValid);
 		if (bRouteWarning) Prompt = bLive ? TEXT("Off pavement") : TEXT("Off road   /   R  Recover");

@@ -84,6 +84,7 @@ namespace Saddle
 	// Game-thread only. Reload missing pinned resources before accepting input.
 	bool Expansion();
 	bool Expansion02();
+    bool ExpansionSettled();
 	bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy);
     void BeginContactRide();
     bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM=nullptr,FVector VelocityMps=FVector::ZeroVector);

@@ -26,6 +26,9 @@ struct FCountyProjection
 struct FCountyMap
 {
 	FCountyMap();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	static void DrawDistrict(UCanvas& Canvas,const AMotorcyclePawn& Bike);
+#endif
 	FString Location(const FCountyPosition& Position) const;
 	void Draw(AHUD& HUD, UCanvas& Canvas, const AMotorcyclePawn& Bike, bool bExpanded) const;
 	void Begin(ARiderController& PC,bool bUsingPad);

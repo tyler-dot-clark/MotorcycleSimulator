@@ -55,11 +55,12 @@ void BoundaryStudy(AMotorcyclePawn& Bike,float Dt,bool Photos,bool Fault)
     if (Fault)
     {
         const bool Bad=FParse::Param(FCommandLine::Get(),TEXT("ExpansionBad"));
-        const bool Pending=B.Wait==1 || B.Wait>=85;
+        const bool Repair=FParse::Param(FCommandLine::Get(),TEXT("ExpansionDamage"));
+        const bool Pending=(!Repair && B.Wait==1) || B.Wait>=85;
         const bool Ready=Saddle::PinCells(Home,Home,Pending ? &RemoteM:nullptr);
         FStudyHit H;
         Check(Mesh.Query(Home.X,Home.Y,H),TEXT("home retained"));
-        if (B.Wait<85 || Bad)
+        if (B.Wait<85 || Bad || (Repair && !Ready))
             Check(!Saddle::Generation(2005) && Ready!=Pending && !Mesh.Query(RemoteM.X,RemoteM.Y,H),TEXT("invalid or delayed target withheld"),B.Wait);
         if (B.Wait>=85 && Ready && !Bad)
         {

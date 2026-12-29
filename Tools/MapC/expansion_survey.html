@@ -28,7 +28,7 @@ a{color:#046859}small{color:#69796e}article small{color:#245f55}
 <aside><label for="search">Find a cell, road, place or crossing</label>
 <form id="lookup"><input type="search" id="search" list="keys" placeholder="20_05, FC-0068, W14, Farm Lane…" autocomplete="off"><datalist id="keys"></datalist></form>
 <label for="route">Reference itinerary</label><select id="route"><option value="">All roads</option></select><div id="routeInfo"></div>
-<div id="tags"></div><article id="info"></article>
+<div id="district"></div><div id="tags"></div><article id="info"></article>
 <details><summary>Evidence and coverage gaps</summary><div id="scope"></div></details>
 <details><summary>Terrain and placement costs</summary><div id="costs"></div></details>
 <details><summary>Preserve on regeneration</summary><div id="conflicts"></div></details>
@@ -38,14 +38,51 @@ a{color:#046859}small{color:#69796e}article small{color:#245f55}
 "use strict";
 const data=@@DATA@@;
 const {cells,roads,paths,layers,routes,checks,cost}=data;
+const district=data.district;
 const $=id=>document.getElementById(id), canvas=$("map"), ctx=canvas.getContext("2d"), relief=new Image();
 const fmt=n=>n.toLocaleString("en-US"), mib=n=>(n/1048576).toFixed(1);
 let cx=0,cy=0,zoom=1,width,height,scale,chosen="",drag=null,options={};
 const palette={"Grass / woods":"#46814b","Grid":"#485e54","Water":"#28779b","Scenic openings":"#ffe981","Asphalt":"#364741","Chip seal":"#6a3f95","Gravel":"#b47919","Dirt":"#8e4921","Boundary trial":"#ab4900","Graphics B":"#007565","Hymnal E":"#2549cd","R2 holds":"#b5356a","Stops / crossings":"#a02b22","Places":"#203d35","Farm entrances":"#7e4b1d","Reserves":"#c38193","Contact pages":"#37a5e4"};
+if(district){
+  document.title="Hidden Basin · Expansion 02";
+  document.querySelector("header small").textContent="FLINT COUNTY  /  02";
+  document.querySelector("header span").textContent=district.profile+"  ·  Powered coverage & road access";
+  document.querySelector("footer p").textContent="Private development atlas · Source geometry and measured ride evidence remain separate.";
+  $("reset").insertAdjacentHTML("afterend",'<button id="fit">District</button>');
+  Object.assign(palette,{"Generated only":"#984c3d","Connected":"#125c59","Powered sweep":"#00bca4","Timing sample":"#ffe74e","Owner review":"#7449d9"});
+  const km=v=>(v/1000).toFixed(3)+" km";
+  const panel=$("district");
+  function note(s){const p=document.createElement("p");p.textContent=s;panel.append(p)}
+  const stats=document.createElement("table");
+  for(const [title,value] of [["Expansion 01",district.baseline],["Generated axes",district.generated],["Connected to home",district.connected],["Net change",district.gain],["Unique powered stations",district.uniqueSweep],["Longest uninterrupted route",district.longest]]){
+    const row=stats.insertRow();row.insertCell().textContent=title;row.insertCell().textContent=km(value);
+  }
+  panel.append(stats);
+  note("Open crossings · "+(district.open.join(", ")||"none confirmed")+(district.pending.length?"   /   Pending · "+district.pending.join(", "):""));
+  if(district.untested.length){
+    const gaps=document.createElement("details");gaps.innerHTML="<summary>Connected roads without a powered sample</summary>";
+    for(const key of district.untested){
+      const b=document.createElement("button");b.textContent=key;b.onclick=()=>inspect(key);gaps.append(b)
+    }
+    panel.append(gaps)
+  }
+  if(district.notes)note(district.notes);
+  const runs=document.createElement("details");runs.innerHTML="<summary>Selected test runs</summary>";panel.append(runs);
+  for(const r of district.evidence){
+    const p=document.createElement("p");p.textContent=r.name+" · "+r.status;
+    if(r.status==="passed")for(const lap of r.laps){
+      p.append(document.createElement("br"),"Route "+lap.route+" · "+(lap.real?"real time":"accelerated")+(lap.warm?" · repeat":"")+" · "+
+        (lap.meters!=null?km(lap.meters):km(lap.progress)+" route progress")+
+        (r.timing&&lap.wall?" · p99 "+lap.wall.p99+" ms":""));
+    }
+    runs.append(p);
+  }
+}
 const enabled=k=>options[k].checked;
 for(const [k,v] of Object.entries(palette)){
  const label=document.createElement('label'), box=document.createElement('input'), swatch=document.createElement('i');
  box.type="checkbox";box.checked=!["Contact pages","Farm entrances","Reserves"].includes(k);
+ if(district&&["Boundary trial","Graphics B","Hymnal E","Grid"].includes(k))box.checked=false;
  box.onchange=draw;swatch.style.background=v;options[k]=box;label.append(box,swatch,k);$("tags").append(label);
 }
 function xy(p){return [width/2+(p[0]-cx)*scale,height/2-(p[1]-cy)*scale]}
@@ -90,11 +127,22 @@ function draw(){
   let k=group==="Trial"?"Boundary trial":group==="B"?"Graphics B":"Hymnal E";
   if(enabled(k)){stroke(p,"#fff",sw+3.4);stroke(p,palette[k],sw+1.6)}
  }
+ if(district)for(const [key,label,p] of district.strokes){
+   if(!enabled(label))continue;
+   const weight=label==="Timing sample"?2:label==="Powered sweep"?4:7;
+   if(weight===7)stroke(p,"#fffdf3",weight+2);
+   stroke(p,palette[label],weight,label==="Generated only");
+   if(weight===7&&enabled("Owner review")&&district.personal.includes(key))stroke(p,palette["Owner review"],3,true)
+ }
  if($("route").value.includes("R2 study"))for(const p of layers.study)stroke(p,"#e24d13",sw+2,true);else for(const leg of routes[$("route").value]||[])stroke(paths[leg.slice(0,-1)],"#e24d13",sw+2,true);
- if(paths[chosen])stroke(paths[chosen],"#ff4e15",sw+3);
+ if(paths[chosen]){
+   const built=district?.strokes.filter(([k,label])=>k===chosen&&(label==="Connected"||label==="Generated only"));
+   if(built?.length)for(const [,,part] of built)stroke(part,"#ff4e15",sw+3);
+   else stroke(paths[chosen],"#ff4e15",sw+3)
+ }
  if(enabled("Farm entrances"))for(const [,status,,a,b] of layers.entrances)mark(a,b,2.4,status==="baseline"?"#764b21":"#b5356a");
  if(enabled("Stops / crossings")){
-  for(const [key,,kind,a,b] of layers.crossings)mark(a,b,kind==="bridge"?3.7:2.4,kind==="bridge"?"#a02b22":"#996536",zoom>2?key:"");
+  for(const [key,,kind,a,b] of layers.crossings)mark(a,b,kind==="bridge"?3.7:2.4,district?.open.includes(key)?"#05703b":kind==="bridge"?"#a02b22":"#996536",zoom>2?key:"");
   for(const [k,a,b] of layers.stops)mark(a,b,3.5,"#8d151e",zoom>4?k:"")
  }
  if(enabled("Places"))for(const [k,a,b] of layers.places)mark(a,b,4,"#223d36",k==="Flint County Motor Works"?"Motor Works":k);
@@ -112,6 +160,7 @@ function inspect(k,move=true){
  const head=document.createElement("h2");head.textContent=(d.name||d.stand)+" · "+k;box.append(head);
  const controls=document.createElement('div');
  if(cells[k]){
+  if(district)for(const [label,ids] of Object.entries(d.district02))row(label,ids);
   row("Elevation",d.relief.join("–")+" m");row("Canopy",fmt(d.stems)+" stems · "+fmt(d.clumps)+" clumps");
   row("Water",d.channels);row("Places",d.places);row("Views",d.views);
   row("Source reads / math",d.readMS+" / "+d.buildMS+" ms");
@@ -119,12 +168,21 @@ function inspect(k,move=true){
  }else{
   row("Axis",fmt(d.length)+" m · "+d.direction);row("Surface",d.surface+" · shoulder "+d.shoulder);
   row("Routes",d.routes);row("Conditional sites",d.dependencies)
+  if(district){
+   if(!d.district02.length)row("Expansion 02",k.startsWith("TR-")?"Separate study or held proposal":"Source only");
+   for(const entry of d.district02){
+    row(entry.connected?"Connected":"Generated only",entry.key+" · "+entry.start+"–"+entry.end+" m");
+    row("Powered legs",entry.directions);
+    for(const [label,ranges] of [["Powered stations",entry.powered],["Timed stations",entry.timing]])row(label,ranges.map(([a,b])=>a+"–"+b+" m"));
+    row("Personal review",entry.personal?"Reviewed":"Unconfirmed")
+   }
+  }
  }
  for(const q of (d.cells||[...d.parts,...d.proposed]).filter(q=>roads[q]||cells[q])){
    let b=document.createElement("button");b.textContent=q;b.onclick=()=>inspect(q);controls.append(b)
  }
- box.append(controls);row("Source",d.source);row("Local overrides",Array.from(new Set(d.overrides)));row("Generated",d.generated);
- row("Engine evidence",d.engine.length?d.engine:"Unknown");row("Rider",d.rider);row("Blocked / pending",d.blocked);row("Access",d.access);
+ box.append(controls);row("Source",d.source);row("Local overrides",Array.from(new Set(d.overrides)));row(district?"Earlier generation":"Generated",d.generated);
+ row(district?"Earlier engine evidence":"Engine evidence",d.engine.length?d.engine:"Unknown");row(district?"Earlier rider feedback":"Rider",d.rider);row("Blocked / pending",d.current_blocks||d.blocked);row("Access",d.access);
  if(move&&cells[k])focus(...center(k),8);
  else if(move){const x=paths[k].map(p=>p[0]),y=paths[k].map(p=>p[1]);
   focus((Math.min(...x)+Math.max(...x))/2,(Math.min(...y)+Math.max(...y))/2,Math.min(12,18500/Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y))))}
@@ -136,7 +194,7 @@ function clicked(x,y){
  let best=String(r).padStart(2,"0")+"_"+String(col).padStart(2,"0"), limit=6/scale;
  for(const [k,p] of Object.entries(paths)){
   const toggle=k==="fork"?"Graphics B":k==="TR-07"?"Hymnal E":k.startsWith("TR-")?"R2 holds":roads[k].surface;
-  if(!enabled(toggle))continue;
+  if(!enabled(toggle)&&!roads[k].district02?.length)continue;
   for(let i=1;i<p.length;i++){
    const [a,b]=p[i-1],dx=p[i][0]-a,dy=p[i][1]-b;
    const t=Math.min(1,Math.max(0,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
@@ -180,9 +238,21 @@ for(const k of Object.keys(routes))$("route").append(new Option(k,k));
 $("route").onchange=()=>{
  const k=$("route").value;chosen="";
  $("routeInfo").textContent=k?((checks.rides_m[k])/1000).toFixed(3)+" km · "+routes[k].length+" planned legs. Dashed trace shows planned geometry. Crossing holds apply.":"";
+ if(district&&k){
+   const runs=district.completed[k];
+   $("routeInfo").textContent+=runs?.length?" Powered from home and back · "+runs.map(([name,m])=>name+" "+(m/1000).toFixed(3)+" km").join(" / "):" No matching continuous ride in this review.";
+   const p=routes[k].flatMap(leg=>paths[leg.slice(0,-1)]||[]);
+   if(p.length){const xs=p.map(a=>a[0]),ys=p.map(a=>a[1]);fit([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]);return}
+ }
  focus(0,0,1)
 };
+function fit([l,b,r,t]){focus((l+r)/2,(b+t)/2,19000/Math.max(1,r-l,t-b))}
+if(district)$("fit").onclick=()=>{chosen="";$("route").value="";$("routeInfo").textContent="";fit(district.limits)};
 function start(){
+ if(district){
+   $("info").innerHTML="<h2>Ride coverage</h2><p>Click a road for its direction and measured stations. Dark teal connects to Motor Works. Turquoise tracks the powered motorcycle. Yellow marks selected real-time timing samples. A sample alone implies no frame-rate guarantee.</p><p>Connected length counts distinct generated axes, including approach stubs. Station coverage excludes intersections, counts repeated ground once and combines both directions. Continuous distance includes turns between home departures and returns. Owner review requires separate feedback.</p><p>Green points mark released local crossings. Dashed orange itineraries show source plans. Gray roads outside the district remain proposals. Reference layers and costs describe the earlier survey.</p>";
+   fit(district.limits);return
+ }
  $("info").innerHTML="<h2>Which roads exist?</h2><p>Select any tile or road. Dark routes come from the original source graph. Teal marks generated Graphics B centerlines. Rust marks the generated extension when provided. Blue marks the separate Hymnal E pilot.</p><p><b>"+checks.profiles.B.axisM+" m</b> of B roads in aggregate, including dead ends. "+(checks.profiles.Trial?checks.profiles.Trial.axisM+" m across all trial axes. ":"")+"Red points flag stops or bridge studies. Amber points are culverts. Pink dashes are eight held proposals.</p><p>Green tint represents source canopy density. Open a tile to inspect the dominant stand.</p>";
  focus(0,0,1)
 }

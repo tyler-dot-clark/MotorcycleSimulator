@@ -1,0 +1,271 @@
+// Inside the editor-only FFireTowerVerification. Only the virtual rider
+// sees these directions. Paging receives the same pose and velocity as play.
+struct FExpansionRun
+{
+    struct FSweep
+    {
+        int32 Leg;
+        double Low, High;
+        int32 Samples=0, AtStart=0, AtStop=0;
+        double FrontMin=1.e9, RearMin=1.e9, FrontMax=-1.e9, RearMax=-1.e9, LeastLoad=1.e9;
+    };
+    TArray<FSweep> Sweeps;
+    double TravelM=0.;
+    bool Warm=false;
+    FTransform Start=FTransform::Identity;
+    TArray<FVergePass> Stops;
+    int32 StopIndex=0, Settle=0, Waiting=0;
+    int32 LastCell=INDEX_NONE, Cycles=0, Released=0;
+    TFunction<bool()> Reject;
+};
+FExpansionRun DistrictRun;
+
+void RecordExpansion(const FCountyPosition& Site,float TravelCm,const FWheelState& Tires)
+{
+    auto& Circuit=DistrictRun;
+    Circuit.TravelM+=TravelCm*.01;
+    // Do not assign junction pavement to the incoming lane by persistence.
+    if (!Site.bValid || Site.Node!=INDEX_NONE || !Site.RoadId) return;
+    const int32 Leg=Site.RoadId*Site.Direction;
+    if (Circuit.Sweeps.IsEmpty() || Circuit.Sweeps.Last().Leg!=Leg ||
+        Site.D<Circuit.Sweeps.Last().Low-3. || Site.D>Circuit.Sweeps.Last().High+3.)
+        Circuit.Sweeps.Add(FExpansionRun::FSweep{Leg,Site.D,Site.D});
+    auto& Range=Circuit.Sweeps.Last();
+    Range.Low=FMath::Min(Range.Low,Site.D);
+    Range.High=FMath::Max(Range.High,Site.D);
+    for (const auto& Span:ExpansionBridge::Spans())
+    {
+        if (Span.Road!=Site.RoadId || Site.D<Span.Start-2. || Site.D>Span.Stop+2.) continue;
+        ++Range.Samples;
+        Range.AtStart+=int32(FMath::Abs(Site.D-Span.Start)<=2.);
+        Range.AtStop+=int32(FMath::Abs(Site.D-Span.Stop)<=2.);
+        Range.FrontMin=FMath::Min(Range.FrontMin,Tires.Front.CompressionM*1000.);
+        Range.FrontMax=FMath::Max(Range.FrontMax,Tires.Front.CompressionM*1000.);
+        Range.RearMin=FMath::Min(Range.RearMin,Tires.Rear.CompressionM*1000.);
+        Range.RearMax=FMath::Max(Range.RearMax,Tires.Rear.CompressionM*1000.);
+        Range.LeastLoad=FMath::Min3(Range.LeastLoad,Tires.Front.LoadN,Tires.Rear.LoadN);
+    }
+}
+
+void ReportExpansionTravel()
+{
+    for (const auto& Range:DistrictRun.Sweeps)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Expansion swept signedRoad=%d low=%.3f high=%.3f"),Range.Leg,Range.Low,Range.High);
+        if (Range.Samples)
+            UE_LOG(LogTemp,Display,TEXT("Expansion suspension signedRoad=%d samples=%d start=%d stop=%d frontMm=%.3f/%.3f rearMm=%.3f/%.3f minLoadN=%.2f"),
+                Range.Leg,Range.Samples,Range.AtStart,Range.AtStop,Range.FrontMin,Range.FrontMax,Range.RearMin,Range.RearMax,Range.LeastLoad);
+    }
+    UE_LOG(LogTemp,Display,TEXT("Expansion traveled route=%d warm=%d meters=%.3f"),Lap.Route,int32(DistrictRun.Warm),DistrictRun.TravelM);
+    DistrictRun.Sweeps.Reset();
+    DistrictRun.TravelM=0.;
+}
+
+bool ExpansionPlan()
+{
+    auto& L=Lap;
+    if (L.Capture || L.Wood || Visit.Active) return false;
+    // First-Loop/rides.csv signs in runtime station order. The R2 split of
+    // 62 goes through 201 first on the way OUT. No Hymnal substitution.
+    switch (L.Route)
+    {
+    case 12: L.Legs={-19,20,68,69,-5,18,19}; break;
+    case 13: L.Legs={-19,-18,5,-69,-68,-20,19}; break;
+    case 14: L.Legs={-19,-201,-62,-21,22,63,-63,-22,-61,68,69,
+                     23,66,67,24,-73,-66,-23,-5,18,19}; break;
+    case 15: L.Legs={-19,20,68,69,23,66,67,24,-169,-168,-167,-166,-165,-6,-5,18,19}; break;
+    case 16:
+        L.Legs={-19,20};
+        for (int32 I=0;I<10;++I) L.Legs.Append({68,-68});
+        L.Legs.Append({-20,19});
+        break;
+    case 17: L.Legs={-19,20,68,69,23,66,67,25,-74,-169,-168,-167,-166,-165,-6,-5,18,19}; break;
+    // Marquee Lane is one-way. No reverse use on the Old Post return.
+    case 18: L.Legs={-19,-18,5,6,165,171,167,168,169,74,-25,-67,-66,-23,-69,-68,-20,19}; break;
+    // Inject a delayed read externally, then turn while it is in flight.
+    case 19: L.Legs={-19,20,68,-68,-20,19}; break;
+    case 20: L.Legs={-19,20,68,69,23,66,67,25,71,72,-72,-71,-74,
+                     -169,-168,-167,-166,-165,-6,-5,18,19}; break;
+    default: return false;
+    }
+    // Reject a missing branch, a clipped stub or a bad sign before riding.
+    int32 Previous=INDEX_NONE;
+    for (const int32 Leg:L.Legs)
+    {
+        const auto* Piece=Saddle::ByRoad(FMath::Abs(Leg));
+        if (!Piece || Piece->Length<20. || (FMath::Abs(Leg)==72 && (Piece->Length<4015. || Piece->HalfWidth<3.25)) ||
+            (Previous!=INDEX_NONE && Previous!=(Leg>0 ? Piece->A : Piece->B)))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Expansion disconnected route=%d leg=%d previous=%d"),L.Route,Leg,Previous);
+            return false;
+        }
+        Previous=Leg>0 ? Piece->B : Piece->A;
+    }
+    return true;
+}
+
+void ExpansionProgress(AMotorcyclePawn& Bike,double Progress)
+{
+    auto& Circuit=DistrictRun;
+    const auto& Site=Bike.TestRide().CountyPose;
+    if (Circuit.LastCell!=Site.SurfaceOwner)
+    {
+        Circuit.LastCell=Site.SurfaceOwner;
+        UE_LOG(LogTemp,Display,TEXT("Expansion powered route=%d warm=%d signedRoad=%d progress=%.2f station=%.2f cell=%d generation=%d bytes=%llu"),
+            Lap.Route,int32(Circuit.Warm),int32(Site.RoadId)*Site.Direction,Progress,Site.D,Circuit.LastCell,
+            Saddle::Generation(Circuit.LastCell),Saddle::CellBytes(Circuit.LastCell));
+    }
+    if (Lap.Route==19)
+    {
+        Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005),TEXT("reversed before publication"),Progress);
+        return;
+    }
+    if (Lap.Route!=16 || Site.RoadId!=68 || !Site.Recovery) return;
+    // Check an unambiguous, fully loaded interior and a settled interval
+    // back in the home cell, well outside the unload band. No manual evicts.
+    if (Site.Direction>0 && Site.D>670. && Site.D<720. && Circuit.Cycles==Circuit.Released)
+    {
+        ++Circuit.Cycles;
+        FTransform Target;
+        Check(Circuit.LastCell==2005 && Saddle::Generation(2005)==Circuit.Cycles && Saddle::CellBytes(2005) &&
+            (!Circuit.Reject || Circuit.Reject()) && FireTower::RecoveryTarget(Site,Target),TEXT("powered reconstructed support"),Progress);
+        Circuit.Reject=[Source=Site] { FTransform T; return !FireTower::RecoveryTarget(Source,T); };
+    }
+    if (Site.Direction<0 && Site.D<195. && Circuit.Cycles>Circuit.Released)
+    {
+        ++Circuit.Released;
+        Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005) && Circuit.Reject && Circuit.Reject(),
+              TEXT("powered release and invalidated recovery"),Progress);
+        UE_LOG(LogTemp,Display,TEXT("Expansion powered cycle=%d progress=%.2f station=%.2f bytes=%llu processBytes=%llu dropped=%d"),
+            Circuit.Released,Progress,Site.D,Saddle::CellBytes(2005),uint64(FPlatformMemory::GetStats().UsedPhysical),
+            int32(Bike.TestRide().Clock.DroppedSteps()-Lap.Dropped));
+    }
+}
+
+bool RepeatExpansion(AMotorcyclePawn& Bike)
+{
+    auto& Circuit=DistrictRun;
+    if (Circuit.Warm || Lap.Route==16 || !FParse::Param(FCommandLine::Get(),TEXT("ExpansionRepeat"))) return false;
+    UE_LOG(LogTemp,Display,TEXT("Expansion repeat route=%d from Workshop after continuous return"),Lap.Route);
+    Circuit.Warm=true;
+    Circuit.LastCell=INDEX_NONE;
+    Bike.TestRide().Park(Circuit.Start);
+    Bike.TrackRecovery();
+    Course=FStudyRoute{};
+    Lap=FMapCLap{};
+    Frame=0;
+    return true;
+}
+
+bool ParseExpansionStops(const FString& List,TArray<FVergePass>& Out) const
+{
+    TArray<FString> Entries;
+    List.ParseIntoArray(Entries,TEXT("+"),false);
+    if (Entries.IsEmpty() || Entries.Num()>36) return false;
+    for (const auto& Entry:Entries)
+    {
+        FString Id,Station;
+        FVergePass Pass{};
+        if (!Entry.Split(TEXT(":"),&Id,&Station) || !LexTryParseString(Pass.SignedRoad,*Id) ||
+            !LexTryParseString(Pass.LocalM,*Station) || Pass.SignedRoad==0 || Pass.SignedRoad<=-10000 ||
+            Pass.SignedRoad>=10000 || !FMath::IsFinite(Pass.LocalM)) return false;
+        Out.Add(Pass);
+    }
+    return true;
+}
+
+// Independent 82 m route-11 probes in one process. Repositioning and
+// warmup are outside each timing ledger. Allow the same test on the
+// original home district to compare identical stations and conditions.
+bool StageExpansionPace(AMotorcyclePawn& Bike)
+{
+    if (ExpansionPasses.IsEmpty())
+    {
+        if (Frame!=8) return false;
+        const auto Args=FCommandLine::Get();
+        FString List;
+        if (!FParse::Value(Args,TEXT("ExpansionPace="),List)) return false;
+        int32 RouteId=0;
+        if (!Saddle::IsPilot() || !FParse::Value(Args,TEXT("MapCRoute="),RouteId) || RouteId!=11 ||
+            !FParse::Param(Args,TEXT("MapCReal")) || FParse::Param(Args,TEXT("MapCShots")) ||
+            LightingPace() || !ParseExpansionStops(List,ExpansionPasses))
+        { Check(false,TEXT("ExpansionPace requires route 11, real time and signed road:station pairs")); Finish(); return true; }
+        for (const auto& Item:ExpansionPasses)
+        {
+            const auto* Piece=Saddle::ByRoad(FMath::Abs(Item.SignedRoad));
+            const double EndM=Item.LocalM+(Item.SignedRoad>0 ? 82. : -82.);
+            if (!Piece || Item.LocalM<0. || Item.LocalM>Piece->Length || EndM<0. || EndM>Piece->Length)
+            { Check(false,TEXT("ExpansionPace outside road"),Item.SignedRoad,Item.LocalM); Finish(); return true; }
+        }
+        ExpansionHour=CountyClock::Hour(Bike.GetWorld());
+        FParse::Value(Args,TEXT("AfterDarkHour="),ExpansionHour);
+        Bike.SetActorTickEnabled(false);
+        Saddle::EndSurvey();
+    }
+    auto& Circuit=DistrictRun;
+    const auto Pass=VergePass();
+    if (++Circuit.Waiting>2400)
+    { Check(false,TEXT("ExpansionPace settle timeout"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    // Hold the requested hour while parked. Once measured, the normal
+    // rider clock advances with each real-time delta when cycling is on.
+    if (Circuit.Waiting==1) CountyClock::Seek(Bike.GetWorld(),ExpansionHour);
+    const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+    const auto P=StudyPoint(FireTower::Data(),Road->Begin+Pass.LocalM);
+    if (!Saddle::PinCells(P,P)) { Circuit.Settle=0; return true; }
+    if (Circuit.Settle>=180 && Saddle::ExpansionSettled())
+    {
+        UE_LOG(LogTemp,Display,TEXT("ExpansionPace pass=%d road=%d station=%.2f parked=%d waited=%d settled=1 hour=%.6f"),
+            VergePassIndex,Pass.SignedRoad,Pass.LocalM,Circuit.Settle,Circuit.Waiting,CountyClock::Hour(Bike.GetWorld()));
+        return false;
+    }
+    FTransform Pose;
+    if (!FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1:-1,Pose))
+    { Check(false,TEXT("ExpansionPace missing support"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    Bike.TestRide().Park(Pose);
+    Bike.UpdateView(1.f/60,0.f);
+    Bike.UpdateEnvironment();
+    ++Circuit.Settle;
+    return true;
+}
+
+// Parked visual evidence only. No timing, powered or traversal credit.
+bool ExpansionPhotos(AMotorcyclePawn& Bike)
+{
+    auto& Circuit=DistrictRun;
+    if (Circuit.Stops.IsEmpty())
+    {
+        if (Frame!=8) return false;
+        FString List;
+        if (!FParse::Value(FCommandLine::Get(),TEXT("ExpansionStops="),List)) return false;
+        Check(ParseExpansionStops(List,Circuit.Stops),TEXT("one to 36 signed road:station pairs"));
+        Bike.SetActorTickEnabled(false);
+        Saddle::EndSurvey();
+    }
+    if (Failures || ++Circuit.Waiting>1600)
+    { Check(Circuit.Waiting<=1600,TEXT("view settle timeout"),Circuit.StopIndex); Finish(); return true; }
+    const auto Pass=Circuit.Stops[Circuit.StopIndex];
+    const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+    if (!Road || Pass.LocalM<0. || Pass.LocalM>Road->Length)
+    { Check(false,TEXT("station outside road"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    const auto P=StudyPoint(FireTower::Data(),Road->Begin+Pass.LocalM);
+    if (!Saddle::PinCells(P,P)) return true;
+    FTransform Pose;
+    if (!FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1:-1,Pose))
+    { Check(false,TEXT("view missing support"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    Bike.TestRide().Park(Pose);
+    Bike.UpdateView(1.f/60,0.f);
+    Bike.UpdateEnvironment();
+    if (++Circuit.Settle==140)
+    {
+        const FString Name=FString::Printf(TEXT("District_%02d_%d_%.0f"),Circuit.StopIndex,Pass.SignedRoad,Pass.LocalM);
+        UE_LOG(LogTemp,Display,TEXT("Expansion parked %s station=%.3f hour=%.3f eye=%s mirrors=%llu"),
+               *Name,Pass.LocalM,CountyClock::Hour(Bike.GetWorld()),*Bike.Helmet->GetComponentLocation().ToString(),Saddle::MirrorFrame);
+        FScreenshotRequest::RequestScreenshot(Name,false,false);
+    }
+    if (Circuit.Settle>144 && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        Circuit.Waiting=Circuit.Settle=0;
+        if (++Circuit.StopIndex==Circuit.Stops.Num()) Finish();
+    }
+    return true;
+}

@@ -964,3 +964,19 @@ namespace SaddleWoods
 			Near,Intermediate,Far,Trunks,Under,Debris,Floor.Patches.Num(),Rejected,Fringes);
 	}
 }
+
+bool Saddle::ExpansionSettled()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using namespace SaddleWoods;
+    if (WoodsBudget06.bEnabled && (!Floor.bStarted || !WoodsBudget06.Jobs.IsEmpty())) return false;
+    if (Detail05.bPending) return false;
+    if (Expansion02())
+    {
+        if (ExpansionFloor.Pending || ExpansionFloor.bRescan) return false;
+        for (const auto& Page:DistrictVerge.Pages)
+            if (Page.Read.IsValid() || Page.Seeds.Num()) return false;
+    }
+#endif
+    return true;
+}
