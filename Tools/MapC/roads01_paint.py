@@ -35,6 +35,9 @@ def require(valid, reason):
 
 
 def guide(road):
+    if (road['lanes']==4 and road['kind']=='State highway' and road['direction']=='Two-way'
+            and road['surface']=='Asphalt' and road['width_m']>=12):
+        return 'four lane'
     if (road['lanes'] != 2 or road['direction'] != 'Two-way' or
             road['surface'] not in ('Asphalt', 'Chip seal') or
             road['kind'] not in ('State highway', 'County road') or road['width_m'] < 5.8):
@@ -93,7 +96,7 @@ def daylight(x, y, left, right, blocked, half, speed):
     return allowed
 
 
-def paint(st, rows, mask, offset, width, ink, broken=False):
+def paint(st, rows, mask, offset, width, ink, broken=False, receivers=None):
     """Cut at parent station dash boundaries before interpolating each quad.
     ESU increases to the right; A->B is forward. Normals must face upward.
     """
@@ -106,6 +109,16 @@ def paint(st, rows, mask, offset, width, ink, broken=False):
         s, t = np.maximum(mark, s), np.minimum(mark+DASH, t)
         valid = (t-s) > .002
         ids, s, t = ids[valid], s[valid], t[valid]
+    if receivers is not None:
+        # At the crown runoff the two triangles of a half-section no
+        # longer share one plane. Split the mid-lane stripe at the diagonal
+        # and sample both receivers, whichever way it was triangulated.
+        mid = (st[ids]+st[ids+1])*.5
+        slope = rows[:,2 if offset>0 else 0,2]-rows[:,1,2]
+        cut = (abs(np.diff(slope)[ids])>.0005)&(s+.004<mid)&(mid<t-.004)
+        second = t[cut]
+        t[cut] = mid[cut]
+        ids,s,t = np.r_[ids,ids[cut]],np.r_[s,mid[cut]],np.r_[t,second]
     frac = lambda val: ((val-st[ids])/(st[ids+1]-st[ids]))[:, None]
     def point(lateral, u):
         curve = rows[:, 1] + abs(lateral)*(rows[:, 2 if lateral>0 else 0]-rows[:, 1])
@@ -113,7 +126,17 @@ def paint(st, rows, mask, offset, width, ink, broken=False):
     lo, hi = offset-width/2, offset+width/2
     p, q = frac(s), frac(t)
     tint = ink*(.91+.046*np.sin(s*.21)+.034*np.cos(s*1.93))
-    return np.column_stack((point(lo,p),point(lo,q),point(hi,q),point(hi,p),tint)).astype('<f4')
+    corners = np.stack([point(lo,p),point(lo,q),point(hi,q),point(hi,p)],axis=1)
+    if receivers is not None:
+        tri = receivers[ids]
+        edges = tri[:,:,1:]-tri[:,:,:1]
+        delta = corners[:,None,:,:2]-tri[:,:,:1,:2]
+        uv = delta@np.linalg.inv(edges[:,:,:,:2])
+        depth = np.minimum(uv.min(axis=-1),1.-uv.sum(axis=-1))
+        require(depth.max(axis=1).min()>-.001,'Missing divider support')
+        z = (uv@edges[:,:,:,2:]).squeeze(-1)+tri[:,:,:1,2]
+        corners[:,:,2] = np.take_along_axis(z,depth.argmax(axis=1,keepdims=True),axis=1)[:,0]
+    return np.column_stack((corners.reshape(-1,12),tint)).astype('<f4')
 
 
 def read(yard, gpkg):
@@ -130,9 +153,15 @@ def read(yard, gpkg):
         parent=key['parent']
         data=dict(source[parent] if parent in source else LOCAL[parent])
         data.setdefault('width_m',float(half)*2)
+        if 'lanes' in key or 'width_m' in key:
+            require(key.get('lanes')==4 and data['lanes']==2 and
+                    abs(key.get('width_m',0.)-2*data['width_m'])<.01,
+                    'Unreviewed section override '+parent)
+            data.update(lanes=key['lanes'],width_m=key['width_m'])
+            require(guide(data)=='four lane','Invalid widened road '+parent)
         require(abs(data['width_m']-float(half)*2)<.01 and abs(float(start)-key['local_begin_m'])<.01
                 and abs(float(length)-(key['parent_end_m']-key['parent_begin_m']))<.01, 'Stale road mapping '+k)
-        roads.append((int(index), int(n), dict(data, **key, name=name)))
+        roads.append((int(index), int(n), {**data,**key,'name':name}))
     require(len(roads)==len(refs),'Incomplete segment inventory')
     return roads
 
@@ -183,10 +212,13 @@ def generate(yard, gpkg=WORLD):
         grid[j-j0,1+np.rint(addr[vid,1]/half).astype(int)]=vid
         require((grid>=0).all() and len(vid)==grid.size,'Unresolved lane section '+str(k))
         rows=vertices[grid]
-        require(np.max(np.ptp(rows[:,:,2],axis=1))<.001,'Non-planar crown needs triangle cuts')
+        four=style=='four lane'
+        if not four:
+            require(np.max(np.ptp(rows[:,:,2],axis=1))<.001,'Non-planar crown needs triangle cuts')
         stations=ax[j0:j1+1,0]-r['local_begin_m']+r['parent_begin_m']
         # Lane-only strips stop at the edge of the junction patch.
-        spans=np.bincount(np.searchsorted(ax[:,0],addr[faces[idx],0].mean(axis=1))-1-j0,minlength=len(rows)-1)
+        strips=np.searchsorted(ax[:,0],addr[faces[idx],0].mean(axis=1))-1-j0
+        spans=np.bincount(strips,minlength=len(rows)-1)
         require(np.all(spans==4),'Unresolved lane topology '+str(k))
         center=rows[:,1]
         gap=abs(stations[-1]-stations[0])
@@ -200,14 +232,24 @@ def generate(yard, gpkg=WORLD):
             d=drives.query(rows[:,edge,:2],distance_upper_bound=20.)[0]
             blocked |= d<18.
             gaps.append((d[:-1]<1.5)|(d[1:]<1.5))
-        front,back=daylight(center,stations,rows[:,0],rows[:,2],blocked,half,r['speed_mph'])
+        if four:
+            # Each stripe stays on its own half of the crown. Preserve the
+            # parent's dash phase through page boundaries and junction gaps.
+            front=back=np.zeros(len(stations)-1,dtype=bool)
+        else:
+            front,back=daylight(center,stations,rows[:,0],rows[:,2],blocked,half,r['speed_mph'])
         first=len(blocks)
-        width=.14 if style=='highway' else .105
-        age=AGE.get(r['name'],.91 if style=='highway' else .57)
+        width=.14 if four or style=='highway' else .105
+        age=AGE.get(r['name'],.91 if four or style=='highway' else .57)
         for side,passed,other,hole in ((1,front,back,gaps[1]),(-1,back,front,gaps[0])):
             track=side*(width+.113)*.5/half
             blocks.append(paint(stations,rows,~passed,track,width/half,-age))
             blocks.append(paint(stations,rows,passed&~other,track,width/half,-age,True))
+            if four:
+                arm=addr[faces[idx],1].mean(axis=1)*side>0
+                require(np.all(np.bincount(strips[arm],minlength=len(spans))==2),'Missing highway half-section')
+                cells=vertices[faces[idx[arm][np.argsort(strips[arm])]]].reshape(-1,2,3,3)
+                blocks.append(paint(stations,rows,~passed,side*.5,width/half,age,True,cells))
             if style!='narrow seal':
                 blocks.append(paint(stations,rows,~hole,side*(half-.21)/half,width/half,age))
             entry['directions'].append(dict(direction='forward' if side==1 else 'reverse',

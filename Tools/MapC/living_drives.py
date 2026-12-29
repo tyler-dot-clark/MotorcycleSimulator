@@ -69,7 +69,54 @@ def restrictions(yard):
     return blocks
 
 
-def drape(patch, vertices, faces, tags, road):
+def turnout_profile(yard):
+    """A four-lane bake selects the access treatment for the whole district.
+
+    Widths here only locate the turn radii. The final seam comes from the
+    actual lane and sealed shoulder triangles, including their camber.
+    """
+    half = {int(row[0]):float(row[6]) for row in old.rows(yard,'Roads')}
+    if max(half.values()) < 7.:
+        return {}
+    return {k:w+(1.55 if w>=7. else 0.) for k,w in half.items()}
+
+
+def turnout(patch, street, station, axis, sealed, width, radius):
+    """Open a tangent return either side of the private throat.
+
+    Interpolate the approach centre at road-normal depths. A skew or a
+    curved residential approach then keeps its offset through the flare.
+    The inner end overlaps pavement temporarily for exact clipping.
+    """
+    base = np.asarray(axis.coords[0])
+    tangent = (np.asarray(street.interpolate(station+1.).coords[0]) -
+               np.asarray(street.interpolate(station-1.).coords[0]))
+    tangent /= np.linalg.norm(tangent)
+    normal = tangent[::-1]*[-1.,1.]
+    points = sh.get_coordinates(axis)-base
+    if points[1]@normal<0:
+        normal *= -1.
+    run = points@normal
+    stop = int(np.argmax(run>=sealed+radius))
+    if not stop:
+        return patch
+    theta = np.linspace(0.,np.pi*.5,13)
+    depth = np.r_[sealed-.65,sealed+radius*(1.-np.cos(theta))]
+    span = np.r_[width*.5+radius,width*.5+radius*(1.-np.sin(theta))]
+    shift = np.interp(depth,run[:stop+1],points[:stop+1]@tangent)
+    centre = base+depth[:,None]*normal+shift[:,None]*tangent
+    edge = span[:,None]*tangent
+    fan = sh.Polygon(np.vstack((centre+edge,(centre-edge)[::-1])))
+    return patch.union(fan)
+
+
+def sealed_faces(tags):
+    # MapCIndex maps asphalt, chip seal and flush concrete curbs to
+    # firm contact. Keep all three exposed even across private openings.
+    return (tags[:,3]==r.LANE) | ((tags[:,3]==r.SHOULDER) & np.isin(tags[:,2],[1,4,5]))
+
+
+def drape(patch, vertices, faces, tags, road, sealed=False):
     """Clip a driveway to each support triangle, including the shoulder.
     Never paint over a travel lane. Require an actual shared tie edge.
     """
@@ -79,7 +126,7 @@ def drape(patch, vertices, faces, tags, road):
     areas = sh.area(pieces)
     if abs(areas.sum()-patch.area)>1.e-5:
         return 'support hole or overlapping layers'
-    lanes = tags[hits,3]==r.LANE
+    lanes = sealed_faces(tags[hits]) if sealed else tags[hits,3]==r.LANE
     if np.any(tags[hits[lanes],0]!=road):
         return 'second pavement'
     if areas[lanes].sum()<1.:
@@ -209,6 +256,7 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
         check(uid not in sites and len(data)==7,'Duplicate or malformed house')
         sites[uid] = np.array(data,dtype=float)
     roads,v,near = surface if surface is not None else terrain(yard)
+    sealed = turnout_profile(yard)
     obstacles = restrictions(yard)+[footprint(rows[0])]
     obstacles += [sh.Point(float(x),float(y)).buffer(float(w)*.5+3.)
                   for x,y,_,_,_,w in old.rows(yard,'Closures')]
@@ -244,6 +292,8 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
                         site.update(reason='junction, setback or turning angle')
                     continue
                 station,axis,patch = attempt
+                if sealed:
+                    patch = turnout(patch,roads[k],station,axis,sealed[k],width,1.35)
                 if blocked.query(patch,predicate='intersects').size or any(patch.intersects(prior) for prior in placed):
                     site.update(reason='occupied or reserved corridor')
                     continue
@@ -265,7 +315,7 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
                         site.update(reason='grade or radius',grade_pct=measures['grade_pct'],
                                     running_pct=measures['running_pct'])
                     continue
-                draped = drape(patch,v,faces,tags,k)
+                draped = drape(patch,v,faces,tags,k,bool(sealed))
                 if isinstance(draped,str):
                     site.update(reason=draped)
                     continue

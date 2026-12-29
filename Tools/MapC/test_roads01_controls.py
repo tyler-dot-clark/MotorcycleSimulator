@@ -37,16 +37,34 @@ def verify(root):
           'Line lies in a crossing lane')
     check(controls['73']['line_m']<668, 'Skewed Porch Row arm needs earlier stop')
     markings = []
+    by_post = {(p['east'],p['south']):leg for leg,p in controls.items()}
+    marks_by_leg = {}
     for line in (yard/'RoadsControls.txt').read_text().splitlines():
         code,*values = line.split()
         if code=='P':
             markings.append(np.array(values,float).reshape(3,3))
+            marks_by_leg[leg].append(markings[-1])
             continue
         x,y,u,w,a,b=map(float,values)
+        leg=min(by_post,key=lambda p:np.hypot(p[0]-x,p[1]-y))
+        leg=by_post[leg]
+        marks_by_leg[leg]=[]
         panels.remove((code,round(x,4),round(y,4)))
         check((x-a)*u+(y-b)*w>15 and abs((x-a)*w-(y-b)*u)<.0001, 'Wrong sign orientation')
         check(not len(hard.query(sh.Point(x,y),predicate='dwithin',distance=.9)), 'Post obstruction')
     check(not panels,'Missing support')
+    if any(int(r['lanes'])==4 for r in rows):
+        for leg,spec in controls.items():
+            if spec['line']!='bar':
+                continue
+            faces_xy=np.asarray(marks_by_leg[leg])[:,:,:2]
+            outline=sh.minimum_rotated_rectangle(sh.multipoints(faces_xy.reshape(-1,2)))
+            sides=np.linalg.norm(np.diff(np.array(outline.exterior.coords),axis=0),axis=1)
+            check(abs(sides.max()-spec['span_m'])<.001 and abs(sides.min()-.42)<.001,
+                  'Wrong bar length or depth '+leg)
+            check(abs(sh.area(sh.polygons(faces_xy)).sum()-outline.area)<.00001,'Clipped bar '+leg)
+            if leg=='-19':
+                check(sides.max()>2.75 and spec['approach_half_m']>=3.,'Narrow Workshop Drive stop')
     t = np.array(markings)
     check(sh.is_ccw(sh.linearrings(t[:,:,:2])).all(), 'Inverted paint')
     points = np.vstack([t.mean(axis=1), t.reshape(-1,3)])

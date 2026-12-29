@@ -23,6 +23,96 @@ from expansion02 import check, check_region, old, r
 WORLD = Path("Saved/SaddleGap01/Flint County")
 
 
+def refine_edges(v, f, tags, addr, report, world=WORLD):
+    """Cut the parking seal into its terrain planes before export and paging.
+
+    Keep every untouched face index stable. Replace each cut receiver with
+    its first child in place, append the others, reuse shared edge points.
+    All coordinates here are ENU metres.
+    """
+    survey = r.woods.load_county(Path(world).resolve())
+    sanctuary,green,parking,_ = x.neighborhood(survey)
+    origin,land = x.sunday_lot(sanctuary,green,parking)
+    mouth = np.array(report['parish']['mouth_esu'])*[1.,-1.]
+    along = origin-mouth
+    along /= np.linalg.norm(along)
+    across = np.array([-along[1],along[0]])
+    church, = np.unique(tags[(tags[:,3]==r.YARD) &
+                              (np.linalg.norm(v[f[:,0],:2]-origin,axis=1)<10.),0])
+    shoulder = np.unique(f[(tags[:,0]==church)&(tags[:,3]==r.SHOULDER)])
+    shoulder = v[shoulder,:2]
+    delta = shoulder-mouth
+    # Tie into existing outside shoulder vertices, on the entrance side
+    # only. The old circular tie added a gravel bulb across the street.
+    sides = []
+    for side in (-1,1):
+        d = delta@along
+        w = (delta@across)*side
+        candidates = np.flatnonzero((d>0)&(d<5.)&(abs(w-5.)<.52))
+        anchor = shoulder[candidates[np.argmax(d[candidates])]]
+        target = mouth+along*6.+side*across*3.65
+        knee = anchor+side*across*(3.65-(anchor-mouth)@across*side)
+        curve = [(1-s)**2*anchor + 2*s*(1-s)*knee + s*s*target
+                 for s in np.linspace(0,1,10)]
+        sides.append([*curve,origin+side*across*3.65])
+    drive = sh.Polygon([*sides[0],*reversed(sides[1]),mouth])
+    lot = land.union(drive)
+    check(lot.is_valid and lot.geom_type=='Polygon','Invalid church receiving area')
+    lo,hi = np.asarray(lot.bounds).reshape(2,2)+[[-10.],[10.]]
+    near = ((v[:,:2]>lo)&(v[:,:2]<hi)).all(1)
+    eligible = (tags[:,3]==0) | ((tags[:,0]==church)&np.isin(tags[:,3],[r.YARD,r.APRON,r.BANK]))
+    ids = np.flatnonzero(eligible & near[f].all(1))
+    tri = sh.polygons(v[f[ids],:2])
+    # Remove former whole-triangle selection. Do not extend pavement
+    # ownership to other roads, shoulders, junctions or unrelated yards.
+    yard = [church,0,2,r.YARD]
+    old_yard = tags[ids,3]==r.YARD
+    tags[ids[old_yard]] = 0
+    inside = sh.covered_by(tri,lot)
+    tags[ids[inside]] = yard
+    cut = np.flatnonzero(~inside & sh.intersects(tri,lot))
+    lookup = {tuple(v[j,:2].round(8)):j for j in np.unique(f[ids[cut]])}
+    points, addresses, children, owners = [], [], [], []
+    error = 0.
+    for j in cut:
+        row = ids[j]
+        face = f[row].copy()
+        xyz = v[face]
+        uv = xyz[:,:2]-xyz[0,:2]
+        inverse = np.linalg.inv(uv[1:])
+        pieces = []
+        for shape,tag in [(tri[j].intersection(lot),yard),
+                          (tri[j].difference(lot),tags[row].copy())]:
+            for part in sh.get_parts(shape):
+                if part.area<1.e-12:
+                    continue
+                for polygon in sh.get_parts(sh.constrained_delaunay_triangles(part)):
+                    xy = np.asarray(sh.orient_polygons(polygon).exterior.coords[:3])
+                    indices = []
+                    for p in xy:
+                        key = tuple(p.round(8))
+                        if key not in lookup:
+                            uvp = (p-xyz[0,:2])@inverse
+                            weights = np.r_[1.-uvp.sum(),uvp]
+                            lookup[key] = len(v)+len(points)
+                            points.append([*p,weights@xyz[:,2]])
+                            addresses.append(weights@addr[face])
+                        indices.append(lookup[key])
+                    if len(set(indices))==3:
+                        pieces.append((indices,tag,polygon.area))
+        error = max(error,abs(sum(p[2] for p in pieces)-tri[j].area))
+        check(pieces and error<1.e-7,'Parking split coverage error')
+        f[row],tags[row] = pieces[0][:2]
+        for child,owner,_ in pieces[1:]:
+            children.append(child)
+            owners.append(owner)
+    check(len(children)>100,'Missing parking edge cuts')
+    report['parish']['refined'] = dict(faces=len(children),points=len(points),
+                                       max_area_error_m2=error,entry_width_m=7.3)
+    return (np.vstack([v,points]),np.vstack([f,np.asarray(children,dtype=f.dtype)]),
+            np.vstack([tags,np.asarray(owners,dtype=tags.dtype)]),np.vstack([addr,addresses]))
+
+
 def layout():
     """Perpendicular modules. Keep a clear walk behind the sign posts."""
     stalls, stripes, signs, aisles = [], [], [], []
@@ -88,7 +178,8 @@ def plan(yard, world):
     # through the existing narrow shoulder all the way to sealed pavement.
     pts = local(v[f[border],:2].mean(1))
     normal = np.array([-mouth[1],mouth[0]])/np.linalg.norm(mouth)
-    tie = border[(abs(pts @ normal)<3.65)&(pts[:,0]>mouth[0])&(pts[:,0]<mouth[0]+6.)]
+    tie_half = 5. if 'refined' in report['parish'] else 3.65
+    tie = border[(abs(pts @ normal)<tie_half)&(pts[:,0]>mouth[0])&(pts[:,0]<mouth[0]+6.)]
     check(8<=len(tie)<=22,'Review shoulder connection')
     # Snap the contractor's end joint to the dominant terrain grid axis.
     # The existing mesh is the indivisible unit of tyre support.

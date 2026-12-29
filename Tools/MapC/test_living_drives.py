@@ -26,6 +26,7 @@ def verify(profile,out):
               'Missing or held additional residence')
         check(len(sites)==len(rows)-1+len(extras),'Unexpected household')
     roads,vertices,near = drives.terrain(profile/'Yard')
+    sealed = drives.turnout_profile(profile/'Yard')
     tris = np.loadtxt(out/'LivingDrives.txt').reshape(-1,3,3)
     check(len(tris)==report['triangles'],'Unexpected triangle count')
     used,peak,accepted = 0,0,0
@@ -53,7 +54,8 @@ def verify(profile,out):
         check(site['grade_pct']<=18 and site['running_pct']<=14 and site['radius_m']>=5 and
               site['crossfall_pct']<=10 and site['width']>=3.3,'Limits exceeded')
         faces,tags = near(sh.LineString(path[:,:2]).buffer(9).bounds)
-        lane = sh.union_all(sh.polygons(vertices[faces[tags[:,3]==r.LANE],:2]))
+        mask = drives.sealed_faces(tags) if sealed else tags[:,3]==r.LANE
+        lane = sh.union_all(sh.polygons(vertices[faces[mask],:2]))
         check(shape.intersection(lane).area<.00001,'Reclassified travel lane')
         check(sh.contains_xy(lane.buffer(.00001).union(shape.buffer(.00001)),*path[:,:2].T).all(),'Disconnected path')
         check(shape.contains(sh.Point(path[-1,:2])),'Unsupported end')

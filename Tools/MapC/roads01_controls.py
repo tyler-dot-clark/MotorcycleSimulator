@@ -40,6 +40,7 @@ def generate(yard, roads):
     with (yard/'RoadsSigns.csv').open(encoding='utf8') as f:
         moves = list(csv.DictReader(f))
     by_id = {r['slot']:r for r in roads}
+    revised=any(r['lanes']==4 for r in roads)
     with (yard/'Surface.bin').open('rb') as f:
         _,ns,nv,nf=struct.unpack('<8sIII', f.read(20))
         axis=np.fromfile(f,'<f8',ns*6).reshape(-1,6)
@@ -75,13 +76,25 @@ def generate(yard, roads):
                 raise ValueError('Recheck control and priority at '+key)
             junction=int(turns[0]['junction'])
             path=axis[int(start):int(start)+int(n)][::direction]
+            width=half
+            if revised and r['lanes']==1:
+                # A shared drive's nominal section is not its stopping width.
+                # Inspect the final sealed lane before its junction patch so
+                # a corner radius never grants permission to block a turn.
+                lane=geom[(tags[:,0]==k)&(tags[:,3]==1)]
+                xy=vertices[np.unique(lane),:2]
+                t=path[-1,4:6]*direction
+                delta=xy-path[-1,1:3]
+                station=-(delta@t)
+                edge=delta[station<station.min()+.5]@np.array([-t[1],t[0]])
+                width=min(3.15,max(half,float(edge.max())))
             eye=path[-36,1:3]
             # Keep support clear of the radiused mouth, shoulder and adjacent posts.
             for setback,margin in ((d,m) for d in range(7,17) for m in (2.35, 1.9, 2.95, 3.65)):
                 p=path[-1-setback]
                 t=direction*p[4:6]
                 right=np.array([-t[1],t[0]])
-                center=p[1:3]+right*(half+margin)
+                center=p[1:3]+right*(width+margin)
                 if len(hard.query(sh.Point(center),predicate='dwithin',distance=.92)):
                     continue
                 if any(np.linalg.norm(center-other)<4 for other in held):
@@ -101,16 +114,18 @@ def generate(yard, roads):
             # At skewed intersections the right end of a transverse line can
             # otherwise extend into through traffic. Screen the full bar against
             # the surveyed travel corridors, including the width of the paint.
-            left=.20
-            end=half-.34
+            shared=revised and r['lanes']==1
+            left=.08 if shared else .20
+            end=width-(.18 if shared else .34)
             for step in range(6,17):
                 point=path[-1-step]
                 t=direction*point[4:6]
                 right=np.array([-t[1],t[0]])
                 base=point[1:3]
                 samples=base+np.linspace(left,end,12)[:,None]*right
-                gap=min(float(np.linalg.norm(other[None,:,:]-samples[:,None,:],axis=2).min())-width
-                        for slot,other,width in branches[node] if slot!=k)
+                gap=min(float(np.linalg.norm(other[None,:,:]-samples[:,None,:],axis=2).min())-w-
+                        (by_id[slot]['margin_m'] if by_id[slot]['lanes']==4 else 0.)
+                        for slot,other,w in branches[node] if slot!=k)
                 if gap>=1.68:
                     break
             else:
@@ -126,6 +141,7 @@ def generate(yard, roads):
                          for c in left+(np.arange(count)+.5)*step]
             else:
                 stripes=[sh.Polygon([mark(x,y) for x,y in ((-.21,left),(.21,left),(.21,end),(-.21,end))])]
+                report[leg].update(span_m=round(end-left,3),depth_m=.42,approach_half_m=round(width,3))
             idx=np.flatnonzero(((tags[:,1]==junction)&(tags[:,3]==5) |
                                (tags[:,0]==k)&(tags[:,3]==1)) & np.isin(tags[:,2],[1,4]))
             xyz=vertices[geom[idx]]

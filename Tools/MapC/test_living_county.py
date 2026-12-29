@@ -18,7 +18,62 @@ def require(ok, label):
         raise ValueError(label)
 
 
-def verify(profile, out):
+def compare_sites(data, baseline):
+    before = json.loads((baseline/'Coverage.json').read_text())
+    require(before['roads'].keys()==data['roads'].keys(), 'road identity changed')
+    for kind in ('homes','fields'):
+        old = {a['id']:a for a in before[kind]}
+        new = {a['id']:a for a in data[kind]}
+        require(old.keys()==new.keys() and len(new)==len(data[kind]),
+                f"{kind} inventory changed {old.keys() ^ new.keys()}")
+        moved = []
+        for uid, site in new.items():
+            previous = old[uid]
+            require(site['status']==previous['status'], f"{uid} access changed to {site['status']}")
+            anchor = 'home' if kind=='homes' else 'center'
+            require(site[anchor][:2]==previous[anchor][:2], f'{uid} moved')
+            if site['status']=='open' and (site['road']!=previous['road'] or
+                                           abs(site['station']-previous['station'])>.01):
+                moved.append(uid)
+        print(kind,Counter(a['status'] for a in new.values()),'repositioned entrances',moved)
+
+
+def check_returns(yard, sealed, addresses, meshes, access):
+    """Inspect the triangles the game loads, including both outer wheel paths."""
+    roads, vertices, near = drives.terrain(yard)
+    peak, samples = 0., 0
+    flares = []
+    for a in addresses:
+        uid, road, width = a['id'], a['road'], a['width']
+        centre = sh.LineString(np.array(a['path'])[:,:2])
+        anchor = sh.Point(centre.coords[0])
+        require(roads[road].interpolate(a['station']).distance(anchor)<.001, f'{uid} anchor')
+        length = min(centre.length,sealed[road]+5.)
+        bounds = anchor.buffer(length+width).bounds
+        found = access.query(sh.box(*bounds),predicate='intersects')
+        shape = sh.union_all(access.geometries[found])
+        faces,tags = near(shape.envelope.union(anchor.buffer(width)).bounds)
+        paved = sh.union_all(sh.polygons(vertices[faces[drives.sealed_faces(tags)],:2]))
+        require(shape.intersection(paved).area<1.e-5, f'{uid} gravel over public pavement')
+        tie = paved.boundary.intersection(shape.buffer(.001)).length
+        require(tie>width+.15, f'{uid} missing flare, {tie:.3f} m opening')
+        flares.append(tie-width)
+        z = meshes[found].mean(axis=1)
+        peak = max(peak,abs(drives.check_region.sample(vertices,faces,z[:,:2])-z[:,2]).max())
+        surface = paved.buffer(.0001).union(shape.buffer(.0001))
+        points = sh.get_coordinates(sh.line_interpolate_point(centre,np.arange(0.,length,.2)))
+        direction = np.gradient(points,axis=0)
+        side = direction[:,::-1]*[-1.,1.]/np.linalg.norm(direction,axis=1)[:,None]
+        for offset in (-.35,0.,.35):
+            xy = points+side*width*offset
+            require(sh.contains_xy(surface,*xy.T).all(), f'{uid} wheel path gap at offset {offset}')
+            samples += len(xy)
+    require(peak<.00002, f'unsupported gravel, max error {peak} m')
+    print(samples,'tie probes, min added mouth span',round(min(flares),3),
+          'm, peak centroid error',round(peak*1000.,5),'mm')
+
+
+def verify(profile, out, baseline=None):
     ogr.UseExceptions()
     yard = profile/'Yard'
     def check_crc(path, expected):
@@ -36,6 +91,8 @@ def verify(profile, out):
 
     data = json.loads((out/'Coverage.json').read_text())
     require(data['profile']==profile.name, 'profile mismatch')
+    if baseline:
+        compare_sites(data,baseline)
     parts = np.fromfile(out/'Parts.bin','<f4').reshape(-1,8)
     meshes = np.fromfile(out/'Drive.bin','<f8').reshape(-1,3,3)
     rows = np.fromfile(out/'Rows.bin','<f4').reshape(-1,3)
@@ -51,10 +108,13 @@ def verify(profile, out):
     det = edges[:,0,0]*edges[:,1,1]-edges[:,0,1]*edges[:,1,0]
     require(np.all(det>0), 'reversed gravel support triangle')
     access = sh.STRtree(sh.polygons(meshes[:,:,:2]))
+    sealed = drives.turnout_profile(yard)
+    if sealed:
+        check_returns(yard,sealed,addresses,meshes,access)
     probes = []
     for a in addresses:
         centre = sh.LineString(np.array(a['path'])[:,:2])
-        start = max(7., a['width'])
+        start = max(7., a['width'], sealed.get(a['road'],0.)+.3)
         samples = sh.line_interpolate_point(centre,np.arange(start,centre.length,.5))
         probes.extend(samples)
         if 'shed' in a:
@@ -65,12 +125,21 @@ def verify(profile, out):
     missing = [v for v in set(range(len(probes)))-set(hits)
                if access.geometries[access.nearest(probes[v])].distance(probes[v])>.01]
     require(not missing, f'gravel gap at {len(missing)} probes, first indices {missing[:6]}')
+    posts = []
     for code,seed,x,y,dx,dy,w,d in parts:
         if code==3:
             gate = sh.Point(x+dx*2.59,y+dy*2.59)
             require(access.query(gate,predicate='intersects').size, 'garage apron gap')
         if code in (0,4,5,6,7,8,10,11):
             require(not access.query(sh.Point(x,y),predicate='intersects').size, 'obstructed drive')
+        if code==9 and sealed:
+            # The in-game fence starts 3.85 m to either side of the opening.
+            for side in (-3.85,3.85):
+                post = sh.Point(x-dy*side,y+dx*side)
+                posts.append(access.geometries[access.nearest(post)].distance(post))
+    if posts:
+        require(min(posts)>1., 'gatepost crowds a flared entrance')
+        print(len(posts),'gatepost locations, minimum setback',round(min(posts),3),'m')
     safety = sh.STRtree(drives.restrictions(yard))
     for x,y in parts[parts[:,0]==10,2:4]:
         require(not safety.query(sh.Point(x,y).buffer(2.),predicate='intersects').size, 'utility setback')
@@ -91,4 +160,5 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile',type=Path)
     parser.add_argument('out',type=Path)
+    parser.add_argument('--baseline',type=Path,help='Compare approved coverage, including holds')
     verify(**vars(parser.parse_args()))

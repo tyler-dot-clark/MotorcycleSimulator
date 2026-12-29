@@ -39,6 +39,17 @@ def verify(source, candidate):
         check(sh.Polygon(ring).area>1.53*5.6,'Narrow aisle')
     _,v,f,t,_ = old.load(out)
     check(np.array_equal(t,expected),'Unexpected tag change')
+    if 'refined' in manifest['parish']:
+        church, = [int(row.split()[0]) for row in (out/'Roads.txt').read_text().splitlines()
+                   if row.endswith(' Church Lane')]
+        receivers = f[(t[:,0]==church)&(t[:,3]==lot.r.YARD)]
+        pad = sh.union_all(sh.polygons(v[receivers,:2]))
+        footprint = sh.Polygon(np.asarray(data['footprint'])*[1.,-1.])
+        check(pad.geom_type=='Polygon' and footprint.difference(pad).area<.001,'Incomplete lot footprint')
+        mouth = np.asarray(manifest['parish']['mouth_esu'])*[1.,-1.]
+        first = np.asarray(data['route'][1])*[1.,-1.]
+        check(np.min((v[receivers,:2]-mouth)@(first-mouth))>0,'Lot pad crossed Church Lane')
+        check(data['painted']==44 and data['accessible']==4,'Missing church parking spaces')
     before=np.fromfile(yard/'FaceInfo.bin','<u4').reshape(-1,4)
     delta=np.flatnonzero((before!=t).any(1))
     check(np.array_equal(np.sort(firm),delta) and np.all(t[delta,2]==1),'Contact mismatch')

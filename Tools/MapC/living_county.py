@@ -129,8 +129,19 @@ def windbreaks(fields,roads,trees,reserves,structures,tracks,wires,height,add,ov
             add(11,identity,xy,[1,0],dist,h)
 
 
-def generate(profile,base,out,world=WORLD,overrides=None):
+def generate(profile,base,out,world=WORLD,overrides=None,baseline=None):
     yard,roads,v,near,trees,census,fields = survey(profile,world)
+    sealed=drives.turnout_profile(yard)
+    # A road revision may move an existing opening but cannot release a
+    # held parcel, develop another plot or silently switch its host road.
+    prior={}
+    if sealed and not baseline:
+        raise ValueError('Supply --baseline with the approved district coverage')
+    if baseline:
+        approved=json.loads((baseline/'Coverage.json').read_text())
+        prior={site['id']:site for site in approved['fields']}
+        if approved['profile']!=profile.name or prior.keys()!={f[0] for f in fields}:
+            raise ValueError('Different district or parcel inventory')
     # Only omit incidental detail. Keep access, layout and identity fixed.
     overrides=overrides or {}
     if not set(overrides)<=({f[0] for f in fields}|{site['id'] for site in json.loads((base/'LivingDrives.json').read_text())['sites']}):
@@ -193,10 +204,19 @@ def generate(profile,base,out,world=WORLD,overrides=None):
             continue
         route=np.array(site['path'])[:,:2]
         clear(sh.LineString(route).buffer(3.7),8)
+        if sealed:
+            # Clear the outside of the flare as well as the centreline.
+            # On a curve the box must stay clear of the new turning fan.
+            path=sh.LineString(route)
+            mouth=path.interpolate(sealed[site['road']])
+            clear(mouth.buffer(site['width']*.5+2.15),8)
         delta=route[0]-route[min(14,len(route)-1)]
         delta/=np.linalg.norm(delta)
         side=np.array([-delta[1],delta[0]])
         center=route[0]-delta*6.6+side*3.05
+        if sealed:
+            setback=max(6.6,sealed[site['road']]+3.5)
+            center=point(path.interpolate(setback))+side*3.05
         if min(g.distance(sh.Point(*center)) for g in roads.values())>5.:
             add(6,uid,center,delta)
         # A lean-to above the end court, facing the drive, open to the walk.
@@ -236,16 +256,26 @@ def generate(profile,base,out,world=WORLD,overrides=None):
         if uid in legacy or poly.bounds[3]<6970:
             record.update(reason='original working land or reserved north',status='preserve')
             continue
+        if prior and prior[uid]['status']!='open':
+            record.update(status=prior[uid]['status'],reason='held by approved access plan')
+            continue
         kind=CROP.get(a['cover'])
         if not kind or not poly.is_valid: continue
         options=[]
         for k,g in roads.items():
+            if prior and k!=prior[uid]['road']: continue
             if g.length<205 or g.distance(poly)>68 or k in (19,22,63,64,24,202,201,171): continue
             stations=np.arange(40.,g.length-36.,11.)
+            if prior:
+                # Fit the flared returns around fixed objects without
+                # marching the whole farm to another 11 m survey station.
+                fine=prior[uid]['station']+np.arange(-20.,21.)
+                stations=np.union1d(stations,fine[(fine>=40.) & (fine<g.length-36.)])
             ps=sh.line_interpolate_point(g,stations)
             gaps=sh.distance(poly,ps)
             for i in np.where((gaps>10)&(gaps<72))[0]:
-                score=gaps[i]+(min(120.,ps[i].distance(opening))*.38 if opening else 0.)
+                score=(abs(stations[i]-prior[uid]['station']) if prior else
+                       gaps[i]+(min(120.,ps[i].distance(opening))*.38 if opening else 0.))
                 options.append((score,k,stations[i]))
         cropped=poly.buffer(-6).difference(corridor)
         for obs in excludes.query(poly):
@@ -273,10 +303,12 @@ def generate(profile,base,out,world=WORLD,overrides=None):
             if len(trees.query_ball_point(end,27))>16:continue
             if any(portion.intersection(b).area>1. for b in occupy):continue
             patch=axis.buffer(2.55,cap_style='flat').union(sh.Point(end).buffer(7.1,quad_segs=6))
+            if sealed:
+                patch=drives.turnout(patch,road,s,axis,sealed[k],5.1,2.6)
             if excludes.query(patch,predicate='intersects').size: continue
             f,t=near(patch.bounds)
             try:
-                pieces=drives.drape(patch,v,f,t,k)
+                pieces=drives.drape(patch,v,f,t,k,bool(sealed))
                 if isinstance(pieces,str): continue
                 check=drives.profile(v,f,axis,5.1)
             except (ValueError,AssertionError,RuntimeError): continue
@@ -290,7 +322,10 @@ def generate(profile,base,out,world=WORLD,overrides=None):
                           opening_offset=round(opening.distance(sh.Point(end)),1) if opening else None)
             record.pop('reason')
             if kind in (4,5) or key(uid)%4==0:
-                add(9,uid,origin+into*9,-into,5.1,0)
+                # Leave the paved shoulder, flared returns and vehicle
+                # swept path clear of the posts and splayed fence wings.
+                setback=max(9.,sealed[k]+5.5) if sealed else 9.
+                add(9,uid,origin+into*setback,-into,5.1,0)
             # Use some larger holdings for roadside farm buildings.
             if (key(uid)%4==0 or k in (66,68,71) or (k==5 and key(uid)%3==1)):
                 for sign in (1,-1):
@@ -342,6 +377,10 @@ def generate(profile,base,out,world=WORLD,overrides=None):
             if kind!=5 and len(xy):
                 rows.append(np.column_stack([xy,np.full(len(xy),kind*1000+yaw)]))
             break
+    if prior:
+        changed=[a['id'] for a in book if a['status']!=prior[a['id']]['status']]
+        if changed:
+            raise ValueError(f'Review changed parcel access {changed}')
     # A service mast belongs to the address. Its roadside transformer sits
     # on the same side of the lane. Avoid wires across a neighbour or a road.
     lines=[]
@@ -410,6 +449,7 @@ if __name__=='__main__':
     p.add_argument('base',type=Path)
     p.add_argument('out',type=Path)
     p.add_argument('--overrides',type=Path,help='Private optional omitted details keyed by property ID')
+    p.add_argument('--baseline',type=Path,help='Preserve approved access decisions from Coverage.json')
     args=p.parse_args()
     if args.overrides: args.overrides=json.loads(args.overrides.read_text())
     generate(**vars(args))

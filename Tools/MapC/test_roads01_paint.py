@@ -89,6 +89,10 @@ class Paint(unittest.TestCase):
         road = dict(kind='County road', surface='Asphalt', width_m=6.5,
                     direction='Two-way', lanes=2)
         self.assertEqual(p.guide(road),'county')
+        wide=dict(road,kind='State highway',lanes=4,width_m=14.2)
+        self.assertEqual(p.guide(wide),'four lane')
+        for edit in (dict(width_m=7.1),dict(direction='One-way'),dict(surface='Gravel')):
+            self.assertEqual(p.guide(dict(wide,**edit)),'unmarked')
         for edit in (dict(lanes=1),dict(direction='One-way'),dict(surface='Gravel'),
                      dict(kind='Local street'),dict(width_m=5.0)):
             self.assertEqual(p.guide(dict(road,**edit)), 'unmarked')
@@ -111,6 +115,12 @@ class Paint(unittest.TestCase):
             axis,worst=support(yard,xyz,slots)
             self.assertLess(worst,.001,'Unsupported paint, wrong road or bad drape')
             print(yard,3*len(xyz),'samples, max drape error mm',round(worst*1000,4))
+            axes={}
+            for line in (yard/'Roads.txt').read_text().splitlines():
+                slot,start,n=map(int,line.split()[:3])
+                axes[slot]=axis[start:start+n]
+            if any(r['lanes']==4 for r in report['roads']):
+                self.assertTrue(all(r['lanes']==4 for r in report['roads'] if r['name']=='Highway 155'))
             i=0
             for road in report['roads']:
                 count=road['quads']
@@ -128,6 +138,23 @@ class Paint(unittest.TestCase):
                 # Where both directions pass, a single centered broken line
                 # replaces the pair. Check the exported geometry itself.
                 forward,reverse=[d['passing_parent_m'] for d in road['directions']]
+                if road['lanes']==4:
+                    self.assertFalse(forward or reverse)
+                    ax=axes[road['slot']]
+                    mid=xyz[i:i+count,:,:2].mean(axis=1)
+                    near=ax[cKDTree(ax[:,1:3]).query(mid)[1]]
+                    diff=mid-near[:,1:3]
+                    across=np.sum(diff*near[:,[5,4]]*[-1,1],axis=1)
+                    half=road['width_m']/2
+                    tracks=np.array([.1265,half/2,half-.21])
+                    delta=abs(abs(across[:,None])-tracks)
+                    self.assertLess(delta.min(axis=1).max(),.01)
+                    rows=delta.argmin(axis=1)
+                    self.assertEqual(set((rows+1)*np.sign(across)),{-3,-2,-1,1,2,3})
+                    self.assertTrue(np.array_equal(rows==0,quads[i:i+count,12]<0))
+                    at=near[:,0]-road['local_begin_m']+road['parent_begin_m']+np.sum(diff*near[:,4:6],axis=1)
+                    phase=at[rows==1]%p.PERIOD
+                    self.assertTrue(np.all(np.minimum(phase-p.DASH,p.PERIOD-phase)<.025))
                 for a,b in forward:
                     for c,d in reverse:
                         lo,hi=max(a,c),min(b,d)

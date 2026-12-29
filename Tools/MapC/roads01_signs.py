@@ -110,6 +110,14 @@ def survey(yard, loop):
     coverage=[]
     for i,arms in sorted(exits.items()):
         key,_,node,patch,name,path,half=roads[i]
+        # Sight along the outside right lane of a four-lane road. On a
+        # bend use the local sight-point tangent, not the panel tangent.
+        four=mapping[abs(i)].get('lanes')==4
+        def view(index, across):
+            if not four:
+                return path[index,1:3]+across*half*.4
+            tx,ty=path[index,4:6]*np.sign(i)
+            return path[index,1:3]+np.array([-ty,tx])*half*.75
         forward=path[-1,4:6]*np.sign(i)
         record=dict(approach=mapping[abs(i)]['key'],leg=i,road=name,node=node,junction=patch,
                     blocked=' '.join(str(x) for x in arms if x in closed))
@@ -158,7 +166,7 @@ def survey(yard, loop):
                 vector=np.sign(i)*ref[4:6]
                 across=np.array([-vector[1],vector[0]])
                 at=ref[1:3]+across*(half+3.85)
-                start=path[n-30,1:3]+across*half*.4
+                start=view(n-30,across)
                 normal=at-start
                 normal/=np.linalg.norm(normal)
                 if normal@vector<.92 or trees.query(at)[0]<1.65:
@@ -180,7 +188,7 @@ def survey(yard, loop):
             p=path[-d-1]
             along=np.sign(i)*p[4:6]
             r=np.array([-along[1],along[0]])
-            eye=path[-d-31,1:3]+r*half*.4
+            eye=view(-d-31,r)
             center=p[1:3]+r*(half+width*.5+(2.45 if half>=3.5 else 1.68))
             tangent=center-eye
             tangent/=np.linalg.norm(tangent)
