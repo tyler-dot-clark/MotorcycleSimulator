@@ -20,7 +20,10 @@ void BoundaryStudy(AMotorcyclePawn& Bike,float Dt,bool Photos,bool Fault)
         // poses. Do not let the rider's previous safe pose race that request.
         if (Photos || Fault) Bike.SetActorTickEnabled(false);
         Saddle::EndSurvey();
-        Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005),TEXT("target cold"));
+        if (Saddle::Expansion())
+            Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005),TEXT("target cold"));
+        else
+            Check(Photos && Saddle::Generation(2005)>0 && Saddle::CellBytes(2005)>0,TEXT("resident control"));
     }
     if (Photos)
     {
