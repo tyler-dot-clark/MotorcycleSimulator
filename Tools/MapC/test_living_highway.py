@@ -52,6 +52,29 @@ def compare(a, b):
     start,count = map(int,header[-2:])
     check(start+count==len(B[2]) and np.array_equal(A[2][-count:],B[2][start:]),'W15 bed ownership')
     print(bridge_clearance(yard,B))
+    # Count the actual triangles claiming each new corner. A return
+    # missing from the contact mesh must fail even if visible in paint.
+    record=json.loads((yard/'Surface.json').read_text())['returns']
+    check(record['22']['arcs']==4 and record['22']['added_m2']>18,'Workshop wedge')
+    def areas(mesh,original=False):
+        _,v,f,t,_=mesh
+        use=t[:,3]==5
+        # The original junction also widens with its arms. Measure only
+        # the new return faces, using persistent pre-split patch indices.
+        if original:
+            prev=np.flatnonzero(A[3][:,3]==5)
+            check(np.array_equal(t[prev],A[3][prev]) and np.array_equal(f[prev],A[2][prev]),'junction identity')
+            use[:]=False
+            use[prev]=True
+        p,q,r=v[f[use]].transpose(1,0,2)
+        n=np.cross(q-p,r-p)
+        check((n[:,2]>0).all(),'inverted patch')
+        return np.bincount(t[use,1],n[:,2]/2)
+    delta=areas(B)-areas(B,original=True)
+    for key,info in record.items():
+        check(abs(delta[int(key)]-info.get('added_m2',0.))<.001 and
+              abs(info.get('excluded_m2',0.))<.001,'incomplete corner '+key)
+    print('returns',sum(i.get('arcs',0) for i in record.values()),delta.sum())
     for source, data, half in [(control,A,3.55),(yard,B,7.1)]:
         axis,v,f,t,addr = data
         # Inspect actual signed edge offsets, surface identity and

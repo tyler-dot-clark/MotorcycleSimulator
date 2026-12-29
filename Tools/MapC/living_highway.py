@@ -16,6 +16,7 @@ import expansion02 as district
 import expansion_pages as pages
 import region as r
 import roads01_lot
+import living_returns
 from region import check
 
 LANE = 3.55
@@ -213,6 +214,9 @@ def build(control,dest):
     check(sum(row[-1]=='17.3' for row in closures)==2,'Review end barriers')
     before=len(f)
     v,f,t,a=roads01_lot.refine_edges(v,f,t,a,report)
+    report["highway155"]=ids
+    v,f,t,a=living_returns.refine(src,v,f,t,a,report)
+    check((area(v,f[before:])>0.).all(),"Return or apron inverted")
     out.mkdir(parents=True)
     for name in report['sha256']:
         if name not in ('Surface.bin','Woods.bin','Cover.bin','Living.bin','FaceInfo.bin','Address.bin'):
