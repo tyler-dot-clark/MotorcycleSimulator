@@ -1,4 +1,5 @@
 #include "CountySky.h"
+#include "Containers/Ticker.h"
 #include "CountyClock.h"
 #include "CountyGraphics.h"
 #include "Components/DirectionalLightComponent.h"
@@ -27,9 +28,22 @@ namespace CountySky
 		CountyGraphics::FSettings Settings;
 		double LastAirHour=-1.;
 		bool bEveningFill=false;
+		bool bClearSky=false;
+		uint64 CaptureRevision=0;
 	};
 	static FLighting Rig;
 #if WITH_DEV_AUTOMATION_TESTS
+	void RecordSurveyLight()
+	{
+		auto* Sky=Rig.Sky.Get();
+		if (!Sky || !Rig.Grade.IsValid() || !Rig.Fog.IsValid() || !Rig.Sun.IsValid()) return;
+		const auto SH=Sky->GetIrradianceEnvironmentMap();
+		const auto& P=Rig.Grade->Settings;
+		UE_LOG(LogTemp,Display,TEXT("L02 clear=%d pos=%s SH0=%.4f/%.4f/%.4f sun=%.4f sky=%.4f fog=%.6f AO=%.3f EV=%.3f contrast=%.3f shadowGain=%.3f"),
+			int32(Rig.bClearSky),*Sky->GetComponentLocation().ToString(),SH.R.V[0],SH.G.V[0],SH.B.V[0],Rig.Sun->Intensity,Sky->Intensity,
+			Rig.Fog->FogDensity,P.AmbientOcclusionIntensity,P.AutoExposureBias,P.ColorContrast.W,P.ColorGainShadows.W);
+	}
+
 	double MeasuredSunYaw(const UWorld* World)
 	{
 		auto* Light=Rig.Sun.Get();
@@ -107,7 +121,17 @@ namespace CountySky
 		Sun.SetSpecularScale(Late ? .49f : .73f);
 		Sun.SetIntensity((Late ? 9.25f : 6.4f)*S.Sun*.01f);
 		Sky.SetLightColor(Late ? FLinearColor(.79f,.841f,1.f) : FLinearColor(1.f,.917f,.856f));
-		Sky.SetIntensity(Late ? (Rig.bEveningFill ? 1.24f : .59f) : .39f);
+		float Noon=.39f;
+#if WITH_DEV_AUTOMATION_TESTS
+		if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews")))
+		{
+			float Trial;
+			if (FParse::Value(FCommandLine::Get(),TEXT("SurveySky="),Trial) && FMath::IsFinite(Trial))
+				Noon=FMath::Clamp(Trial,0.f,1.f);
+		}
+#endif
+		Sky.SetIntensity(Late ? (Rig.bEveningFill ? 1.24f : .59f) : Noon);
 		Fog.SetStartDistance(Late ? 11500.f : 4800.f);
 		Fog.SetFogDensity((Late ? .00285f : .0055f)*.01f*S.Haze);
 		Fog.SetFogHeightFalloff(Late ? .115f : .19f);
@@ -167,7 +191,10 @@ namespace CountySky
 		if (Beam>0.f) Sun->SetRelativeRotation(Incoming);
 		Sun->SetIntensity(FMath::Lerp(9.25f-.65f*Dawn,6.4f,Day)*Beam*S.Sun*.01f);
 		// M_CycleSky captures its noon reference, unlike the fixed panorama.
-		const float Diffuse=FMath::Lerp(.36f,.39f,Day)+(Rig.bEveningFill ? .36f*Evening(Hour) : 0.f);
+		// Match the daylight energy of the fixed panorama. Leave the Lighting 01
+		// evening envelope and the low-sun, sunrise and night endpoints alone.
+		const float Match=Rig.bClearSky ? .09f*FMath::SmoothStep(10.f,26.f,Alt) : 0.f;
+		const float Diffuse=FMath::Lerp(.36f,.39f,Day)+Match+(Rig.bEveningFill ? .36f*Evening(Hour) : 0.f);
 		Sky->SetIntensity(FMath::Lerp(.023f,Diffuse,Twilight));
 
 		// Fog setters rebuild a render proxy. Throttle these gradual changes to
@@ -232,6 +259,7 @@ namespace CountySky
 		Rig.Grade=&Grade;
 		Rig.Settings=S;
 		Rig.bEveningFill=!bTitle && FParse::Param(FCommandLine::Get(),TEXT("Lighting01"));
+		Rig.bClearSky=FParse::Param(FCommandLine::Get(),TEXT("Lighting02"));
 		Rig.LastAirHour=-1.;
 		Rig.MovingSky=Moving ? Instance : nullptr;
 		if (Previous!=Panorama) Dome.SetMaterial(0,Panorama);
@@ -242,7 +270,25 @@ namespace CountySky
 			CloudShade->SetScalarParameterValue(TEXT("CloudStrength"),.01f*S.Clouds);
 			UE_LOG(LogTemp,Display,TEXT("County cloud shade active sun=%s"),Moving ? TEXT("cycle") : S.Light==1 ? TEXT("golden") : TEXT("day"));
 		}
-		if (NewScene || Previous!=Panorama) Sky->RecaptureSky();
+		if (NewScene || Previous!=Panorama)
+		{
+			const uint64 Revision=++Rig.CaptureRevision;
+			if (!Rig.bClearSky || NewScene) Sky->RecaptureSky();
+			else
+			{
+				// A mid-ride material swap queues a new render proxy. Capturing
+				// before that proxy reaches the scene can sample fog alone.
+				// Defer this one request across a frame boundary, even in pause.
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+					[Revision,Frame=GFrameCounter](float)
+					{
+						if (Rig.CaptureRevision!=Revision || !Rig.Sky.IsValid()) return false;
+						if (GFrameCounter<=Frame) return true;
+						Rig.Sky->RecaptureSky();
+						return false;
+					}));
+			}
+		}
 #if WITH_DEV_AUTOMATION_TESTS
 		UE_LOG(LogTemp,Display,TEXT("Lighting01 enabled=%d title=%d sky=%s hour=%.4f diffuse=%.4f rear=%.4f EV=%.3f recapture=%d"),
 			int32(Rig.bEveningFill),int32(bTitle),*Panorama->GetMaterial()->GetName(),CountyClock::Hour(Owner.GetWorld()),

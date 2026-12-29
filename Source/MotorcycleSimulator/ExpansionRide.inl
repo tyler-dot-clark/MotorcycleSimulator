@@ -257,7 +257,42 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     // Park sideways for the entrance and beam review. Rotate both
     // headlamps and the mirrors with the bike, only on the photo rig.
     float SurveyYaw=0.f;
-    if (FParse::Value(FCommandLine::Get(),TEXT("ExpansionLook="),SurveyYaw))
+    FString Samples;
+    const bool Survey=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("LightViews="),Samples);
+    if (Survey)
+    {
+        TArray<FString> Angles;
+        Samples.ParseIntoArray(Angles,TEXT("+"));
+        FString Angle,Mode;
+        if (Angles.Num()!=Circuit.Stops.Num() || !Angles[Circuit.StopIndex].Split(TEXT(":"),&Angle,&Mode))
+        { Check(false,TEXT("one light view per stop")); Finish(); return true; }
+        SurveyYaw=FCString::Atof(*Angle);
+        // The rider tick is disabled on this rig. Advance the real lighting
+        // clock at a deterministic step, independent of screenshot readback.
+        if (!Circuit.Settle)
+        {
+            if (Mode==TEXT("Day")) CountyGraphics::PreviewLight(0);
+            else if (Mode==TEXT("Golden")) CountyGraphics::PreviewLight(1);
+            else if (Mode!=TEXT("Keep"))
+            {
+                const double H=FCString::Atod(*Mode);
+                if (!Mode.IsNumeric() || H<0. || H>=24. || !CountyGraphics::Current().Cycle)
+                { Check(false,TEXT("invalid clock survey")); Finish(); return true; }
+                CountyClock::Seek(Bike.GetWorld(),H);
+            }
+        }
+        float Rate=1.f;
+        FParse::Value(FCommandLine::Get(),TEXT("SurveyRate="),Rate);
+        CountyClock::Advance(Bike.GetWorld(),FMath::Clamp(Rate,1.f,60.f)/60.f);
+        if (Circuit.Settle==139)
+        {
+            CountySky::RecordSurveyLight();
+            UE_LOG(LogTemp,Display,TEXT("LightView yaw=%.2f glance=%.2f cycle=%d"),
+                Pose.Rotator().Yaw,SurveyYaw,CountyGraphics::Current().Cycle);
+        }
+    }
+    if (Survey || FParse::Value(FCommandLine::Get(),TEXT("ExpansionLook="),SurveyYaw))
     {
         const double Yaw=FMath::DegreesToRadians(FMath::Clamp(SurveyYaw,-90.f,90.f));
         Pose.SetRotation(Pose.GetRotation()*FQuat(FVector::UpVector,Yaw));

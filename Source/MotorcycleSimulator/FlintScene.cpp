@@ -264,6 +264,15 @@ struct FFlintImpl
 			auto* Finish=Layers[Sheet ? 0 : Pair.Key.Z<0 ? int32(ECountyLayer::Ground) : Pair.Key.Z/2];
 			Mesh->SetMaterial(0,Finish ? Finish : Landscape);
 			Mesh->SetProcMeshSection(0,Pair.Value);
+#if WITH_DEV_AUTOMATION_TESTS
+			if (Sheet && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+				FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews")) && Pair.Value.ProcVertexBuffer.Num())
+			{
+				const auto& V=Pair.Value.ProcVertexBuffer[0];
+				UE_LOG(LogTemp,Display,TEXT("Guide surface %s pos=%s normal=%s tint=%s"),
+					*GetNameSafe(Mesh->GetMaterial(0)),*V.Position.ToString(),*V.Normal.ToString(),*V.Color.ToString());
+			}
+#endif
 			Mesh->RegisterComponent();
 			Pair.Value=FProcMeshSection{};
 		}
@@ -570,6 +579,16 @@ void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& V
 	Sign->SetCastShadow(false);
 	Sign->SetCullDistance(23000.);
 	Sign->RegisterComponent();
+#if WITH_DEV_AUTOMATION_TESTS
+	if (Impl.bSignSheet && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+		FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews")))
+	{
+		UE_LOG(LogTemp,Display,TEXT("Guide audit %s forward=%s ink=%s sizeCm=%.2f text=%s baseOverride=%s brick=%s wood=%s"),
+			*Value,*Sign->GetForwardVector().ToString(),*Color.ToString(),Sign->WorldSize,
+			*GetNameSafe(Sign->GetMaterial(0)),*GetNameSafe(Impl.Layers[0]),
+			*GetNameSafe(Impl.Layers[int32(ECountyLayer::Brick)]),*GetNameSafe(Impl.Layers[int32(ECountyLayer::Wood)]));
+	}
+#endif
 }
 
 void FFlintScene::Reserve(FVector P,double Radius) { Impl.Plots.Emplace(P,Radius*Radius); }
