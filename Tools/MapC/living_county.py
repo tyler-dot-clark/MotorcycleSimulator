@@ -55,6 +55,80 @@ def survey(profile, world):
     return yard,roads,vertices,near,trees,census,sorted(fields)
 
 
+def windbreaks(fields,roads,trees,reserves,structures,tracks,wires,height,add,overrides):
+    """Keep a broken, multi-age belt beyond the worked headland.
+
+    Sample in metres along parcel margins. Rank rear edges by distance away
+    from the serving road. Let existing canopy and local slope inform mass.
+    """
+    network=sh.union_all(list(roads.values()))
+    margins=sh.STRtree([sh.make_valid(sh.Polygon(r['boundary'])) for r in fields if 'boundary' in r])
+    caution=sh.STRtree([tracks,*wires])
+    occupied={}
+    # Discontinuous background groves behind unworked gaps. Never place
+    # trees inside a current crop or over a planned destination.
+    screens=[]
+    for k,line in roads.items():
+        if line.length<265 or k in (19,22,24,63,64,171,201,202):continue
+        for sign in (-1,1):
+            samples=[]
+            for t in np.arange(0.,line.length,5.):
+                p=point(line.interpolate(t))
+                along=point(line.interpolate(t+5))-p
+                normal=sign*np.array([-along[1],along[0]])/np.linalg.norm(along)
+                reach=151+22*np.sin(t/74.+k)+12*np.cos(t/31.+sign)
+                samples.append(p+normal*reach)
+            screens.append(dict(id=f'back:{k}:{sign}',road=k,axis=sh.LineString(samples)))
+    for rec in sorted(fields,key=lambda a:a['id'])+screens:
+        uid=rec['id']
+        if 11 in overrides.get(uid,{}).get('omit',[]):continue
+        back='axis' in rec
+        if not back and 'boundary' not in rec:continue
+        poly=rec['axis'] if back else sh.make_valid(sh.Polygon(rec['boundary']))
+        road=roads[rec['road']]
+        ring=poly if back else max(sh.get_parts(poly.buffer(5.2)),key=lambda p:p.area).exterior
+        rng=np.random.default_rng(key(uid))
+        median=35. if back else max(40.,poly.centroid.distance(road))
+        candidates=[]
+        for i in range(int(ring.length//4)):
+            along=i*4+rng.uniform(-1.5,1.5)
+            at=point(ring.interpolate(max(0.,along)))
+            if road.distance(sh.Point(at))<median*.75:continue
+            # Vary the belt's depth on two length scales. Some sections
+            # break completely. Keep access and foreground views open.
+            wave=np.sin(i*.117+key(uid))+.4*np.sin(i*.63)
+            if wave<(-.84 if back else -1.15):continue
+            if back and (network.distance(sh.Point(at))<96. or len(trees.query_ball_point(at,23.))>8):continue
+            for j in range(3):
+                if j==2 and wave<.1:continue
+                xy=at+rng.uniform(-1.,1.,2)*(2.+j*3.2)
+                pos=sh.Point(xy)
+                dist=network.distance(pos)
+                if not 43.<dist<445.:continue
+                low=j>0
+                width=2.15 if low else 3.48
+                if any(index.query(pos,predicate='dwithin',distance=gap).size for index,gap in
+                       ((reserves,6.),(structures,9.),(margins,1.5),(caution,6.))):continue
+                if trees.query_ball_point(xy,width):continue
+                cell=np.floor(xy/6.).astype(int)
+                if any((x-xy[0])**2+(y-xy[1])**2 < width**2
+                       for u in range(cell[0]-1,cell[0]+2) for v in range(cell[1]-1,cell[1]+2)
+                       for x,y in occupied.get((u,v),())):continue
+                occupied.setdefault(tuple(cell),[]).append(xy)
+                h=rng.uniform(3.4,8.9) if low else rng.uniform(13.6,21.)
+                candidates.append((uid+'-belt-'+str(i)+'-'+str(j),xy,dist,h))
+        if not candidates:continue
+        try:
+            ground=height([p[1] for p in candidates])
+        except (ValueError,RuntimeError,AssertionError):
+            ground=None
+        for n,(identity,xy,dist,h) in enumerate(candidates):
+            if ground is None:
+                try: height([xy])
+                except (ValueError,RuntimeError,AssertionError):continue
+            add(11,identity,xy,[1,0],dist,h)
+
+
 def generate(profile,base,out,world=WORLD,overrides=None):
     yard,roads,v,near,trees,census,fields = survey(profile,world)
     # Only omit incidental detail. Keep access, layout and identity fixed.
@@ -310,28 +384,14 @@ def generate(profile,base,out,world=WORLD,overrides=None):
         home=np.array([x,y])
         front=np.array([-dx,-dy])
         service('historic-'+str(int(role)),home,home+front*28,front,15.8 if role==1 else 20,8.7 if role==1 else 10.84)
-    # Segmented windbreaks in the outer cultivated belt. Sample actual
-    # margins in ESU, not the perimeter of the map or the clip window.
-    south=np.percentile(np.vstack([u['axis'] for u in census.values()])[:,1],59)
-    crowns=[]
-    for rec in book:
-        if 'boundary' not in rec or rec['center'][1]<south:continue
-        uid=rec['id']
-        rng=np.random.default_rng(key(uid))
-        ring=sh.make_valid(sh.Polygon(rec['boundary'])).buffer(6).exterior
-        for i in range(int(ring.length//9)):
-            if (i//9+key(uid))%4 not in (0,1):continue
-            pos=point(ring.interpolate(i*9+rng.uniform(-2,2)))+rng.uniform(-4.,4.,2)
-            loc=sh.Point(pos)
-            dist=main.distance(loc)
-            if dist<64 or dist>365 or all_paths.distance(loc)<9: continue
-            if excludes.query(loc.buffer(4),predicate='intersects').size or trees.query_ball_point(pos,5.):continue
-            if blocks.query(loc.buffer(8),predicate='intersects').size:continue
-            if any(b.distance(loc)<3.8 for b in crowns):continue
-            try: height([pos])
-            except (ValueError,RuntimeError,AssertionError): continue
-            crowns.append(loc)
-            add(11,uid+'-belt-'+str(i),pos,[1,0],dist,rng.uniform(8.5,17.5))
+    settlements=ogr.Open(str(world/'Settlements.gpkg'))
+    bank_reserve=sh.STRtree(protected
+        + [g.buffer(25) for _,g in addresses.records(settlements,'land_use')]
+        + [g.buffer(9) for _,g in addresses.records(settlements,'structures')]
+        + [g for _,g in addresses.records(atlas,'reserved')]
+        + [g for a,g in addresses.records(atlas,'holdings') if a['depends']!='baseline']
+        + ([roads[171].convex_hull.buffer(10)] if 171 in roads else []))
+    windbreaks(book,roads,trees,bank_reserve,blocks,all_paths,lines,height,add,overrides)
     for name,data in [('Parts',parts),('Drive',np.vstack(tri)),('Rows',np.vstack(rows)),('Cover',np.vstack(mask))]:
         np.asarray(data,dtype='<f4' if name!='Drive' else '<f8').tofile(out/(name+'.bin'))
     result=dict(profile=profile.name,roads=census,homes=sites,fields=book,objects=Counter(p[0] for p in parts),
