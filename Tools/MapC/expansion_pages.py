@@ -219,5 +219,12 @@ if __name__ == '__main__':
     parser.add_argument('--district', action='store_true', help='Page all cells except Motor Works and Canoe Landing')
     parser.add_argument('--cells', nargs='+', type=int, default=[2005])
     parser.add_argument('--network', type=Path, default=NETWORK)
+    parser.add_argument('--roads01', type=Path, metavar='NEW_PROFILE',
+                        help='Bake a separate marked-road variant after district paging (requires parish inputs)')
     args = parser.parse_args()
+    if args.roads01 and (not args.district or args.out or args.roads01.exists() or args.yard.name != 'Yard'):
+        parser.error('--roads01 needs a fresh destination, --district and in-place paging in a Yard')
     export(args.yard, args.out or args.yard, None if args.district else args.cells, args.network)
+    if args.roads01:
+        import roads01
+        roads01.generate(args.yard.parent, args.roads01)
