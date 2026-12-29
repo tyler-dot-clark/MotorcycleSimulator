@@ -56,7 +56,7 @@ def noise(s,scale):
     return layer(s,"Weather",s.uv_math(f"return P.xy/{scale*100}.0;",P=s.pos))
 
 
-def lane(s,comparison):
+def lane(s,comparison,*,aggregate=False):
     grass,gravel,soil=ART["samples"](s,surveyed=True)
     broad,local=noise(s,138),noise(s,13)
     # No discontinuous UVs in the travel scans. Keep their derivatives and
@@ -148,6 +148,15 @@ float2 gravel=lerp(G.yx,(S.xy-float2(.443,-.440)),D.z);
 gravel=lerp(gravel,Earth.yx,.16+.25*W.z)*(1.38-.57*W.y);
 return normalize(float3(lerp(gravel,pavement,W.x)*(1.-.20*D.x),1.));
 """,A=pn,C=cn,S=sn,G=gravel[1],Earth=soil[1],D=marks,W=wear)
+    if aggregate:
+        # The oblique projection of unresolved aggregate should approach the
+        # geometric normal. Directional mip bias can otherwise blank out the
+        # headlight on a flat surface. Keep the tar and close stone response.
+        n=s.math("Aggregate footprint","""
+float weight=smoothstep(.02,.34,abs(ViewDir.z));
+float strength=lerp(.012+.988*weight,1.,W.x);
+return normalize(float3(N.xy*strength,N.z));
+""",N=n,W=wear,ViewDir=s.node(u.MaterialExpressionCameraVectorWS))
     rough=s.math("Dry wheel polish","""
 float road=.71+.55*(A.r-.829)+.19*(C.r-.62)+.115*(M.g-.5)-.087*W.y+.036*D.x;
 float gravel=lerp(G.r,.57+.32*S.r,D.z)+.055-.078*W.y;
@@ -254,6 +263,9 @@ def build(surface,ground,kickstand):
         def meadow(*args):
             ART["field"](*args,finish=distance_grass)
         ground(meadow,surface("FieldDistance",folder=ROOT))
+        return
+    if "-ExpansionAggregate" in command:
+        lane(surface("LaneAggregate",folder=ROOT),False,aggregate=True)
         return
     inputs()
     lane(surface("Lane",folder=ROOT),"-Chip02" in command)

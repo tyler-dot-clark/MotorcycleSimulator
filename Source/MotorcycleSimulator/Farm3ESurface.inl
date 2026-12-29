@@ -213,6 +213,11 @@ namespace Farm3E
 						LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name)) : nullptr;
 				};
 				auto* Lane=Finish(TEXT("M_Lane"));
+				if (Saddle::Expansion02())
+				{
+					if (auto* Aggregate=Finish(TEXT("M_LaneAggregate"))) Lane=Aggregate;
+					else UE_LOG(LogTemp,Warning,TEXT("Expansion aggregate unavailable, retaining Materials 01"));
+				}
 				auto* Field=Finish(TEXT("M_Field"));
 				auto* Strip=Finish(TEXT("M_Strip"));
 				if (Lane && Field && Strip)
