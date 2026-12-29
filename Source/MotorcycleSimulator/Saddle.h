@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Misc/Paths.h"
 
 // Set once when binding a verified Yard07 scene on the game thread.
 namespace Farm3E
@@ -96,6 +97,21 @@ namespace Saddle
 	bool Expansion02();
 	bool Roads01();
     struct FLivingPart { float Kind,Seed,X,Y,DX,DY,W,D; };
+    struct FPowerNode
+    {
+        FVector P=FVector::ZeroVector,Arm=FVector::ZeroVector;
+        double H=0.;
+        int32 Kind=0;
+        uint32 Seed=0;
+        bool IsMast() const { return Kind==3 || Kind==4; }
+    };
+    struct FPowerSpan { int32 A,B; double Sag; bool bDrop; };
+    struct FPowerNetwork
+    {
+        TArray<FPowerNode> Nodes;
+        TArray<FPowerSpan> Spans;
+    };
+    const FPowerNetwork& LivingPower();
     bool LivingCounty();
     uint8 LivingUse(double X,double Y);
     bool OnPrivateDrive(double X,double Y);

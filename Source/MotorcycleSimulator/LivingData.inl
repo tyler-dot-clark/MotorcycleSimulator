@@ -11,6 +11,102 @@ namespace LivingData
     static TArray<FVector> Drives;
     static TArray<FVector3f> Rows;
     static TArray<FLivingPart> Parts;
+    static FPowerNetwork Power;
+    // POWER01 is independent of the original seven-file bake. Validate the whole
+    // graph before making any node available to the scene.
+    static bool ReadPower(const FString& Root,const FString& Path)
+    {
+        TArray<uint8> County,Raw;
+        if (Path.IsEmpty() || FPaths::IsRelative(Path) ||
+            !FFileHelper::LoadFileToArray(County,*(Root/TEXT("County.txt"))) ||
+            !FFileHelper::LoadFileToArray(Raw,*Path) || Raw.IsEmpty() || Raw.Num()>8*1024*1024 ||
+            Raw.Last()!='\n') return false;
+        const int32 Offset=Raw.Find(uint8('\n'))+1;
+        FString Text;
+        FFileHelper::BufferToString(Text,Raw.GetData(),Raw.Num());
+        TArray<FString> Lines,T;
+        int32 N,M;
+        uint32 BakeCRC,DataCRC;
+        Text.ParseIntoArrayLines(Lines);
+        if (!Offset || Lines.IsEmpty() || Lines[0].ParseIntoArrayWS(T)!=5 || T[0]!=TEXT("POWER01") ||
+            !LexTryParseString(BakeCRC,*T[1]) || !LexTryParseString(DataCRC,*T[2]) ||
+            !LexTryParseString(N,*T[3]) || !LexTryParseString(M,*T[4]) ||
+            N<2 || N>40000 || M<1 || M>80000 || Lines.Num()!=1+N+M ||
+            BakeCRC!=FCrc::MemCrc32(County.GetData(),County.Num()) ||
+            DataCRC!=FCrc::MemCrc32(Raw.GetData()+Offset,Raw.Num()-Offset)) return false;
+
+        FPowerNetwork ParsedPower;
+        TMap<uint32,const FLivingPart*> Services;
+        for (const auto& P:Parts)
+        {
+            if (P.Kind!=10) continue;
+            if (!(P.Seed>=0 && P.Seed<=16777215) || Services.Contains(uint32(P.Seed))) return false;
+            Services.Add(uint32(P.Seed),&P);
+        }
+        TMap<FString,int32> IDs;
+        TArray<int32> Queue;
+        TBitArray<> Fed(false,N);
+        int32 Legacy=0;
+        for (int32 I=0;I<N;++I)
+        {
+            FPowerNode V;
+            if (Lines[I+1].ParseIntoArrayWS(T)!=9 || IDs.Contains(T[0]) ||
+                !LexTryParseString(V.Kind,*T[1]) || V.Kind<0 || V.Kind>5 ||
+                !LexTryParseString(V.Seed,*T[2]) || !LexTryParseString(V.P.X,*T[3]) ||
+                !LexTryParseString(V.P.Y,*T[4]) || !LexTryParseString(V.P.Z,*T[5]) ||
+                !LexTryParseString(V.H,*T[6]) || !LexTryParseString(V.Arm.X,*T[7]) ||
+                !LexTryParseString(V.Arm.Y,*T[8]) || V.P.ContainsNaN() || V.P.GetAbsMax()>16000. ||
+                V.Arm.ContainsNaN() || !(V.H>0. && V.H<=40.) ||
+                (!V.IsMast() && (V.H<8.3 || !FMath::IsNearlyEqual(V.Arm.SizeSquared(),1.,.001)))) return false;
+            if (V.Kind==1 || V.Kind==3)
+            {
+                const FLivingPart* Site=Services.FindRef(V.Seed);
+                if (!Site) return false;
+                const double D=V.IsMast() ? Site->W : 0.;
+                if (FVector::Dist2D(V.P,FVector(Site->X+Site->DX*D,Site->Y+Site->DY*D,0.))>.05) return false;
+                if (V.Kind==1) ++Legacy;
+            }
+            else if (V.Seed!=0) return false;
+            if (V.Kind==2) { Queue.Add(I); Fed[I]=true; }
+            IDs.Add(T[0],I);
+            ParsedPower.Nodes.Add(V);
+        }
+        if (Legacy!=Services.Num() || Queue.Num()!=1 || M!=N-1) return false;
+        TArray<TArray<int32>> Links;
+        Links.SetNum(N);
+        TSet<uint64> Pairs;
+        for (int32 I=0;I<M;++I)
+        {
+            int32 Type;
+            double Sag;
+            if (Lines[1+N+I].ParseIntoArrayWS(T)!=4 || !LexTryParseString(Type,*T[2]) ||
+                (Type!=0 && Type!=1) || !LexTryParseString(Sag,*T[3]) || !(Sag>0. && Sag<10.)) return false;
+            const int32* A=IDs.Find(T[0]);
+            const int32* B=IDs.Find(T[1]);
+            if (!A || !B || *A==*B) return false;
+            const uint64 Key=(uint64(FMath::Min(*A,*B))<<32)|uint64(FMath::Max(*A,*B));
+            const auto& From=ParsedPower.Nodes[*A];
+            const auto& To=ParsedPower.Nodes[*B];
+            if (Pairs.Contains(Key) || From.IsMast() || To.IsMast()!=(Type==1) ||
+                FVector::Dist2D(From.P,To.P)>85. || FVector::Dist2D(From.P,To.P)<.5 || (To.IsMast() && !Links[*B].IsEmpty())) return false;
+            if (To.Kind==3 && (From.Kind!=1 || From.Seed!=To.Seed || !Services.Remove(To.Seed))) return false;
+            Pairs.Add(Key);
+            Links[*A].Add(*B);
+            Links[*B].Add(*A);
+            ParsedPower.Spans.Add(FPowerSpan{*A,*B,Sag,Type==1});
+        }
+        for (int32 I=0;I<Queue.Num();++I)
+        {
+            if (Links[Queue[I]].IsEmpty()) return false;
+            for (int32 J:Links[Queue[I]])
+                if (!Fed[J]) { Fed[J]=true; Queue.Add(J); }
+        }
+        if (Queue.Num()!=N || !Services.IsEmpty()) return false;
+        Power=MoveTemp(ParsedPower);
+        UE_LOG(LogTemp,Display,TEXT("Living012 power accepted nodes=%d edges=%d legacy=%d countyCRC=%u payloadCRC=%u"),
+            N,M,Legacy,BakeCRC,DataCRC);
+        return true;
+    }
     static bool Ready=false;
     static FIntPoint Cell(double X,double Y)
     {
@@ -19,6 +115,7 @@ namespace LivingData
     static bool Load()
     {
         Ready=false;
+        Power=FPowerNetwork{};
         Tiles.Reset(); Drives.Reset(); Rows.Reset(); Parts.Reset();
         FString Root;
         if (!FParse::Value(FCommandLine::Get(),TEXT("LivingData="),Root)) return false;
@@ -93,6 +190,14 @@ namespace LivingData
                 }
             }
         }
+        FString PowerPath;
+        const bool bRequested=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty012"));
+        const bool bHasPath=FParse::Value(FCommandLine::Get(),TEXT("LivingPower="),PowerPath);
+        if (bRequested!=bHasPath || (bRequested && !ReadPower(Root,PowerPath)))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Living012 rejected network: check switches, bake, checksums and connectivity"));
+            return false;
+        }
         Ready=true;
         UE_LOG(LogTemp,Display,TEXT("LivingCounty01 loaded parts=%d driveTriangles=%d rowGroups=%d backingKiB=%lld"),
             Parts.Num(),Drives.Num()/3,Rows.Num(),int64((Tiles.GetAllocatedSize()+Parts.GetAllocatedSize()+Drives.GetAllocatedSize()+Rows.GetAllocatedSize())/1024));
@@ -100,6 +205,7 @@ namespace LivingData
     }
 }
 bool LivingCounty() {return LivingData::Ready;}
+const FPowerNetwork& LivingPower() {return LivingData::Power;}
 const TArray<FLivingPart>& LivingParts() {return LivingData::Parts;}
 const TArray<FVector3f>& LivingRowsData() {return LivingData::Rows;}
 const TArray<FVector>& LivingGravel() {return LivingData::Drives;}

@@ -13,6 +13,52 @@ struct FRoadsideTrees
 	UInstancedStaticMeshComponent* Groups[Forms][2]={};
 	TArray<FTransform> Poses[Forms][2];
 	int32 RemovedStones=0;
+    // A small spatial index used only during vegetation construction. Preserve
+    // the authored stem, species, collision registration and source data.
+    TMap<FIntPoint,TArray<int32>> UtilityCells;
+    int32 Pruned=0;
+    static FIntPoint UtilityCell(const FVector& P)
+    {
+        return FIntPoint(FMath::FloorToInt32(P.X/32.),FMath::FloorToInt32(P.Y/32.));
+    }
+    void IndexUtilities()
+    {
+        const auto& Grid=Saddle::LivingPower();
+        const FVector Margin(16.,16.,0.);
+        for (int32 I=0;I<Grid.Spans.Num();++I)
+        {
+            const auto& Span=Grid.Spans[I];
+            const FVector A=Grid.Nodes[Span.A].P,B=Grid.Nodes[Span.B].P;
+            const FIntPoint Low=UtilityCell(A.ComponentMin(B)-Margin);
+            const FIntPoint High=UtilityCell(A.ComponentMax(B)+Margin);
+            for (int32 X=Low.X;X<=High.X;++X)
+                for (int32 Y=Low.Y;Y<=High.Y;++Y)
+                    UtilityCells.FindOrAdd(FIntPoint(X,Y)).Add(I);
+        }
+    }
+    double ClearRadius(const FVector& Root,double Height,double Radius)
+    {
+        if (UtilityCells.IsEmpty() || Height<3.5) return Radius;
+        const auto* Cells=UtilityCells.Find(UtilityCell(Root));
+        if (!Cells) return Radius;
+        const auto& Grid=Saddle::LivingPower();
+        double Safe=Radius;
+        for (int32 I:*Cells)
+        {
+            const auto& Span=Grid.Spans[I];
+            const auto& A=Grid.Nodes[Span.A];
+            const auto& B=Grid.Nodes[Span.B];
+            // Lower bound for the whole curve, including a half metre buffer.
+            if (Root.Z+Height+.5<FMath::Min(A.P.Z+(Span.bDrop ? 8.3:A.H),B.P.Z+B.H)-Span.Sag) continue;
+            const FVector D=B.P-A.P;
+            const double T=FMath::Clamp(((Root.X-A.P.X)*D.X+(Root.Y-A.P.Y)*D.Y)/D.SizeSquared2D(),0.,1.);
+            const double Gap=FVector::Dist2D(Root,A.P+D*T)-(Span.bDrop ? .30:.76);
+            Safe=FMath::Min(Safe,FMath::Max(.8,Gap));
+        }
+        if (Safe<Radius) ++Pruned;
+        return Safe;
+    }
+
 	FPlant Hearts[3]={FPlant(TEXT("CountyCanopyRoadsideOak"),307),
 		FPlant(TEXT("CountyCanopyRoadsideFork"),308),FPlant(TEXT("CountyCanopyRoadsidePine"),309)};
 
@@ -86,6 +132,7 @@ struct FRoadsideTrees
 
 	void Begin(FFlintScene& S,const FOakStudy& Oaks)
 	{
+		IndexUtilities();
 		Source=Oaks.Shade->GetStaticMesh();
 		Pilot.Begin(S,Oaks);
 		Ledger06.Begin();
@@ -161,7 +208,7 @@ struct FRoadsideTrees
 		const bool Tall=Row.Code==3 || Row.Code==4 || Row.Code==10;
 		const int32 Form=Chosen ? (bOpen ? Open:Stand) : Pine ? Taper : Tall ? Column : Broad;
 		const uint32 Seed=Farm3ECover::SeedAt(0x61637265u+Row.Code,Row.X,Row.Y);
-		const double R=Chosen ? *Chosen : Row.Radius;
+		const double R=ClearRadius(P,Row.Height,Chosen ? *Chosen : Row.Radius);
 		int32 Choice=INDEX_NONE;
 		const bool InPilot=Ledger06.bRecord && (Pilot.Areas[0].Weight(P.X,P.Y)>0. || Pilot.Areas[1].Weight(P.X,P.Y)>0.);
 		if (Pilot.Replace(Row,P,R,bOpen,Choice))
@@ -216,6 +263,7 @@ struct FRoadsideTrees
 	void Finish()
 	{
 		if (!Source) return;
+		if (!UtilityCells.IsEmpty()) UE_LOG(LogTemp,Display,TEXT("Living012 adjusted crowns=%d"),Pruned);
 		Pilot.Finish();
 		Ledger06.Save();
 		int32 Count=0;

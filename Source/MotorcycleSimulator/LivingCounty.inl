@@ -51,6 +51,8 @@ namespace LivingCountyArt
         }
     }
 
+    #include "LivingPower.inl"
+
     static void Gate(const MapCPlaces::FSite& B,uint32 Seed)
     {
         using namespace MapCPlaces;
@@ -300,9 +302,13 @@ namespace LivingCountyArt
                 S.Obstacle(Center,{H,H*.90,H*.86},T.Rotation().Yaw,ECountyLayer::Wood);
             }
             else if (Kind==9) Gate(B,Seed);
-            else if (Kind==10) Service(B,Part.W);
+            else if (Kind==10)
+            {
+                if (Saddle::LivingPower().Nodes.IsEmpty()) Service(B,Part.W);
+            }
             else if (Kind!=11) LivingWorks::Build(B,Kind,Seed);
         }
+        if (!Saddle::LivingPower().Nodes.IsEmpty()) BuildPower(S,Saddle::LivingPower());
         TArray<FVector4> Groups;
         Groups.Reserve(Saddle::LivingRowsData().Num());
         for (const auto& V:Saddle::LivingRowsData()) Groups.Emplace(V.X,V.Y,0.,V.Z);

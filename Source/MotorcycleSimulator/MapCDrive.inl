@@ -482,6 +482,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
     }
     if (Frame<60) return;
+    // Optional sparse moving witnesses, always separate from timing runs.
+    if ((Lap.Frames==154 || Lap.Frames==155 || Lap.Frames==156 || Lap.Frames==279) &&
+        !ExpansionPasses.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("PowerWitness")))
+    {
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Living_0_%02d_%03d"),VergePassIndex,Lap.Frames),false,false);
+    }
     if (Lap.Frames==240 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
         FParse::Param(FCommandLine::Get(),TEXT("Through155")))
     {
