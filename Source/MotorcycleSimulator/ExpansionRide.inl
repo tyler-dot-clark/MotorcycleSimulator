@@ -254,6 +254,14 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     FTransform Pose;
     if (!FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1:-1,Pose))
     { Check(false,TEXT("view missing support"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    // Park sideways for the entrance and beam review. Rotate both
+    // headlamps and the mirrors with the bike, only on the photo rig.
+    float SurveyYaw=0.f;
+    if (FParse::Value(FCommandLine::Get(),TEXT("ExpansionLook="),SurveyYaw))
+    {
+        const double Yaw=FMath::DegreesToRadians(FMath::Clamp(SurveyYaw,-90.f,90.f));
+        Pose.SetRotation(Pose.GetRotation()*FQuat(FVector::UpVector,Yaw));
+    }
     Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();

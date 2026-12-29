@@ -147,8 +147,11 @@ def extend(c, control, axis, corridor, new, patches):
     indices, joined = np.unique(original[~carry].ravel(), return_inverse=True)
     density = axis[:, 1:3]
     if 24 in new:
-        _, _, parking, _ = neighborhood(c)
-        density = np.vstack([density, parking, parking.mean(0)])
+        sanctuary, green, parking, _ = neighborhood(c)
+        _, land = sunday_lot(sanctuary, green, parking)
+        # Refine the complete yard edge, including the side parking rows.
+        rim = np.asarray(sh.segmentize(land.exterior, 4.).coords)
+        density = np.vstack([density, parking, parking.mean(0), rim])
     xyz, faces, out, summary = r.stitch(c, density, posts[indices], joined.reshape(-1, 3),
                                         info[~carry], 1600., r.bake.grid(c)[0], [])
     mapping = np.r_[indices, len(posts)+np.arange(len(xyz)-len(indices))]
@@ -467,23 +470,45 @@ def neighborhood(c):
     return sanctuary,green,parking,houses
 
 
+def sunday_lot(sanctuary, green, parking):
+    """Keep the surveyed parking row and fit double-loaded gravel aisles
+    across the entrance and beside the sanctuary, leaving the lawn open."""
+    home = np.array(sanctuary.centroid.coords[0])
+    origin = parking[np.argmin(np.linalg.norm(parking-home,axis=1))]
+    along = parking.mean(0)-origin
+    along /= np.linalg.norm(along)
+    inward = np.array([-along[1], along[0]])
+    if inward @ (home-origin) < 0:
+        inward *= -1
+    def area(a,b,c,d):
+        return sh.Polygon([origin+u*along+v*inward for u,v in [(a,b),(c,b),(c,d),(a,d)]])
+    front = area(-6.,-5.,68.,17.)
+    side = area(22.,10.,68.,54.)
+    apron = front.union(side).buffer(3.).buffer(-6.).buffer(3.)
+    # The last surveyed spaces touch the green boundary. Retain those
+    # existing spaces, with the extension confined to the church property.
+    original = sh.MultiPoint(parking).convex_hull.buffer(8.)
+    yard = original.union(apron.intersection(green.buffer(-1.)))
+    check(yard.geom_type=='Polygon' and yard.distance(sanctuary)>5., 'Check church setbacks')
+    check(yard.area>=2800. and yard.contains(sh.MultiPoint(parking)), 'Review Sunday lot')
+    return origin, yard
+
+
 def parish(c, out, axis, meta, v, f, tags, report):
     """Honor the actual sanctuary and adjacent house footprints. Face the
     sanctuary's short end toward the lot. Approach from Church Lane rather
     than through the two houses between Porch Row and the parking yard."""
     sanctuary,green,parking,houses = neighborhood(c)
-    home = np.array(sanctuary.centroid.coords[0])
-    closest = parking[np.argmin(np.linalg.norm(parking-home,axis=1))]
+    closest, land = sunday_lot(sanctuary,green,parking)
     access = {int(k):axis[int(i):int(i)+int(n),1:3] for k,i,n,*_ in meta['Roads']
               if int(k) in (23,24,25,66,67,73,74,165,166,167,168,169,172)}
     street = cKDTree(np.vstack(list(access.values())))
     approach = access[24]
     mouth = approach[cKDTree(approach).query(closest)[1]]
     lane = sh.LineString([mouth,closest])
-    land = sh.MultiPoint(parking).convex_hull.buffer(8.)
-    lots = land.union(lane.buffer(3.1)).union(sh.Point(mouth).buffer(5.5))
+    lots = land.union(lane.buffer(3.65)).union(sh.Point(mouth).buffer(6.2))
     check(not lots.intersects(sanctuary), 'Parking overlaps sanctuary')
-    lo,hi = parking.min(0)-20,mouth+20
+    lo,hi = np.asarray(lots.bounds).reshape(2,2)+np.array([[-12.],[12.]])
     near = ((v[:, :2] > lo) & (v[:, :2] < hi)).all(1)
     idx = np.flatnonzero(near[f].all(1))
     inside = sh.contains_xy(lots,*v[f[idx],:2].mean(1).T)
@@ -523,7 +548,13 @@ def parish(c, out, axis, meta, v, f, tags, report):
     z = check_region.sample(v,f[support],np.vstack([turn,entry]))
     jump = max(abs(np.diff(z[:len(turn)])).max(), abs(np.diff(z[len(turn):])).max())
     check(jump<.04, 'Parking discontinuity')
+    # Test the entire interior against the actual classified support.
+    posts = np.mgrid[lo[0]:hi[0]:1.,lo[1]:hi[1]:1.].reshape(2,-1).T
+    probes = posts[sh.contains_xy(land.buffer(-1.5),*posts.T)]
+    heights = check_region.sample(v,f[yard],probes)
+    check(len(heights)>2100 and np.isfinite(heights).all(), 'Unsupported church parking')
     report['parish'] = dict(houses=len(records)-1, turn_m=5., samples=len(z), max_step_m=jump,
+                            parking_area_m2=land.area, interior_samples=len(heights),
                             mouth_esu=(mouth*[1,-1]).tolist(), parking_esu=(center*[1,-1]).tolist())
     print('Parish',report['parish'],flush=True)
     return clear

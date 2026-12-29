@@ -74,6 +74,14 @@ namespace Farm3E
 				}
 			}
 			if (Saddle::Expansion02() ? Seam.Num()<11 : Seam.Num()!=(Extended ? 20 : 11)) return Reject(TEXT("contact edges"));
+			// Road-owned gravel parking has the same grass boundary as
+			// private drives. Keep the public road ID for traction and routing.
+			const bool bDistrict=Saddle::Expansion02();
+			auto GravelMargin=[bDistrict](const Saddle::FSurfaceInfo& Info)
+			{
+				return Info.Material==2 && (!Info.Road || Info.Road==202 ||
+					(bDistrict && Info.Role==6 /* region.YARD, before mesh role conversion */));
+			};
 			TSet<uint64> Outside;
 			TSet<uint32> Shoulder;
 			const bool bRoadside=Roadside();
@@ -85,7 +93,7 @@ namespace Farm3E
 				{
 					Shoulder.Add(F.A); Shoulder.Add(F.B); Shoulder.Add(F.C);
 				}
-				if (Info.Material!=2 || (Info.Road && Info.Road!=202)) continue;
+				if (!GravelMargin(Info)) continue;
 				const uint32 Id[]={F.A,F.B,F.C};
 				for (int32 J=0;J<3;++J)
 				{
@@ -110,7 +118,7 @@ namespace Farm3E
 			{
 				const auto& Info=Saddle::FaceInfo(I);
 				const auto& F=M.Faces[I];
-				if (Info.Material==2 && (!Info.Road || Info.Road==202))
+				if (GravelMargin(Info))
 				{
 					Stone.Add(F.A); Stone.Add(F.B); Stone.Add(F.C);
 				}
