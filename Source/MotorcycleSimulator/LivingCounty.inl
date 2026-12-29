@@ -80,12 +80,163 @@ namespace LivingCountyArt
     }
 #endif
 
+    // Private entrances share the county aggregate finish. Only the exposed
+    // perimeter feathers into grass. At the public tie keep a compacted lip
+    // across the flush shoulder or curb, leaving the actual lane untouched.
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static int32 DriveFinish(FFlintScene& S,UMaterialInterface* Travel)
+    {
+        const auto& Gravel=Saddle::LivingGravel();
+        TMap<FIntPoint,int32> Nodes;
+        TArray<int32> Ids;
+        TArray<FVector> Positions;
+        TSet<uint64> Rim;
+        for (const FVector& P:Gravel)
+        {
+            // Weld for topology only. Keep original support vertices for drawing.
+            const FIntPoint Key(FMath::RoundToInt(P.X*10000.),FMath::RoundToInt(P.Y*10000.));
+            if (const int32* Index=Nodes.Find(Key)) Ids.Add(*Index);
+            else
+            {
+                const int32 IndexNew=Positions.Add(P);
+                Nodes.Add(Key,IndexNew);
+                Ids.Add(IndexNew);
+            }
+        }
+        for (int32 I=0;I<Ids.Num();I+=3)
+            for (int32 K=0;K<3;++K)
+            {
+                const int32 A=Ids[I+K],B=Ids[I+(K+1)%3];
+                const uint64 Key=(uint64(FMath::Min(A,B))<<32)|uint32(FMath::Max(A,B));
+                if (A!=B && !Rim.Remove(Key)) Rim.Add(Key);
+            }
+        // Bin exposed segments once at startup. Distinguish the road end
+        // by sampling just across the shared edge, even on a curved drive.
+        struct FBoundary { FVector2D A,B; bool bTie; };
+        TMap<FIntPoint,TArray<FBoundary>> Grid;
+        auto Cell=[](FVector2D A){return FIntPoint(FMath::FloorToInt(A.X/3.),FMath::FloorToInt(A.Y/3.));};
+        int32 Ties=0;
+        for (uint64 Pair:Rim)
+        {
+            const FVector2D A(Positions[int32(Pair>>32)]),B(Positions[int32(uint32(Pair))]);
+            const FVector2D Offset=FVector2D(A.Y-B.Y,B.X-A.X).GetSafeNormal()*.04;
+            auto Lane=[](FVector2D Q)
+            {
+                FireTowerData::Hit H{};
+                return FireTower::Data().Query(Q.X,Q.Y,H) && H.Kind==1;
+            };
+            const bool bTie=Lane((A+B)*.5+Offset) || Lane((A+B)*.5-Offset);
+            Ties+=int32(bTie);
+            const auto L=Cell(A),R=Cell(B);
+            for (int32 X=FMath::Min(L.X,R.X)-1;X<=FMath::Max(L.X,R.X)+1;++X)
+                for (int32 Y=FMath::Min(L.Y,R.Y)-1;Y<=FMath::Max(L.Y,R.Y)+1;++Y)
+                    Grid.FindOrAdd(FIntPoint(X,Y)).Add(FBoundary{A,B,bTie});
+        }
+        auto Measure=[&](const FVector& P)
+        {
+            const FVector2D Q(P);
+            FVector2D D(3.,3.);
+            if (const auto* Nearby=Grid.Find(Cell(Q)))
+                for (const auto& E:*Nearby)
+                {
+                    const auto V=E.B-E.A;
+                    const double U=FMath::Clamp(((Q-E.A)|V)/FMath::Max(1.e-9,V.SizeSquared()),0.,1.);
+                    double& Distance=E.bTie ? D.Y:D.X;
+                    Distance=FMath::Min(Distance,(Q-E.A-U*V).Size());
+                }
+            return D;
+        };
+        TArray<FVector2D> Depth;
+        for (const FVector& P:Positions) Depth.Add(Measure(P));
+        int32 Bad=0;
+        TMap<FIntPoint,FProcMeshSection> Tiles;
+        for (int32 I=0;I<Gravel.Num();I+=3)
+        {
+            const FVector* P=&Gravel[I];
+            const FVector M=(P[0]+P[1]+P[2])/3.;
+            if (!Saddle::OnPrivateDrive(M.X,M.Y)) ++Bad;
+            const FIntPoint Tile(FMath::FloorToInt(M.X/160.),FMath::FloorToInt(M.Y/160.));
+            auto& Section=Tiles.FindOrAdd(Tile);
+            const FVector Origin(Tile.X*160.,Tile.Y*160.,0.);
+            const FVector Normal=FVector::CrossProduct(P[1]-P[0],P[2]-P[0]).GetSafeNormal(1.e-18,FVector::UpVector);
+            auto Corner=[&](FVector Q,FVector2D D)
+            {
+                const double Wear=.54+.23*FMath::Sin(.79*Q.X+.55*Q.Y)+.23*FMath::Cos(1.64*Q.X-.85*Q.Y);
+                // UV3.y gates the shared scanned turf/soil/gravel margin in
+                // farm3e_art.margin. A little more wear at the turning throat.
+                const double Shoulder=FMath::SmoothStep(.1,2.6,D.Y);
+                const double Border=D.X-.02-Shoulder*(.21+.20*(Wear-.5));
+                Section.ProcIndexBuffer.Add(Section.ProcVertexBuffer.Num());
+                auto& V=Section.ProcVertexBuffer.AddDefaulted_GetRef();
+                // Stay above the support everywhere. Intersecting the turf
+                // here would reveal sharp facets at shallow viewing angles.
+                const double Lift=.002+.005*Shoulder;
+                V.Position=(Q-Origin+FVector(0.,0.,Lift))*100.;
+                V.Normal=Normal;
+                V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,Normal).GetSafeNormal(),false);
+                V.UV0=FVector2D(Q.X-3.4*FMath::RoundToDouble(Origin.X/3.4),Q.Y-3.4*FMath::RoundToDouble(Origin.Y/3.4));
+                V.UV1=FVector2D(D.X,-1.);
+                V.UV2=FVector2D(-FMath::Min(4.,D.Y),0.);
+                V.UV3=FVector2D(Border,(FMath::SmoothStep(.16,.85,D.X)-1.)*Shoulder);
+                V.Color=FColor::White;
+                Section.SectionLocalBox+=V.Position;
+            };
+            // Long support faces can span both verges. Interpolate around
+            // their interior instead of drawing a band of turf across gravel.
+            const FVector2D D[]={Depth[Ids[I]],Depth[Ids[I+1]],Depth[Ids[I+2]]};
+            bool Split[3]{},Any=false;
+            for (int32 K=0;K<3;++K)
+            {
+                const int32 J=(K+1)%3;
+                Split[K]=FMath::Min(D[K].X,D[J].X)<1. && FVector::DistSquared(P[K],P[J])>3.24;
+                Any|=Split[K];
+            }
+            if (!Any)
+            {
+                for (int32 K:{0,2,1}) Corner(P[K],D[K]);
+                continue;
+            }
+            const auto Center=Measure(M);
+            for (int32 K=0;K<3;++K)
+            {
+                const int32 J=(K+1)%3;
+                Corner(M,Center);
+                Corner(P[J],D[J]);
+                if (Split[K])
+                {
+                    const FVector Mid=(P[K]+P[J])*.5;
+                    const auto Half=Measure(Mid);
+                    Corner(Mid,Half);
+                    Corner(M,Center);
+                    Corner(Mid,Half);
+                }
+                Corner(P[K],D[K]);
+            }
+        }
+        for (auto& Pair:Tiles)
+        {
+            auto* C=S.Impl.Part<UProceduralMeshComponent>();
+            C->SetRelativeLocation(FVector(Pair.Key.X*16000.,Pair.Key.Y*16000.,0.));
+            C->SetCastShadow(false);
+            C->SetVisibleInRayTracing(false);
+            C->SetMaterial(0,Travel);
+            C->SetProcMeshSection(0,Pair.Value);
+            C->RegisterComponent();
+        }
+        UE_LOG(LogTemp,Display,TEXT("LivingCounty01 gravel=%d tiles=%d lipSegments=%d finish=%s"),
+            Gravel.Num()/3,Tiles.Num(),Ties,*GetPathNameSafe(Travel));
+        return Bad;
+    }
+#endif
+
     static void Build(FFlintScene& S)
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         using namespace MapCPlaces;
         const auto& Gravel=Saddle::LivingGravel();
-        int32 Bad=0;
+        auto* Aggregate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/ArtLab/Materials01/M_LaneAggregate.M_LaneAggregate"));
+        int32 Bad=Aggregate ? DriveFinish(S,Aggregate) : 0;
+        if (!Aggregate)
         {
             TGuardValue<ECountyLayer> Road(S.Layer,ECountyLayer::Gravel);
             TGuardValue<bool> Cast(S.bCastLandscapeShadows,false);
