@@ -1,15 +1,16 @@
 # Read the live editor, never launch it. No session reuse across projects or redirects.
 [CmdletBinding()]
 param([string]$ExpectedLevel, [switch]$Selection, [ValidateRange(1,65535)][int]$Port=8000,
-    [switch]$Scene, [ValidatePattern('^/Game/[\w/]+$')][string]$Mesh)
+    [switch]$Scene, [ValidatePattern('^/Game/[\w/]+$')][string]$Mesh,
+    [ValidatePattern('^/Game/[\w/]+$')][string]$Material)
 $ErrorActionPreference='Stop'
 if ($Selection -and !$ExpectedLevel) {throw 'Specify the expected level before reading selected actors.'}
-if (($Scene -or $Mesh) -and !$ExpectedLevel) {throw 'Specify the expected level for scene or mesh inspection.'}
+if (($Scene -or $Mesh -or $Material) -and !$ExpectedLevel) {throw 'Specify the expected level for object inspection.'}
 
 function Get-MotoEditorOwner {
     if (!(Get-Process -Name UnrealEditor -ErrorAction SilentlyContinue)) {return}
     $owners=@(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue |
-        Where-Object LocalAddress -in '127.0.0.1','0.0.0.0','::' | Select-Object -ExpandProperty OwningProcess -Unique)
+        Where-Object LocalAddress -eq '127.0.0.1' | Select-Object -ExpandProperty OwningProcess -Unique)
     if ($owners.Count -ne 1) {return}
     $editor=Get-CimInstance Win32_Process -Filter "ProcessId=$($owners[0]) AND Name='UnrealEditor.exe'"
     $project=Join-Path (Split-Path -Parent $PSScriptRoot) 'MotorcycleSimulator.uproject'
@@ -89,6 +90,12 @@ function Read-MotoLevel {
     $level=$levels[0]
     if ($ExpectedLevel -and $level -cne $ExpectedLevel) {throw "Expected $ExpectedLevel, found $level. Leave the editor untouched."}
     $context=[ordered]@{Status='Inspected';EditorPid=$owner;Level=$level;Tool='GetCurrentLevel'}
+    if ($Selection -or $Scene -or $Mesh -or $Material) {
+        $playing=Read-MotoProperty EditorApp IsPIERunning
+        if ($playing -isnot [bool] -or $playing) {throw 'Leave the play session alone.'}
+        $context.Playing=$playing
+        $context.Project=(Resolve-Path (Join-Path $PSScriptRoot '..\MotorcycleSimulator.uproject')).Path
+    }
     if ($Selection) {
         if ('EditorToolset.EditorAppToolset.GetSelectedActors' -in $tools) {
             $selectionQuery=@{name='EditorToolset.EditorAppToolset.GetSelectedActors';arguments=@{}}
@@ -98,12 +105,6 @@ function Read-MotoLevel {
         } else {throw 'Editor selection inspection unavailable.'}
         $actors=Send-MotoRequest 'tools/call' $selectionQuery 5
         $context.Selection=if ($actors.structuredContent) {$actors.structuredContent} else {$actors.content.text}
-    }
-    if ($Scene -or $Mesh) {
-        $playing=Read-MotoProperty EditorApp IsPIERunning
-        if ($playing -isnot [bool] -or $playing) {throw 'Leave the play session alone.'}
-        $context.Playing=$playing
-        $context.Project=(Resolve-Path (Join-Path $PSScriptRoot '..\MotorcycleSimulator.uproject')).Path
     }
     if ($Scene) {
         $context.Camera=Read-MotoProperty EditorApp GetCameraTransform
@@ -120,6 +121,12 @@ function Read-MotoLevel {
         $context.Slots=@(foreach ($slot in $slots | Select-Object -First 8) {
             [pscustomobject]@{Name=$slot;Material=(Read-MotoProperty StaticMesh GetMaterial @{mesh=$asset;slotName=$slot}).refPath}
         })
+    }
+    if ($Material) {
+        $asset=@{refPath="$Material.$(($Material -split '/')[-1])"}
+        $context.Material=$asset.refPath
+        $context.Statistics=Read-MotoProperty Material GetStatistics @{material=$asset}
+        if (!$context.Statistics.PSObject.Properties['num_samplers']) {throw 'No material statistics returned.'}
     }
     [pscustomobject]$context
 }

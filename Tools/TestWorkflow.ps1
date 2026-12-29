@@ -48,6 +48,7 @@ $tools=$PSScriptRoot
                 'tools/list' {return @{tools=@(@{name='call_tool'},@{name='list_toolsets'})}}
                 'tools/call' {
                     if ($Parameters.name -eq 'list_toolsets') {return @{content=@{text='EditorToolset.LevelToolset EditorToolset.EditorAppToolset'}}}
+                    if ($Parameters.arguments.tool_name -ceq 'IsPIERunning') {return @{content=@{text='{"returnValue":false}'}}}
                     if ($Parameters.arguments.tool_name -ceq 'GetSelectedActors') {return @{content=@{text='FixtureActor'}}}
                     Assert-Workflow ($Parameters.arguments.tool_name -ceq 'GetCurrentLevel') 'read-only request'
                     return @{content=@{text=$answer}}
@@ -77,9 +78,57 @@ $tools=$PSScriptRoot
         $active=$false
         Assert-Refused {Read-MotoLevel}
         Assert-Workflow (($calls -join ',') -eq 'IsPIERunning,GetMaterialSlots') 'stop at refusal without retry'
+        Remove-Variable Mesh
+        $Material='/Game/Test/Field'
+        function Read-MotoProperty($Set,$Operation,$Values) {
+            if ($Operation -eq 'IsPIERunning') {return $false}
+            Assert-Workflow ($Set -eq 'Material' -and $Operation -eq 'GetStatistics' -and
+                $Values.material.refPath -ceq '/Game/Test/Field.Field') 'material read'
+            [pscustomobject]@{num_samplers=12}
+        }
+        Assert-Workflow ((Read-MotoLevel).Statistics.num_samplers -eq 12) 'field statistics'
         $answer='No current level'
         Assert-Refused {Read-MotoLevel}
     } finally {$client.Dispose()}
+}
+
+# Do not depend on local content, an engine installation or the real process list.
+& {
+    $start="$tools\OpenInspectionEditor.ps1"
+    $project=(Resolve-Path "$tools\..\MotorcycleSimulator.uproject").Path
+    $command='UnrealEditor.exe "'+$project+'"'
+    $state=@{Processes=@();Listeners=@();Starts=0}
+    function Get-CimInstance {$state.Processes}
+    function Get-NetTCPConnection {$state.Listeners}
+    function Get-Item($LiteralPath) {[pscustomobject]@{FullName=$LiteralPath;PSDrive=@{Free=100GB}}}
+    function Test-Path {return $true}
+    function Start-Sleep {}
+    function Select-String {return $true}
+    function Start-Process($ArgumentList) {
+        $state.Starts++
+        Assert-Workflow ($ArgumentList -contains '/Game/Maps/FlintBend' -and
+            $ArgumentList -contains ('"'+$project+'"') -and $ArgumentList -contains '-ModelContextProtocolStartServer' -and
+            $ArgumentList -notcontains '-unattended') 'start chosen editor and map with prompts'
+        $state.Processes=@([pscustomobject]@{Name='UnrealEditor.exe';CommandLine=$command;ProcessId=123})
+        $state.Listeners=@([pscustomobject]@{LocalPort=8000;LocalAddress='127.0.0.1';OwningProcess=123})
+        [pscustomobject]@{Id=123;HasExited=$false}
+    }
+    function Open-Fixture {& $start -ExpectedLevel /Game/Maps/FlintBend}
+    Assert-Workflow (Open-Fixture).StartedHere 'auto-start on idle machine'
+    Assert-Workflow (!(Open-Fixture).StartedHere) 'reuse editor'
+    $state.Processes[0].CommandLine=$command+' -game'
+    Assert-Refused {Open-Fixture}
+    $state.Processes[0].CommandLine='UnrealEditor.exe Other.uproject'
+    Assert-Refused {Open-Fixture}
+    $state.Processes[0].CommandLine=$command
+    $state.Listeners[0].OwningProcess=789
+    Assert-Refused {Open-Fixture}
+    $state.Processes=@()
+    Assert-Refused {Open-Fixture}
+    $state.Listeners=@()
+    $state.Processes=@([pscustomobject]@{Name='UnrealBuildTool.exe'})
+    Assert-Refused {Open-Fixture}
+    Assert-Workflow ($state.Starts -eq 1) 'no competing launch'
 }
 
 $parent=Join-Path (Split-Path -Parent $tools) 'Saved\WorkflowTests'
@@ -109,6 +158,16 @@ try {
         }
         Write-Proof
         Assert-Workflow (Confirm-Example).Complete 'probe object'
+        $row.Operation=$proof.Operation='GetStatistics'
+        $row.Result='{"num_samplers":12}'
+        $proof.Output.Statistics=@{num_samplers=12}
+        Write-Proof
+        Assert-Refused {Confirm-Example} # Matching mesh path cannot establish a material read.
+        $proof.Output.Material=$row.Target
+        Write-Proof
+        Assert-Workflow (Confirm-Example).Complete 'material receipt'
+        $row.Operation=$proof.Operation='GetLodCount'
+        $row.Result='3'
         $row.Status=''
         Assert-Refused {Confirm-Example}
         $row.Status='Verified via registered MCP'

@@ -53,7 +53,7 @@ foreach ($row in $rows) {
     Require-Note $row 'Evidence','SHA256','Level','Project','Session'
     if ($row.Client -ne $client -or $row.Project -cne (Resolve-Path (Join-Path $PSScriptRoot '..\MotorcycleSimulator.uproject')).Path -or
         $row.Level -notmatch '^/Game/.+' -or $row.Target -notmatch '^/Game/.+' -or
-        $row.Operation -notmatch '^(GetMaterialSlots|GetMaterial|GetLodCount|GetTriangleCount|GetUsedMaterials|GetCanonicalActorState)$') {
+        $row.Operation -notmatch '^(GetMaterialSlots|GetMaterial|GetLodCount|GetTriangleCount|GetUsedMaterials|GetCanonicalActorState|GetStatistics)$') {
         throw "Unsupported object read for $name"
     }
     $path=Join-Path $file.DirectoryName $row.Evidence
@@ -66,10 +66,17 @@ foreach ($row in $rows) {
     $out=$proof.Output
     if (!$out -or $out.isError -or $out.error) {throw "Missing successful result for $name"}
     if ($client -eq 'probe') {
-        if ($out.Status -ne 'Inspected' -or $out.Level -cne $row.Level -or $out.Mesh -cne $row.Target -or
+        $target=if ($row.Operation -eq 'GetStatistics') {$out.Material} else {$out.Mesh}
+        if ($out.Status -ne 'Inspected' -or $out.Level -cne $row.Level -or $target -cne $row.Target -or
             "$($out.EditorPid)" -cne $row.Session -or $out.Playing -isnot [bool] -or $out.Playing -or
             $out.Project -cne $row.Project) {throw "Invalid probe result for $name"}
         $value=switch ($row.Operation) {
+            GetStatistics {
+                if ($out.Statistics.num_samplers -isnot [long] -and $out.Statistics.num_samplers -isnot [int]) {
+                    throw 'Missing material sampler count'
+                }
+                $out.Statistics
+            }
             GetMaterialSlots {$out.Slots}
             GetLodCount {$out.Lods}
             GetTriangleCount {$out.TrianglesLOD0}
