@@ -43,10 +43,62 @@ namespace RoadsSigns
         B.S.Tri(At-.124*Across,At+.19*Along,At+.124*Across,Ink);
     }
 
+    // Simulate headlamp return only on sign sheeting. The normal beam has
+    // a sharp vertical cutoff below the legends. Channel 1 is private to
+    // the sign batches. No local pools, shadow maps, fog or pavement fill.
+    static void Reflectors(AActor* Owner)
+    {
+        FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(Owner,
+            [Owner,Beam=TWeakObjectPtr<USpotLightComponent>(),Return=TWeakObjectPtr<USpotLightComponent>()]
+            (UWorld* World,ELevelTick,float) mutable
+        {
+            if (World!=Owner->GetWorld() || !World->GetFirstPlayerController()) return;
+            const float Dusk=CountyClock::Darkness(World);
+            APawn* Pawn=World->GetFirstPlayerController()->GetPawn();
+            if (!Pawn || Dusk<=0.f)
+            {
+                if (Return.IsValid() && Return->IsVisible()) Return->SetVisibility(false);
+                return;
+            }
+            if (!Beam.IsValid() || Beam->GetOwner()!=Pawn || !Return.IsValid())
+            {
+                if (Return.IsValid()) Return->DestroyComponent();
+                Beam.Reset();
+                TInlineComponentArray<USpotLightComponent*> Lights(Pawn);
+                for (USpotLightComponent* Spot:Lights)
+                    if (Spot->LightFunctionMaterial && (!Beam.IsValid() || Spot->AttenuationRadius<Beam->AttenuationRadius))
+                        Beam=Spot;
+                if (!Beam.IsValid()) return;
+                auto* Light=NewObject<USpotLightComponent>(Owner);
+                Light->SetupAttachment(Beam.Get());
+                Light->SetMobility(EComponentMobility::Movable);
+                Light->SetLightingChannels(false,true,false);
+                Light->SetCastShadows(false);
+                Light->SetVolumetricScatteringIntensity(0.f);
+                Light->SetSpecularScale(0.f);
+                Light->SetIntensityUnits(ELightUnits::Unitless);
+                Light->SetUseInverseSquaredFalloff(false);
+                Light->SetLightFalloffExponent(1.35f);
+                Light->SetAttenuationRadius(8900.f);
+                Light->SetInnerConeAngle(17.f);
+                Light->SetOuterConeAngle(36.f);
+                Light->SetLightColor({1.f,.955f,.875f});
+                Light->SetIntensity(0.f);
+                Light->RegisterComponent();
+                Return=Light;
+                UE_LOG(LogTemp,Display,TEXT("Roads01 sign return channel 1 paired with %s"),*Beam->GetName());
+            }
+            const bool Active=Beam->IsVisible() && Beam->Intensity>0.f;
+            if (Return->IsVisible()!=Active) Return->SetVisibility(Active);
+            Return->SetIntensity(Dusk*FMath::Min(.85f,Beam->Intensity*.38f));
+        });
+    }
+
     static void Build(FFlintScene& S)
     {
         SightCells.Reset();
         if (!Saddle::Layer()) return;
+        Reflectors(&S.Owner());
         TArray<FString> Rows;
         if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("RoadsSigns.txt"))) || !Rows.Num())
         {
@@ -92,6 +144,7 @@ namespace RoadsSigns
                 B.Box(.087,Y,(Top+Foot)*.5,{.075,.075,Top-Foot},Steel,ECountyLayer::Metal);
             }
             B.Box(.023,0.,Center,{.041,W,Height},Steel,ECountyLayer::Metal);
+            TGuardValue<bool> Sheet(S.Impl.bSignSheet,true);
             B.Box(-.009,0.,Center,{.023,W,Height},Ink);
             B.Box(-.03,0.,Center,{.021,W-.053,Height-.053},Green);
             for (int32 I=1;I<=Count;++I)

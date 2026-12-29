@@ -268,14 +268,38 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         // parking trace. Station still owns the streaming neighbourhood.
         TArray<FString> Rows;
         TArray<FVector> Route;
+        TArray<FVector> AisleEyes;
         FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("ParkingProbe.txt")));
         for (const FString& Row:Rows)
         {
             TArray<FString> Fields;
-            if (Row.ParseIntoArrayWS(Fields)==3 && Fields[0]==TEXT("R"))
+            const int32 Count=Row.ParseIntoArrayWS(Fields);
+            if (Count==5 && Fields[0]==TEXT("S"))
+            {
+                const FVector Center(FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]),0.);
+                const FVector Head(FCString::Atod(*Fields[3]),FCString::Atod(*Fields[4]),0.);
+                AisleEyes.Add(Center+(Center-Head).GetSafeNormal2D()*6.);
+            }
+            if (Count==3 && Fields[0]==TEXT("R"))
                 Route.Emplace(FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]),0.);
         }
-        const int32 Point=Circuit.StopIndex/2+1;
+        // Optional regular bay numbers, one facing down each parking aisle.
+        FString Bays;
+        const bool RearRows=FParse::Value(FCommandLine::Get(),TEXT("RoadsRowBays="),Bays);
+        if (RearRows)
+        {
+            Route.Reset();
+            TArray<FString> Ids;
+            Bays.ParseIntoArray(Ids,TEXT("+"));
+            for (const auto& Id:Ids)
+            {
+                const int32 Index=FCString::Atoi(*Id)-1;
+                if (!AisleEyes.IsValidIndex(Index))
+                { Check(false,TEXT("unknown parking bay")); Finish(); return true; }
+                Route.Add(AisleEyes[Index]);
+            }
+        }
+        const int32 Point=(RearRows ? Circuit.StopIndex : Circuit.StopIndex/2)+1;
         FireTowerData::Hit Hit;
         if (!Route.IsValidIndex(Point) || !FireTower::Data().Query(Route[Point].X,Route[Point].Y,Hit))
         { Check(false,TEXT("parking photo missing support")); Finish(); return true; }

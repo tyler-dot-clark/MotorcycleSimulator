@@ -49,6 +49,7 @@ struct FFlintImpl
 	UMaterialInterface* Surface;
 	TMap<FIntVector,FProcMeshSection> Tiles;
 	TMap<uint64,UInstancedStaticMeshComponent*> Batches;
+	bool bSignSheet=false;
 	UInstancedStaticMeshComponent* Obstacles=nullptr;
 	TArray<TPair<FVector,double>> Plots;
 	TMap<FName,UInstancedStaticMeshComponent*> Plants;
@@ -144,11 +145,12 @@ struct FFlintImpl
 #endif
 		if (Contact==ECountyLayer::Base) Contact=Layer;
 		if (!bArt || Layer<ECountyLayer::Wood) Layer=ECountyLayer::Base;
-		const uint64 Key=uint64(Color.ToFColor(true).ToPackedRGBA()) | (uint64(bRound)<<32) | (uint64(bBlock)<<33) | (uint64(Layer)<<34);
+		const uint64 Key=uint64(Color.ToFColor(true).ToPackedRGBA()) | (uint64(bRound)<<32) | (uint64(bBlock)<<33) | (uint64(Layer)<<34) | (uint64(bSignSheet)<<42);
 		auto*& Group=Batches.FindOrAdd(Key);
 		if (!Group)
 		{
 			Group=Part<UInstancedStaticMeshComponent>(bBlock);
+			if (bSignSheet) Group->SetLightingChannels(true,true,false);
 			Group->SetStaticMesh(bRound ? Round : Cube);
 			UMaterialInstanceDynamic* Mat=UMaterialInstanceDynamic::Create(Layers[int32(Layer)] ? Layers[int32(Layer)] : Surface,Group);
 			Mat->SetVectorParameterValue(TEXT("Color"),Color);
@@ -176,7 +178,7 @@ struct FFlintImpl
 		const FVector N=Parent ? Vector(Parent->Normal) : FVector::CrossProduct(B-A,C-A).GetSafeNormal();
 		if (N.IsNearlyZero()) return;
 		// Separate the large receiving surfaces and skyline from nearby shadow casters.
-		const FIntVector Key(FMath::FloorToInt(Origin.X/160.),FMath::FloorToInt(Origin.Y/160.),2*int32(Layer)+int32(bCast));
+		const FIntVector Key(FMath::FloorToInt(Origin.X/160.),FMath::FloorToInt(Origin.Y/160.),bSignSheet ? -2 : 2*int32(Layer)+int32(bCast));
 		FProcMeshSection& Section=Tiles.FindOrAdd(Key);
 		const int32 I=Section.ProcVertexBuffer.Num();
 		const FColor Tint=Color.ToFColor(true);
@@ -253,7 +255,9 @@ struct FFlintImpl
 		{
 			auto* Mesh=Part<UProceduralMeshComponent>();
 			Mesh->SetCastShadow(Pair.Key.Z>0 && (Pair.Key.Z&1));
-			auto* Finish=Layers[Pair.Key.Z<0 ? int32(ECountyLayer::Ground) : Pair.Key.Z/2];
+			const bool Sheet=Pair.Key.Z==-2;
+			if (Sheet) Mesh->SetLightingChannels(true,true,false);
+			auto* Finish=Layers[Sheet ? 0 : Pair.Key.Z<0 ? int32(ECountyLayer::Ground) : Pair.Key.Z/2];
 			Mesh->SetMaterial(0,Finish ? Finish : Landscape);
 			Mesh->SetProcMeshSection(0,Pair.Value);
 			Mesh->RegisterComponent();
@@ -545,6 +549,7 @@ void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& V
 {
 	auto* Sign=Impl.Part<UTextRenderComponent>();
 	Sign->SetRelativeLocationAndRotation(100.*P,FRotator(0,FacingYaw,0));
+	if (Impl.bSignSheet) Sign->SetLightingChannels(true,true,false);
 	Sign->SetHorizontalAlignment(EHTA_Center);
 	Sign->SetVerticalAlignment(EVRTA_TextCenter);
 	Sign->SetText(FText::FromString(Value));

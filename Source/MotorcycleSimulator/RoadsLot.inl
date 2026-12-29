@@ -7,6 +7,7 @@ namespace RoadsLot
         const FLinearColor White(.90f,.91f,.88f), Blue(.012f,.068f,.30f);
         const auto Metal=ECountyLayer::Metal;
         Site.Box(0,0,1.16,{.065,.064,2.38},MapCPlaces::Zinc,Metal,true);
+        TGuardValue<bool> Sheet(Site.S.Impl.bSignSheet,true);
         Site.Box(-.056,0,2.04,{.033,.52,.65},White,Metal);
         Site.Box(-.076,0,2.04,{.01,.483,.614},Blue);
         Site.Letter(-.092,0,2.275,.056,TEXT("RESERVED"),White);
