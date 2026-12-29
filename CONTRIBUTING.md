@@ -8,6 +8,10 @@ Use one concrete decision each from the Design philosophy, Flint County World Bi
 
 Carry the decisions and results into your local handoff or PR. Keep new ideas as [proposed follow-ups](Docs/WORLD_DIRECTION.md#keeping-priorities-stable). Only Tyler can approve roadmap changes or advance a phase.
 
+**[Prior work and reuse](Docs/ARCHITECTURE.md#prior-work-and-reuse)** belongs in every brief before design, then in the local handoff or PR. Identify the target revision and ride, cite the nearest implementation and test or name the search scope, and state reuse, gaps and reasons for replacement. Share this with delegates. At handoff update only index entries whose behavior, evidence or decision changed. Keep the rationale, rejected alternatives and conditions for revisiting them in the linked feature docs.
+
+On interruption keep the same [assignment ID](Docs/DEVELOPMENT_WORKFLOW.md#test-storage). Record the working revision, changes, last verified result, unverified work and next step in the existing brief. Keep private paths and drafts local and follow [recording retention](Docs/RECORDING_LIFECYCLE.md).
+
 ## Agree on the work
 
 - Tyler leads Ultimate Flint County, hardware, integration and releases. The second developer leads additional motorcycles and bike creation tools. Tyler decides what merges and ships.

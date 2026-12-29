@@ -1,5 +1,6 @@
 ## Change
 - **Purpose and brief or issue**
+- **[Prior work and reuse](../Docs/ARCHITECTURE.md#prior-work-and-reuse)** · Target ride, closest code and test or search scope, reuse, gaps and reason for any replacement
 - **Shared files or contracts** · Who coordinated and reviewed the AI changes?
 - **New assets** · Source and redistribution permission, or none
 

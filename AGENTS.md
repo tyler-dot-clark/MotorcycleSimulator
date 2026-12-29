@@ -66,6 +66,7 @@ Tyler controls major creative direction, phase advancement and roadmap changes. 
 
 ## Before editing
 
+- **[Prior work and reuse](Docs/ARCHITECTURE.md#prior-work-and-reuse)** applies to every system before design or implementation. Find the closest implementation and test. Verify what the target ride runs. Cite both sources, state what to reuse, what remains unproven and why any replacement is needed. If nothing matches, name the search scope. Pass findings to delegates. Keep routine fixes brief and update only changed entries at handoff.
 - Read the assignment, [current evidence](Docs/DEVELOPMENT_LOG.md), relevant specifications, existing code, target rules and affected configuration. Check Git status and preserve user edits and working behavior.
 - Tyler is the director and sets intent and major creative direction. Own routine engineering decisions, testing, documentation and local Git checkpoints. Read the [product roadmap](Docs/ROADMAP.md), [current sprint](Docs/CURRENT_SPRINT.md), [backlog](Docs/BACKLOG.md) and [known issues](Docs/KNOWN_ISSUES.md) before selecting work. Assignment 001 and Sprint 01 are historical.
 - Classify requests as tuning, defects, features or changes to the underlying model or architecture. Explain conflicts and recommend a compatible approach. In the handoff, suggest a milestone, dependency and acceptance test for deferred work. Preserve the working ride unless intentionally replacing it.

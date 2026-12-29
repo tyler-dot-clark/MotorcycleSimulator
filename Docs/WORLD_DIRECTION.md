@@ -14,7 +14,7 @@ Start here for every world assignment under the [agent instructions](../AGENTS.m
 
 The first two are private owner drafts. For **each** missing draft, name the unavailable file and the substitute section in the brief and handoff. Continue compatible work with that guidance. Never stage or publish the drafts, private reference images or unreleased discoveries. Keep them out of agent handoffs, public captures, menus and navigation data. Share the approved constraint with agents who lack access.
 
-The roadmap is authoritative for world sequencing and priorities. Check [Where we are](FLINT_COUNTY_ROADMAP.md#where-we-are), the [immediate dependency](FLINT_COUNTY_ROADMAP.md#next-assignment-to-propose) and the relevant phase. The active brief limits what is authorized. The [product roadmap](ROADMAP.md), [active sprint in project status](PROJECT_STATUS.md) and [release process](../AGENTS.md#github-milestones) retain their separate roles.
+The roadmap is authoritative for world sequencing and priorities. Check [Where we are](FLINT_COUNTY_ROADMAP.md#where-we-are), the [owner decision and dependencies](FLINT_COUNTY_ROADMAP.md#owner-decision--december-24-2026) and the relevant phase. The active brief limits what is authorized. The [product roadmap](ROADMAP.md), [active sprint in project status](PROJECT_STATUS.md) and [release process](../AGENTS.md#github-milestones) retain their separate roles.
 
 ## Rider experience
 
@@ -40,14 +40,15 @@ For Map C use **Flint County Motor Works**. Rowan Tapper acquired the former agr
 
 ## Design decision check
 
-Write this in the existing brief **before planning or editing**. Cite the section used for each decision. A short maintenance note can cover all four points, including any unchanged rider experience.
+Write this in the existing brief **before planning or editing**. Cite the section used for each decision. A short maintenance note can cover all five points, including any unchanged rider experience.
 
 1. **Scope.** State the current phase, phase served, specific objective and rider outcome. Name dependencies and explicit exclusions.
 2. **Ride and place.** Give the Design philosophy principle and the choice it changes. Give the World Bible constraint and how it changes the design. Name any missing draft and its substitute.
 3. **Sequence and change.** Give the roadmap section and the decision it drives. Identify what may move and what must survive, including IDs, access and sightlines.
 4. **Acceptance.** State observable pass conditions, the control for comparison, how to check the return trip where relevant and what success enables next.
+5. **[Prior work and reuse](ARCHITECTURE.md#prior-work-and-reuse).** Cite the closest code and test, identify what runs on the target ride, what to reuse, any gaps and why a replacement is needed. If no match, give the search scope.
 
-Give each delegated agent this brief, the reference paths, any substitutions and its checks before it plans. Have it report how its work applies the decisions. The integration owner checks the combined result against the same brief.
+Give each delegated agent this brief, including the reuse findings, the reference paths, any substitutions and its checks before it plans. Have it report how its work applies the decisions. The integration owner checks the combined result against the same brief.
 
 Carry the check into the [local handoff or pull request](../CONTRIBUTING.md) for the tested revision. Compare expected and observed results for each decision. Separate automated evidence from human rides. Record gaps, conflicts and proposed follow-ups.
 
