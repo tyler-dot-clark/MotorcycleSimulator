@@ -202,6 +202,11 @@ namespace FireTower
 	}
 
 	const FireTowerData::Mesh& Data() { return RootData(); }
+    FireTowerData::Mesh& PlacementRoot()
+    {
+        check(Saddle::Expansion() && IsInGameThread());
+        return RootData();
+    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	FireTowerData::Mesh& StreamRoot()
 	{

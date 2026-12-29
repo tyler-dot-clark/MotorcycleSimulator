@@ -309,8 +309,17 @@ bool MapCPlan()
     return true;
 }
 
+#include "ExpansionChecks.inl"
+
 void MapCLap(AMotorcyclePawn& Bike,float Dt)
 {
+    const bool Photos=FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews"));
+    const bool Fault=FParse::Param(FCommandLine::Get(),TEXT("ExpansionFault"));
+    if (Photos || Fault || FParse::Param(FCommandLine::Get(),TEXT("ExpansionRoundTrips")))
+    {
+        BoundaryStudy(Bike,Dt,Photos,Fault);
+        return;
+    }
     // Drain the validation-only asynchronous texture copies after the last
     // lap CSV and ledger are closed. No GPU waits on any measured frame.
     if (DeliveryDrain)
@@ -349,6 +358,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     // In a focused segment test, stage the distant start during the
     // existing warmup. Keep the actual start and all timing samples.
+    if (Frame<60 && Saddle::Expansion())
+    {
+        const auto Pass=VergePass();
+        const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
+        if (Road)
+        {
+            const auto K=FireTower::Data().At(Road->Begin+Pass.LocalM);
+            Saddle::PinCells(FVector(K.X,K.Y,K.Z),Bike.GetSafePose().GetLocation()*.01);
+        }
+    }
     if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("VergeSettle")) && Saddle::IsPilot())
     {
         int32 Route=0;

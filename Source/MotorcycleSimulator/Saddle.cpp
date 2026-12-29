@@ -3,12 +3,19 @@
 #include "FireTower.h"
 #include "FireTowerMesh.h"
 #include "Misc/FileHelper.h"
+#include "Async/Async.h"
+#include "Misc/CoreDelegates.h"
 
 namespace FireTowerData
 {
 	struct SaddleImport
 	{
-		static bool Index(Mesh& Data) { return Data.Build(); }
+		static void ClearIndex(Mesh& Data)
+        {
+            Data.Starts={}; Data.Ids={};
+            Data.Starts.shrink_to_fit(); Data.Ids.shrink_to_fit();
+        }
+        static bool Index(Mesh& Data) { return Data.Build(); }
 	};
 }
 

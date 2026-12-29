@@ -6,6 +6,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Async/Async.h"
 #include "StaticMeshAttributes.h"
 #include "MeshDescription.h"
 #include "StaticMeshResources.h"
@@ -28,6 +29,10 @@ namespace SaddleWoods
 		uint8 Code,Stand,Variant,Patch;
 	};
 	static_assert(sizeof(FSite)==28);
+	#include "AccentMeshes.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	#include "ExpansionVerge.inl"
+#endif
 
 	// Stream the dense crown sprays, brush and forest floor. Their simpler
 	// skyline cores, collision stems and soft brush envelopes stay resident.
@@ -67,6 +72,7 @@ namespace SaddleWoods
 	void Advance(FVector PositionM)
 	{
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::Expansion()) DistrictVerge.Tick();
 		Detail05.Tick(PositionM);
 		if (WoodsBudget06.bEnabled)
 		{
@@ -552,6 +558,7 @@ namespace SaddleWoods
 	{
 		Floor=FFloor{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::Expansion()) DistrictVerge.Start(S);
 		Detail05=FVergeDetail{};
 		Detail05.Start();
 		WoodsBudget06=FWoodsBudget06{};

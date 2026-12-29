@@ -1,0 +1,175 @@
+// Inside Saddle. One gameplay writer, immutable source after IndexNetwork.
+// The shared surface still feeds rendering. Only a validated leaf may support wheels.
+bool Expansion()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Expansion01"));
+    return Requested && IsPilot() && Performance02();
+#else
+    return false;
+#endif
+}
+
+namespace District
+{
+using FMesh=FireTowerData::Mesh;
+struct FPage
+{
+    int32 Id=0,Bytes=0;
+    uint32 CRC=0;
+    double Start=0.;
+    bool Failed=false,Obsolete=false,Held=false;
+    TFuture<TUniquePtr<FMesh>> Task;
+};
+static TArray<FPage> Pages;
+
+static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uint32 Digest,
+    const FMesh& Root,const TArray<uint32>& Source)
+{
+    TArray<uint8> Raw;
+    if (IFileManager::Get().FileSize(*File)!=SizeBytes || !FFileHelper::LoadFileToArray(Raw,*File) ||
+        Raw.Num()!=SizeBytes || FCrc::MemCrc32(Raw.GetData(),Raw.Num())!=Digest ||
+        FMemory::Memcmp(Raw.GetData(),"EXPAND01",8)!=0) return nullptr;
+    const uint8* Cursor=Raw.GetData()+8;
+    auto Read=[&](auto& Value){FMemory::Memcpy(&Value,Cursor,sizeof(Value)); Cursor+=sizeof(Value);};
+    int32 Owner,Count;
+    Read(Owner); Read(Count);
+    if (Owner!=Id || Count!=Source.Num()) return nullptr;
+    auto Leaf=MakeUnique<FMesh>();
+    Leaf->Faces.reserve(Count);
+    Leaf->Parents.reserve(Count);
+    Leaf->Tags.reserve(Count);
+    TArray<int32> Local;
+    Local.Init(INDEX_NONE,int32(Root.Vertices.size()));
+    for (uint32 Expected:Source)
+    {
+        uint32 Parent,Kind;
+        Read(Parent);
+        if (Parent!=Expected) return nullptr;
+        const auto& F=Root.Faces[Parent];
+        uint32 V[]={F.A,F.B,F.C};
+        FireTowerData::Vertex XYZ[3];
+        Read(XYZ);
+        for (int32 J=0;J<3;++J)
+        {
+            double Station,Offset;
+            Read(Station); Read(Offset);
+            const uint32 Key=V[J];
+            if (FMemory::Memcmp(&XYZ[J],&Root.Vertices[Key],sizeof(XYZ[J])) ||
+                Station!=Root.Stations[Key] || Offset!=Root.Deck[Key].Offset) return nullptr;
+            if (Local[Key]==INDEX_NONE)
+            {
+                Local[Key]=int32(Leaf->Vertices.size());
+                Leaf->Vertices.push_back(XYZ[J]);
+                Leaf->Stations.push_back(Station);
+                Leaf->Deck.push_back({0,0,Offset});
+            }
+            V[J]=Local[Key];
+        }
+        Read(Kind);
+        if (Kind!=F.Kind) return nullptr;
+        Leaf->Faces.push_back({V[0],V[1],V[2],Kind});
+        Leaf->Parents.push_back(Parent);
+        Leaf->Tags.push_back(Root.Tags[Parent]);
+    }
+    if (!FireTowerData::SaddleImport::Index(*Leaf)) return nullptr;
+    return Leaf;
+}
+
+static bool Configure()
+{
+    TArray<FString> Lines;
+    if (!FFileHelper::LoadFileToStringArray(Lines,*(Directory()/TEXT("Expansion.txt"))) || Lines.IsEmpty()) return false;
+    for (const FString& Line:Lines)
+    {
+        TArray<FString> Fields;
+        if (Line.ParseIntoArrayWS(Fields)!=4) return false;
+        FPage Page;
+        int32 Count;
+        if (!LexTryParseString(Page.Id,*Fields[0]) || !LexTryParseString(Count,*Fields[1]) ||
+            !LexTryParseString(Page.Bytes,*Fields[2]) || !LexTryParseString(Page.CRC,*Fields[3]) ||
+            !ContactPages.Contains(Page.Id) || ContactPages.FindChecked(Page.Id).SourceFaces.Num()!=Count ||
+            Page.Bytes!=16+128LL*Count || Pages.ContainsByPredicate([&](const FPage& P){return P.Id==Page.Id;})) return false;
+        ContactPages.FindChecked(Page.Id).bExternal=true;
+        Pages.Add(MoveTemp(Page));
+    }
+    FCoreDelegates::OnEnginePreExit.AddLambda([]{
+        for (auto& Page:Pages) if (Page.Task.IsValid()) Page.Task.Wait();
+    });
+    return true;
+}
+
+static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
+{
+    bool Allowed=true;
+    for (auto& Page:Pages)
+    {
+        auto& Slot=ContactPages.FindChecked(Page.Id);
+        const FVector Center(West+(Page.Id%100+.5)*Size,-North+(Page.Id/100+.5)*Size,0.);
+        const auto Range=[&](FVector P){
+            return FMath::Max(FMath::Abs(P.X-Center.X),FMath::Abs(P.Y-Center.Y))-.5*Size;
+        };
+        const double Now=Range(Current),Ahead=Range(Current+Velocity*2.);
+        const double Guard=40.+Velocity.Size2D()*.35;
+        const bool Travel=Pending && Range(*Pending)<170.;
+        const bool Need=Slot.bPinned || Travel || Now<FMath::Max(170.,Guard+Velocity.Size2D()) || Ahead<120.;
+        const bool Far=!Need && Now>235. && Ahead>185.;
+        if (Page.Task.IsValid())
+        {
+            Page.Obsolete|=Far;
+            if (Page.Task.IsReady())
+            {
+                auto Next=Page.Task.Consume();
+                const double Publish=FPlatformTime::Seconds();
+                if (Page.Obsolete)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("Expansion cancel id=%d"),Page.Id);
+                }
+                else if (!Next)
+                {
+                    Page.Failed=true;
+                    UE_LOG(LogTemp,Error,TEXT("Expansion refused id=%d invalid page, retaining verified support"),Page.Id);
+                }
+                else
+                {
+                    Slot.Leaf=MoveTemp(*Next);
+                    Slot.bLive=true;
+                    ++Slot.Epoch;
+                    const double End=FPlatformTime::Seconds();
+                    UE_LOG(LogTemp,Display,TEXT("Expansion active id=%d generation=%d bytes=%llu latencyMs=%.3f publishMs=%.4f margin=%.2f"),
+                        Page.Id,Slot.Epoch,CellBytes(Page.Id),1000.*(End-Page.Start),1000.*(End-Publish),Now);
+                }
+            }
+        }
+        if (Far && Slot.bLive)
+        {
+            Slot.bLive=false;
+            Slot.Leaf=FMesh{};
+            UE_LOG(LogTemp,Display,TEXT("Expansion release id=%d generation=%d bytes=%llu"),Page.Id,Slot.Epoch,CellBytes(Page.Id));
+        }
+        if (Need && !Slot.bLive && !Page.Failed && !Page.Task.IsValid())
+        {
+            Page.Start=FPlatformTime::Seconds();
+            Page.Obsolete=false;
+            const FString File=Directory()/FString::Printf(TEXT("Expansion-%d.bin"),Page.Id);
+            int32 Delay=0;
+            if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+                FParse::Value(FCommandLine::Get(),TEXT("ExpansionDelayMs="),Delay);
+            UE_LOG(LogTemp,Display,TEXT("Expansion request id=%d disk=%d margin=%.2f"),Page.Id,Page.Bytes,Now);
+            Page.Task=Async(EAsyncExecution::ThreadPool,[File,Id=Page.Id,Length=Page.Bytes,CRC=Page.CRC,
+                Root=&FireTower::Data(),Source=&Slot.SourceFaces,Delay]{
+                if (Delay>0) FPlatformProcess::Sleep(FMath::Min(Delay,2000)*.001f);
+                return Decode(File,Id,Length,CRC,*Root,*Source);
+            });
+        }
+        const bool Wait=!Slot.bLive && (Slot.bPinned || Travel || Now<Guard);
+        if (Wait!=Page.Held)
+        {
+            UE_LOG(LogTemp,Display,TEXT("Expansion hold id=%d active=%d margin=%.2f"),Page.Id,int32(Wait),Now);
+            Page.Held=Wait;
+        }
+        Allowed&=!Wait;
+    }
+    return Allowed;
+}
+}

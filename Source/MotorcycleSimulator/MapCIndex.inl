@@ -265,7 +265,7 @@ struct FContactPage
 	TArray<uint32> SourceFaces;
 	FireTowerData::Mesh Leaf;
 	int32 Epoch=0;
-	bool bLive=false, bPinned=false;
+	bool bLive=false, bPinned=false, bExternal=false;
 };
 static TMap<int32,FContactPage> ContactPages;
 
@@ -285,9 +285,25 @@ uint64 CellBytes(int32 Id)
 	return Slot ? Slot->Leaf.LeafBytes() : 0;
 }
 
+#include "ExpansionPage.inl"
+
+static bool PlacementIndex=false;
+void BeginContactRide()
+{
+    if (!PlacementIndex) return;
+    // Load returns the mesh by value. Never keep a pointer into its temporary.
+    auto& Root=FireTower::PlacementRoot();
+    FireTowerData::SaddleImport::ClearIndex(Root);
+    Root.ContactLeaf=&FindContact;
+    PlacementIndex=false;
+    for (const auto& Page:District::Pages)
+        UE_LOG(LogTemp,Display,TEXT("Expansion cold id=%d leafBytes=%llu generation=%d"),Page.Id,CellBytes(Page.Id),Generation(Page.Id));
+}
+
 static bool Restore(const FireTowerData::Mesh& Root,int32 Id,FContactPage& Slot)
 {
 	if (Slot.bLive) return true;
+	if (Slot.bExternal) return false;
 	FireTowerData::Mesh Next;
 	TArray<int32> Remap;
 	Remap.Init(INDEX_NONE,int32(Root.Vertices.size()));
@@ -336,8 +352,16 @@ static bool IndexNetwork(FireTowerData::Mesh& Data)
 			for (int32 Col=Min%100;Col<=Max%100;++Col)
 				ContactPages.FindOrAdd(Row*100+Col).SourceFaces.Add(I);
 	}
-	for (auto& Pair:ContactPages)
-		if (!Restore(Data,Pair.Key,Pair.Value)) return false;
+	if (Expansion() && !District::Configure()) return false;
+    for (auto& Pair:ContactPages)
+        if (!Pair.Value.bExternal && !Restore(Data,Pair.Key,Pair.Value)) return false;
+    if (Expansion())
+    {
+        // Placement samples all terrain, even far from the rider. Discard this
+        // temporary world lookup before letting the motorcycle advance.
+        PlacementIndex=true;
+        return FireTowerData::SaddleImport::Index(Data);
+    }
 	Data.ContactLeaf=&FindContact;
 	return true;
 }
@@ -350,7 +374,7 @@ bool PinnedQuery(const FBox& BoundsCm)
 		BoundsCm.ComputeSquaredDistanceToPoint(SafeCm)<=FMath::Square(3200.);
 }
 
-bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM)
+bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM,FVector VelocityMps)
 {
 	SafeCm=SafeM*100.;
 	// Two-cell pilot keeps its neighbours hot. Explicit residency exercises
@@ -365,9 +389,9 @@ bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM)
 			return FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=.5*Size+32.;
 		};
 		Slot.bPinned=Near(CurrentM) || Near(SafeM) || (PendingM && Near(*PendingM));
-		if (Slot.bPinned && !Slot.bLive && !Restore(FireTower::Data(),Pair.Key,Slot)) return false;
+		if (!Slot.bExternal && Slot.bPinned && !Slot.bLive && !Restore(FireTower::Data(),Pair.Key,Slot)) return false;
 	}
-	return true;
+	return !Expansion() || (!PlacementIndex && District::Tick(CurrentM,VelocityMps,PendingM));
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

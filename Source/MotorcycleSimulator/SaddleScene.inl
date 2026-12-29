@@ -718,6 +718,7 @@ namespace SaddleScene
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::IsNetwork() && Saddle::Layer()>=1) MapCPlaces::Build(S);
 		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
+		Saddle::BeginContactRide();
 		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
 		for (auto& Pair:S.Impl.Batches)
 		{

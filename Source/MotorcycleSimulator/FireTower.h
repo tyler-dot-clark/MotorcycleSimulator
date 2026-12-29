@@ -23,6 +23,7 @@ namespace FireTower
 	bool Blended();
 	bool Ready();
 	const FireTowerData::Mesh& Data();
+	FireTowerData::Mesh& PlacementRoot();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	bool Streaming();
 	FireTowerData::Mesh& StreamRoot();

@@ -256,7 +256,7 @@ namespace CropTrial
 		};
 		if (!Saddle::IsPilot() || !County::Showcase() || !FParse::Param(Args,TEXT("PaddlesParking")) ||
 			!FParse::Param(Args,TEXT("PaddlesMargins")) || !FParse::Value(Args,TEXT("RoadSkin="),Skin) ||
-			!Matches(Skin,WholeField ? 0x83468379u : 0xf21f6ac6u) || !Matches(Saddle::Directory()/TEXT("FieldRows.txt"),0x8a4b20b9u) ||
+			!Matches(Skin,Saddle::Expansion() ? 0x27deaaf3u : WholeField ? 0x83468379u : 0xf21f6ac6u) || !Matches(Saddle::Directory()/TEXT("FieldRows.txt"),0x8a4b20b9u) ||
 			!Matches(Saddle::Directory()/TEXT("Paddles.txt"),0x37557c94u))
 		{
 			UE_LOG(LogTemp,Display,TEXT("BoathouseCrop active=0 fallback=expected-Yard07-and-Land12"));

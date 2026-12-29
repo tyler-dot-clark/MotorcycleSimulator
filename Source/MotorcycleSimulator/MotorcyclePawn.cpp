@@ -187,7 +187,9 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		const bool Home=PendingStation!=INDEX_NONE;
 		const auto& Pose=Home ? Start : SafePose;
 		const FVector Target=Pose.GetLocation()*.01;
-		bool bLive=Saddle::PinCells(GetActorLocation()*.01,SafePose.GetLocation()*.01,Home ? &Target : nullptr);
+		const FVector Approach=Ride->IsCrashed() ? Ride->BodyState().Velocity :
+            GetActorForwardVector()*(Ride->GetSignedSpeedKmh()/3.6);
+        bool bLive=Saddle::PinCells(GetActorLocation()*.01,SafePose.GetLocation()*.01,Home ? &Target : nullptr,Approach);
 		const bool bReset=Rider && (Input.bReset || bRecover || Home);
 		if (bLive && bReset)
 		{

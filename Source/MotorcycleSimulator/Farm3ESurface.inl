@@ -32,8 +32,9 @@ namespace Farm3E
 			const TCHAR* Args=FCommandLine::Get();
 			if (!FParse::Param(Args,TEXT("FlintCountyFarm3E"))) return;
 			auto Reject=[](const TCHAR* Why){UE_LOG(LogTemp,Display,TEXT("Farm3E active=0 fallback=%s"),Why);};
+			const bool Extended=Saddle::Expansion();
 			if (!ValidSkin || !Saddle::IsPilot() || !County::Showcase() ||
-				!Saddle::HasLivingCover() || Saddle::Roads().Num()!=13 || !FParse::Param(Args,TEXT("PaddlesParking")))
+				!Saddle::HasLivingCover() || Saddle::Roads().Num()!=(Extended ? 15 : 13) || !FParse::Param(Args,TEXT("PaddlesParking")))
 				return Reject(TEXT("requires Yard07 showcase and accepted skin"));
 			TArray<uint8> Buffer;
 			auto Match=[&](const FString& Path,uint32 Crc){
@@ -41,13 +42,13 @@ namespace Farm3E
 			};
 			FString Skin;
 			const bool Revised=FParse::Param(Args,TEXT("LandingFields01"));
-			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,Revised ? 0x83468379u : 0xf21f6ac6u))
+			if (!FParse::Value(Args,TEXT("RoadSkin="),Skin) || !Match(Skin,Extended ? 0x27deaaf3u : Revised ? 0x83468379u : 0xf21f6ac6u))
 				return Reject(TEXT("skin"));
 			const struct {const TCHAR* Name; uint32 Crc;} Inputs[]={
-				{TEXT("Surface.bin"),0x0dfc88ecu},{TEXT("FaceInfo.bin"),Revised ? 0x3ebf673du : 0xefa458d7u},
-				{TEXT("RiverDetails.txt"),0x6005d2f2u},{TEXT("Water.txt"),0x0925bef4u},{TEXT("Woods.bin"),0x00ccd1e4u},
-				{TEXT("Roads.txt"),0x2e9fe1d8u},{TEXT("FarmSites.txt"),0x0b84c58bu},
-				{TEXT("Cover.bin"),Revised ? 0xc5892a1fu : 0xaf82c3ffu},{TEXT("Living.bin"),Revised ? 0xbb96a1c2u : 0x06d5d8b0u},
+				{TEXT("Surface.bin"),Extended ? 0x3624fd47u : 0x0dfc88ecu},{TEXT("FaceInfo.bin"),Extended ? 0x8f455be9u : Revised ? 0x3ebf673du : 0xefa458d7u},
+				{TEXT("RiverDetails.txt"),0x6005d2f2u},{TEXT("Water.txt"),0x0925bef4u},{TEXT("Woods.bin"),Extended ? 0x180ca783u : 0x00ccd1e4u},
+				{TEXT("Roads.txt"),Extended ? 0x8dcaa033u : 0x2e9fe1d8u},{TEXT("FarmSites.txt"),0x0b84c58bu},
+				{TEXT("Cover.bin"),Extended ? 0x69f25dcdu : Revised ? 0xc5892a1fu : 0xaf82c3ffu},{TEXT("Living.bin"),Extended ? 0xec6d3214u : Revised ? 0xbb96a1c2u : 0x06d5d8b0u},
 				{TEXT("FieldRows.txt"),0x8a4b20b9u},{TEXT("Paddles.txt"),0x37557c94u}};
 			for (const auto& Entry:Inputs)
 				if (!Match(Saddle::Directory()/Entry.Name,Entry.Crc)) return Reject(Entry.Name);
@@ -72,7 +73,7 @@ namespace Farm3E
 					else Seen.Add(Key,Info.Material);
 				}
 			}
-			if (Seam.Num()!=11) return Reject(TEXT("contact edges"));
+			if (Seam.Num()!=(Extended ? 20 : 11)) return Reject(TEXT("contact edges"));
 			TSet<uint64> Outside;
 			TSet<uint32> Shoulder;
 			const bool bRoadside=Roadside();

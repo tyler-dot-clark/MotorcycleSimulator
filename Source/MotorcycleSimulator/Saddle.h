@@ -82,7 +82,9 @@ namespace Saddle
 	int32 AttachNetwork(FCounty& Map,const FireTowerData::Mesh& Data);
 	int32 JunctionNode(int32 Junction);
 	// Game-thread only. Reload missing pinned resources before accepting input.
-	bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM=nullptr);
+	bool Expansion();
+    void BeginContactRide();
+    bool PinCells(FVector CurrentM,FVector SafeM,const FVector* PendingM=nullptr,FVector VelocityMps=FVector::ZeroVector);
 	bool PinnedQuery(const FBox& BoundsCm);
 	int32 Generation(int32 Id);
 	uint64 CellBytes(int32 Id);
