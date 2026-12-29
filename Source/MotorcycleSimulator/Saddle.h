@@ -85,6 +85,13 @@ namespace Saddle
 	bool Expansion();
 	bool Expansion02();
 	bool Roads01();
+    struct FLivingPart { float Kind,Seed,X,Y,DX,DY,W,D; };
+    bool LivingCounty();
+    uint8 LivingUse(double X,double Y);
+    bool OnPrivateDrive(double X,double Y);
+    const TArray<FLivingPart>& LivingParts();
+    const TArray<FVector>& LivingGravel();
+    const TArray<FVector3f>& LivingRowsData();
     bool ExpansionSettled();
 	bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy);
     void BeginContactRide();

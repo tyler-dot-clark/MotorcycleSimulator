@@ -16,6 +16,8 @@ bool Roads01()
     return Requested && Expansion02();
 }
 
+#include "LivingData.inl"
+
 static TMap<FString,uint32> TrialInputs;
 bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy)
 {
@@ -109,6 +111,7 @@ static bool Configure()
     {
         if (Roads01())
         {
+            if (FParse::Param(FCommandLine::Get(),TEXT("LivingCounty01")) && !LivingData::Load()) return false;
             // Bind the visible treatments to the same terrain and contact manifest.
             const TCHAR* Names[]={TEXT("ExpansionInputs.txt"),TEXT("RoadsPaint.bin"),TEXT("RoadsSigns.txt"),
                                   TEXT("RoadsLot.txt"),TEXT("ParkingProbe.txt"),TEXT("RoadsControls.txt")};

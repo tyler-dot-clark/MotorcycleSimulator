@@ -19,6 +19,7 @@ namespace SaddleWoods
 #include "Farm3ESurface.inl"
 #include "ExpansionBridgeScene.inl"
 #include "ExpansionParish.inl"
+#include "LivingCounty.inl"
 #include "RoadsLot.inl"
 #include "RoadsPaint.inl"
 #include "RoadsSigns.inl"
@@ -503,8 +504,9 @@ namespace SaddleScene
 					Color=FLinearColor(.193f,.158f,.121f)*float(.65+.49*Variation+.11*Band);
 					V.UV0=FVector2D(Local(A.X*.63+A.Y*.77,X*.63+Y*.77,4.2),Local(-A.Z,-P.Z,4.2));
 				}
-				V.Color=Color.ToFColor(true);
-				if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
+				if (Network && !MaterialId && Saddle::LivingCounty()) LivingCountyArt::Tint(A,Color,Variation);
+                V.Color=Color.ToFColor(true);
+                if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
 				// Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
 			};
@@ -736,6 +738,7 @@ namespace SaddleScene
 				RoadsLot::Build(S);
 				RoadsPaint::Build(S);
 				RoadsSigns::Build(S);
+                if (Saddle::LivingCounty()) LivingCountyArt::Build(S);
 			}
 		}
 		if (Saddle::Layer()>=1) Timber(S);

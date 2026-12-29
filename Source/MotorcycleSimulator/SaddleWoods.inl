@@ -732,6 +732,7 @@ namespace SaddleWoods
 				continue;
 			}
 			// Cull only sightline conflicts before either visuals or crash proxies register.
+			if (Saddle::LivingCounty() && Saddle::LivingUse(Row.X,Row.Y)>=7 && Row.Stand<64) continue;
 			if (bSignClearance && Row.Height>.8f && RoadsSigns::Obstructs(Row.X,Row.Y,Row.Radius)) continue;
 			const FVector P(Row.X,Row.Y,Hit.Z);
 			const FVector Normal(Hit.NX,Hit.NY,Hit.NZ);

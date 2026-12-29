@@ -176,6 +176,7 @@ namespace Farm3ECover
 		{
 			if (!Guard.Clear(X,Y)) return;
 			FireTowerData::Hit H;
+			if (Saddle::LivingCounty() && Saddle::LivingUse(X,Y)>=7) return;
 			if (!Land.Query(X,Y,H) || H.Kind!=0 || H.NZ<.9) return;
 			const auto& F=Land.Faces[H.FaceIndex];
 			bool Yard=false;

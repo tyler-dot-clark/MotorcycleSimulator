@@ -125,6 +125,7 @@ namespace ExpansionParish
             if (!I) Sanctuary(B,N(6)*.47,N(5)*.47);
             else
             {
+                if (Saddle::LivingCounty()) continue;
                 ++Homes;
                 const bool Older=N(5)<20. || N(6)<12.;
                 if (N(5)>=15.8 && N(6)>=10.84) FarmHome(B,Older);
