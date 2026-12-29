@@ -122,7 +122,9 @@ struct FVergeDetail
 					auto& Page=Pages[Index];
 					Page.Layer=Layer;
 					Page.Near=Mesh;
-					if (bLocalCasters && (Layer==Tips || Layer==Stem))
+					// Performance 02 uses shared near groups at every clock setting.
+                    // Do not allocate thousands of unused companion proxies.
+                    if (bLocalCasters && (!Saddle::Expansion02() || bGrouped) && (Layer==Tips || Layer==Stem))
 					{
 						const FIntPoint Region=Layer==Tips ? Key :
 							FIntPoint(FMath::FloorToInt(Key.X/3.),FMath::FloorToInt(Key.Y/3.));
@@ -142,7 +144,10 @@ struct FVergeDetail
 						const FIntPoint Region(FMath::FloorToInt(Key.X/4.),FMath::FloorToInt(Key.Y/4.));
 						auto*& Proxy=FarRegions.FindOrAdd(Region);
 						if (!Proxy) Proxy=FarRegions.Num()==1 ? Far : LocalCaster(Far);
-						if (Proxy!=Far)
+						// Keep the distant support in independent blocks. Exchanging a
+                        // few nearby stems must never rebuild the countywide buffer.
+                        if (Saddle::Expansion02()) Page.Far=Proxy;
+                        else if (Proxy!=Far)
 						{
 							Page.OtherFar=Proxy;
 							if (bGrouped) Swap(Page.Far,Page.OtherFar);

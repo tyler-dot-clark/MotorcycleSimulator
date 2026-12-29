@@ -211,7 +211,9 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
     if (Circuit.Waiting==1) CountyClock::Seek(Bike.GetWorld(),ExpansionHour);
     const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
     const auto P=StudyPoint(FireTower::Data(),Road->Begin+Pass.LocalM);
-    if (!Saddle::PinCells(P,P)) { Circuit.Settle=0; return true; }
+    // The previous probe's last recovery pose still belongs to the pawn.
+    // Pin it until normal riding publishes the new one.
+    if (!Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01)) { Circuit.Settle=0; return true; }
     if (Circuit.Settle>=180 && Saddle::ExpansionSettled())
     {
         UE_LOG(LogTemp,Display,TEXT("ExpansionPace pass=%d road=%d station=%.2f parked=%d waited=%d settled=1 hour=%.6f"),
