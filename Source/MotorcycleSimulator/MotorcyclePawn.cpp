@@ -18,6 +18,10 @@
 #include "Engine/World.h"
 #include "FlintScene.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#if WITH_EDITOR
+#include "MaterialShared.h"
+#include "ShaderCore.h"
+#endif
 #include "RiderController.h"
 #include "PlayerExperience.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && WITH_DEV_AUTOMATION_TESTS
@@ -27,6 +31,21 @@
 namespace
 {
 	constexpr float OriginHeight = 96.f; // cm above flat pavement
+
+#if WITH_EDITOR
+	// In -game the editor can defer these shaders until the first draw, then
+	// substitute a dark default border. Queue only this material, never wait.
+	bool PreparePeriphery(UMaterialInterface& Material)
+	{
+		if (!FApp::CanEverRender()) return true;
+		auto* Resource=Material.GetMaterialResource(GMaxRHIShaderPlatform);
+		if (!Resource) return false;
+		if (Resource->IsGameThreadShaderMapComplete()) return true;
+		// UE deduplicates requests at the same priority for this shader map.
+		Resource->SubmitCompileJobs_GameThread(EShaderCompileJobPriority::High);
+		return false;
+	}
+#endif
 }
 
 AMotorcyclePawn::AMotorcyclePawn()
@@ -92,6 +111,12 @@ void AMotorcyclePawn::BeginPlay()
 	{
 		if (auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_RiderPeriphery.M_RiderPeriphery")))
 		{
+#if WITH_EDITOR
+			const double Started=FPlatformTime::Seconds();
+			const bool bReady=PreparePeriphery(*Material);
+			UE_LOG(LogTemp,Display,TEXT("Rider periphery prepare material=%s alreadyReady=%d submitMs=%.2f"),
+				*Material->GetPathName(),int32(bReady),1000.*(FPlatformTime::Seconds()-Started));
+#endif
 			PeripheralMaterial=UMaterialInstanceDynamic::Create(Material,this);
 		}
 	}
@@ -536,6 +561,10 @@ void AMotorcyclePawn::CycleView()
 void AMotorcyclePawn::UpdatePeriphery(float Amount)
 {
 	if (!PeripheralMaterial) return;
+#if WITH_EDITOR
+	// Also handle a new shader map after a material quality change.
+	if (Amount>0.f && !PreparePeriphery(*PeripheralMaterial)) Amount=0.f;
+#endif
 	if (Amount<=0.f)
 	{
 		if (bPeripheryActive) Helmet->PostProcessSettings.RemoveBlendable(PeripheralMaterial);

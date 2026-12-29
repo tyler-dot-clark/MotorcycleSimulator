@@ -19,6 +19,7 @@ struct FMapCLap
     bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
     bool PaceClock=false, Metrics=false;
     bool Hands=false, Switches=false, Soak=false;
+    bool PeripheryCrossing=false, ShiftToSecond=false;
     int32 LastSetting=INDEX_NONE;
     double CircuitStart=0.;
     FDelegateHandle EndSample;
@@ -154,6 +155,9 @@ bool MapCPlan()
         // A straight-line probe for rendering at speed. Independent of the
         // existing route 4 line test and of every motorcycle tuning value.
         const int32 ProbeRoad=FMath::Abs(Pass.SignedRoad);
+        L.PeripheryCrossing=L.Real && Pass.SignedRoad==-19 && FParse::Param(Args,TEXT("CountyTest")) &&
+            FParse::Param(Args,TEXT("P021Capture")) && FParse::Param(Args,TEXT("PeripheryCrossing"));
+        L.ShiftToSecond=L.PeripheryCrossing && FParse::Param(Args,TEXT("PeripherySecond"));
         const bool FastProbe=L.Real && FParse::Param(Args,TEXT("CountyTest")) &&
             FParse::Param(Args,TEXT("GraphicsFast")) &&
             (ProbeRoad==19 || (Saddle::Expansion02() && (ProbeRoad==5 || ProbeRoad==69)));
@@ -193,7 +197,7 @@ bool MapCPlan()
             const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*Road->DriveOffset(Local,.60));
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);
-            L.Limit.Add(Creep ? 2.35 : FastProbe ? 16. : 8.);
+            L.Limit.Add(L.PeripheryCrossing ? 27. : Creep ? 2.35 : FastProbe ? 16. : 8.);
         }
         return true;
     }
@@ -811,6 +815,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.Throttle=T<.4 ? 0.f:float(FMath::Clamp(.12+(Target-V)*.15,0.,Target<4. ? .22:.32));
         C.RearBrake=T<1.2 ? .2f:float(FMath::Clamp((V-Target-.15)*.36,0.,.38));
         C.FrontBrake=float(FMath::Clamp((V-Target-.45)*.17,0.,.26));
+        // Reproduce the first 45 mph crossing on Workshop Drive in either gear.
+        // Use the manual controls and existing steering, contacts and camera.
+        if (L.PeripheryCrossing)
+        {
+            if (L.ShiftToSecond && T<4.55 && L.Elapsed>=4.55) Course.Events.Buttons(1,FPlatformTime::Seconds());
+            if (L.ShiftToSecond && T<4.7 && L.Elapsed>=4.7) Course.Events.Buttons(0,FPlatformTime::Seconds());
+            if (T>=4.5 && T<4.7) { C.Clutch=1.f; C.Throttle=0.f; }
+            else if (T>=2.8) C.Throttle=float(FMath::Clamp(.22+(Target-V)*.15,0.,.72));
+        }
         if (Visit.Active) Visit.Controls(C,Progress,T,V,Bike.LookYawLimit);
         // Release the controls around the actual junction, independently
         // of the route planner's corner cutting in either direction.
@@ -877,6 +890,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (TraceRide) R.ManualRecorder=nullptr;
     if (EventRow) EventStamp=FPlatformTime::Seconds();
     if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
+    if (L.PeripheryCrossing)
+    {
+        UE_LOG(LogTemp,Display,TEXT("PeripheryCrossing frame=%llu mph=%.4f gear=%d active=%d"),
+            GFrameCounter,R.GetSpeedKmh()*.621371f,R.GetGear(),int32(Bike.bPeripheryActive));
+    }
     if (EventRow) EventRow->View=1000.*(FPlatformTime::Seconds()-EventStamp);
     if (L.Hands)
     {
