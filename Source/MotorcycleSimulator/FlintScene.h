@@ -44,7 +44,7 @@ struct FFlintScene
 	void Paving(FVector A,FVector B,FVector C,FVector D,FLinearColor Color,FVector Lane);
 	void PavingTriangle(FVector A,FVector B,FVector C,FLinearColor Color,FVector Offsets,double Edge);
 	AActor& Owner() const;
-	void Text(FVector P, double FacingYaw, double Height, const FString& Value, FLinearColor Color); // facing yaw 180 visible from -X
+	void Text(FVector P, double FacingYaw, double Height, const FString& Value, FLinearColor Color, double FitWidthM=0.); // facing yaw 180 visible from -X
 };
 
 struct FFlintRoute

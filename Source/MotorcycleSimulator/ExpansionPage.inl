@@ -10,6 +10,12 @@ bool Expansion02()
 #endif
 }
 
+bool Roads01()
+{
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("Roads01"));
+    return Requested && Expansion02();
+}
+
 static TMap<FString,uint32> TrialInputs;
 bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy)
 {
@@ -101,6 +107,28 @@ static bool Configure()
     TArray<FString> Lines;
     if (Expansion02())
     {
+        if (Roads01())
+        {
+            // Bind the visible treatments to the same terrain and contact manifest.
+            const TCHAR* Names[]={TEXT("ExpansionInputs.txt"),TEXT("RoadsPaint.bin"),TEXT("RoadsSigns.txt"),
+                                  TEXT("RoadsLot.txt"),TEXT("ParkingProbe.txt")};
+            TArray<FString> Checks;
+            if (!FFileHelper::LoadFileToStringArray(Checks,*(Directory()/TEXT("Roads01.txt"))) ||
+                Checks.Num()!=UE_ARRAY_COUNT(Names)) return false;
+            for (int32 I=0;I<Checks.Num();++I)
+            {
+                TArray<FString> Tokens;
+                TArray<uint8> Raw;
+                uint32 CRC;
+                if (Checks[I].ParseIntoArrayWS(Tokens)!=2 || Tokens[0]!=Names[I] ||
+                    !LexTryParseString(CRC,*Tokens[1]) || !FFileHelper::LoadFileToArray(Raw,*(Directory()/Names[I])) ||
+                    !Raw.Num() || FCrc::MemCrc32(Raw.GetData(),Raw.Num())!=CRC)
+                {
+                    UE_LOG(LogTemp,Error,TEXT("Roads01 invalid input %s"),Names[I]);
+                    return false;
+                }
+            }
+        }
         TrialInputs.Reset();
         if (!FFileHelper::LoadFileToStringArray(Lines,*(Directory()/TEXT("ExpansionInputs.txt")))) return false;
         for (const FString& Row:Lines)

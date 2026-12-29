@@ -77,8 +77,10 @@ namespace Farm3E
 			// Road-owned gravel parking has the same grass boundary as
 			// private drives. Keep the public road ID for traction and routing.
 			const bool bDistrict=Saddle::Expansion02();
-			auto GravelMargin=[bDistrict](const Saddle::FSurfaceInfo& Info)
+			const bool bPavedLots=Saddle::Roads01();
+			auto GravelMargin=[bDistrict,bPavedLots](const Saddle::FSurfaceInfo& Info)
 			{
+				if (bPavedLots && Info.Role==6 && Info.Material==1) return true;
 				return Info.Material==2 && (!Info.Road || Info.Road==202 ||
 					(bDistrict && Info.Role==6 /* region.YARD, before mesh role conversion */));
 			};

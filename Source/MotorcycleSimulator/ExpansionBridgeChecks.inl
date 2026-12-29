@@ -124,6 +124,8 @@ void InspectBridge(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 		*Span.Key,Wheels,MaxStep*1000.,DeckRecoveries,Top.Z,Bed.Z,Water,Clearance,Failures);
 }
 
+#include "RoadsLotChecks.inl"
+
 void CheckExpansionBridges(AMotorcyclePawn& Bike)
 {
 	auto& B=BridgeAudit;
@@ -131,6 +133,7 @@ void CheckExpansionBridges(AMotorcyclePawn& Bike)
 	if (Failures || ++B.Wait>4000 || !Spans.IsValidIndex(B.Index))
 	{
 		Check(B.Wait<=4000 && B.Index==Spans.Num() && Spans.Num()>=2,TEXT("complete creek audit"),B.Index,B.Stage);
+		if (!Failures && Saddle::Roads01() && !CheckRoadsParking(Bike)) return;
 		Finish();
 		return;
 	}

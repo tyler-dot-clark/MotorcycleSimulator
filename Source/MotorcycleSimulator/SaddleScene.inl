@@ -19,6 +19,9 @@ namespace SaddleWoods
 #include "Farm3ESurface.inl"
 #include "ExpansionBridgeScene.inl"
 #include "ExpansionParish.inl"
+#include "RoadsLot.inl"
+#include "RoadsPaint.inl"
+#include "RoadsSigns.inl"
 
 namespace SaddleScene
 {
@@ -375,6 +378,7 @@ namespace SaddleScene
 		Art.Prepare(Landing && !Skin.IsEmpty());
 		if (Parking.Material && Art.StandFinish) Parking.Material=Art.StandFinish;
 		const bool bRoadside=Art.Travel && Farm3E::Roadside();
+		const bool bRoads01=Art.Travel && Saddle::Roads01();
 		constexpr double Side=160.;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
@@ -501,6 +505,8 @@ namespace SaddleScene
 				}
 				V.Color=Color.ToFColor(true);
 				if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
+				// Retain the turf blend but do not project a lane edge across paved parking.
+				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
 			};
 			Add(F.A); Add(F.C); Add(F.B);
 			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
@@ -725,6 +731,12 @@ namespace SaddleScene
 		{
 			ExpansionBridge::Build(S);
 			ExpansionParish::Build(S);
+			if (Saddle::Roads01())
+			{
+				RoadsLot::Build(S);
+				RoadsPaint::Build(S);
+				RoadsSigns::Build(S);
+			}
 		}
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::IsNetwork() && Saddle::Layer()>=1) MapCPlaces::Build(S);

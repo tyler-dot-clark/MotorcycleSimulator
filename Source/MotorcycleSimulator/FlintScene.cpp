@@ -541,7 +541,7 @@ AActor& FFlintScene::Owner() const
 	return Impl.Owner;
 }
 
-void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& Value,FLinearColor Color)
+void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& Value,FLinearColor Color,double FitWidthM)
 {
 	auto* Sign=Impl.Part<UTextRenderComponent>();
 	Sign->SetRelativeLocationAndRotation(100.*P,FRotator(0,FacingYaw,0));
@@ -549,6 +549,12 @@ void FFlintScene::Text(FVector P,double FacingYaw,double Height,const FString& V
 	Sign->SetVerticalAlignment(EVRTA_TextCenter);
 	Sign->SetText(FText::FromString(Value));
 	Sign->SetWorldSize(float(100.*Height));
+	if (FitWidthM>0.)
+	{
+		// Fit the actual font metrics inside the arrow and frame clearances.
+		const double Width=Sign->GetTextLocalSize().Y;
+		if (Width>FitWidthM*100.) Sign->SetWorldSize(float(100.*Height*(FitWidthM*100./Width)));
+	}
 	Sign->SetTextRenderColor(Color.ToFColor(true));
 	Sign->SetCastShadow(false);
 	Sign->SetCullDistance(23000.);

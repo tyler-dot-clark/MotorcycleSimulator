@@ -576,6 +576,7 @@ namespace SaddleWoods
 		TMap<FName,FCrown> Crowns;
 		auto* Crash=S.Owner().GetWorld()->GetSubsystem<UCrashScenery>();
 		TArray<uint8> Bytes;
+		const bool bSignClearance=Saddle::Roads01();
 		const FString File=Saddle::Directory()/TEXT("Woods.bin");
 		if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num()<12 ||
 			FMemory::Memcmp(Bytes.GetData(),"SGWOODS1",8)!=0)
@@ -730,6 +731,8 @@ namespace SaddleWoods
 				++Rejected;
 				continue;
 			}
+			// Cull only sightline conflicts before either visuals or crash proxies register.
+			if (bSignClearance && Row.Height>.8f && RoadsSigns::Obstructs(Row.X,Row.Y,Row.Radius)) continue;
 			const FVector P(Row.X,Row.Y,Hit.Z);
 			const FVector Normal(Hit.NX,Hit.NY,Hit.NZ);
 			const FRotator Yaw(0.,Row.Yaw,0.);

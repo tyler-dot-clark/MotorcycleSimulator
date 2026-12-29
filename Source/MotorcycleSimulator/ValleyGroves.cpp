@@ -1424,4 +1424,5 @@ void County::BuildForest(FFlintScene& S)
 	UE_LOG(LogTemp,Display,TEXT("County groves close=%d distant=%d brush=%d tufts=%d canopy=%d"),
 		Close.Sites.Num(),Far.Sites.Num(),Brush.Sites.Num(),Grass.Sites.Num()+Extra.Sites.Num(),Hills.Sites.Num());
 }
+namespace RoadsSigns { bool Obstructs(double X,double Y,double Radius); }
 #include "SaddleWoods.inl"

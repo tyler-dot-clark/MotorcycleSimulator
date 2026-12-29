@@ -262,6 +262,27 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         const double Yaw=FMath::DegreesToRadians(FMath::Clamp(SurveyYaw,-90.f,90.f));
         Pose.SetRotation(Pose.GetRotation()*FQuat(FVector::UpVector,Yaw));
     }
+    if (Saddle::Roads01() && FParse::Param(FCommandLine::Get(),TEXT("RoadsParkingView")))
+    {
+        // Repeatable helmet-height rig on the generated entrance, aisle and
+        // parking trace. Station still owns the streaming neighbourhood.
+        TArray<FString> Rows;
+        TArray<FVector> Route;
+        FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("ParkingProbe.txt")));
+        for (const FString& Row:Rows)
+        {
+            TArray<FString> Fields;
+            if (Row.ParseIntoArrayWS(Fields)==3 && Fields[0]==TEXT("R"))
+                Route.Emplace(FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]),0.);
+        }
+        const int32 Point=Circuit.StopIndex/2+1;
+        FireTowerData::Hit Hit;
+        if (!Route.IsValidIndex(Point) || !FireTower::Data().Query(Route[Point].X,Route[Point].Y,Hit))
+        { Check(false,TEXT("parking photo missing support")); Finish(); return true; }
+        const FVector Forward=(Route[Point]-Route[Point-1]).GetSafeNormal2D();
+        Pose=FTransform(Forward.Rotation()+FRotator(0.,FMath::Clamp(SurveyYaw,-90.f,90.f),0.),
+                        (Route[Point]+FVector::UpVector*(Hit.Z+.96))*100.);
+    }
     Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();

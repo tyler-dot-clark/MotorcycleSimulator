@@ -77,6 +77,7 @@ struct FVergePage
                 const FVector Shift=Anchor+Horizontal(R.FRand()*UE_TWO_PI)*R.FRandRange(.1f,1.f);
                 FVector P=FVector(Row.X,Row.Y,0.)+Shift;
                 if (!Form.Group || Row.Distance-Shift.Size2D()<3.8 || Saddle::Cell(P)!=Id) continue;
+                if (Saddle::Roads01() && RoadsSigns::Obstructs(P.X,P.Y,.28)) continue;
                 FireTowerData::Hit Hit;
                 if (!Surface.Query(P.X,P.Y,Hit) || Hit.Kind || Hit.Role || Hit.NZ<.95) continue;
                 const auto& Face=Surface.Faces[Hit.FaceIndex];
