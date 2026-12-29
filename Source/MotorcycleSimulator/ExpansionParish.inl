@@ -53,6 +53,31 @@ namespace ExpansionParish
             B.Box(D+.137,Y,1.1,{.35,1.47,.14},Zinc);
             B.Box(D+.08,W*.93*Side,2.82,{.17,.5,4.92},Red,Brick);
         }
+        if (Saddle::LivingCounty())
+        {
+            // Pointed timber window heads beneath the eaves and a later
+            // mechanical retrofit tucked against the chancel's brickwork.
+            for (double Side:{-1.,1.})
+            {
+                for (int J=-3;J<=3;++J)
+                {
+                    const double X=J*D/3.78;
+                    const FVector Peak=B.At(X,Side*(W+.16),4.99);
+                    for (double End:{-1.,1.})
+                    {
+                        const FVector Foot=B.At(X+End*.68,Side*(W+.16),4.50);
+                        TGuardValue<ECountyLayer> Trim(B.S.Layer,Wood);
+                        B.S.Tri(Foot,Peak,B.At(X,Side*(W+.16),4.50),Glass);
+                        B.S.Beam(Foot,Peak,.10,.117,Paint);
+                    }
+                }
+                const double Y=Side*W*.765;
+                B.Box(D+.123,Y,1.29,{.19,.38,1.64},Zinc,Metal);
+                B.Box(D+.149,Y,1.95,{.22,.58,.53},Slate,Metal);
+                for(int J=0;J<5;++J)
+                    B.Box(D+.284,Y,1.765+J*.09,{.068,.55,.036},Zinc,Metal);
+            }
+        }
         // Recess the paired doors under a white colonnade.
         B.Box(-D-.19,0,1.78,{.42,3.72,3.5},Paint,Wood);
         B.Box(-D-1.72,0,.07,{3.5,10.,.8},Zinc,ECountyLayer::Concrete,true);

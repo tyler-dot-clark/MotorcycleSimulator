@@ -143,6 +143,19 @@ static void PaddlesBarn(const FSite& B,int32 Run)
 				Rack.Box(End,Side*.62,1.05,{.114,.114,2.56},Pine,Wood,true);
 				for (double Height:{.45,1.19}) Rack.Box(End,0.,Height-.047,{.112,1.32,.094},Pine,Wood);
 			}
+            if (Saddle::LivingCounty() && X< -5.2 && Side>0. && Run==1)
+            {
+                // Sun-faded life jackets hung on the empty bay rail.
+                for (int32 I=0;I<4;++I)
+                {
+                    const double U=-.84+I*.538;
+                    const auto Fabric=I==1 ? FLinearColor(.133f,.332f,.41f) : Ember;
+                    Rack.Box(U,.26,.91,{.413,.127,.49},Fabric);
+                    for (double Hand:{-1.,1.})
+                        Rack.Box(U+.127*Hand,.268,1.144,{.155,.174,.202},Fabric);
+                    for(double Z:{.766,.955}) Rack.Box(U,.262,Z,{.419,.144,.042},Slate);
+                }
+            }
 			if (FMath::Abs(X)<5.2) Canoe(Rack,.45,Run==1 ? Fir:Ember);
 			if ((X>0.)!=(Side<0.)) Canoe(Rack,1.19,X<0 ? Zinc:Fir);
 		}

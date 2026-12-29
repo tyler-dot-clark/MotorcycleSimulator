@@ -79,6 +79,20 @@ namespace MapCPlaces
 		B.Box(-.28,0.,3.59,{.038,13.47,.063},Ember);
 		B.Letter(-.31,0.,4.06,.69,TEXT("FLINT COUNTY   /   MOTOR WORKS"),Cream);
 		B.Letter(-.113,0.,4.88,.288,TEXT("SERVICE   +   REPAIR"),Cream);
+        if (Saddle::LivingCounty())
+        {
+            // Retired paint on the original corrugated skin. Keep the entire
+            // yard clear and let the newer fascia remain the strongest sign.
+            for (double Side:{-1.,1.})
+            {
+                const FSite Wall{S,B.At(5.,Side*7.077,0.),-Side*B.R,Side*B.T};
+                Wall.Box(0.,0.,2.91,{.032,8.72,1.87},{.32f,.303f,.265f},Tin);
+                Wall.Letter(-.035,0.,3.19,.612,TEXT("FARM EQUIPMENT"),{.51f,.457f,.329f});
+                Wall.Letter(-.035,0.,2.49,.324,TEXT("PARTS   /   SERVICE   /   REPAIRS"),{.45f,.415f,.324f});
+                for(int32 J=-6;J<=6;++J)
+                    Wall.Box(-.048,J*.62,2.91,{.033,.039,1.88},Zinc,Tin);
+            }
+        }
 		for (double Y : {-6.53,2.38,6.72})
 			B.Box(-.18,Y,1.73,{.15,.124,3.64},Fir,Tin);
 	}

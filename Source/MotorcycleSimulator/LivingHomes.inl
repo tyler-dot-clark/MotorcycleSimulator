@@ -134,6 +134,18 @@ namespace LivingHomes
                     Front.Box(Post,(Y+Side*1.25)*.5,Z,{.084,Porch-1.47,.094},Trim,Timber);
             }
         }
+        if (Old)
+        {
+            // A pierced frieze and diagonal knees distinguish surviving porches.
+            for (double End:{-1.,1.})
+            {
+                const double Edge=End*(Porch-.14);
+                Front.S.Beam(Front.At(Post,Edge,Header-.73),Front.At(Post,Edge-End*.61,Header-.09),.084,.083,Trim);
+                if (Farm)
+                    for (int32 I=0;I<6;++I)
+                        Front.Box(Post,Edge-End*(.18+.192*I),Header-.205,{.067,.064,.322},Trim,Timber);
+            }
+        }
         Front.Box(Post,0.,Header-.06,{.21,2.*Porch,.184},Trim,Timber);
         if (Bungalow || Later)
         {

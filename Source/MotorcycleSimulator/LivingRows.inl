@@ -17,8 +17,8 @@ namespace LivingRows
         {
             const bool Corn=Kind==1,Soy=Kind==2,Stubble=Kind==3,Hay=Kind==4;
             const int32 Drills=Hay ? 1:Corn || Soy ? 3:2;
-            const double Width=Hay ? .62:Corn ? .146:Soy ? .29:Stubble ? .238:.445;
-            const double Height=Hay ? .255:Corn ? 1.38:Soy ? .53:Stubble ? .094:.198;
+            const double Width=Hay ? .48:Corn ? .146:Soy ? .29:Stubble ? .238:.445;
+            const double Height=Hay ? .157:Corn ? 1.38:Soy ? .53:Stubble ? .06:.118;
             const FLinearColor Hues[]={{.106f,.217f,.034f},{.061f,.161f,.028f},{.245f,.134f,.066f},
                 {.463f,.319f,.096f},{0.f,0.f,0.f},{.062f,.137f,.056f}};
             const auto Hue=Hues[Kind-1]*(.94f+.057f*Variant);
@@ -61,6 +61,22 @@ namespace LivingRows
                 }
                 if (!Detail)
                 {
+                    // Break windrows into loose strips with varied heights.
+                    if (Hay || Stubble)
+                    {
+                        const int32 Pieces=Hay ? 19:11;
+                        for(int32 I=0;I<Pieces;++I)
+                        {
+                            const double AtX=-2.25+4.5*(I+.5)/Pieces;
+                            const double Shift=Rand.FRand()-.5;
+                            const FVector Foot(AtX,Y+Shift*Width,-.019);
+                            const FVector Tip=Foot+FVector(.17,Shift*.26,Height*(.54+.96*Rand.FRand()));
+                            const auto Blade=Hue*(.49f+.44f*Rand.FRand());
+                            Face(Foot-FVector(.26,.13,.017),Tip,Foot+FVector(.26,.12,0.),Blade);
+                            Face(Foot+FVector(-.21,.21,.018),Tip+Up*.023,Foot+FVector(.2,-.21,.01),Blade*.76f);
+                        }
+                        continue;
+                    }
                     // Uneven shoulders and a darker foot on both flanks.
                     // End heights agree across all variants.
                     const int32 Segments=2;
