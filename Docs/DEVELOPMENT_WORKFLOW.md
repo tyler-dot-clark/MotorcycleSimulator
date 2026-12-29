@@ -27,8 +27,10 @@ One person or agent owns live reads. Verify the checkout, running project, expec
 Before handoff in every mode, check a private JSON array of records alongside the brief. Include all expected milestones from the brief, even when blocked. Run this separately from storage closure and performance tests.
 
 ```powershell
-.\Tools\TestEditorHandoff.ps1 -Record Saved/Study/Editor.json -Revision (git rev-parse HEAD) -Context 'profile and input version' -Milestone Oak,Graph
+.\Tools\TestEditorHandoff.ps1 -Record Saved/Study/Editor.json -Revision (git rev-parse HEAD) -Context 'profile and input version' -Milestone Oak,Graph -LiveTarget @{Oak='/Game/ArtLab/Batch01/Meshes/SM_Oak'} -OfflineMilestone Graph
 ```
+
+Before collecting results, declare each required milestone exactly once as a live object with its expected path or an offline/runtime check. Keep a missing or refused live read in LiveTarget with a blocked receipt. The checker compares the submitted record with this independent scope. Reviewers must still compare the scope with the assignment.
 
 Every row has nonempty strings for Milestone, Revision, Context, Status, Client, Operation, Target, Result, Decision and Runtime (remaining check). Use a context identifying the actual build and inputs, including uncommitted changes. Use distinct milestones for different reads. Validate separate files for different revisions or contexts.
 

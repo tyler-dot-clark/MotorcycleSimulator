@@ -14,7 +14,7 @@ Use **Interactive** unless the current assignment explicitly selects a different
 
 Start visual and asset work with the [live editor check](Docs/DEVELOPMENT_WORKFLOW.md#live-editor-first) when it can answer the question. Prefer the registered Unreal MCP connection. Confirm the project, level and editor context, then inspect the relevant selection, mesh, materials or settings. Reuse the open editor and camera for small authorized iterations. Leave approval prompts enabled. Never bypass a denial, save unrelated edits, run concurrent games or interrupt a personal ride. Report what the tool actually returned. Server startup alone proves no inspection.
 
-If no editor is available, use matching saved evidence or the smallest supported preview. Do not start a second editor for inspection. Check runtime-generated scenery from the rider view and keep the appropriate standalone, performance, physics and input gates. Follow the same workflow in delegated tasks.
+If no editor is available, use matching saved evidence or the smallest supported preview. Do not start a second editor for inspection. Check runtime-generated scenery from the rider view and keep the appropriate standalone, performance, physics and input gates. Follow the same workflow in delegated tasks. Declare required live object paths and offline milestones before gathering receipts. Never substitute offline evidence for a required live read.
 
 In every mode, including delegated work, make a relevant live object read before editor-visible decisions when available. Recheck changed inputs and validate the [handoff evidence](Docs/DEVELOPMENT_WORKFLOW.md#editor-evidence-at-handoff) or report the specific gap. Keep offline work independent of Unreal.
 

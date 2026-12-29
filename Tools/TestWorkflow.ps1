@@ -105,7 +105,7 @@ try {
         }
         function Confirm-Example {
             ConvertTo-Json -InputObject @($row) -Depth 5 | Set-Content $record -Encoding UTF8
-            & $check -Record $record -Revision fixture -Context build1 -Milestone Oak
+            & $check -Record $record -Revision fixture -Context build1 -Milestone Oak -LiveTarget @{Oak='/Game/Test.Oak'}
         }
         Write-Proof
         Assert-Workflow (Confirm-Example).Complete 'probe object'
@@ -142,7 +142,15 @@ try {
         $row.Operation='test_network'
         $row.Result='passed'
         $row.Alternate='offline GIS assertions'
-        Assert-Workflow (Confirm-Example).Complete 'offline GIS'
+        Assert-Refused {Confirm-Example}
+        $row.Target='/Game/Test.Oak'
+        Assert-Refused {Confirm-Example}
+        $row.Target='network.json'
+        $row.Milestone='Graph'
+        ConvertTo-Json -InputObject @($row) -Depth 5 | Set-Content $record -Encoding UTF8
+        Assert-Refused {& $check -Record $record -Revision fixture -Context build1 -Milestone Graph}
+        Assert-Refused {& $check -Record $record -Revision fixture -Context build1 -Milestone Graph -OfflineMilestone Graph -LiveTarget @{Graph='/Game/Test.Oak'}}
+        Assert-Workflow (& $check -Record $record -Revision fixture -Context build1 -Milestone Graph -OfflineMilestone Graph).Complete 'offline GIS'
     }
     foreach ($d in 'Tools\SaddleGap','Tools\MapC','Saved\ArtLab01\Seed\County','Saved\ArtLab01\Seed\EngineAudio',
         'Saved\Land11\Yard07','Saved\Land12\Turn','Content\County','Content\ArtLab\Batch01\Meshes',
