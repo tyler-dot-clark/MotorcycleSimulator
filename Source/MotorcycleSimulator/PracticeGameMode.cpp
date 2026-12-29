@@ -69,7 +69,7 @@ void APracticeHUD::DrawHUD()
 		FrontIndicator={};
 		RearIndicator={};
 	};
-	if (!Bike || !Canvas)
+	if (!Bike || !Canvas || Bike->IsLoadingCockpit())
 	{
 		ClearIndicators();
 		return;

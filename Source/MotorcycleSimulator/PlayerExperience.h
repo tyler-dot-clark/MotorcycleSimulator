@@ -38,6 +38,7 @@ public:
 	bool Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike);
 	void DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike);
 	static bool WantsTitle();
+	static bool WantsCockpitLoading();
 private:
 	friend struct FCountyMap;
 #if WITH_DEV_AUTOMATION_TESTS

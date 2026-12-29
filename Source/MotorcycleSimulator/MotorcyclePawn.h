@@ -30,6 +30,7 @@ public:
 	const FTransform& GetSafePose() const { return SafePose; }
 	bool IsFlint() const { return bFlint; }
 	bool IsCounty() const { return bCounty; }
+	bool IsLoadingCockpit() const { return CockpitLoading.IsValid(); }
 	const FCountyPosition& CountyPosition() const;
 	bool OffRoute() const { return bOffRoute; }
 	double RouteMetres() const { return Progress; }
@@ -50,6 +51,7 @@ public:
 #endif
 
 private:
+	TSharedPtr<struct FCockpitLoading> CockpitLoading;
 	TSharedPtr<class FFlintEnvironment> Environment;
 	void UpdateEnvironment(bool bHardMute=false);
 #if WITH_DEV_AUTOMATION_TESTS

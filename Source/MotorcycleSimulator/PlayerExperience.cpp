@@ -52,6 +52,16 @@ namespace
 
 bool FPlayerExperience::WantsTitle() { return Interactive() && !FireTower::Enabled() && !Option(TEXT("SkipTitle")); }
 
+bool FPlayerExperience::WantsCockpitLoading()
+{
+	if (!FApp::IsGame() || !FApp::CanEverRender() || !Interactive() || WantsTitle()) return false;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (Option(TEXT("CountyTest")) && Option(TEXT("CockpitLoadingCheck"))) return true;
+#endif
+	return !FApp::IsUnattended() && !Option(TEXT("CountyTest")) && !Option(TEXT("RideViews")) &&
+		!Option(TEXT("SoundReview")) && !Option(TEXT("WorksTest")) && !Option(TEXT("RiderReview"));
+}
+
 void FPlayerExperience::Init(ARiderController& Owner)
 {
 	PC=&Owner;

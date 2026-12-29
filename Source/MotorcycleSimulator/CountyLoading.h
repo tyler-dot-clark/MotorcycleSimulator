@@ -1,6 +1,27 @@
 #pragma once
 #include "CoreMinimal.h"
 
+class UGameViewportClient;
+class SCountyLoading;
+
+struct FCockpitLoading
+{
+	explicit FCockpitLoading(UGameViewportClient& Client);
+	~FCockpitLoading();
+	bool Finished(bool bSceneReady, bool bRearStarted);
+
+private:
+	// Unreal draws its debug canvas above even the topmost viewport widget.
+	// Restore the prior display policy on reveal or early EndPlay. Logs stay live.
+	TGuardValue<bool> HideStartupMessages{GAreScreenMessagesEnabled,false};
+	TWeakObjectPtr<UGameViewportClient> Viewport;
+	TSharedPtr<SCountyLoading> Cover;
+	FDelegateHandle Draw;
+	double Start=0., Last=0., Quiet=0., Fade=0., FirstDraw=0.;
+	int32 Frames=0, Sampled=0, Stable=0;
+	bool bRevealing=false;
+};
+
 // A shared, resolution-independent landscape for async map load and first scene frames.
 // Only rectangles and type, so no world, scene textures or streamed assets are needed.
 namespace CountyLoading

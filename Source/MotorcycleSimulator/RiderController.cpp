@@ -227,6 +227,12 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 			if (Wait) return true; // don't navigate a menu with a pre-existing deflection
 		}
 	}
+	// Keep sampling held axes above, but never queue menu or bike actions behind the cover.
+	if (const auto* Bike=Cast<AMotorcyclePawn>(GetPawn()); Bike && Bike->IsLoadingCockpit())
+	{
+		if (bPad && Experience && (bPressed || bReleased)) Experience->ObserveBlockedPad(Button,bPressed);
+		return true;
+	}
 	// XInput reports held buttons as fresh presses on connection. Record
 	// their physical state for the release gate without dispatching actions.
 	if (bPad && Experience && (bInitialPoll || bInactive) && (bPressed || bReleased))

@@ -1,6 +1,8 @@
 #include "MotorcyclePawn.h"
 #include "Waterfront.h"
 #include "CountyClock.h"
+#include "CountyLoading.h"
+#include "Engine/GameViewportClient.h"
 
 #include "AssistedRide.h"
 #include "BikeVisuals.h"
@@ -127,6 +129,10 @@ void AMotorcyclePawn::BeginPlay()
 	}
 #endif
 	PreviewTuning();
+	if (bCounty && GetWorld()->WorldType==EWorldType::Game && FPlayerExperience::WantsCockpitLoading())
+	{
+		if (auto* Client=GetWorld()->GetGameViewport()) CockpitLoading=MakeShared<FCockpitLoading>(*Client);
+	}
 	UE_LOG(LogTemp, Display, TEXT("Ride ready at %s. %s. %s, helmet %.0f cm, %.0f deg FOV"),
 		*Start.GetLocation().ToString(), Ride->IsManual() ? TEXT("MT-07 manual") : Ride->IsMT07() ? TEXT("MT-07") : TEXT("Legacy"),
 		Ride->UsesBalance() ? TEXT("Dynamic balance") : TEXT("Assisted balance"), EyeHeight, HorizontalFOV);
@@ -134,6 +140,7 @@ void AMotorcyclePawn::BeginPlay()
 
 void AMotorcyclePawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	CockpitLoading.Reset();
 	Environment.Reset();
 	UE_LOG(LogTemp,Display,TEXT("Timing20 pawn activeWallSec=%.6f maxWallMs=%.3f"),ActiveWallSeconds,MaxWallFrame*1000.);
 #if WITH_DEV_AUTOMATION_TESTS
@@ -164,6 +171,26 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ARiderController* Rider = Cast<ARiderController>(GetController());
+	if (CockpitLoading)
+	{
+		// Keep the world drawing and streaming at the spawn. Do not simulate a hidden departure.
+		bool bSceneReady=true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		if (Saddle::IsNetwork())
+			bSceneReady=Saddle::PinCells(GetActorLocation()*.01,SafePose.GetLocation()*.01) && Saddle::ExpansionSettled();
+		else if (FireTower::Streaming())
+			bSceneReady=FireTower::AdvanceStream(GetActorLocation()*.01,FVector::ZeroVector,Ride->CountyPose.D,nullptr);
+#endif
+		if (!CockpitLoading->Finished(bSceneReady && Rider,Bike->RearViewStarted()))
+		{
+			Ride->Clock.Pause();
+			UpdateView(0.f,0.f);
+			return;
+		}
+		// Sample the neutral gate on this first visible tick, before drawing the HUD.
+		CockpitLoading.Reset();
+		if (Rider) Rider->RequireNeutral();
+	}
 	if (Rider) Rider->TickControls();
 	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen() ||
 		(Rider->Experience && Rider->Experience->IsOpen())))

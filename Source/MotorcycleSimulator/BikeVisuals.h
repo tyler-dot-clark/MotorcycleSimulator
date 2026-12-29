@@ -30,6 +30,7 @@ public:
 	 *  bEnabled controls projection alone for matched performance measurements. */
 	void SetLighting(bool bHigh, int32 Signal, bool bBraking, float Seconds, bool bEnabled = true);
 	void ResetTrip() { TripCm=0.; }
+	bool RearViewStarted() const { return !RearView || NextRearFrame>0.; }
 #if WITH_DEV_AUTOMATION_TESTS
 	bool CheckLighting(bool bHigh, int32 Signal, bool bBraking) const;
 	double ScheduledMirrorInterval=0.;

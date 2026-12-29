@@ -11,6 +11,16 @@ Sprint 23 follow-up on `codex/county-player-polish`. Keep the build, profiles, r
 
 ## 2 · Cockpit
 
+### Direct starts
+
+Interactive manual Flint County rides that bypass the title use the same animated ridgeline during map loading and over the first live cockpit frames. The viewport draws behind the cover. The bike stays parked, button presses are consumed and held controls must pass the usual neutral check on release. Startup diagnostics still go to the log. The cover temporarily hides on-screen engine messages and the riding HUD, restoring them on completion or teardown. The title route keeps its own presentation.
+
+The normal handoff requires a controller, the first rear capture request when equipped, local network contact and vegetation readiness where applicable, and quiet engine loading, compilation and render streaming queues. Allow at least 28 consecutive draws and 0.6 seconds without a stall over 100 ms. After 15 seconds from the first draw, outstanding background work can no longer hold the cover. A log entry with `ready=0` indicates that fallback and needs investigation. Normal terrain contact checks remain in force. The 0.75 second fade goes through the dark ridge color and advances by at most 50 ms per drawn frame. The independent [peripheral material check](RIDER_EXPERIENCE_2.md#first-use-of-peripheral-motion) still protects first use at speed.
+
+For a focused check, use a fresh managed profile with the [Living County 01.2](LIVING_COUNTY_012.md) B direct launch, fixed noon, and `-CountyTest -LiveTest -unattended -RenderOffscreen -CockpitLoadingCheck -nosound`. Omit any route driver or recorder. The development check requests three UI-inclusive stills under the profile's Saved folder and exits. Inspect Covered.png for clean artwork, Fading.png for a partly visible stationary cockpit with both mirrors populated, and Revealed.png for the full ride. Require `Cockpit loading reveal ready=1` followed by a single completion in the log. On hardware, hold a trigger through the fade, release and reapply it, then check normal controls and recovery without a second cover.
+
+### Existing review
+
 - [x] Centered shared loading art, aligned ridge and motorcycle title without a regional banner or build number. Preserve readiness, any-button rules, scene, lighting restoration and fade.
 - [x] Remove the ignition tutorial and timer. Preserve start and rearm instructions in Button Layout. Keep important fault, rearm, arrival and mapped recovery prompts below the sightline.
 - [x] Six side and event symbols plus a pair. Show lock before spin on contact and lift only for coupled, airborne wheels above the existing gap threshold. Rear and front occupy fixed slots. Keep F3 diagnostics and clear hidden, reset and stale state.

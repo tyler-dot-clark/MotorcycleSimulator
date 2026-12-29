@@ -602,6 +602,9 @@ void APracticeGameMode::StartPlay()
 	if (FireTower::Enabled() && !FireTower::Ready()) return;
 	Super::StartPlay();
 #if WITH_DEV_AUTOMATION_TESTS
+	// This parked startup check owns its screenshots and exit, with no route driver.
+	if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+		FParse::Param(FCommandLine::Get(),TEXT("CockpitLoadingCheck"))) return;
 	if (FireTower::Enabled() && GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
 		extern void StartFireTowerVerification(APracticeGameMode*);
