@@ -145,7 +145,10 @@ void CheckExpansionBridges(AMotorcyclePawn& Bike)
 	{
 		Bike.SetActorTickEnabled(false);
 		Saddle::EndSurvey();
-		if (!Saddle::PinCells(P,P)) return;
+		// The simulated jump must retain the previous bank until the pawn
+		// publishes its next safe pose. Otherwise it can stall on a fresh
+		// read of the last bank while the five-frame anchor check runs.
+		if (!Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01)) return;
 		if (!FireTower::SpawnOn(R.Edge,Station,FromEnd ? -1 : 1,B.Approach))
 		{
 			Check(false,TEXT("bridge approach spawn"),Station);
