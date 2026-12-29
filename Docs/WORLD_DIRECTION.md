@@ -48,6 +48,8 @@ Write this in the existing brief **before planning or editing**. Cite the sectio
 4. **Acceptance.** State observable pass conditions, the control for comparison, how to check the return trip where relevant and what success enables next.
 5. **[Prior work and reuse](ARCHITECTURE.md#prior-work-and-reuse).** Cite the closest code and test, identify what runs on the target ride, what to reuse, any gaps and why a replacement is needed. If no match, give the search scope.
 
+For a shared improvement, recheck earlier districts as well as new work. Apply the rule wherever it fits, preserve intentional local exceptions by stable identity and report coverage and gaps against a prior control.
+
 Give each delegated agent this brief, including the reuse findings, the reference paths, any substitutions and its checks before it plans. Have it report how its work applies the decisions. The integration owner checks the combined result against the same brief.
 
 Carry the check into the [local handoff or pull request](../CONTRIBUTING.md) for the tested revision. Compare expected and observed results for each decision. Separate automated evidence from human rides. Record gaps, conflicts and proposed follow-ups.
