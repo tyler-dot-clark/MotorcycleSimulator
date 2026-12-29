@@ -2,6 +2,7 @@
 // residency exercise. Use the separate MapCLap powered passes for dynamics.
 struct FBoundaryStudy
 {
+    bool Staging=false;
     int32 LapIndex=0, Tick=0, Views=0, Wait=0, Rays=0;
     TFunction<bool()> RejectOld;
     TArray<double> Samples;

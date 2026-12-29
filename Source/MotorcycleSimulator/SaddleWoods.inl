@@ -29,8 +29,8 @@ namespace SaddleWoods
 		uint8 Code,Stand,Variant,Patch;
 	};
 	static_assert(sizeof(FSite)==28);
+	#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	#include "AccentMeshes.inl"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	#include "ExpansionVerge.inl"
 #endif
 

@@ -365,7 +365,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (Road)
         {
             const auto K=FireTower::Data().At(Road->Begin+Pass.LocalM);
-            Saddle::PinCells(FVector(K.X,K.Y,K.Z),Bike.GetSafePose().GetLocation()*.01);
+            const FVector StartM(K.X,K.Y,K.Z);
+            // Before a remote test spawn, the normal pawn still reports home.
+            // Let the test own staging only until it can park on a live page.
+            const bool Ready=Saddle::PinCells(StartM,Bike.GetSafePose().GetLocation()*.01);
+            if (!Ready || Boundary.Staging)
+            {
+                Boundary.Staging=!Ready;
+                Bike.SetActorTickEnabled(Ready);
+            }
         }
     }
     if (Frame<60 && FParse::Param(FCommandLine::Get(),TEXT("VergeSettle")) && Saddle::IsPilot())
