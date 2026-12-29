@@ -17,6 +17,8 @@ def verify(profile,out):
     rows = np.loadtxt(profile/'Yard'/'Parish.txt')
     sites = {d['id']: d for d in report['sites']}
     check({drives.address(row) for row in rows[1:]}.issubset(sites),'Missing residence')
+    check(all(sites[drives.address(row)]['status']=='open' for row in rows[1:]),
+          'Original Parish house left disconnected')
     check(len(sites)==len(report['sites']),'Duplicate site')
     if (out/'Extras.json').exists():
         extras = json.loads((out/'Extras.json').read_text())
@@ -42,6 +44,10 @@ def verify(profile,out):
         check(shape.area>site['area_m2']-.0001,'Overlap')
         check(sh.is_ccw(sh.get_exterior_ring(polys)).all(),'Winding')
         path = np.array(site['path'])
+        check(sh.LineString(path[:,:2]).is_simple,'Self-crossing drive')
+        for x,y,_,_,_,w in drives.old.rows(profile/'Yard','Closures'):
+            check(shape.distance(sh.Point(float(x),float(y)))>float(w)*.5+3.,
+                  'Drive crowds an existing closure')
         street = roads[site['road']]
         check(street.interpolate(site['station']).distance(sh.Point(*path[0,:2]))<.0001,'Approach anchor')
         check(site['grade_pct']<=18 and site['running_pct']<=14 and site['radius_m']>=5 and

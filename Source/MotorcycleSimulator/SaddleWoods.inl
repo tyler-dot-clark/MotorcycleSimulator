@@ -711,7 +711,22 @@ namespace SaddleWoods
 #endif
 		const bool bContinuity=bDogwood && Floor.bSplit && (bRiver || FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")));
 		int32 Partitioned=0;
-		for (uint32 I=0;I<Count;++I)
+        uint32 NurseryCount=Count;
+        // Append only to this validated in-memory nursery. Existing rows keep
+        // their indices, selection keys, authored heights and orientations.
+        if (Saddle::LivingCounty())
+        {
+            for (const auto& P:Saddle::LivingParts())
+            {
+                if (P.Kind!=11) continue;
+                const uint32 K=uint32(P.Seed);
+                const FSite Edge{P.X,P.Y,P.D,P.D*(.26f+.012f*(K%9)),float(K%360),P.W,
+                    uint8(K%5==0 ? 3:1),1,uint8(K%3),0};
+                Bytes.Append(reinterpret_cast<const uint8*>(&Edge),sizeof(FSite));
+                ++NurseryCount;
+            }
+        }
+		for (uint32 I=0;I<NurseryCount;++I)
 		{
 			FSite Row;
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));

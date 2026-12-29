@@ -101,7 +101,30 @@ def drape(patch, vertices, faces, tags, road):
     return np.column_stack([pts,height]).reshape(-1,9),joined
 
 
-def candidate(xy, front, width, depth, street, offset, bend, side, drive_width):
+def sweep(start,normal,court,front,reach,radius=7.):
+    """Straight bank crossing and contour traverse with tangent fillets."""
+    corners = np.array([start,start+normal*reach,court+front*(radius+2),court])
+    legs = np.diff(corners,axis=0)
+    lengths = np.linalg.norm(legs,axis=1)
+    if lengths.min()<1:
+        return
+    tangents = legs/lengths[:,None]
+    angles = np.arctan2(tangents[:-1,0]*tangents[1:,1]-tangents[:-1,1]*tangents[1:,0],
+                        (tangents[:-1]*tangents[1:]).sum(axis=1))
+    trim = radius*np.tan(abs(angles)*.5)
+    if min(lengths-np.r_[trim,0]-np.r_[0,trim])<.1:
+        return
+    path = [start]
+    for i,angle in enumerate(angles):
+        leg = tangents[i]
+        radial = leg[::-1]*[1,-1]*np.sign(angle)*radius
+        center = corners[i+1]-leg*trim[i]-radial
+        turn = np.linspace(0,angle,max(2,int(abs(angle)*radius/.3)))[:,None]
+        path.extend(center+np.cos(turn)*radial+np.sin(turn)*radial[::-1]*[-1,1])
+    return np.vstack([path,court])
+
+
+def candidate(xy, front, width, depth, street, offset, bend, side, drive_width, contour=0):
     right = np.array([-front[1],front[0]])
     face = xy+front*(depth*.5)
     court = face+front*4.8+right*side*min(2.7,width*.2)
@@ -114,21 +137,45 @@ def candidate(xy, front, width, depth, street, offset, bend, side, drive_width):
     if normal@(court-start)<0:
         normal *= -1
     length = np.linalg.norm(court-start)
-    if length < 8 or normal@(court-start)<length*.72:
+    if length < 8 or normal@(court-start)<(min(13., length*.3) if contour else length*.72):
         return
     # Smooth cubic tapers in perpendicular to the road, then straightens
     # toward the house. Vary the arc in deeper yards only.
-    u = np.linspace(0.,1.,max(6,int(length/3)))[:,None]
-    path = ((1-u)**3*start+3*u*(1-u)**2*(start+normal*length*.36)
-            +3*u*u*(1-u)*(court+front*length*.32)+u**3*court)
-    path += (np.sin(u*np.pi)**2)*bend*right
+    if contour>1:
+        path = sweep(start,normal,court,front,contour)
+        if path is None:
+            return
+    else:
+        u = np.linspace(0.,1.,max(6,int(length/(.35 if contour else 3))))[:,None]
+        reach = min(length*.36,normal@(court-start)*.80) if contour else length*.36
+        setback = min(19.,length*.32) if contour else length*.32
+        path = ((1-u)**3*start+3*u*(1-u)**2*(start+normal*reach)
+                +3*u*u*(1-u)*(court+front*setback)+u**3*court)
+        path += (np.sin(u*np.pi)**2)*bend*right
     axis = sh.LineString(path)
+    if not axis.is_simple:
+        return
     corridor = axis.buffer(drive_width*.5,cap_style='flat',join_style='mitre')
     court_box = sh.Polygon(court+np.array([[2,2.6],[2,-2.6],[-2,-2.6],[-2,2.6]]) @
                            np.array([front,right]))
     walk = sh.LineString([court, face+front*1.5]).buffer(.62,cap_style='flat')
     patch = sh.union_all([corridor,court_box,walk])
     return station,axis,patch
+
+
+def frontage_options(street,xy,side):
+    """Widen the frontage search on steep lots and near road ends.
+    Face the road at the public tie, then curve along the contour to
+    the private court. No modification of the original vertical profile.
+    """
+    step = street.project(sh.Point(xy))
+    for distance in (19,28,36,46,58,72,88,104,120,*range(145,521,25)):
+        for sign in (side,-side):
+            offset = distance*sign
+            if not 13 < step+offset < street.length-13:
+                continue
+            for reach in ((1,16,21) if distance<=120 else (32,)):
+                yield offset,0.,side,reach
 
 
 def profile(vertices,faces,axis,width):
@@ -163,6 +210,8 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
         sites[uid] = np.array(data,dtype=float)
     roads,v,near = surface if surface is not None else terrain(yard)
     obstacles = restrictions(yard)+[footprint(rows[0])]
+    obstacles += [sh.Point(float(x),float(y)).buffer(float(w)*.5+3.)
+                  for x,y,_,_,_,w in old.rows(yard,'Closures')]
     obstacles += [footprint(row) for row in sites.values()]
     blocked = sh.STRtree(obstacles)
     placed, results, triangles = [], [], []
@@ -185,8 +234,11 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
                        (-15,0,-side),(15,0,side),(-24,0,side),(24,0,-side)]
             if uid in (overrides or {}):
                 choices = [(overrides[uid],0,side)]
-            for offset,sway,direction in choices:
-                attempt = candidate(row[:2],front,*row[5:],roads[k],offset,sway,direction,width)
+            choices = [(*args,0) for args in choices]
+            if uid.startswith('parish:') and uid not in (overrides or {}):
+                choices.extend(frontage_options(roads[k],row[:2],side))
+            for offset,sway,direction,contour in choices:
+                attempt = candidate(row[:2],front,*row[5:],roads[k],offset,sway,direction,width,contour)
                 if not attempt:
                     if 'grade_pct' not in site:
                         site.update(reason='junction, setback or turning angle')
@@ -195,21 +247,29 @@ def plan(profile_root,extra=(),overrides=None,surface=None):
                 if blocked.query(patch,predicate='intersects').size or any(patch.intersects(prior) for prior in placed):
                     site.update(reason='occupied or reserved corridor')
                     continue
-                faces,tags = near(patch.bounds)
+                faces,tags = near(patch.buffer(.3).bounds)
                 if any(line.intersects(patch) for j,line in roads.items() if j!=k):
                     site.update(reason='second road')
                     continue
-                draped = drape(patch,v,faces,tags,k)
-                if isinstance(draped,str):
-                    site.update(reason=draped)
-                    continue
-                fragments,poly = draped
+                if contour>1:
+                    # Cull steep cuts on the first straight section before
+                    # sampling a potentially long hillside driveway.
+                    tie = sh.LineString([axis.coords[0],axis.interpolate(min(12.,contour*.5))])
+                    nearby,_ = near(tie.buffer(width).bounds)
+                    ramp = profile(v,nearby,tie,width)
+                    if ramp['grade_pct']>18 or ramp['running_pct']>14 or ramp['crossfall_pct']>10:
+                        continue
                 measures = profile(v,faces,axis,width)
                 if measures['grade_pct']>18 or measures['running_pct']>14 or measures['crossfall_pct']>10 or measures['radius_m']<5.:
                     if measures['grade_pct']<site.get('grade_pct',float('inf')):
                         site.update(reason='grade or radius',grade_pct=measures['grade_pct'],
                                     running_pct=measures['running_pct'])
                     continue
+                draped = drape(patch,v,faces,tags,k)
+                if isinstance(draped,str):
+                    site.update(reason=draped)
+                    continue
+                fragments,poly = draped
                 placed.append(patch)
                 triangles.append(fragments)
                 site.pop('reason',None)

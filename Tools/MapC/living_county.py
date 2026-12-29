@@ -55,11 +55,15 @@ def survey(profile, world):
     return yard,roads,vertices,near,trees,census,sorted(fields)
 
 
-def generate(profile,base,out,world=WORLD):
+def generate(profile,base,out,world=WORLD,overrides=None):
     yard,roads,v,near,trees,census,fields = survey(profile,world)
-    out.mkdir(parents=True,exist_ok=True)
+    # Only omit incidental detail. Keep access, layout and identity fixed.
+    overrides=overrides or {}
+    if not set(overrides)<=({f[0] for f in fields}|{site['id'] for site in json.loads((base/'LivingDrives.json').read_text())['sites']}):
+        raise ValueError('Unrecognized address in overrides')
     if out.resolve().is_relative_to(profile.resolve()):
         raise ValueError('Never change the ride')
+    out.mkdir(parents=True,exist_ok=True)
     sites=json.loads((base/'LivingDrives.json').read_text())['sites']
     tri=[np.loadtxt(base/'LivingDrives.txt',ndmin=2)]
     parish=np.loadtxt(yard/'Parish.txt')
@@ -89,6 +93,8 @@ def generate(profile,base,out,world=WORLD):
     legacy=json.loads((yard/'LandAudit.json').read_text())['legacy']
     book,parts,rows,mask,occupy=[],[],[],[],[]
     def add(code,uid,xy,front,w=0.,d=0.):
+        options=overrides.get(uid,{})
+        if code in (5,7,8,9,10) and code in options.get('omit',[]):return
         parts.append([code,key(uid),*xy,*front,w,d])
     def samples(geom,step=2.):
         x,y,X,Y=geom.bounds
@@ -126,6 +132,23 @@ def generate(profile,base,out,world=WORLD):
             p=route[-1]+turn*6.+front*.85
             block=drives.footprint([*p,0,*(-turn),7,6])
             if not corridor.intersects(block) and abs(height([p])[0]-z)<.65:
+                # Form a small shared gravel apron, trimming the exact
+                # triangles already occupied by the address court.
+                turn_in=sh.LineString([route[-1],p-turn*2.45]).buffer(1.94,cap_style='flat')
+                nearby=tri[0].reshape(-1,3,3)[:,:,:2]
+                hit=nearby[np.linalg.norm(nearby.mean(1)-p,axis=1)<25]
+                apron=turn_in.difference(sh.union_all(sh.polygons(hit)))
+                faces,_=near(turn_in.bounds)
+                fragments=sh.intersection(sh.polygons(v[faces,:2]),apron)
+                fill=sh.get_parts(sh.constrained_delaunay_triangles(fragments))
+                pts=sh.get_coordinates(fill).reshape(-1,4,2)[:,:3]
+                edge=pts[:,1:]-pts[:,:1]
+                area=edge[:,0,0]*edge[:,1,1]-edge[:,0,1]*edge[:,1,0]
+                pts[area<0]=pts[area<0,::-1]
+                pts=pts[abs(area)>2e-7].reshape(-1,2)
+                if len(pts):
+                    tri.append(np.column_stack([pts,check_region.sample(v,faces,pts)]).reshape(-1,9))
+                clear(turn_in.buffer(1.5),8)
                 add(3,uid,p,-turn)
                 clear(block.buffer(1.4),7)
         for kind,shift in [(5,[-d*.5-4,w*.28]),(7,[-d*.5-6,-w*.31])]:
@@ -245,7 +268,71 @@ def generate(profile,base,out,world=WORLD):
             if kind!=5 and len(xy):
                 rows.append(np.column_stack([xy,np.full(len(xy),kind*1000+yaw)]))
             break
-    for name,data,fmt in [('Parts',parts,'%.8f'),('Drive',np.vstack(tri),'%.7f'),('Rows',np.vstack(rows),'%.4f'),('Cover',np.vstack(mask),'%d')]:
+    # A service mast belongs to the address. Its roadside transformer sits
+    # on the same side of the lane. Avoid wires across a neighbour or a road.
+    lines=[]
+    occupied=[drives.footprint(row) for row in homes.values()]
+    occupied += [drives.footprint([*p[2:4],0,*p[4:6],18,12]) for p in parts if p[0] in (1,2)]
+    occupied += [sh.Point(*p[2:4]).buffer(5) for p in parts if p[0] in (3,4,9)]
+    blocks=sh.STRtree(occupied)
+    all_paths=sh.union_all([sh.LineString(np.array(a['path'])[:,:2]).buffer(a['width']*.5+1.5)
+                            for a in sites+book if a['status']=='open'])
+    main=sh.union_all(list(roads.values()))
+    safety=sh.STRtree(drives.restrictions(yard))
+    def service(uid,home,base,front,w,d):
+        side=np.array([-front[1],front[0]])
+        for sign in [1,-1]:
+            tap=home+sign*side*(w*.45)+front*(d*.46+.35)
+            pole=base+sign*side*6.2
+            if safety.query(sh.Point(pole).buffer(2.2),predicate='intersects').size: continue
+            reach=np.linalg.norm(pole-tap)
+            if not 12<reach<52: continue
+            wire=sh.LineString([pole,tap])
+            if main.distance(wire)<6 or all_paths.distance(sh.Point(pole))<.75: continue
+            if blocks.query(wire.buffer(.45).difference(sh.Point(tap).buffer(2.)),predicate='intersects').size: continue
+            if trees.query_ball_point(pole,3) or any(wire.distance(q)<4 for q in lines):continue
+            coords=np.linspace(pole,tap,13)
+            if any(trees.query_ball_point(coords,2.6,return_length=True)):continue
+            try: heights=height(coords)
+            except (ValueError,RuntimeError,AssertionError):continue
+            if min(np.linspace(heights[0]+8.3,heights[-1]+4.85,13)-heights)<4.25: continue
+            add(10,uid,pole,(tap-pole)/reach,reach,0.)
+            lines.append(wire)
+            break
+    for site in sites:
+        if site['status']!='open' or key(site['id'])%5==2:continue
+        uid=site['id']
+        x,y,z,dx,dy,w,d=homes[uid]
+        way=np.array(site['path'])[:,:2]
+        inside=way[-1]-way[0]
+        service(uid,np.array([x,y]),way[0]+inside*9/np.linalg.norm(inside),np.array([dx,dy]),w,d)
+    for role,x,y,z,dx,dy in np.loadtxt(yard/'FarmSites.txt')[:2]:
+        home=np.array([x,y])
+        front=np.array([-dx,-dy])
+        service('historic-'+str(int(role)),home,home+front*28,front,15.8 if role==1 else 20,8.7 if role==1 else 10.84)
+    # Segmented windbreaks in the outer cultivated belt. Sample actual
+    # margins in ESU, not the perimeter of the map or the clip window.
+    south=np.percentile(np.vstack([u['axis'] for u in census.values()])[:,1],59)
+    crowns=[]
+    for rec in book:
+        if 'boundary' not in rec or rec['center'][1]<south:continue
+        uid=rec['id']
+        rng=np.random.default_rng(key(uid))
+        ring=sh.make_valid(sh.Polygon(rec['boundary'])).buffer(6).exterior
+        for i in range(int(ring.length//9)):
+            if (i//9+key(uid))%4 not in (0,1):continue
+            pos=point(ring.interpolate(i*9+rng.uniform(-2,2)))+rng.uniform(-4.,4.,2)
+            loc=sh.Point(pos)
+            dist=main.distance(loc)
+            if dist<64 or dist>365 or all_paths.distance(loc)<9: continue
+            if excludes.query(loc.buffer(4),predicate='intersects').size or trees.query_ball_point(pos,5.):continue
+            if blocks.query(loc.buffer(8),predicate='intersects').size:continue
+            if any(b.distance(loc)<3.8 for b in crowns):continue
+            try: height([pos])
+            except (ValueError,RuntimeError,AssertionError): continue
+            crowns.append(loc)
+            add(11,uid+'-belt-'+str(i),pos,[1,0],dist,rng.uniform(8.5,17.5))
+    for name,data in [('Parts',parts),('Drive',np.vstack(tri)),('Rows',np.vstack(rows)),('Cover',np.vstack(mask))]:
         np.asarray(data,dtype='<f4' if name!='Drive' else '<f8').tofile(out/(name+'.bin'))
     result=dict(profile=profile.name,roads=census,homes=sites,fields=book,objects=Counter(p[0] for p in parts),
                 groups=sum(map(len,rows)),triangles=sum(map(len,tri)))
@@ -262,4 +349,7 @@ if __name__=='__main__':
     p.add_argument('profile',type=Path)
     p.add_argument('base',type=Path)
     p.add_argument('out',type=Path)
-    generate(**vars(p.parse_args()))
+    p.add_argument('--overrides',type=Path,help='Private optional omitted details keyed by property ID')
+    args=p.parse_args()
+    if args.overrides: args.overrides=json.loads(args.overrides.read_text())
+    generate(**vars(args))

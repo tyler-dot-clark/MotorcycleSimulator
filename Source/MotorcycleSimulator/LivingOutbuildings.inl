@@ -6,18 +6,96 @@ namespace LivingWorks
     static constexpr auto Wood=ECountyLayer::Wood,Metal=ECountyLayer::Metal,Pad=ECountyLayer::Concrete;
     static const FLinearColor Red(.326f,.061f,.032f),White(.73f,.699f,.58f),Dark(.069f,.068f,.053f);
 
+    // Earlier timber frame with an open truss front, vented back and one
+    // later sheet-metal extension. Keep the centre aisle clear to the rear.
+    static void PoleBay(const FSite& B,uint32 Seed)
+    {
+        using namespace MapCPlaces;
+        const double Hand=(Seed&32u) ? 1.:-1.;
+        const double Eave=(Seed&1u) ? 4.70:4.94;
+        const double Rise=(Seed&8u) ? 1.59:1.84;
+        const double Apex=Eave+Rise;
+        TGuardValue<ECountyLayer> Finish(B.S.Layer,Wood);
+        for (double Side:{-1.,1.})
+        {
+            const double Wall=Side*5.66;
+            // Main roof planes and individual patched sheets.
+            {
+                TGuardValue<ECountyLayer> Clad(B.S.Layer,Metal);
+                for (int32 I=-6;I<=6;++I)
+                {
+                    const double X=I*.90;
+                    const auto Panel=I==3 || I==-2 ? Zinc:Zinc*.73f;
+                    B.S.Beam(B.At(X,0.,Apex),B.At(X,Side*6.02,Eave-.09),.90,.136,Panel);
+                    B.S.Beam(B.At(X+.45,0.,Apex+.069),B.At(X+.45,Side*6.02,Eave-.021),.043,.043,Zinc);
+                }
+            }
+            B.Box(0.,Wall,Eave-.168,{11.63,.24,.314},Pine,Wood);
+            for (double X:{-5.44,0.,5.44})
+            {
+                B.Box(X,Wall,(Eave-.85)*.5,{.252,.252,Eave+.85},Pine,Wood,true);
+                B.S.Beam(B.At(X,Wall,Eave-1.16),B.At(X,Side*4.35,Eave-.19),.156,.173,Pine);
+                B.S.Beam(B.At(X,Wall,Eave-.04),B.At(X,0.,Apex-.117),.20,.225,Pine);
+                B.S.Beam(B.At(X,Side*2.52,Eave-.22),B.At(X,0.,Apex-.164),.147,.145,Dark);
+            }
+            if (Side==Hand)
+            {
+                TGuardValue<ECountyLayer> Clad(B.S.Layer,Metal);
+                B.S.Beam(B.At(0.,Wall,Eave-.30),B.At(0.,Side*8.91,3.15),11.56,.153,Slate);
+                B.Box(0.,Side*8.68,3.04,{11.56,.19,.25},Pine,Wood);
+                for(double X:{-5.44,0.,5.44})
+                    B.Box(X,Side*8.68,1.19,{.22,.22,3.87},Pine,Wood,true);
+            }
+            else
+            {
+                // Sheltered end on the weather side, open at the approach.
+                B.Box(2.72,Wall,(Eave-.85)*.5,{5.44,.133,Eave+.85},Pine,Wood,true);
+                for (int32 J=1;J<10;++J)
+                    B.Box(J*.534,Wall+Side*.081,Eave*.5,{.081,.058,Eave},Pine*.73f,Wood);
+            }
+        }
+        B.Box(0.,0.,Apex+.072,{11.81,.30,.111},Slate,Metal);
+        for(double X:{-5.44,0.,5.44})
+        {
+            B.Box(X,0.,Eave-.174,{.235,11.54,.317},Pine,Wood);
+            B.Box(X,0.,Eave+Rise*.5,{.182,.176,Rise},Pine,Wood);
+        }
+        B.Box(5.45,0.,(Eave-.89)*.5,{.148,11.34,Eave+.81},Pine,Wood,true);
+        for (int32 J=0;J<4;++J)
+            B.Box(5.45,0.,Eave+.115+.216*J,{.135,(1.-(.20+.216*J)/Rise)*11.2,.149},Pine,Wood);
+        for (int32 J=-9;J<=9;++J)
+            B.Box(5.543,J*.586,Eave*.5,{.080,.092,Eave},Pine*.73f,Wood);
+
+        // Stickered lumber on cribbing, opposite the equipment bay.
+        for(int32 I=0;I<2;++I)
+        {
+            const double Y=-Hand*(3.53+I*1.08);
+            const int32 Courses=I==0 ? 3:5;
+            for (double X:{1.16,4.58})
+                B.Box(X,Y,-.075,{.33,1.015,.55},Dark,Wood,true);
+            for(int32 J=0;J<Courses;++J)
+            {
+                B.Box(2.85,Y,.336+.285*J,{4.24-.066*(J%3),.941,.224},J%2 ? Pine:Cream*.48f,Wood,true);
+                for(double X:{1.16,4.58})
+                    B.Box(X,Y,.193+.285*J,{.088,1.01,.066},Pine,Wood);
+            }
+        }
+    }
+
     static void Shed(const FSite& B,int32 Kind,uint32 Seed)
     {
         using namespace MapCPlaces;
         const bool Barn=Kind==1,Shop=Kind==2;
+        if (Barn && !(Seed&4u)) { PoleBay(B,Seed); return; }
+        const bool Service=Shop && (Seed&64u);
         const bool Open=Kind==3 && (Seed&1u);
         const double X=Kind==3 ? 2.59:5.54,Y=Barn ? 5.59:Shop ? 8.56:3.04;
-        const double H=Barn ? 5.02:Shop ? 4.95:2.87;
-        const double Peak=Barn ? 2.57:Shop ? 1.37:1.16;
+        const double H=Barn ? 5.02:Service ? 5.51:Shop ? 4.95:2.87;
+        const double Peak=Barn ? 2.57:Service ? 1.04:Shop ? 1.37:1.16;
         const auto Finish=Barn ? Wood:Metal;
-        const auto Wall=Barn ? ((Seed&4u) ? Red:Pine) : ((Seed&8u) ? Zinc:White);
+        const auto Wall=Barn ? Red:((Seed&8u) ? Zinc:White);
         const auto Roof=(Seed&2u) ? Slate:Zinc;
-        const auto Trim=Barn ? Cream:Fir;
+        const auto Trim=Barn ? Cream:Service ? Red:Fir;
         const double Hand=(Seed&32u) ? 1.:-1.;
         TGuardValue<ECountyLayer> Sheet(B.S.Layer,Metal);
         FarmRoof(FSite{B.S,B.P,B.R,-B.T},Y,X,H,Peak,Roof,Wall);
@@ -44,7 +122,7 @@ namespace LivingWorks
             if (Kind==3) continue;
             const double Bay=2.67;
             B.Box(-X+.09,Side*(Y+Bay)*.5,H*.5-.3,{.18,Y-Bay,H+.6},Wall,Finish,true);
-            B.Box(-X-.052,Side*Bay,2.1,{.138,.148,4.56},Trim,Wood,true);
+            B.Box(-X-.052,Side*Bay,Shop ? H*.5-.46:2.1,{.138,.148,Shop ? H+.38:4.56},Trim,Wood,true);
             if (Barn)
             {
                 // Paired doors slid against the wall, exposed trolley rail.
@@ -66,6 +144,16 @@ namespace LivingWorks
             }
             else
             {
+                // Contrasting lower kick line, high side lights and downpipes.
+                B.Box(0.,Side*(Y+.038),.354,{10.96,.068,1.27},Trim,Metal);
+                B.Box(0.,Side*(Y+.075),.986,{10.98,.057,.06},Zinc,Metal);
+                B.Box(-5.22,Side*(Y+.122),H*.49,{.11,.123,H*.98},Zinc,Metal);
+                if(Service)
+                {
+                    B.Box(0.,Side*(Y+.065),H-1.16,{8.34,.104,1.01},Slate,Metal);
+                    for(int32 J=-3;J<=3;++J)
+                        B.Box(1.16*J,Side*(Y+.13),H-1.16,{1.084,.057,.858},Glass);
+                }
                 B.Box(X+.049,Side*4.8,3.35,{.105,3.2,.9},Slate,Metal);
                 for (int32 J=-1;J<=1;++J)
                     B.Box(X+.117,Side*4.8+J,3.35,{.06,.93,.74},Glass);
@@ -73,7 +161,9 @@ namespace LivingWorks
                 {
                     B.Box(-X-.07,Side*5.54,1.93,{.15,4.49,4.18},Slate,Metal);
                     for(int32 J=0;J<10;++J)
-                        B.Box(-X-.154,Side*5.54,.201+.392*J,{.061,4.21,.366},Zinc,Metal);
+                        B.Box(-X-.154,Side*5.54,.201+.392*J,{.061,4.21,.366},Service ? White:Zinc,Metal);
+                    if (Service) for(int32 J=-1;J<=1;++J)
+                        B.Box(-X-.192,Side*5.54+1.19*J,2.161,{.047,1.062,.256},Glass);
                 }
                 else
                 {
@@ -81,7 +171,8 @@ namespace LivingWorks
                     B.Box(-X-.054,Side*6.28,1.68,{.134,3.39,1.81},Glass);
                     for (int32 J=-2;J<=2;++J)
                         B.Box(-X-.14,Side*6.28+J*.834,1.68,{.063,.071,1.84},Trim);
-                    B.Box(-X-.204,Side*5.68,2.87,{.45,5.66,.29},Fir,Metal);
+                    B.Box(-X-.204,Side*5.68,2.87,{.45,5.66,.29},Trim,Metal);
+                    B.Box(-X-.11,Side*6.28,.78,{.24,3.41,.11},Trim,Metal);
                     if(CountyFixtures::Enabled())
                     {
                         const CountyFixtures::FCircuit Room(B.S,{.147f,.093f,.041f},.17f);
@@ -95,6 +186,12 @@ namespace LivingWorks
             B.Box(-X-.12,0.,4.46,{.27,2.*Y,.18},Dark,Metal);
             B.Box(-X-.055,0.,H+.82,{.119,1.47,1.24},Dark,Wood);
             for (int32 I=0;I<6;++I) B.Box(-X-.153,0.,H+.36+I*.179,{.126,1.45,.11},Trim,Wood);
+        }
+        if (Service)
+        {
+            // Screened extract stack set just behind the ridge.
+            B.S.Cylinder(B.At(3.93,Hand*2.44,H+Peak),.312,1.96,Slate);
+            B.S.Cylinder(B.At(3.93,Hand*2.44,H+Peak+.96),.424,.178,Zinc);
         }
         if (Kind!=3)
         {

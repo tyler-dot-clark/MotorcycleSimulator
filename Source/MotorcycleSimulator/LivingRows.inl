@@ -17,7 +17,7 @@ namespace LivingRows
         {
             const bool Corn=Kind==1,Soy=Kind==2,Stubble=Kind==3,Hay=Kind==4;
             const int32 Drills=Hay ? 1:Corn || Soy ? 3:2;
-            const double Width=Hay ? .62:Corn ? .235:Soy ? .33:Stubble ? .238:.445;
+            const double Width=Hay ? .62:Corn ? .146:Soy ? .29:Stubble ? .238:.445;
             const double Height=Hay ? .255:Corn ? 1.38:Soy ? .53:Stubble ? .094:.198;
             const FLinearColor Hues[]={{.106f,.217f,.034f},{.061f,.161f,.028f},{.245f,.134f,.066f},
                 {.463f,.319f,.096f},{0.f,0.f,0.f},{.062f,.137f,.056f}};
@@ -46,7 +46,15 @@ namespace LivingRows
                         const FVector L=Heart-Out*Width,R=Heart+Out*Width;
                         Face(Root-Up*.092,L,R,Hue*.61f);
                         Face(L,Crest,R,Hue*.83f);
-                        Face(Heart-V*Width,Crest+V*.14,Heart+V*Width,Hue*1.03f);
+                        if (Corn)
+                        {
+                            // Give the middle distance a broken trellis of blades
+                            // rather than the same bright triangular top on each stalk.
+                            Face(Heart-V*.095,Crest+V*(.22*Growth),Heart+V*.079,Hue*.92f);
+                            Face(Heart+Up*.104-Out*.079,Crest-Up*.198-V*.367,Heart+Out*.11,Hue*.85f);
+                            Face(Crest-Up*.28-Out*.037,Crest+V*.082+Up*.369,Crest+Out*.051,Hue*.91f);
+                        }
+                        else Face(Heart-V*Width,Crest+V*.14,Heart+V*Width,Hue*1.03f);
                         if(!Corn) Face(Heart-V*Width,R,Heart+V*Width,Hue*.8f);
                     }
                     continue;

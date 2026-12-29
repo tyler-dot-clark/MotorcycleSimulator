@@ -152,7 +152,12 @@ bool MapCPlan()
         if (!Road) return false;
         const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
         L.Legs={Pass.SignedRoad};
-        for (int32 I=0;I<=328;++I)
+        int32 LengthM=82;
+        if (Saddle::Roads01() && FParse::Param(Args,TEXT("CountyTest")))
+            FParse::Value(Args,TEXT("VergeLengthM="),LengthM);
+        if (LengthM<82 || LengthM>4000)
+            return false;
+        for (int32 I=0;I<=LengthM*4;++I)
         {
             const double Local=Pass.LocalM+Sign*I*.25;
             if (Local<0. || Local>Road->Length)

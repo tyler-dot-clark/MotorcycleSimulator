@@ -307,6 +307,13 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         Pose=FTransform(Forward.Rotation()+FRotator(0.,FMath::Clamp(SurveyYaw,-90.f,90.f),0.),
                         (Route[Point]+FVector::UpVector*(Hit.Z+.96))*100.);
     }
+    float Lift=0.f;
+    if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("DistrictLiftM="),Lift))
+    {
+        Pose.AddToTranslation(FVector(0.,0.,100.*FMath::Clamp(Lift,0.f,60.f)));
+        Pose.SetRotation(FRotator(-21.,Pose.Rotator().Yaw,0.).Quaternion());
+    }
     Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
