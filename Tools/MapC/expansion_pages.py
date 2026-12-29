@@ -141,7 +141,10 @@ def source(yard):
 def build(yard, cells):
     west, north, cols, rows, size = map(int, (yard/'Grid.txt').read_text().split())
     check(size > 0 and 0 < rows <= 100 and 0 < cols <= 100, 'Invalid grid')
-    check(cells and all(0 <= i//100 < rows and i%100 < cols for i in cells), 'Invalid cell')
+    region = cells is None
+    if region:
+        cells = []
+    check((region or cells) and all(0 <= i//100 < rows and i%100 < cols for i in cells), 'Invalid cell')
     vertices, faces, addr, tags = source(yard)
     pages = {i: bytearray(HEADER.size) for i in cells}
     # Same clamped floor and inclusive 1 micron expansion as Saddle::Cell and IndexNetwork.
@@ -153,7 +156,12 @@ def build(yard, cells):
         y1 = max(0, min(rows-1, math.floor((max(p[1],q[1],r[1])+1e-6+north)/size)))
         for row in range(y0, y1+1):
             for col in range(x0, x1+1):
-                page = pages.get(100*row+col)
+                owner = 100*row+col
+                # Preserve the original two waterfront columns for start and
+                # recovery. Include even tiny triangles at a foreign tile edge.
+                if region and owner not in (1905,1906) and owner not in pages:
+                    pages[owner] = bytearray(HEADER.size)
+                page = pages.get(owner)
                 if page is None:
                     continue
                 kind = contact_kind(raw, *FACE.unpack_from(tags, FACE.size*index))
@@ -181,7 +189,7 @@ def fingerprints(yard):
 
 def export(yard, out, cells, network):
     out = out.resolve()
-    check(out.is_relative_to(Path('Saved/Expansion01').resolve()), 'Write only to the private experiment')
+    check(any(out.is_relative_to(Path('Saved', key).resolve()) for key in ('Expansion01', 'Expansion02')), 'Write only to the private experiment')
     out.mkdir(parents=True, exist_ok=True)
     inputs = fingerprints(yard)
     mapping = identities(yard, network)
@@ -208,7 +216,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('yard', type=Path)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--district', action='store_true', help='Page all cells except Motor Works and Canoe Landing')
     parser.add_argument('--cells', nargs='+', type=int, default=[2005])
     parser.add_argument('--network', type=Path, default=NETWORK)
     args = parser.parse_args()
-    export(args.yard, args.out or args.yard, args.cells, args.network)
+    export(args.yard, args.out or args.yard, None if args.district else args.cells, args.network)
