@@ -257,6 +257,17 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
+    // Park() is engine-off. Exercise the existing lights explicitly on
+    // the isolated nighttime survey, alternating dipped and full beams.
+    if (FParse::Param(FCommandLine::Get(),TEXT("ExpansionLamps")))
+    {
+        auto* Rig=Bike.FindComponentByClass<UBikeVisuals>();
+        if (!Rig || !Rig->LowBeam || !Rig->HighBeam) { Check(false,TEXT("night rig")); Finish(); return true; }
+        const bool High=(Circuit.StopIndex%2)==1;
+        Rig->SetLighting(High,0,false,1.f/60,true);
+        if (Circuit.Settle==139)
+            Check(Rig->LowBeam->IsVisible() && Rig->HighBeam->IsVisible()==High,TEXT("night survey beams"));
+    }
     if (++Circuit.Settle==140)
     {
         const FString Name=FString::Printf(TEXT("District_%02d_%d_%.0f"),Circuit.StopIndex,Pass.SignedRoad,Pass.LocalM);

@@ -34,6 +34,25 @@ namespace ExpansionParish
             for (double End:{-1.,1.})
                 B.Box(End*(D-.27),Y+Sign*.09,2.47,{.105,.19,5.},Slate,Metal);
         }
+        // Arriving from the creek the rider sees the chancel end first.
+        // Pick up the side window proportions and set a dark timber cross
+        // between two narrow lights against the brick.
+        B.Box(D+.095,0,2.94,{.19,.25,3.72},Bronze,Wood);
+        B.Box(D+.105,0,3.65,{.21,2.08,.24},Bronze,Wood);
+        B.Box(D+.103,0,E+1.16,{.14,1.42,1.32},Paint,Wood);
+        B.Box(D+.19,0,E+1.16,{.07,1.2,1.1},Slate,Metal);
+        for (int I=-3; I<=3; ++I)
+            B.Box(D+.245,0,E+1.16+.144*I,{.09,1.24,.064},Paint,Wood);
+        for (double Side:{-1.,1.})
+        {
+            const double Y=W*.572*Side;
+            B.Box(D+.058,Y,2.84,{.19,1.28,3.46},Paint,Wood);
+            B.Box(D+.172,Y,2.84,{.07,1.06,3.19},Glass);
+            B.Box(D+.23,Y,2.84,{.06,.068,3.19},Paint,Wood);
+            for (double Z:{2.27,3.41}) B.Box(D+.23,Y,Z,{.06,1.08,.072},Paint,Wood);
+            B.Box(D+.137,Y,1.1,{.35,1.47,.14},Zinc);
+            B.Box(D+.08,W*.93*Side,2.82,{.17,.5,4.92},Red,Brick);
+        }
         // Recess the paired doors under a white colonnade.
         B.Box(-D-.19,0,1.78,{.42,3.72,3.5},Paint,Wood);
         B.Box(-D-1.72,0,.07,{3.5,10.,.8},Zinc,ECountyLayer::Concrete,true);
@@ -119,6 +138,18 @@ namespace ExpansionParish
                     {
                         B.Box(-X-.08,Y*Side*.63,1.82,{.15,1.52,1.65},Cream);
                         B.Box(-X-.17,Y*Side*.63,1.82,{.06,1.3,1.43},Glass);
+                        B.Box(-X-.21,Y*Side*.63,1.82,{.05,1.32,.06},Cream);
+                        for (double Along:{-.44,.44})
+                        {
+                            const double U=X*Along,V=Side*Y;
+                            B.Box(U,V+Side*.04,1.72,{1.26,.15,1.48},Cream);
+                            B.Box(U,V+Side*.14,1.72,{1.09,.07,1.31},Glass);
+                            B.Box(U,V+Side*.19,1.72,{1.09,.04,.068},Cream);
+                            B.Box(U,V+Side*.145,1.,{1.32,.27,.09},Zinc);
+                        }
+                        B.Box(X+.062,Y*Side*.43,1.72,{.15,1.51,1.48},Cream);
+                        B.Box(X+.164,Y*Side*.43,1.72,{.08,1.33,1.31},Glass);
+                        B.Box(X+.216,Y*Side*.43,1.72,{.05,1.34,.068},Cream);
                     }
                 }
             }

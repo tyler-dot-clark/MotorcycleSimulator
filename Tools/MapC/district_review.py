@@ -79,11 +79,21 @@ def graph(yard, data, approved):
     reached = connected(False) & connected(True)
     for piece in by_slot.values():
         piece['connected'] = not piece['closed'] and all(n in reached for n in piece['ends'])
+    # Partial arms include a few generated metres behind their physical bar.
+    # Cut the visible coverage at the surveyed closure sample, on either end.
+    for piece in by_slot.values():
+        piece['limits'] = (0., piece['axis'][-1][0])
+    for x, y, *_ in text_rows(yard/'Closures.txt'):
+        nearest, k, at = min(((e-float(x))**2+(n+float(y))**2, k, at)
+                             for k, piece in by_slot.items() for at, e, n in piece['axis'])
+        first, last = by_slot[k]['limits']
+        check(nearest<1.e-9 and first<at<last, 'Unmatched or repeated closure')
+        by_slot[k]['limits'] = (at,last) if at<last*.5 else (first,at)
     return by_slot
 
 
 def measure(graph):
-    return sum(s['parent_end_m']-s['parent_begin_m'] for s in graph.values() if s['connected'])
+    return sum(s['limits'][1]-s['limits'][0] for s in graph.values() if s['connected'])
 
 
 def evidence(name, yard, timed, routes):
@@ -198,9 +208,10 @@ def district(data, yard, proof):
         k = piece['road']
         lo, hi = piece['parent_begin_m'],piece['parent_end_m']
         layer = 'Connected' if piece['connected'] else 'Generated only'
-        strokes.append((k, layer, line(piece['axis'],0.,hi-lo)))
-        register(k,layer,piece['axis'])
-        entry = dict(slot=slot, key=piece['key'], start=round(lo,3), end=round(hi,3),
+        start, end = piece['limits']
+        strokes.append((k, layer, line(piece['axis'], start, end)))
+        register(k,layer,(p for p in piece['axis'] if start<=p[0]<=end))
+        entry = dict(slot=slot, key=piece['key'], start=round(lo+start,3), end=round(lo+end,3),
                      connected=piece['connected'], closed=sorted(piece['closed']), powered=[], timing=[],
                      personal=k in personal, directions=[])
         generated[k].append(entry)
