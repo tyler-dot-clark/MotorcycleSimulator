@@ -313,6 +313,32 @@ class World:
 
     def build(self,used,links):
         xy=self.xy
+        # Preserve the selected route but step out of the actual drainage
+        # trough on the field side. Never move an existing transformer.
+        support=[i for i in used if self.labels[i].startswith('P')]
+        origin=xy[support]
+        across=unit(origin-self.roadpts[self.roadtree.query(origin)[1]])
+        def depth(centers):
+            z=self.height(centers[:,None,:]+across[:,None,:]*np.linspace(-1.5,1.5,7)[None,:,None]).reshape(-1,7)
+            return np.minimum(z[:,:3].max(axis=1),z[:,4:].max(axis=1))-z[:,3]
+        adjacent=defaultdict(list)
+        for a,b in links:
+            adjacent[a].append(b)
+            adjacent[b].append(a)
+        floor=depth(origin)
+        for delta in [1.6,1.1,-1.,2.6]:
+            if floor.max()<=.045:break
+            proposed=origin+across*delta
+            viable=(floor>.045)&self.clear(proposed)&(depth(proposed)<.035)
+            for index in np.flatnonzero(viable):
+                i=support[index]
+                if min(np.linalg.norm(xy[j]-proposed[index]) for j in adjacent[i])<7.:continue
+                run=np.linspace(proposed[index],xy[adjacent[i]],100)
+                gap,n=self.trees.query(run,k=3)
+                if ((gap<1.75)&(self.canopy[n,2]>6.)).any():continue
+                xy[i]=proposed[index]
+                floor[index]=0.
+        print('drainage',np.round(floor.max(),3),flush=True)
         axis=self.roads[self.feed]
         outward=unit(position(axis,0)[0]-position(axis,20)[0])
         heading=defaultdict(list)

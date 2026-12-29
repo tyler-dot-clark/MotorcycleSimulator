@@ -1,7 +1,7 @@
 """Read the serialized graph independently and test the exact renderer chords."""
 import argparse
 import json
-from collections import defaultdict, Counter
+from collections import defaultdict
 from pathlib import Path
 import zlib
 import numpy as np
@@ -74,6 +74,22 @@ def inspect(world,nodes,edges):
     print('support',support,flush=True)
     require(cKDTree(centers).query(centers,2)[0][:,1].min()>5,'adjacent poles')
     require(max(abs(world.height([v[2:4] for v in nodes.values()])-[v[4] for v in nodes.values()]))<.01,'pole ground')
+    # Map C region.corridor tags the full unsealed earth blend APRON.
+    # Test named travel roles and check for a trough across the support.
+    surface=defaultdict(list)
+    for k,(x,y) in poles.items():
+        f,t=world.near((x-.16,y-.16,x+.16,y+.16))
+        hits=sh.dwithin(sh.polygons(world.v[f,:2]),sh.Point(x,y),.16)
+        for r in np.unique(t[hits,3]):surface[int(r)].append(k)
+    require(not any(surface[r] for r in (lc.r.LANE,lc.r.SHOULDER,lc.r.BANK,lc.r.PATCH,lc.r.YARD)),'road contact')
+    # A drain bottom lies below both sides. Probe along the road normal.
+    normals=centers-world.roadpts[world.roadtree.query(centers)[1]]
+    normals/=np.linalg.norm(normals,axis=1)[:,None]
+    offsets=np.array([-1.5,-1.,-.5,0.,.5,1.,1.5])
+    level=world.height(centers[:,None,:]+normals[:,None,:]*offsets[None,:,None]).reshape(-1,len(offsets))
+    depth=np.minimum(level[:,:3].max(axis=1),level[:,4:].max(axis=1))-level[:,3]
+    print('troughs',depth.max(),[(k,round(float(z),2)) for k,z in zip(poles,depth) if z>.1][:10],flush=True)
+    require(depth.max()<.05,'drain bottom')
     tags,paths=zip(*curves(nodes,edges))
     lines=[sh.LineString(p[:,:2]) for p in paths]
     over=[]
