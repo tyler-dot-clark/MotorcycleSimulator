@@ -140,7 +140,8 @@ bool MapCPlan()
         // existing route 4 line test and of every motorcycle tuning value.
         const bool FastProbe=L.Real && FParse::Param(Args,TEXT("CountyTest")) &&
             FParse::Param(Args,TEXT("GraphicsFast")) && FMath::Abs(Pass.SignedRoad)==19;
-        const bool Creep=L.Real && FParse::Param(Args,TEXT("P021Capture")) && FParse::Param(Args,TEXT("P021Slow"));
+        const bool ShadeCheck=FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("P021ShadeCheck"));
+        const bool Creep=L.Real && (ShadeCheck || FParse::Param(Args,TEXT("P021Capture"))) && FParse::Param(Args,TEXT("P021Slow"));
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
         if (!Road) return false;
         const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
@@ -148,7 +149,14 @@ bool MapCPlan()
         for (int32 I=0;I<=328;++I)
         {
             const double Local=Pass.LocalM+Sign*I*.25;
-            if (Local<0. || Local>Road->Length) return false;
+            if (Local<0. || Local>Road->Length)
+            {
+                // Short observation near a dead end. The normal 82 m timing leg
+                // would run past the cap. Never extend the road for a capture.
+                if (Creep && I>=49 && FParse::Param(Args,TEXT("CountyTest")) &&
+                    FParse::Param(Args,TEXT("P021ShortApproach"))) break;
+                return false;
+            }
             const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*.60);
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);

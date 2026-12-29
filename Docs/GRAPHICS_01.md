@@ -4,7 +4,40 @@
 
 Tyler reviews this reversible Phase 4.2 experiment on the Landing and Fields ride at `d08574b`. The design check favors road cues and readable instruments in motion, keeps the farm, access and canopy transitions recognizable in both directions, and stops at the developed district. No changes to handling, collision, land use, original placements, audio or roadmap. Use the existing owner's joined yard and material inputs. Neither private inputs nor captures ship in this branch.
 
-## Reproduction
+## Canoe Landing stability follow-up
+
+Tyler still saw pronounced flicker in the first revision, looking straight through the turnaround at the trail. Treat the earlier return-only test below as diagnostic. It missed the rider's worst view.
+
+The running clock previously enabled both shade stabilization and the wider near shadow cascade. Fixed light disabled both, although the rider was still moving. In Graphics 01 development rides the fixed clock now retains both protections. The two-cascade 512 m setup puts the first split at about 44.5 m instead of 22.3 m. The title stays excluded. Native TAA at 100% replaces TSR at 80% for Ultra, with no change to sharpening, foliage, mirror resolution or clock. Existing exact named Ultra profiles follow the new pair in memory. Custom profiles remain untouched. To compare the previous AA, select TSR at 80% manually. A keeps the entire legacy path. Epic describes [temporal aliasing in motion](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine). A thin-geometry TSR study with longer history ran slower and spiked on a different pose. It was excluded.
+
+For a focused regression use a fresh guarded Graphics 01 B **test** directory and `-CountyTest -GoldenHour -GraphicsRideCap -P021ShadeCheck -P021Samples=72 -P021Live` at 1920 × 1080. Use offscreen game mode with the regular Ultra ride flags. This probe saves poses and scalar statistics only. Never include readbacks in a timing run.
+
+| Check | Extra arguments | Pixel RMS | 8×8 RMS | Peak | Events |
+| --- | --- | ---: | ---: | ---: | ---: |
+| trail | `-P021Start=63 -P021At=145 -P021Left=480 -P021Top=128` | 0.119 | 0.016 | 0.28 | 0 |
+| approach | `-P021Start=63 -P021At=119 -P021Left=480 -P021Top=130 -P021Slow -P021ShortApproach -SaddleCheck -MapCDrive -MapCRoute=11 -MapCReal -VergeSettle -PaceSingle -VergeRoad=63 -VergeFrom=119` | 1.001 | 0.108 | 7.74 | 1 |
+| return | `-P021Start=-63 -P021At=108 -P021Left=0 -P021Top=130` | 0.136 | 0.020 | 0.47 | 0 |
+
+Run `python -B Tools/MapC/graphics01_flicker.py trail <check-folder>` for each case, changing the view argument accordingly. RMS uses the smaller excursion on either side of each peak or trough, zero otherwise. The previous trail sample at the same pose gave 0.453 pixel RMS, 0.084 block RMS and 5.2 peak. The live approach samples vary in start pose and travel, so compare only as a trend. Reject the original 82 m leg close to the dead end and avoid powered starts on the gravel cap, which fails the asphalt assertion. The short approach flag permits a shorter test leg only where at least 12 m remains. No ride surface or wheel checks changed.
+
+UE 5.9 Win64 Development Editor, local incremental build. FC-0022 from 90 m, copy of previous B preferences at fixed golden hour, 60 cap, no recording. 59.99 FPS, P99 17.27 ms, worst 17.62 ms, GPU 12.85 ms, no frames over 33.3 ms or dropped steps. Short samples cannot exclude intermittent flashes or cockpit trails. Confirm in motion on the rider display. No packaging or full regression.
+
+### Earlier return diagnostic, before fixed-light and Ultra changes
+
+Retest against `434a69c`. With the camera and clock locked, the previous Saddle cockpit override kept only 18% of the prior distance-field ambient occlusion (DFAO) estimate while Unreal rotated four sample positions. Disabling DFAO stopped the large flashes but lost canopy depth. Native resolution, disabling screen-space AO or disabling reflections did not solve it. Graphics 01 now uses UE 5.9's 85% history weight in the ride world. A keeps 18%. Neither setting is saved. The change leaves the rotating samples, exposure, shadows, vegetation and anti-aliasing intact.
+
+Use B Ultra at 1080p, 60 Hz simulation capture, `-P021Start=-63 -P021At=108 -P021Capture -P021Samples=72 -P021Top=130 -P021Left=0` with `-GoldenHour -P021Lock`. For the moving pair use the route 11 slow roll with `-P021Slow -AfterDarkHour=18.6 -PaceClock -VergeRoad=-63 -VergeFrom=108` instead of the lock and fixed hour. Confirm identical poses and solar angles between versions. In each 960 × 360 crop count 8 × 8 block means whose luma (0.21 R + 0.72 G + 0.07 B) reverses by more than six codes on both sides of one frame. These are block events, not whole-screen flashes.
+
+| Check | Original | Corrected |
+| --- | ---: | ---: |
+| Fixed 18:00, all blocks | 275 | 0 |
+| Fixed, canopy [0,720) × [0,200) | 196 | 0 |
+| Fixed, shaded ground [0,200) × [224,320) | 11 | 0 |
+| Moving, running clock, all blocks | 128 | 31 |
+
+Mean fixed canopy and shaded-ground luma changed by less than 0.05 codes each. Motion also moves real edges through blocks. Check residual shimmer and possible history trails around the mirror and cockpit in a personal ride before closing. The earlier review media and performance tables below predate this correction.
+
+## Original Graphics 01 reproduction and measurements (before follow-up)
 
 Build MotorcycleSimulatorEditor Win64 Development for UE 5.9. Start all three comparisons from **Landing and Fields B**, never the older frontage-only A. Keep DX12/SM6, 1920 × 1080, no ray tracing, the same seed, day cycle, manual MT-07, V06, Lighting 01, Performance 01/02/02.1 with Canopy, Steady, Travel and Dusk, plus Materials 01 and LandingFields01. Use separate profile directories.
 

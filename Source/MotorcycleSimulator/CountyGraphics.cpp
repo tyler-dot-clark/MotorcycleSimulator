@@ -158,7 +158,8 @@ namespace CountyGraphics
 			static constexpr FQuality Levels[]={
 				{0, 75,2,15,2,16,1,2,0,0,0,2,0, 5},
 				{1, 75,1,10,2,16,2,2,1,1,0,2,1,10},
-				{1, 80,2,10,2,16,2,2,1,1,0,2,2,10},
+				// Ultra samples the canopy at native resolution. Leave TSR selectable.
+				{0,100,2,10,2,16,2,2,1,1,0,2,2,10},
 				{1,100,3,10,3,16,3,3,3,3,3,3,3,10}
 			};
 			const auto& Q=Levels[S.Preset];
@@ -501,6 +502,18 @@ namespace CountyGraphics
 		S=Loaded;
 		return true;
 	}
+	// Update only an exact previous named Ultra preset, in memory. Custom,
+	// legacy, display and comfort settings are never migration inputs.
+	static void UpgradeUltra(FSettings& S)
+	{
+		if (S.Preset!=Ultra || S.AA!=1 || S.Scale!=80) return;
+		auto Previous=S;
+		SetPreset(Previous,Ultra);
+		Previous.AA=1;
+		Previous.Scale=80;
+		if (Previous==S) SetPreset(S,Ultra);
+	}
+
 	static bool ReadSettings(FSettings& S)
 	{
 		FString Text;
@@ -510,6 +523,7 @@ namespace CountyGraphics
 		const FString Path=File(bImport);
 		const int64 Size=IFileManager::Get().FileSize(*Path);
 		if (Size<=0 || Size>8192 || !FFileHelper::LoadFileToString(Text,*Path) || !DecodeSettings(Text,S,bImport)) return false;
+		if (Graphics01() && !bImport) UpgradeUltra(S);
 		if (bImport)
 		{
 			Video::Initialize(S);
@@ -603,7 +617,11 @@ namespace CountyGraphics
 			if (auto* Sun=Owner->FindComponentByClass<UDirectionalLightComponent>())
 			{
 				const bool Cycle=S.Cycle && !Scene.bTitle;
-				if (Cycle && ((S.Scale==100 && !S.AA) || (Graphics01() && S.AA<=1)) && Flag(TEXT("Steady021")))
+				// Camera motion moves foliage across a shadow map even at a fixed hour.
+				// A clock toggle must not discard Graphics 01's shade history or
+				// move the cascade split through the near canopy.
+				const bool Stabilize=Cycle || (Graphics01() && !Scene.bTitle);
+				if (Stabilize && ((S.Scale==100 && !S.AA) || (Graphics01() && S.AA<=1)) && Flag(TEXT("Steady021")))
 				{
 					if (!Scene.ParkedShade) Scene.ParkedShade=CountyShade::Create(Owner->GetWorld()->Scene);
 				}
@@ -612,7 +630,7 @@ namespace CountyGraphics
 				// C includes more of the roadside canopy (44.5 m vs B's 32 m)
 				// before blending into the coarse outer map. Fixed light stays at 22 m.
 				const float MovingBias=Flag(TEXT("Canopy021")) ? 10.5f : 15.f;
-				float Bias=Cycle ? MovingBias : 22.f;
+				float Bias=Stabilize ? MovingBias : 22.f;
 				FParse::Value(FCommandLine::Get(),TEXT("P2SplitBias="),Bias);
 				Sun->SetCascadeDistributionExponent(FMath::Clamp(Bias,1.f,30.f));
 				UE_LOG(LogTemp,Display,TEXT("P021 cycle=%d splitBias=%.2f cascades=%d"),int32(Cycle),Sun->CascadeDistributionExponent,Sun->DynamicShadowCascades);
@@ -915,6 +933,18 @@ namespace CountyGraphics
 			if (Graphics01())
 			{
 				if (Reset.Mirrors!=3 || Reset.Grass<2 || Reset.Trees<2) return false;
+				if (I==Ultra)
+				{
+					if (Reset.AA!=0 || Reset.Scale!=100) return false;
+					auto Old=Reset;
+					Old.AA=1;
+					Old.Scale=80;
+					auto Manual=Old;
+					Manual.Preset=Custom;
+					UpgradeUltra(Manual);
+					UpgradeUltra(Old);
+					if (!(Old==Reset) || Manual.AA!=1 || Manual.Scale!=80) return false;
+				}
 				IdentifyPreset(Reset);
 				if (Reset.Preset!=I) return false;
 				const auto Snapshot=Reset;

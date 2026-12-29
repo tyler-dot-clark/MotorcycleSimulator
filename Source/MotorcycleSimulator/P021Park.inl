@@ -29,6 +29,47 @@ struct FRecorder : TSharedFromThis<FRecorder,ESPMode::ThreadSafe>
 	FString Index=TEXT("sample,frame,wall,hour,yaw,pitch,x,y,z,camYaw,camPitch,roll\n");
 	int32 Frames=0,Count=600,Top=220,Left=480;
 	bool Fixed=false,Lock=false;
+	// Optional CountyTest reduction. Two luma frames in RAM, no image output.
+	struct FShadeStats
+	{
+		TArray<float> Previous,Delta;
+		double Squares=0.;
+		float Peak=0.f;
+		int32 Events=0;
+		void Add(int32 Index,float Value,int32 Frame)
+		{
+			const float D=Value-Previous[Index];
+			if (Frame>=2 && D*Delta[Index]<0.f)
+			{
+				const float Pulse=FMath::Min(FMath::Abs(D),FMath::Abs(Delta[Index]));
+				Squares+=Pulse*Pulse;
+				Peak=FMath::Max(Peak,Pulse);
+				Events+=Pulse>6.f;
+			}
+			Previous[Index]=Value;
+			Delta[Index]=D;
+		}
+		void Init(int32 N) { Previous.SetNumZeroed(N); Delta.SetNumZeroed(N); }
+		double RMS(int32 Frames) const { return FMath::Sqrt(Squares/(Previous.Num()*FMath::Max(1,Frames-2))); }
+	};
+	bool bShadeCheck=false;
+	FShadeStats Pixels,Blocks;
+	float Column[Width/8]{};
+	void Reduce(const FColor* Line,int32 Y)
+	{
+		for (int32 X=0;X<Width;++X)
+		{
+			const auto C=Line[X];
+			const float L=.21f*C.R+.72f*C.G+.07f*C.B;
+			Pixels.Add(Y*Width+X,L,Written);
+			Column[X/8]+=L;
+			if (Y%8==7 && X%8==7)
+			{
+				Blocks.Add(Y/8*(Width/8)+X/8,Column[X/8]/64.f,Written);
+				Column[X/8]=0.f;
+			}
+		}
+	}
 	FTransform Pose;
 	FDelegateHandle Draw;
 	TWeakObjectPtr<UDirectionalLightComponent> Sun;
@@ -56,7 +97,8 @@ struct FRecorder : TSharedFromThis<FRecorder,ESPMode::ThreadSafe>
 						}
 					}
 					else FMemory::Memcpy(Line,Data+Y*Pitch,sizeof(Line));
-					File->Serialize(Line,sizeof(Line));
+					if (bShadeCheck) Reduce(Line,Y);
+					else File->Serialize(Line,sizeof(Line));
 				}
 				Index+=Slot.Row;
 				++Written;
@@ -92,7 +134,10 @@ struct FRecorder : TSharedFromThis<FRecorder,ESPMode::ThreadSafe>
 		{
 			Client->OnEndDraw().Remove(Draw);
 			FlushRenderingCommands();
-			const bool Saved=File->Close() && FFileHelper::SaveStringToFile(Index,
+			if (bShadeCheck)
+				UE_LOG(LogTemp,Display,TEXT("ShadeCheck pixelRMS=%.5f blockRMS=%.5f peak=%.3f events=%d samples=%d"),
+					Pixels.RMS(Written),Blocks.RMS(Written),Blocks.Peak,Blocks.Events,Written);
+			const bool Saved=(bShadeCheck || File->Close()) && FFileHelper::SaveStringToFile(Index,
 				*(FPaths::ProjectSavedDir()/TEXT("Park.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 			UE_LOG(LogTemp,Display,TEXT("P021 capture %s written=%d missing=%d"),
 				Saved && Written==Count ? TEXT("complete"):TEXT("incomplete"),Written,Count-Written);
@@ -130,7 +175,8 @@ static void Setup(AMotorcyclePawn& Bike,UCameraComponent* Camera,FTransform& Ini
 		!FireTower::SpawnOn(Route->Edge,Station,Road>0 ? 1:-1,Spawn)) return;
 	Initial=Spawn;
 	UE_LOG(LogTemp,Display,TEXT("P021 park road=%d station=%.3f pose=%s"),Road,Station,*Spawn.ToString());
-	if (!FParse::Param(Args,TEXT("P021Capture"))) return;
+	const bool bShadeCheck=FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("P021ShadeCheck"));
+	if (!bShadeCheck && !FParse::Param(Args,TEXT("P021Capture"))) return;
 	auto* World=Bike.GetWorld();
 	auto* Client=World->GetGameViewport();
 	if (!Client) return;
@@ -152,8 +198,14 @@ static void Setup(AMotorcyclePawn& Bike,UCameraComponent* Camera,FTransform& Ini
 		FApp::SetFixedDeltaTime(1./60.);
 		FApp::SetUseFixedTimeStep(true);
 	}
-	Recorder->File.Reset(IFileManager::Get().CreateFileWriter(*(FPaths::ProjectSavedDir()/TEXT("Park.bgra"))));
-	if (!Recorder->File) { FPlatformMisc::RequestExit(false); return; }
+	if (bShadeCheck)
+	{
+		Recorder->bShadeCheck=true;
+		Recorder->Pixels.Init(FRecorder::Width*FRecorder::Height);
+		Recorder->Blocks.Init(FRecorder::Width*FRecorder::Height/64);
+	}
+	else Recorder->File.Reset(IFileManager::Get().CreateFileWriter(*(FPaths::ProjectSavedDir()/TEXT("Park.bgra"))));
+	if (!bShadeCheck && !Recorder->File) { FPlatformMisc::RequestExit(false); return; }
 	FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(&Bike,[Recorder,Camera,World](UWorld* W,ELevelTick,float)
 	{
 		if (World!=W) return;

@@ -700,7 +700,11 @@ namespace SaddleScene
 			if (auto* AO=IConsoleManager::Get().FindConsoleVariable(TEXT("r.AOHistoryWeight")))
 			{
 				const FName Tag(TEXT("SaddleGapCockpit"));
-				AO->Set(.18f,ECVF_SetByPreview,Tag);
+				// Graphics 01 needs the normal UE history across the four DFAO sample
+				// positions. The legacy short cockpit history makes shaded foliage pulse
+				// even at a fixed clock and camera. Keep that control unchanged.
+				const float HistoryWeight=CountyGraphics::Graphics01() ? .85f : .18f;
+				AO->Set(HistoryWeight,ECVF_SetByPreview,Tag);
 				FWorldDelegates::OnWorldCleanup.AddWeakLambda(&S.Owner(),[AO,Tag,Scene=S.Owner().GetWorld()](UWorld* W,bool,bool)
 				{
 					if (W==Scene) AO->Unset(ECVF_SetByPreview,Tag);

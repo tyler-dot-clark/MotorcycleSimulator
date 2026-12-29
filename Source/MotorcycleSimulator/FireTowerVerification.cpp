@@ -761,7 +761,9 @@ void StartFireTowerVerification(APracticeGameMode* Mode)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	// Parked recording observes the normal pawn, never a second test driver.
-	if (Saddle::Performance02() && FParse::Param(FCommandLine::Get(),TEXT("P021Capture")) &&
+	const TCHAR* Args=FCommandLine::Get();
+	const bool ShadeCheck=FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("P021ShadeCheck"));
+	if (Saddle::Performance02() && (ShadeCheck || FParse::Param(Args,TEXT("P021Capture"))) &&
 		!FParse::Param(FCommandLine::Get(),TEXT("SaddleCheck"))) return;
 #endif
 	auto Test=MakeShared<FFireTowerVerification>();
