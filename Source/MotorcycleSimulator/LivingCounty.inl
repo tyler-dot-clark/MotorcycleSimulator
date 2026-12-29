@@ -3,6 +3,7 @@
 #include "LivingHomes.inl"
 #include "LivingOutbuildings.inl"
 #include "LivingRows.inl"
+#include "Ranch01.inl"
 #endif
 
 namespace LivingCountyArt
@@ -86,7 +87,7 @@ namespace LivingCountyArt
     // perimeter feathers into grass. At the public tie keep a compacted lip
     // across the flush shoulder or curb, leaving the actual lane untouched.
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    static int32 DriveFinish(FFlintScene& S,UMaterialInterface* Travel)
+    static int32 DriveFinish(FFlintScene& S,UMaterialInterface* Travel,const Ranch01::FPlan& Plan)
     {
         const auto& Gravel=Saddle::LivingGravel();
         const bool bReturns=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
@@ -119,9 +120,8 @@ namespace LivingCountyArt
         TMap<FIntPoint,TArray<FBoundary>> Grid;
         auto Cell=[](FVector2D A){return FIntPoint(FMath::FloorToInt(A.X/3.),FMath::FloorToInt(A.Y/3.));};
         int32 Ties=0;
-        for (uint64 Pair:Rim)
+        auto AddBoundary=[&](FVector2D A,FVector2D B)
         {
-            const FVector2D A(Positions[int32(Pair>>32)]),B(Positions[int32(uint32(Pair))]);
             const FVector2D Offset=FVector2D(A.Y-B.Y,B.X-A.X).GetSafeNormal()*.04;
             auto Lane=[](FVector2D Q)
             {
@@ -134,6 +134,34 @@ namespace LivingCountyArt
             for (int32 X=FMath::Min(L.X,R.X)-1;X<=FMath::Max(L.X,R.X)+1;++X)
                 for (int32 Y=FMath::Min(L.Y,R.Y)-1;Y<=FMath::Max(L.Y,R.Y)+1;++Y)
                     Grid.FindOrAdd(FIntPoint(X,Y)).Add(FBoundary{A,B,bTie});
+        };
+        for (uint64 Pair:Rim)
+        {
+            const FVector2D A(Positions[int32(Pair>>32)]),B(Positions[int32(uint32(Pair))]);
+            bool bAtApron=false;
+            for (const auto& Lot:Plan)
+                if ((FVector2D(Lot.Value.Frame.GetTranslation())-(A+B)*.5).Size()<=30.+.5*(A-B).Size())
+                {
+                    bAtApron=true;
+                    break;
+                }
+            if (!bAtApron) {AddBoundary(A,B); continue;}
+            // New gravel is clipped to the baked court. At T-junctions a
+            // shared seam need not have identical endpoints. Only feather
+            // exposed sections, using the same footprint as wheel contact.
+            const FVector2D Across=FVector2D(A.Y-B.Y,B.X-A.X).GetSafeNormal()*.01;
+            const int32 N=FMath::Max(1,FMath::CeilToInt((B-A).Size()/.10));
+            FVector2D Start=A;
+            for (int32 J=0;J<N;++J)
+            {
+                const auto M=A+(B-A)*((J+.5)/N);
+                if (!Saddle::OnPrivateDrive(M.X+Across.X,M.Y+Across.Y) ||
+                    !Saddle::OnPrivateDrive(M.X-Across.X,M.Y-Across.Y)) continue;
+                const auto End=A+(B-A)*(double(J)/N);
+                if (!Start.Equals(End,1.e-6)) AddBoundary(Start,End);
+                Start=A+(B-A)*(double(J+1)/N);
+            }
+            if (!Start.Equals(B,1.e-6)) AddBoundary(Start,B);
         }
         auto Measure=[&](const FVector& P)
         {
@@ -241,9 +269,14 @@ namespace LivingCountyArt
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         using namespace MapCPlaces;
+        const auto Plan=Ranch01::Read();
+        if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
+            UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());
+        for (const auto& Pair:Plan)
+            Saddle::AddRanchSurface(Pair.Value.Gravel,Pair.Value.Frame,Pair.Value.Bounds);
         const auto& Gravel=Saddle::LivingGravel();
         auto* Aggregate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/ArtLab/Materials01/M_LaneAggregate.M_LaneAggregate"));
-        int32 Bad=Aggregate ? DriveFinish(S,Aggregate) : 0;
+        int32 Bad=Aggregate ? DriveFinish(S,Aggregate,Plan) : 0;
         if (!Aggregate)
         {
             TGuardValue<ECountyLayer> Road(S.Layer,ECountyLayer::Gravel);
@@ -281,8 +314,13 @@ namespace LivingCountyArt
             const FSite B{S,FVector(Part.X,Part.Y,Z),T,Side};
             const int32 Kind=int32(Part.Kind);
             const uint32 Seed=uint32(Part.Seed);
+            if (Kind==3 && Plan.Contains(Seed)) continue; // parking is integral to the new home
             ++Count[Kind];
-            if (!Kind) LivingHomes::House(B,.46*Part.D,.46*Part.W,Seed);
+            if (!Kind)
+            {
+                if (const auto* Home=Plan.Find(Seed)) Ranch01::Place(S,*Home);
+                else LivingHomes::House(B,.46*Part.D,.46*Part.W,Seed);
+            }
             else if (Kind==8)
             {
                 const double H=1.42+.024*(Seed%9);
@@ -308,7 +346,7 @@ namespace LivingCountyArt
             }
             else if (Kind!=11) LivingWorks::Build(B,Kind,Seed);
         }
-        if (!Saddle::LivingPower().Nodes.IsEmpty()) BuildPower(S,Saddle::LivingPower());
+        if (!Saddle::LivingPower().Nodes.IsEmpty()) BuildPower(S,Saddle::LivingPower(),Plan);
         TArray<FVector4> Groups;
         Groups.Reserve(Saddle::LivingRowsData().Num());
         for (const auto& V:Saddle::LivingRowsData()) Groups.Emplace(V.X,V.Y,0.,V.Z);

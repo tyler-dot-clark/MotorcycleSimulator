@@ -112,6 +112,13 @@ namespace LivingData
     {
         return {int32(FMath::FloorToInt(X/64.)),int32(FMath::FloorToInt(Y/64.))};
     }
+    static void IndexDrive(int32 J,const FBox& Box)
+    {
+        const FIntPoint A=Cell(Box.Min.X,Box.Min.Y),B=Cell(Box.Max.X,Box.Max.Y);
+        for (int32 X=A.X;X<=B.X;++X)
+            for (int32 Y=A.Y;Y<=B.Y;++Y)
+                Tiles.FindOrAdd(FIntPoint(X,Y)).Drives.Add(J);
+    }
     static bool Load()
     {
         Ready=false;
@@ -163,10 +170,7 @@ namespace LivingData
                         Box+=Drives[J+K];
                     }
                     if (Box.GetSize().GetMax()>60.) return false;
-                    const FIntPoint A=Cell(Box.Min.X,Box.Min.Y),B=Cell(Box.Max.X,Box.Max.Y);
-                    for (int32 X=A.X;X<=B.X;++X)
-                        for (int32 Y=A.Y;Y<=B.Y;++Y)
-                            Tiles.FindOrAdd(FIntPoint(X,Y)).Drives.Add(J);
+                    IndexDrive(J,Box);
                 }
             }
             if (I>=5)
@@ -209,6 +213,33 @@ const FPowerNetwork& LivingPower() {return LivingData::Power;}
 const TArray<FLivingPart>& LivingParts() {return LivingData::Parts;}
 const TArray<FVector3f>& LivingRowsData() {return LivingData::Rows;}
 const TArray<FVector>& LivingGravel() {return LivingData::Drives;}
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Called once per validated pilot lot before DriveFinish and plant generation.
+// Identical draped triangles feed the drawn gravel and FireTowerContact::Probe.
+void AddRanchSurface(TConstArrayView<FVector> Gravel,const FTransform& Frame,const FBox& Footprint)
+{
+    const int32 Base=LivingData::Drives.Num();
+    LivingData::Drives.Append(Gravel.GetData(),Gravel.Num());
+    FBox Area=Footprint.TransformBy(Frame);
+    for (int32 J=Base;J<LivingData::Drives.Num();J+=3)
+    {
+        const FBox Tri(&LivingData::Drives[J],3);
+        LivingData::IndexDrive(J,Tri);
+        Area+=Tri;
+    }
+    // Same 2 m exclusion grid as the base county. Leave neighboring fields alone.
+    const auto Local=Footprint.ExpandBy(1.45);
+    for (int32 X=FMath::FloorToInt(Area.Min.X*.5)-1;X<=FMath::CeilToInt(Area.Max.X*.5);++X)
+        for (int32 Y=FMath::FloorToInt(Area.Min.Y*.5)-1;Y<=FMath::CeilToInt(Area.Max.Y*.5);++Y)
+        {
+            const FVector P(2.*X+1.,2.*Y+1.,Frame.GetTranslation().Z);
+            const bool bHouse=Local.IsInsideXY(Frame.InverseTransformPosition(P));
+            if (bHouse || OnPrivateDrive(P.X,P.Y))
+                LivingData::Tiles.FindOrAdd(LivingData::Cell(P.X,P.Y)).Ground[(X&31)+32*(Y&31)]=bHouse ? 7:8;
+        }
+}
+#endif
 
 uint8 LivingUse(double X,double Y)
 {

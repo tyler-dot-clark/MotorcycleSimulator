@@ -457,6 +457,9 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     }
     if (++Circuit.Settle==140)
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RanchContacts")))
+            RanchContacts(Bike,Circuit.StopIndex);
         const FString Name=FString::Printf(TEXT("District_%02d_%d_%.0f"),Circuit.StopIndex,Pass.SignedRoad,Pass.LocalM);
         UE_LOG(LogTemp,Display,TEXT("Expansion parked %s station=%.3f hour=%.3f eye=%s mirrors=%llu"),
                *Name,Pass.LocalM,CountyClock::Hour(Bike.GetWorld()),*Bike.Helmet->GetComponentLocation().ToString(),Saddle::MirrorFrame);

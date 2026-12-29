@@ -31,6 +31,11 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Misc/FileHelper.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Dom/JsonObject.h"
+#include "Misc/PackageName.h"
+#include "Serialization/JsonSerializer.h"
+#endif
 #include "FireTowerMesh.h"
 #include "FireTowerScene.inl"
 #include "FireTowerRoadside.inl"

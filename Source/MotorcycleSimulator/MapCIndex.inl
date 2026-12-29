@@ -328,6 +328,25 @@ void BeginContactRide()
     PlacementIndex=false;
     for (const auto& Page:District::Pages)
         UE_LOG(LogTemp,Display,TEXT("Expansion cold id=%d leafBytes=%llu generation=%d"),Page.Id,CellBytes(Page.Id),Generation(Page.Id));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Both Ranch review rides start outside the resident district. Load through
+    // the ordinary pin path before the first two-wheel alignment, under cover.
+    if (Expansion02() && FParse::Param(FCommandLine::Get(),TEXT("RanchStart")))
+    {
+        const FVector Home=HomeCm*.01;
+        const double Start=FPlatformTime::Seconds();
+        while (!PinCells(Home,Home))
+        {
+            if (FPlatformTime::Seconds()-Start>5.)
+            {
+                UE_LOG(LogTemp,Error,TEXT("RanchStart contact page timeout at %s"),*Home.ToString());
+                return;
+            }
+            FPlatformProcess::Sleep(.002f);
+        }
+        UE_LOG(LogTemp,Display,TEXT("RanchStart contact ready cell=%d ms=%.2f"),Cell(Home),1000.*(FPlatformTime::Seconds()-Start));
+    }
+#endif
 }
 
 static bool Restore(const FireTowerData::Mesh& Root,int32 Id,FContactPage& Slot)

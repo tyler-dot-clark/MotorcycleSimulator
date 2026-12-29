@@ -20,6 +20,7 @@ struct FMapCLap
     bool PaceClock=false, Metrics=false;
     bool Hands=false, Switches=false, Soak=false;
     bool PeripheryCrossing=false, ShiftToSecond=false;
+    bool PrivateDrive=false;
     int32 LastSetting=INDEX_NONE;
     double CircuitStart=0.;
     FDelegateHandle EndSample;
@@ -76,6 +77,7 @@ const Saddle::FRoad* Through155(const Saddle::FRoad& Road,int32 Sign) const
 }
 bool WoodWarmed=false;
 #include "PaddlesDrive.inl"
+#include "RanchProbe.inl"
 #include "ExpansionRide.inl"
 
 bool MapCPlan()
@@ -167,6 +169,8 @@ bool MapCPlan()
         if (!Road) return false;
         const int32 Sign=Pass.SignedRoad>0 ? 1 : -1;
         L.Legs={Pass.SignedRoad};
+        if (FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("RanchDrive")))
+            return RanchApproach(*Road,Pass);
         int32 LengthM=82;
         if (Saddle::Roads01() && FParse::Param(Args,TEXT("CountyTest")))
             FParse::Value(Args,TEXT("VergeLengthM="),LengthM);
@@ -872,7 +876,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
         if (EventRow) EventStamp=FPlatformTime::Seconds();
         const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
-            Site.bValid && (T<7. || V>.10);
+            (Site.bValid || (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) && (T<7. || V>.10);
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && T-L.CircuitStart<(L.Route>=12 ? 3600.:1300.),TEXT("MapCLap powered contact"),Progress,Offset);
@@ -890,6 +894,11 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (TraceRide) R.ManualRecorder=nullptr;
     if (EventRow) EventStamp=FPlatformTime::Seconds();
     if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
+    if (L.PrivateDrive && L.Shots==0 && L.Meters[L.Index]>L.Meters.Last()-7.)
+    {
+        FScreenshotRequest::RequestScreenshot(TEXT("RanchApproach"),false,false);
+        ++L.Shots;
+    }
     if (L.PeripheryCrossing)
     {
         UE_LOG(LogTemp,Display,TEXT("PeripheryCrossing frame=%llu mph=%.4f gear=%d active=%d"),
@@ -993,7 +1002,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (Saddle::Expansion02()) ReportExpansionTravel();
     if (L.Route==16 && !Failures)
         Check(DistrictRun.Cycles==10 && DistrictRun.Released==10,TEXT("ten powered cycles"),DistrictRun.Cycles,DistrictRun.Released);
-    if (!Failures)
+    if (L.PrivateDrive && !Failures)
+    {
+        const FVector Arrived=Bike.GetActorLocation()*.01;
+        Check(L.NextLeg==L.Legs.Num() && Saddle::OnPrivateDrive(Arrived.X,Arrived.Y) &&
+            R.FrontPatch.Kind==Kind::Gravel && R.RearPatch.Kind==Kind::Gravel,TEXT("Private drive arrival"));
+        UE_LOG(LogTemp,Display,TEXT("Private drive arrival position=%s progress=%.2f worstOffset=%.2f"),
+            *Arrived.ToString(),L.Meters[L.Index],L.Worst);
+    }
+    else if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==11 ? R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :

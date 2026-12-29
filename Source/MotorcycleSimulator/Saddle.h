@@ -117,6 +117,9 @@ namespace Saddle
     bool OnPrivateDrive(double X,double Y);
     const TArray<FLivingPart>& LivingParts();
     const TArray<FVector>& LivingGravel();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    void AddRanchSurface(TConstArrayView<FVector> Gravel,const FTransform& Frame,const FBox& Footprint);
+#endif
     const TArray<FVector3f>& LivingRowsData();
     bool ExpansionSettled();
 	bool CheckInput(const TCHAR* Name,uint32 Observed,uint32 Legacy);

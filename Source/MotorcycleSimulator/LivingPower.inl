@@ -19,7 +19,7 @@ static void Conductor(FFlintScene& S,FVector Start,FVector End,double Sag,bool b
     }
 }
 
-static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network)
+static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const Ranch01::FPlan& Plan)
 {
     using namespace MapCPlaces;
     const FLinearColor Wire(.038f,.035f,.031f),FirPole(.181f,.118f,.071f);
@@ -35,12 +35,18 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network)
         const auto& B=Network.Nodes[Edge.B];
         if (Edge.bDrop)
         {
-            const FVector Direction=(B.P-A.P).GetSafeNormal2D();
+            const auto* Home=B.Kind==3 ? Plan.Find(B.Seed) : nullptr;
+            const FVector End=Home ? Home->Service : B.P+Up*B.H;
+            const FVector Direction=(End-A.P).GetSafeNormal2D();
             if (B.Kind==3 || !Taps.Contains(Edge.A)) Taps.Add(Edge.A,Direction);
-            const FVector End=B.P+Up*B.H;
-            S.Rod(B.P+Up*1.18,End,.045,Zinc);
-            S.Box(B.P+Up*1.53,{.27,.23,.49},Slate,Direction.Rotation().Yaw);
-            Conductor(S,A.P+Up*8.3,End,Edge.Sag,true,Wire);
+            const double Sag=Home && Home->Sag>0. ? Home->Sag:Edge.Sag;
+            if (!Home)
+            {
+                S.Rod(B.P+Up*1.18,End,.045,Zinc);
+                S.Box(B.P+Up*1.53,{.27,.23,.49},Slate,Direction.Rotation().Yaw);
+            }
+            else UE_LOG(LogTemp,Display,TEXT("Ranch01 drop site=%s endM=%s sagM=%.3f"),Home->Delivery->Site,*End.ToString(),Sag);
+            Conductor(S,A.P+Up*8.3,End,Sag,true,Wire);
             ++Drops;
         }
         else
