@@ -528,6 +528,12 @@ namespace SaddleScene
                 if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
 				// Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
+				// Apply after the parking reset, irrespective of which triangle
+				// first added this vertex. Preserve wheel wear on the public lane.
+				if (bLiving011 && MaterialId==1 && !FourLane && (Lane || Shoulder || Pad))
+				{
+					if (const auto* Opening=Art.PavedOpening.Find(Id)) V.UV1=*Opening;
+				}
 				if (FourLane)
 				{
 					// M_LaneAggregate expects one wear pair about .52*width.

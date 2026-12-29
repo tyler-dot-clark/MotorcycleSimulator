@@ -16,6 +16,9 @@ namespace Farm3E
 		// Shared by the two draw batches at a grass/gravel boundary. UV3.x is
 		// signed metres into gravel. UV3.y protects the actual class edge.
 		TMap<uint32,FVector2D> Margin;
+		// A sealed crossover replaces a run of loose shoulder along a road.
+		// Address by mesh vertex so both draw batches agree at tile seams.
+		TMap<uint32,FVector2D> PavedOpening;
 		static FIntPoint Cell(FVector2D P)
 		{
 			return {FMath::FloorToInt32(P.X/3.),FMath::FloorToInt32(P.Y/3.)};
@@ -87,6 +90,7 @@ namespace Farm3E
 			TSet<uint64> Outside;
 			TSet<uint32> Shoulder;
 			const bool bRoadside=Roadside();
+			const bool bOpenings=bPavedLots && FParse::Param(Args,TEXT("LivingCounty011"));
 			for (int32 I=0;I<int32(M.Faces.size());++I)
 			{
 				const auto& Info=Saddle::FaceInfo(I);
@@ -94,6 +98,18 @@ namespace Farm3E
 				if (bRoadside && Info.Road && Info.Role==2 && (Info.Material==2 || Info.Material==3))
 				{
 					Shoulder.Add(F.A); Shoulder.Add(F.B); Shoulder.Add(F.C);
+				}
+				if (bOpenings && Info.Role==2 && Info.Material==1)
+				{
+					const auto* Road=Saddle::ByRoad(Info.Road);
+					if (Road && !Road->bFourLane)
+					{
+						for (uint32 Id:{F.A,F.B,F.C})
+						{
+							const double Offset=M.Deck[Id].Offset;
+							PavedOpening.Add(Id,FVector2D(Offset,Road->HalfWidth));
+						}
+					}
 				}
 				if (!GravelMargin(Info)) continue;
 				const uint32 Id[]={F.A,F.B,F.C};
@@ -104,6 +120,19 @@ namespace Farm3E
 					if (!Outside.Remove(Key)) Outside.Add(Key);
 				}
 			}
+			// Leave each end on the original dirt margin. Interpolation
+			// rolls the lip away over the first and last survey intervals.
+			for (auto& Entry:PavedOpening)
+			{
+				if (Shoulder.Contains(Entry.Key)) continue;
+				// Give BOTH rows the same distance from the dust mask. Leaving
+				// the outer row on zero parking UVs cuts off a triangle of grit.
+				auto& UV=Entry.Value;
+				UV.X=FMath::Clamp(UV.X,-UV.Y,UV.Y);
+				UV.Y+=.66; // clear the 38 cm dust band plus chip noise
+			}
+			if (bOpenings)
+				UE_LOG(LogTemp,Display,TEXT("Living011 sealed road to apron shared edge samples=%d"),PavedOpening.Num());
 			for (uint64 Key:Outside)
 			{
 				const FVector2D A=XY(uint32(Key>>32)),B=XY(uint32(Key));

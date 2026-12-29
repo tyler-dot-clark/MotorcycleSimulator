@@ -36,3 +36,11 @@ Use the matching private Expansion 02 Ridge3 inputs, QGIS Python and new empty o
 ## Local storage
 
 LivingCounty011 Integration closed after 17 runs. Managed bytes generated and retained 382,595,695, recovered 0. Protected 71 stills and a project thumbnail. No incomplete runs, pending classifications or viewer failures. All 22 local comparison image references resolved separately. Private work including trial bakes and launcher support measured 4,827,561,026 bytes outside the recording folders. Free at close 328,082,837,504 bytes.
+
+## Church Lane entrance follow-up
+
+The original 11-pair review exposed a straight tan stripe between the road and the sealed apron beside the left mirror. The public lane still projected loose shoulder dust where the paved tie began. The first pass removed that stripe but left a triangular cutoff. In Living County 01.1 only, derive both rows from the sealed shoulder faces, share the same edge distance across the opening and retain the four dirt endpoints. No coordinates, overlays, new assets, changes to GIS, wheel contact or changes to A. This follows the same Phase 4 decision above and keeps the church access legible from the saddle.
+
+Verified 20 tie faces with two aligned rows of 11 vertices in Ridge3. Built MotorcycleSimulatorEditor Win64 Development and inspected 1920 × 1080 fixed noon at FC-0024 stations 239, 247, 251 and reverse 264 m. The runtime reported 22 shared samples, M_LaneAggregate and matching Lighting 02 values. No idle editor for a fresh MCP read. Only procedural UVs changed. The review now contains 13 pairs including two earlier-B comparisons. All 26 image targets resolved. No new timing run or controller test. The outer grass edge remains slightly angular in the sideways view near station 251 m.
+
+ChurchBlend011 closed after two Interactive runs. Managed bytes generated and retained 43,144,500, recovered 0, remaining free 328,000,172,032. Eight stills classified and no open runs or viewer issues.
