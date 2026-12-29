@@ -2,8 +2,22 @@
 // across a junction without projecting the motorcycle onto a prescribed exit.
 namespace MapCContact
 {
+	// The widening moves side-road section rings along their own tangent.
+	// Reproject the contact onto the unchanged surveyed axis for the road
+	// address only. Never project the wheel position, Z, normal or material.
+	static double SurveyStation(const FireTowerData::Mesh& Data,const Saddle::FRoad& R,double S,FVector P)
+	{
+		if (!R.bHighwayArm || (S-R.Begin>36. && R.End-S>36.)) return S;
+		for (int32 I=0;I<2;++I)
+		{
+			const auto K=Data.At(FMath::Clamp(S,R.Begin,R.End));
+			S=FMath::Clamp(S+(P.X-K.X)*K.TX+(P.Y-K.Y)*K.TY,R.Begin,R.End);
+		}
+		return S;
+	}
+
 	static FCountyPosition Footprint(const FireTowerData::Mesh& Data,const FireTowerData::Hit& H,
-		FVector Heading,const FCountyPosition& Last)
+		FVector Heading,const FCountyPosition& Last,FVector Position)
 	{
 		FCountyPosition Site;
 		const auto& Info=Saddle::FaceInfo(H.FaceIndex);
@@ -57,7 +71,7 @@ namespace MapCContact
 		if (!R) return Site;
 		Site.Edge=R->Edge;
 		Site.RoadId=uint8(R->Road);
-		Site.D=FMath::Clamp(H.S-R->Begin,0.,R->Length);
+		Site.D=FMath::Clamp(SurveyStation(Data,*R,H.S,Position)-R->Begin,0.,R->Length);
 		Site.Offset=H.Offset;
 		const auto K=Data.At(FMath::Clamp(R->Begin+Site.D,R->Begin,R->End));
 		const double Along=K.TX*F.X+K.TY*F.Y;
@@ -89,10 +103,10 @@ namespace MapCContact
 		if (!R || (Sign!=1 && Sign!=-1)) return false;
 		const auto K=Data.At(Station);
 		const FVector F(K.TX*Sign,K.TY*Sign,0.);
-		FVector P=FVector(K.X,K.Y,K.Z)+FVector(-F.Y,F.X,0.)*(R->HalfWidth*.30);
+		FVector P=FVector(K.X,K.Y,K.Z)+FVector(-F.Y,F.X,0.)*R->DriveOffset(Station-R->Begin,R->HalfWidth*.30);
 		FireTowerData::Hit H;
 		if (!Data.Query(P.X,P.Y,H) || !H.Recovery || H.Road!=R->Road ||
-			FMath::Abs(H.S-Station)>.5 || !(H.NZ>1.e-8)) return false;
+			FMath::Abs(SurveyStation(Data,*R,H.S,P)-Station)>.5 || !(H.NZ>1.e-8)) return false;
 		P.Z=H.Z+.96;
 		const FVector Forward(F.X,F.Y,-(H.NX*F.X+H.NY*F.Y)/H.NZ);
 		const FTransform Pose(Forward.Rotation(),P*100.);

@@ -87,6 +87,7 @@ namespace LivingCountyArt
     static int32 DriveFinish(FFlintScene& S,UMaterialInterface* Travel)
     {
         const auto& Gravel=Saddle::LivingGravel();
+        const bool bReturns=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
         TMap<FIntPoint,int32> Nodes;
         TArray<int32> Ids;
         TArray<FVector> Positions;
@@ -175,8 +176,11 @@ namespace LivingCountyArt
                 V.Normal=Normal;
                 V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,Normal).GetSafeNormal(),false);
                 V.UV0=FVector2D(Q.X-3.4*FMath::RoundToDouble(Origin.X/3.4),Q.Y-3.4*FMath::RoundToDouble(Origin.Y/3.4));
-                V.UV1=FVector2D(D.X,-1.);
-                V.UV2=FVector2D(-FMath::Min(4.,D.Y),0.);
+                // The wheel tracks follow the sides of the drive. Fade them
+                // through the flare before they can turn along the public lane.
+                // Stretch the aggregate's chip blend slightly on the loose side.
+                V.UV1=FVector2D(D.X,bReturns ? -(.08+.92*Shoulder):-1.);
+                V.UV2=FVector2D(bReturns ? .018-.65*D.Y:-FMath::Min(4.,D.Y),0.);
                 V.UV3=FVector2D(Border,(FMath::SmoothStep(.16,.85,D.X)-1.)*Shoulder);
                 V.Color=FColor::White;
                 Section.SectionLocalBox+=V.Position;
@@ -188,7 +192,9 @@ namespace LivingCountyArt
             for (int32 K=0;K<3;++K)
             {
                 const int32 J=(K+1)%3;
-                Split[K]=FMath::Min(D[K].X,D[J].X)<1. && FVector::DistSquared(P[K],P[J])>3.24;
+                const double Span2=FVector::DistSquared(P[K],P[J]);
+                Split[K]=(FMath::Min(D[K].X,D[J].X)<1. && Span2>3.24)
+                    || (bReturns && FMath::Min(D[K].Y,D[J].Y)<2.6 && Span2>1.);
                 Any|=Split[K];
             }
             if (!Any)

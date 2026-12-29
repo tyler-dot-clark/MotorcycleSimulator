@@ -87,6 +87,21 @@ def area(v, f):
     return d[:,0]*e[:,1]-d[:,1]*e[:,0]
 
 
+# Ordered GIS parents. A parent can span several bake slots. Extend this
+# list deliberately when the approved corridor grows past a closure.
+HIGHWAY_PARENTS = ('FC-0004', 'FC-0005', 'FC-0006', 'FC-0164')
+
+
+def highway_slots(mapping, roads):
+    rows = [r for r in mapping['roads'].values() if r['parent'] in HIGHWAY_PARENTS]
+    check({r['parent'] for r in rows} == set(HIGHWAY_PARENTS), 'Missing highway parent')
+    rows.sort(key=lambda r: (HIGHWAY_PARENTS.index(r['parent']), r['parent_begin_m']))
+    ids = [r['slot'] for r in rows]
+    named = {k for k, road in roads.items() if ' '.join(road[7:]) == 'Highway 155'}
+    check(len(ids) == len(named) and set(ids) == named, 'Review new highway connections')
+    return ids
+
+
 def adjust(axis, v, f, tags, a, roads, ids, spans):
     # Follow the entire parent chain without introducing changes at joins.
     pieces = []
@@ -201,9 +216,7 @@ def build(control,dest):
     check(old.sha(control/'Landing.bin')==report['skin_sha256'],'Changed skin')
     mapping=pages.identities(src,pages.NETWORK)
     roads={int(row[0]):row for row in old.rows(src,'Roads')}
-    ids=[row['slot'] for row in mapping['roads'].values() if ' '.join(roads[row['slot']][7:])=='Highway 155']
-    check(set(ids)=={4,5,6,164},'Review new highway connections')
-    ids.sort()
+    ids=highway_slots(mapping,roads)
     axis,v,f,t,a=old.load(src)
     spans={int(z[1]):(float(z[2]),float(z[3])) for z in old.rows(src,'Bridges') if z[0].startswith('W')}
     sections=adjust(axis,v,f,t,a,roads,ids,spans)

@@ -67,13 +67,13 @@ namespace FireTowerBridge
     // Read station and lateral offset only from a road or shoulder triangle.
     // Offset is signed relative to increasing S, even when travelling downhill.
     inline FCountyPosition Footprint(const FireTowerData::Mesh& Data, int32 EdgeIndex,
-        const FireTowerData::Hit& H, FVector Heading, const FCountyPosition& Last)
+        const FireTowerData::Hit& H, FVector Heading, const FCountyPosition& Last, FVector Position)
     {
         FCountyPosition Road;
         if (EdgeIndex < 0 || Data.Samples.size() < 2 || (H.Kind != 1 && H.Kind != 2) ||
             Heading.ContainsNaN() || !(H.NZ > 1.e-8) || !FMath::IsFinite(H.S) ||
             !FMath::IsFinite(H.Offset)) return Road;
-        if (Saddle::IsNetwork()) return MapCContact::Footprint(Data,H,Heading,Last);
+        if (Saddle::IsNetwork()) return MapCContact::Footprint(Data,H,Heading,Last,Position);
         const bool Branch=!Saddle::Enabled() && H.Road==FireTowerData::WO;
         const auto& Axis=Branch ? FireTower::Spur():Data;
         if (Branch && (Axis.Samples.empty() || FireTower::SpurEdge()==INDEX_NONE)) return Road;
@@ -102,7 +102,7 @@ namespace FireTowerBridge
         FireTowerData::Hit H{};
         if (P.ContainsNaN() || !Data.Query(P.X, P.Y, H, P.Z) ||
             (!bFootprint && FMath::Abs(P.Z - H.Z) > 1.5)) return {};
-        return Footprint(Data, EdgeIndex, H, Heading, Last);
+        return Footprint(Data, EdgeIndex, H, Heading, Last, P);
     }
 
     inline CountySurface::FHit Probe(const FireTowerData::Mesh& Data, int32 EdgeIndex,
@@ -132,7 +132,7 @@ namespace FireTowerBridge
         }
         Out.Z = H.Z;
         Out.Normal = N.GetSafeNormal();
-        Out.Road = Footprint(Data, EdgeIndex, H, Heading, Last);
+        Out.Road = Footprint(Data, EdgeIndex, H, Heading, Last, P);
         if (Drive) Out.Road.MaterialId=2;
 #if WITH_EDITOR
         Out.WitnessFace = int32(H.FaceIndex);

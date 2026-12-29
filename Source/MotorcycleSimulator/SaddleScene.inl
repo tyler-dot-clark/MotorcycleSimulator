@@ -380,7 +380,9 @@ namespace SaddleScene
 		if (Parking.Material && Art.StandFinish) Parking.Material=Art.StandFinish;
 		const bool bRoadside=Art.Travel && Farm3E::Roadside();
 		const bool bRoads01=Art.Travel && Saddle::Roads01();
+		const bool bLiving011=bRoads01 && FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
 		constexpr double Side=160.;
+		int32 WeldedSlivers=0;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
 			const auto& F=M.Faces[I];
@@ -394,6 +396,8 @@ namespace SaddleScene
 			const uint32 MaterialId=Network ? Saddle::FaceInfo(I).Material : 0;
 			const bool Sealed=Network && (MaterialId==1 || MaterialId==4);
 			const bool Curb=Network && MaterialId==5;
+			const auto* Road011=bLiving011 && Sealed ? Saddle::ByRoad(Saddle::FaceInfo(I).Road) : nullptr;
+			const bool FourLane=Road011 && Road011->bFourLane && (Lane || Shoulder);
 			if (!Saddle::Layer() && Corridor) continue;
 			const auto Finish=Carry ? ECountyLayer::Wood : Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
@@ -409,6 +413,21 @@ namespace SaddleScene
 			}
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
 				2*(Stand ? ParkingLayer : int32(Finish))+int32(Corridor));
+			if (bLiving011 && Shoulder && !Sealed && !(Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)))
+			{
+				// A clipped arc can graze a verge vertex by a few microns.
+				// Submit only distinct vertices at the exact local precision
+				// used by the GPU and Chaos. No epsilon or area cutoff.
+				const FVector Origin(Key.X*Side,Key.Y*Side,0.);
+				const FVector3f A((P-Origin)*100.);
+				const FVector3f B((Point(F.B)-Origin)*100.);
+				const FVector3f C((Point(F.C)-Origin)*100.);
+				if (A==B || B==C || C==A)
+				{
+					++WeldedSlivers;
+					continue;
+				}
+			}
 			auto& Patch=Patches.FindOrAdd(Key);
 			// Cook the actual channel sheet in its ordinary terrain patch.
 			// A separate coplanar collision mesh can drift from the bank.
@@ -509,6 +528,26 @@ namespace SaddleScene
                 if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
 				// Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
+				if (FourLane)
+				{
+					// M_LaneAggregate expects one wear pair about .52*width.
+					// Fold the coordinate at each divider. Keep the joint shared
+					// with the paved margin sealed until the verge itself.
+					// Bring the narrow weathered lip up to the grass. A small
+					// irregularity in the mask leaves the support edge fixed.
+					const double Edge=6.96+.10*FMath::Sin(.82*A.X+.54*A.Y)+.04*FMath::Cos(1.35*A.Y-.91*A.X);
+					V.UV1=FVector2D(FMath::Abs(M.Deck[Id].Offset)>7.85 ? Edge : 5.311,6.8);
+					V.UV2=FVector2D(4.,0.);
+				}
+				else if (Road011 && Road011->bSharedExit && Lane)
+				{
+					const double Along=M.Stations[Id]-Road011->Begin;
+					// Ease both sides of the flare to the unmarked intersection
+					// instead of interpolating the narrow-lane lip across its mouth.
+					const double Approach=FMath::SmoothStep(7.,10.,Along);
+					const double Width=2.+1.1*(1.-FMath::SmoothStep(10.,34.,Along));
+					V.UV1=FVector2D(M.Deck[Id].Offset*Approach,Width);
+				}
 			};
 			Add(F.A); Add(F.C); Add(F.B);
 			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
@@ -519,7 +558,7 @@ namespace SaddleScene
 					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground,Landing,bRoadside);
 				} while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I));
 			}
-			if (!Network && Lane && Saddle::Layer()>=4)
+			if ((!Network && Lane && Saddle::Layer()>=4) || (FourLane && Lane && Saddle::FaceInfo(I).Role==1))
 			{
 				// The source half-lane is one triangle across. Add colour samples
 				// *on* its plane, without moving a road vertex or fitting a spline.
@@ -553,6 +592,13 @@ namespace SaddleScene
 					const double Worn=.5+.22*FMath::Sin(Seed*.56)+.28*FMath::Sin(Seed*.204);
 					const double Tint=Band==2 ? .76+.19*Worn : Band==3 ? .98+.09*Worn : .97-.15*Worn;
 					V.Color=(FMath::Lerp(FLinearColor::FromSRGBColor(A.Color),FLinearColor::FromSRGBColor(B.Color),float(T))*float(Tint)).ToFColor(true);
+					if (FourLane)
+					{
+						V.UV1=FVector2D(1.761+3.55*FMath::Abs(2.*T-1.),6.8);
+						V.UV2=FVector2D(4.,0.);
+						V.UV3=FMath::Lerp(A.UV3,B.UV3,T);
+						V.Color=A.Color;
+					}
 					Patch.Wear.Add(Code,Mid);
 					return Mid;
 				};
@@ -567,6 +613,8 @@ namespace SaddleScene
 			}
 		}
 		Parking.Report();
+		if (WeldedSlivers)
+			UE_LOG(LogTemp,Display,TEXT("Living011 zero-span shoulder triangles at cook precision=%d"),WeldedSlivers);
 		Art.Report();
 		auto* Terminal=bRoadside ? Art.Travel : Landing && !Skin.IsEmpty() && County::Showcase() ?
 			LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_LandingSeal.M_LandingSeal")) : nullptr;

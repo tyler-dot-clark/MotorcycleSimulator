@@ -194,6 +194,11 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
         {
             const auto* Piece=Saddle::ByRoad(FMath::Abs(Item.SignedRoad));
             const double EndM=Item.LocalM+(Item.SignedRoad>0 ? 82. : -82.);
+            if (Piece && Item.LocalM>=0. && Item.LocalM<=Piece->Length && (EndM<0. || EndM>Piece->Length))
+            {
+                const auto* Next=Through155(*Piece,Item.SignedRoad);
+                if (Next && (EndM<0. ? -EndM : EndM-Piece->Length)<=Next->Length) continue;
+            }
             if (!Piece || Item.LocalM<0. || Item.LocalM>Piece->Length || EndM<0. || EndM>Piece->Length)
             { Check(false,TEXT("ExpansionPace outside road"),Item.SignedRoad,Item.LocalM); Finish(); return true; }
         }
@@ -254,6 +259,22 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     FTransform Pose;
     if (!FireTower::SpawnOn(Road->Edge,Pass.LocalM,Pass.SignedRoad>0 ? 1:-1,Pose))
     { Check(false,TEXT("view missing support"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
+    // Optional A/B witness at the original survey offset. Keep production
+    // spawns and the ordinary rider-height outer lane views independent.
+    int32 FromIndex=0;
+    if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("Match011From="),FromIndex) &&
+        Circuit.StopIndex>=FromIndex && (Road->bFourLane || Road->bSharedExit))
+    {
+        const auto K=FireTower::Data().At(Road->Begin+Pass.LocalM);
+        const double Side=(Pass.SignedRoad>0 ? 1.:-1.)*(Road->bFourLane ? 1.065:.6);
+        FVector Point(K.X-K.TY*Side,K.Y+K.TX*Side,K.Z);
+        FireTowerData::Hit Ground;
+        if (!FireTower::Data().Query(Point.X,Point.Y,Ground) || Ground.Road!=Road->Road)
+        { Check(false,TEXT("matched view support")); Finish(); return true; }
+        Point.Z=Ground.Z+.96;
+        Pose.SetLocation(Point*100.);
+    }
     // Park sideways for the entrance and beam review. Rotate both
     // headlamps and the mirrors with the bike, only on the photo rig.
     float SurveyYaw=0.f;
@@ -352,6 +373,77 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     Bike.UpdateEnvironment();
+    if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("Scale011")))
+    {
+        Bike.SetActorHiddenInGame(Circuit.StopIndex==2);
+        if (Circuit.Settle==139)
+        {
+            const auto& Optic=Bike.Helmet->GetComponentTransform();
+            const FVector EyeCm=Optic.GetLocation();
+            const auto* Visual=Bike.FindComponentByClass<UBikeVisuals>();
+            FireTowerData::Hit Support;
+            if (!Visual || !Visual->Steering || !FireTower::Data().Query(EyeCm.X*.01,EyeCm.Y*.01,Support))
+            { Check(false,TEXT("scale rig")); Finish(); return true; }
+            const auto& Swivel=Visual->Steering->GetComponentTransform();
+            const FVector LeftEnd=Swivel.TransformPosition(FVector(-18.,-37.,11.));
+            const FVector RightEnd=Swivel.TransformPosition(FVector(-18.,37.,11.));
+            const auto Pixels=Bike.GetWorld()->GetGameViewport()->Viewport->GetSizeXY();
+            UE_LOG(LogTemp,Display,TEXT("Scale011 eye height=%.3f eye offset cm=%s pitch=%.3f hfov=%.3f viewport=%dx%d actor scale=%s bar scale=%s grips=%.3f eye-bar center=%.3f eye-right=%.3f eye-display=%.3f hidden=%d"),
+                EyeCm.Z*.01-Support.Z,*Pose.InverseTransformPosition(EyeCm).ToString(),Optic.Rotator().Pitch,
+                Bike.Helmet->FieldOfView,Pixels.X,Pixels.Y,*Bike.GetActorScale3D().ToString(),*Swivel.GetScale3D().ToString(),
+                FVector::Dist(LeftEnd,RightEnd)*.01,FVector::Dist(EyeCm,(LeftEnd+RightEnd)*.5)*.01,
+                FVector::Dist(EyeCm,RightEnd)*.01,Visual->Display ? FVector::Dist(EyeCm,Visual->Display->GetComponentLocation())*.01 : -1.,Bike.IsHidden());
+        }
+        if (Circuit.StopIndex==1 && !Circuit.Settle)
+        {
+            TArray<FString> Rows;
+            FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("RoadsControls.txt")));
+            const FVector Origin=Pose.GetLocation()*.01;
+            const FVector RightAxis=Pose.GetUnitAxis(EAxis::Y).GetSafeNormal2D();
+            FVector Post=Origin,BarOuter=Origin;
+            double Nearest=35.,FarEdge=0.;
+            for (const auto& Row:Rows)
+            {
+                TArray<FString> Fields;
+                const int32 Count=Row.ParseIntoArrayWS(Fields);
+                if (Count==7 && Fields[0]==TEXT("STOP"))
+                {
+                    const FVector Site(FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]),0.);
+                    const double Range=FVector::Dist2D(Site,Origin);
+                    if (Range<Nearest) { Nearest=Range; Post=Site; }
+                }
+                if (Count==10 && Fields[0]==TEXT("P") && Nearest<35.)
+                    for (int32 I=1;I<10;I+=3)
+                    {
+                        const FVector PointM(FCString::Atod(*Fields[I]),FCString::Atod(*Fields[I+1]),0.);
+                        const double Across=FVector::DotProduct(PointM-Origin,RightAxis);
+                        if (FVector::Dist2D(PointM,Post)<5. && Across>FarEdge)
+                        { FarEdge=Across; BarOuter=PointM; }
+                    }
+            }
+            auto* UnitBox=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+            if (!UnitBox || Nearest>=35. || FarEdge<=0.)
+            { Check(false,TEXT("metre references")); Finish(); return true; }
+            for (FVector Foot : {BarOuter+RightAxis*.22,Post+RightAxis*.84})
+            {
+                FireTowerData::Hit Support;
+                if (!FireTower::Data().Query(Foot.X,Foot.Y,Support))
+                { Check(false,TEXT("reference base")); Finish(); return true; }
+                Foot.Z=Support.Z;
+                auto* Holder=Bike.GetWorld()->SpawnActor<AActor>();
+                auto* Rod=NewObject<UStaticMeshComponent>(Holder);
+                Holder->SetRootComponent(Rod);
+                Rod->SetStaticMesh(UnitBox);
+                Rod->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Rod->SetCastShadow(false);
+                Rod->SetWorldTransform(FTransform(FQuat::Identity,Foot*100.+FVector(0,0,50),FVector(.08,.08,1.)));
+                Rod->RegisterComponent();
+                UE_LOG(LogTemp,Display,TEXT("Scale011 rod base m=%s height cm=%.3f depth m=%.3f"),
+                    *Foot.ToString(),Rod->Bounds.BoxExtent.Z*2.,Bike.Helmet->GetComponentTransform().InverseTransformPosition(Rod->GetComponentLocation()).X*.01);
+            }
+        }
+    }
     // Park() is engine-off. Exercise the existing lights explicitly on
     // the isolated nighttime survey, alternating dipped and full beams.
     if (FParse::Param(FCommandLine::Get(),TEXT("ExpansionLamps")))

@@ -186,7 +186,37 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		R.JA=FCString::Atoi(*F[3]); R.JB=FCString::Atoi(*F[4]);
 		if (R.A<=0 || R.B<=0 || R.JA<0 || R.JB<0) return false;
 	}
-	return AtStation(Entry)!=nullptr && ReadKeys(Data);
+	if (!AtStation(Entry) || !ReadKeys(Data)) return false;
+	if (Pilot && Expansion02())
+	{
+		const bool Candidate=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
+		int32 Highways=0;
+		for (auto& R:Segments)
+		{
+			// Runtime indices can change across bakes. Match the stable GIS
+			// catalogue and reject a candidate layered over two-lane data.
+			const bool Known=R.SourceId==4 || R.SourceId==5 || R.SourceId==6 || R.SourceId==164;
+			if (Candidate && Known && R.Name!=TEXT("Highway 155")) return false;
+			if (R.Name==TEXT("Highway 155"))
+			{
+				if (!FMath::IsNearlyEqual(R.HalfWidth,Candidate ? 7.10 : 3.55,.001)) return false;
+				R.bFourLane=Candidate;
+				Highways+=int32(Known);
+			}
+			R.bSharedExit=Candidate && R.SourceId==19 && R.A==24;
+		}
+		if (Candidate)
+		{
+			if (Highways!=4 || !Roads01()) return false;
+			for (auto& Arm:Segments)
+				Arm.bHighwayArm=!Arm.bFourLane && Segments.ContainsByPredicate([&](const auto& Main)
+				{
+					return Main.bFourLane && (Arm.A==Main.A || Arm.A==Main.B || Arm.B==Main.A || Arm.B==Main.B);
+				});
+			UE_LOG(LogTemp,Display,TEXT("LivingCounty011 four-lane highway verified, default offset 5.325 m"));
+		}
+	}
+	return true;
 }
 
 static bool TagNetworkFace(FireTowerData::Mesh& Data,FireTowerData::Face& F)

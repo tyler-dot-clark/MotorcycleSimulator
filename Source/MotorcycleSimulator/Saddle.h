@@ -62,6 +62,16 @@ namespace Saddle
 		uint32 SourceId=0;
 		int32 A=0, B=0, JA=0, JB=0;
 		int32 Edge=INDEX_NONE, StartNode=INDEX_NONE, EndNode=INDEX_NONE;
+		bool bFourLane=false, bSharedExit=false, bHighwayArm=false;
+
+		// Local station in metres. Positive to the rider's right. Use the
+		// outer through lane for entry and recovery in either direction.
+		double DriveOffset(double Local,double Fallback) const
+		{
+			if (bFourLane) return HalfWidth*.75;
+			if (bSharedExit) return FMath::Lerp(1.55,Fallback,FMath::SmoothStep(10.,34.,Local));
+			return Fallback;
+		}
 	};
 	struct FSurfaceInfo
 	{

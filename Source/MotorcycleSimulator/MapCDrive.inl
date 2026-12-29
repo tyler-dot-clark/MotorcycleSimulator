@@ -62,6 +62,17 @@ FVergePass VergePass() const
         Pass={Id,Start};
     return Pass;
 }
+// Opt-in contiguous highway probe. Do not infer a turn across a
+// differently directed edge or silently run past a held branch.
+const Saddle::FRoad* Through155(const Saddle::FRoad& Road,int32 Sign) const
+{
+    if (!Road.bFourLane || !FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) ||
+        !FParse::Param(FCommandLine::Get(),TEXT("Through155"))) return nullptr;
+    return Saddle::Roads().FindByPredicate([&](const auto& N)
+    {
+        return N.bFourLane && (Sign>0 ? N.A==Road.B : N.B==Road.A);
+    });
+}
 bool WoodWarmed=false;
 #include "PaddlesDrive.inl"
 #include "ExpansionRide.inl"
@@ -157,9 +168,20 @@ bool MapCPlan()
             FParse::Value(Args,TEXT("VergeLengthM="),LengthM);
         if (LengthM<82 || LengthM>4000)
             return false;
+        double Origin=Pass.LocalM;
         for (int32 I=0;I<=LengthM*4;++I)
         {
-            const double Local=Pass.LocalM+Sign*I*.25;
+            double Local=Origin+Sign*I*.25;
+            if (I && (Local<0. || Local>Road->Length))
+            {
+                if (const auto* Next=Through155(*Road,Sign))
+                {
+                    Origin+=Sign>0 ? -Road->Length : Next->Length;
+                    Road=Next;
+                    Local=Origin+Sign*I*.25;
+                    L.Legs.Add(Sign*int32(Road->Road));
+                }
+            }
             if (Local<0. || Local>Road->Length)
             {
                 // Short observation near a dead end. The normal 82 m timing leg
@@ -168,7 +190,7 @@ bool MapCPlan()
                     FParse::Param(Args,TEXT("P021ShortApproach"))) break;
                 return false;
             }
-            const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*.60);
+            const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*Road->DriveOffset(Local,.60));
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);
             L.Limit.Add(Creep ? 2.35 : FastProbe ? 16. : 8.);
@@ -253,8 +275,16 @@ bool MapCPlan()
         const double A=Sign>0 ? Road->Begin : TurnEnd;
         const double B=Sign>0 ? TurnEnd : Road->Begin;
         const bool Last=I==L.Legs.Num()-1;
-        const double Start=ReverseHere ? PrevSpin : I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Road->End-22.) : A+Sign*(Turn && Sign<0 ? 0.:8.);
-        const double Goal=ReverseNext ? Spin : Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Road->End-22.) : B-Sign*(Turn && Sign>0 ? 0.:8.);
+        auto Trim=[&](int32 Other)
+        {
+            const auto* Adjacent=Saddle::ByRoad(FMath::Abs(L.Legs[Other]));
+            // The wider paved footprint delays the turn until much nearer
+            // the junction on the highway than on the side road.
+            if (Road->bFourLane) return 7.;
+            return Adjacent && Adjacent->bFourLane ? 11. : 8.;
+        };
+        const double Start=ReverseHere ? PrevSpin : I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Road->End-22.) : A+Sign*(Turn && Sign<0 ? 0.:Trim(I-1));
+        const double Goal=ReverseNext ? Spin : Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Road->End-22.) : B-Sign*(Turn && Sign>0 ? 0.:Trim(I+1));
         auto Point=[&](double Station)
         {
             if (Shuttle)
@@ -283,7 +313,7 @@ bool MapCPlan()
                     FVector(-2495.25-K.X,11560.82-K.Y,0.)*Flare;
             }
             const double Flare=Turn ? FMath::SmoothStep(-11.,-.5,Station-TurnEnd) : 0.;
-            return StudyPoint(Mesh,Station,Sign*(.60+3.90*Flare));
+            return StudyPoint(Mesh,Station,Sign*(Road->DriveOffset(Station-Road->Begin,.60)+3.90*Flare));
         };
         if (ReverseHere)
         {
@@ -304,6 +334,24 @@ bool MapCPlan()
             {
                 const double Angle=UE_DOUBLE_PI*J/56.;
                 Add((PadEnd ? FVector(-2495.25,11560.82,K.Z) : FVector(K.X,K.Y,K.Z))+(F*FMath::Sin(Angle)+Right*FMath::Cos(Angle))*4.5,2.85);
+            }
+        }
+        else if (I && Trim(I-1)!=8.)
+        {
+            // Join the actual lane tangents. The shared node sits on the
+            // double yellow, so using it as a control point cuts across lanes.
+            const auto* PriorRoad=Saddle::ByRoad(FMath::Abs(L.Legs[I-1]));
+            const int32 PriorSign=L.Legs[I-1]>0 ? 1:-1;
+            const double Back=PriorRoad->bFourLane ? 7. : 11.;
+            const double Before=PriorSign>0 ? PriorRoad->End-Back : PriorRoad->Begin+Back;
+            const FVector From=L.Points.Last(),To=Point(Start);
+            const FVector In=StudyAxis(Mesh,Before,PriorSign),Out=StudyAxis(Mesh,Start,Sign);
+            const double Handle=FVector::Dist2D(From,To)*.37;
+            const FVector C1=From+In*Handle,C2=To-Out*Handle;
+            for (int32 J=1;J<80;++J)
+            {
+                const double T=J/80.,U=1.-T;
+                Add(From*(U*U*U)+C1*(3.*U*U*T)+C2*(3.*U*T*T)+To*(T*T*T),3.2);
             }
         }
         else if (I)
@@ -434,6 +482,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
     }
     if (Frame<60) return;
+    if (Lap.Frames==240 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("Through155")))
+    {
+        const auto Eye=Bike.Helmet->GetComponentTransform();
+        UE_LOG(LogTemp,Display,TEXT("Living011 moving pitch=%.3f hfov=%.3f eye offset cm=%s"),
+            Eye.Rotator().Pitch,Bike.Helmet->FieldOfView,
+            *Bike.GetActorTransform().InverseTransformPosition(Eye.GetLocation()).ToString());
+    }
     auto& L=Lap;
     auto& R=Bike.TestRide();
     auto& C=Course.Input;

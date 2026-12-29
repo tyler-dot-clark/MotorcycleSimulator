@@ -66,6 +66,7 @@ namespace ExpansionBridge
 				if (!Row(6) || !Point(0,Pair.Right) || !Point(3,Pair.Left)) return false;
 				const double Width=FVector::Dist2D(Pair.Right,Pair.Left);
 				if (!(Width>R->HalfWidth*2. && Width<20.)) return false;
+				if (R->bFourLane && FMath::Abs(Width-2.*(R->HalfWidth+1.55+.43))>.01) return false;
 				if (!I || I==Count[0]-1)
 				{
 					const auto K=Data.At(R->Begin+(I ? S.Stop : S.Start));

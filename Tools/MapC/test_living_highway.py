@@ -8,6 +8,7 @@ import numpy as np
 import expansion_boundary as src
 from expansion02_test import bridge_clearance
 from region import check
+from living_highway import highway_slots
 
 
 def compare(a, b):
@@ -24,6 +25,13 @@ def compare(a, b):
     check(set(old)==set(topo) and len(old)==37,'network size')
     names = {'FC-0004','FC-0005','FC-0006','FC-0164'}
     roads = {int(r[0]):r for r in src.rows(yard,'Roads')}
+    check(highway_slots({'roads': old}, roads)==[4,5,6,164], 'Ridge3 corridor order')
+    # Splitting a parent into an earlier and later slot must not reorder the route.
+    split = dict(old)
+    host = next(v for v in old.values() if v['slot']==5)
+    split['early'] = dict(host,slot=501,parent_end_m=100.)
+    split[next(k for k,v in old.items() if v is host)] = dict(host,parent_begin_m=100.)
+    check(highway_slots({'roads': split},{**roads,501:roads[5]})==[4,501,5,6,164], 'split order')
     total = 0.
     for k,item in topo.items():
         expect = dict(old[k])
