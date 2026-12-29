@@ -80,6 +80,48 @@ void ShadowCrowns(FTreeISM* Source,const TArray<FTransform>& Poses)
 	if (Poses.IsEmpty()) return;
 	const int32 Level=ShadowLevel(Source,TEXT("P2Crowns"),TEXT("P2CrownLOD="),1);
 	if (Level==INDEX_NONE) return;
+	// Large district-wide bounds touch every shadow cascade, even when
+	// almost all trees are outside its footprint. Split just the hidden
+	// shadow copies. Retain every original transform, mask and LOD.
+	if (Saddle::Expansion02())
+	{
+		constexpr double BlockCm=44800.;
+		TMap<FIntPoint,TArray<FTransform>> Blocks;
+		for (const auto& Pose:Poses)
+		{
+			const auto P=Pose.GetLocation();
+			Blocks.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X/BlockCm),
+				FMath::FloorToInt(P.Y/BlockCm))).Add(Pose);
+		}
+		// Submit higher terrain first. Opaque depth from the upper canopy
+	// can reject covered samples without thinning or changing the masks.
+	for (auto& Block:Blocks)
+		Block.Value.Sort([](const FTransform& A,const FTransform& B)
+		{
+			return A.GetLocation().Z > B.GetLocation().Z;
+		});
+	TArray<FTreeISM*> CopiesByBlock;
+		CopiesByBlock.Reserve(Blocks.Num());
+		int32 TotalBound=0;
+		for (const auto& Block:Blocks)
+		{
+			auto* Group=LocalCaster(Source,Level);
+			CopiesByBlock.Add(Group);
+			if (!Group->IsRegistered()) break;
+			Group->AddInstances(Block.Value,false,false,false);
+			TotalBound+=Group->GetInstanceCount();
+		}
+		if (TotalBound==Source->GetInstanceCount())
+		{
+			Source->SetCastShadow(false);
+			for (auto* Group:CopiesByBlock) ensure(ShadowPairValid(Source,Group));
+			UE_LOG(LogTemp,Display,TEXT("P2 shadow crown=%s lod=%d live=%d blocks=%d"),
+				*Source->GetStaticMesh()->GetName(),Level,TotalBound,Blocks.Num());
+			return;
+		}
+		for (auto* Group:CopiesByBlock) Group->DestroyComponent();
+		UE_LOG(LogTemp,Warning,TEXT("Expansion crown grouping incomplete, retaining shared caster"));
+	}
 	if (auto* Proxy=CreateShadow(Source,Level))
 	{
 		Proxy->AddInstances(Poses,false,false,false);
