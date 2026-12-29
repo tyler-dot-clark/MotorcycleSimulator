@@ -87,6 +87,43 @@ def move_trial(c, base, yard, data, report):
                 scope='Derived strip edit within 78 m. Two planting pages rebuilt. Original GIS read-only.')
 
 
+def bridge_clearance(yard,data):
+    """Detect a green soil sliver even if wheel contact chooses asphalt.
+    Over two intersecting triangles the vertical separation is linear.
+    Its minimum is at a vertex of their common planar polygon."""
+    axis,v,f,t,_ = data
+    stations = {int(k):axis[int(i):int(i)+int(n)] for k,i,n,*_ in old.rows(yard,'Roads')}
+    result = {}
+    for key,k,start,end in [('W14',69,867,890),('W04',5,2487,2517)]:
+        path = stations[k]
+        meter = path[:,0]-path[0,0]
+        mid = path[np.searchsorted(meter,.5*(start+end)),1:3]
+        idx = local_surface(v,f,mid,38.)
+        lane = v[f[idx[(t[idx,0]==k)&np.isin(t[idx,3],[r.LANE,r.SHOULDER])]]]
+        bed = v[f[idx[np.isin(t[idx,3],[0,r.BANK])]]]
+        soil = sh.polygons(bed[:,:,:2])
+        travel = sh.polygons(lane[:,:,:2])
+        i,j = sh.STRtree(soil).query(travel,predicate='intersects')
+        overlap = sh.intersection(travel[i],soil[j])
+        valid = sh.area(overlap)>1.e-9
+        both = overlap[valid]
+        check(len(both)>0,'Missing bed under span')
+        xy,owners = sh.get_coordinates(both,return_index=True)
+        centers = sh.get_coordinates(sh.centroid(both))
+        at = np.vstack([xy,centers])
+        lookup = np.r_[owners,np.arange(len(centers))]
+        def height(triangles):
+            a,b,c = triangles[lookup].transpose(1,0,2)
+            normals = np.cross(b-a,c-a)
+            check((normals[:,2]>0).all(),'Bad bed winding')
+            return a[:,2]-((at-a[:,:2])*normals[:,:2]).sum(1)/normals[:,2]
+        gap = height(lane[i[valid]])-height(bed[j[valid]])
+        check(gap.min()>=-1.e-6 and gap[len(xy):].min()>1.e-5, 'Soil overlaps '+key+' deck')
+        result[key] = dict(overlaps=len(both),min_separation_m=float(gap.min()),
+                           min_center_separation_m=float(gap[len(xy):].min()))
+    return result
+
+
 def terminals(yard,data):
     """Evaluate flat support for a rider turn. This includes roll-off
     onto the shoulder or adjacent grass. Not a steering guarantee."""
@@ -132,6 +169,7 @@ def access(yard,axis,first_loop,r2,network):
         county = leases.acquire('segment:'+name)
         check(county.slot!=slot and leases.resolve(pilot)!=leases.resolve(county),'Slot alias')
         leases.release(pilot)
+        leases.release(county)
         replacement = leases.acquire(county.key,slot)
         try:
             leases.resolve(pilot)
@@ -140,7 +178,6 @@ def access(yard,axis,first_loop,r2,network):
         else:
             raise ValueError('Stale slot accepted')
         leases.release(replacement)
-        leases.release(county)
     def table(path):
         with path.open(encoding='utf-8-sig') as h:
             return list(csv.DictReader(h))
@@ -203,9 +240,10 @@ def test(yard,control,world,first_loop,r2,network):
     data = old.load(yard)
     c = r.woods.load_county(world.resolve())
     routes = access(yard,data[0],first_loop,r2,network)
+    decks = bridge_clearance(yard,data)
     turns = terminals(yard,data)
     boundary = move_trial(c,control/'Yard',yard,data,report)
-    print(json.dumps(dict(boundary=boundary,turns=turns,access=routes),indent=2))
+    print(json.dumps(dict(boundary=boundary,turns=turns,access=routes,bridges=decks),indent=2))
 
 
 if __name__ == '__main__':

@@ -161,10 +161,38 @@ def extend(c, control, axis, corridor, new, patches):
            len(v)+len(extra)+np.arange(len(xyz)-len(posts))], cut, summary
 
 
+def gate(c, roads):
+    """Keep unsolved crossings, disconnected road sets and access holds
+    out of generated trials even for a custom selection of roads."""
+    visited = {19}
+    while True:
+        nodes = {n for k in visited for n in roads[k]['nodes']}
+        more = {k for k,road in roads.items() if nodes.intersection(road['nodes'])}
+        if more == visited:
+            break
+        visited = more
+    check(visited==set(roads), 'Disconnected district')
+    check(not nodes.intersection({110,111}), 'Old Stokes ends are closed')
+    # Preserve Bellflower's accepted split and Hymnal trial separately.
+    check(172 not in roads or roads[172]['hi']<280., 'Bellflower requires its accepted split')
+    check(not {201,202}.intersection(roads), 'Pilot slots already occupied')
+    for cross in bridges.rows(c.REPORT/'crossings.csv'):
+        k = int(cross['road_id'][3:])
+        if k not in roads:
+            continue
+        road = roads[k]
+        if float(cross['start_m'])>road['hi'] or float(cross['end_m'])<road['lo']:
+            continue
+        check((k,cross['key']) in ((69,'W14'),(5,'W04'),(72,'W15')),
+              'District includes an unverified crossing '+cross['key'])
+        check(len(road['axis'])==len(road['full']), 'No closure on a crossing')
+
+
 def geometry(c, package, base, selection):
     spec = json.loads(Path(__file__).with_name('motorworks.json').read_text())
     spec['roads'] += [68, *selection]
     roads, patches, source = r.select_network(c, spec)
+    gate(c, roads)
     decks, corridor = mobilize(c, package, roads, patches)
     control = old.load(base)
     axis, meta, new, junctions = routes(base, roads, source, control[0], control[-1], corridor[-1])
@@ -228,6 +256,33 @@ def excavate(surface, decks):
         summary['crossings'][rec['key']] = dict(top=int(keep.sum()), bed=len(bed), apron=len(bank))
     used, remap = np.unique(f.ravel(), return_inverse=True)
     return v[used], remap.reshape(-1, 3), tags, a[used], active[used], cut, summary
+
+
+def qualify_banks(v, f, tags, report):
+    """Trim a local bank triangulation only if all three vertices also
+    belong to the bridge road *and* travel fully covers its footprint.
+    The open channel remains a second layer. Never change the upper mesh.
+    """
+    removed = np.zeros(len(f),bool)
+    details = {}
+    for k,key in ((69,'W14'), (5,'W04')):
+        travel = (tags[:,0]==k) & np.isin(tags[:,3],[r.LANE,r.SHOULDER])
+        ids = np.unique(f[travel])
+        same = np.zeros(len(v),bool)
+        same[ids] = True
+        duplicate = (tags[:,3]==0) & same[f].all(1)
+        if duplicate.any():
+            region = np.unique(f[duplicate])
+            check(not np.any(duplicate[:report['retained_faces']]),'Control overlap')
+            top = f[travel & np.isin(f,region).any(1)]
+            coverage = sh.union_all(sh.polygons(v[top,:2]))
+            gaps = sh.difference(sh.polygons(v[f[duplicate],:2]),coverage)
+            check(sh.area(gaps).max()<1.e-7, 'Uncovered bank triangle')
+            removed |= duplicate
+        details[key] = int(duplicate.sum())
+    report['covered_bank_faces_removed'] = details
+    print('Removed redundant bank faces',details,flush=True)
+    return f[~removed],tags[~removed]
 
 
 def culvert(c, geometry, out, exclusions, name='W15'):
@@ -526,6 +581,7 @@ def build(world, source, dest, package, selection):
     clear = []
     if 24 in new:
         clear = parish(c, out, axis, meta, v, f, t, report)
+    f,t = qualify_banks(v, f, t, report)
     if 72 in selection:
         v,f,t,a,active,cut,report = culvert(c,(v,f,t,a,active,cut,report),out,clear)
     r.export(out, meta, axis, v, f, t, a)
@@ -546,6 +602,56 @@ def build(world, source, dest, package, selection):
     print('Passed', len(v), len(f), report['roads'])
 
 
+def refresh_banks(prior, dest):
+    """Upgrade an existing trial Yard without re-running district terrain
+    or vegetation. Copy only verified bake inputs, never old contact pages.
+    Old and new assemblies keep the same vertex order and all road faces.
+    """
+    base,out = prior/'Yard',dest/'Yard'
+    check(not dest.exists() and not dest.resolve().is_relative_to(prior.resolve()),'Use a fresh destination')
+    report = json.loads((base/'Surface.json').read_text())
+    check(report['case']=='expansion02' and 'covered_bank_faces_removed' not in report,'Require original district bake')
+    for key,sha in report['sha256'].items():
+        check((base/key).resolve().is_relative_to(base.resolve()) and old.sha(base/key)==sha,'Changed input '+key)
+    check(old.sha(prior/'Landing.bin')==report['skin_sha256'],'Skin mismatch')
+    axis,v,f,t,a = old.load(base)
+    f,t = qualify_banks(v,f,t,report)
+    check(sum(report['covered_bank_faces_removed'].values())>0,'No repair necessary')
+    out.mkdir(parents=True)
+    for key in report['sha256']:
+        if key not in ('Surface.bin','FaceInfo.bin','Address.bin','Culverts.txt'):
+            (out/key).parent.mkdir(exist_ok=True)
+            shutil.copyfile(base/key,out/key)
+    if (base/'Culverts.txt').is_file():
+        text = (base/'Culverts.txt').read_text().splitlines()
+        row = text[0].split()
+        check(int(row[-2])+int(row[-1])==report['triangles'],'Unexpected culvert bed address')
+        row[-2] = str(len(f)-int(row[-1]))
+        text[0] = ' '.join(row)
+        (out/'Culverts.txt').write_text('\n'.join(text)+'\n',encoding='ascii')
+    (out/'District').mkdir()
+    for detail in report['woods_cells'].values():
+        name = str(detail['page'])
+        payload = (base/'District'/(name+'.bin')).read_bytes()
+        check(hashlib.sha256(payload).hexdigest()==detail['sha256'],'Changed woods cell')
+        (out/'District'/(name+'.bin')).write_bytes(payload)
+        (out/'District'/(name+'.crc')).write_text(str(zlib.crc32(payload)),encoding='ascii')
+    r.export(out, {}, axis, v, f, t, a)
+    skin = bytearray((prior/'Landing.bin').read_bytes())
+    occupied = np.frombuffer(skin,'<u4',offset=24).reshape(-1,11)[:,0]
+    check(occupied.max()<report['retained_faces'],'Skin references changed faces')
+    struct.pack_into('<II',skin,8,*[zlib.crc32((out/k).read_bytes()) for k in ('Surface.bin','FaceInfo.bin')])
+    (dest/'Landing.bin').write_bytes(skin)
+    report.update(triangles=len(f),by_role=np.bincount(t[:,3]).tolist(),by_material=np.bincount(t[:,2]).tolist(),
+                  skin_sha256=old.sha(dest/'Landing.bin'),sha256={key:old.sha(out/key) for key in report['sha256']})
+    for name in report['crc32']:
+        p = dest/name if name=='Landing.bin' else out/name
+        report['crc32'][name] = '%08x'%zlib.crc32(p.read_bytes())
+    verify(out,report)
+    check(old.sha(dest/'Stations.csv')==old.sha(prior/'Stations.csv'),'Travel changed')
+    (out/'Surface.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination',type=Path)
@@ -554,5 +660,9 @@ if __name__ == '__main__':
     parser.add_argument('--world',type=Path,default=Path('Saved/SaddleGap01/Flint County'))
     parser.add_argument('--district',choices=OPTIONS.keys(),default='creek')
     parser.add_argument('--roads',type=int,nargs='+',help='Complete connected extra roads beyond Old Mill')
+    parser.add_argument('--refresh-banks',type=Path,help='Upgrade the bank collar of an earlier trial')
     args = parser.parse_args()
-    build(args.world,args.source,args.destination,args.package,OPTIONS[args.district]+(args.roads or []))
+    if args.refresh_banks:
+        refresh_banks(args.refresh_banks,args.destination)
+    else:
+        build(args.world,args.source,args.destination,args.package,OPTIONS[args.district]+(args.roads or []))
