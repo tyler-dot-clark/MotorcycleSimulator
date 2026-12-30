@@ -246,6 +246,62 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
     return true;
 }
 
+// Standalone survey only. Use the complete crash shape and the streamed
+// surface under H8 without moving the powered pawn off the road.
+void CheckHalfMoon(AMotorcyclePawn& Bike)
+{
+    const bool Active=!FParse::Param(FCommandLine::Get(),TEXT("NoHalfMoon"));
+    const bool Blade=Active && !FParse::Param(FCommandLine::Get(),TEXT("NoHalfMoonBlade"));
+    FireTowerData::Hit Ground;
+    if (!FireTower::Data().Query(5868.,4176.,Ground))
+    {
+        Check(false,TEXT("H8 contact page unavailable"));
+        return;
+    }
+    const FVector Base(5868.,4176.,Ground.Z);
+    int32 Posts=0,Arms=0,Blocked=0,Clear=0;
+    const FString Root=TEXT("/Game/ASSET01/FC_SG_001_r01/A02/");
+    for (TActorIterator<AActor> It(Bike.GetWorld());It;++It)
+    {
+        if (!It->ActorHasTag(TEXT("HalfMoonH8"))) continue;
+        for (auto* Component:It->GetComponentsByTag(UStaticMeshComponent::StaticClass(),TEXT("HalfMoonH8")))
+        {
+            auto* Part=CastChecked<UStaticMeshComponent>(Component);
+            const FString Path=GetPathNameSafe(Part->GetStaticMesh());
+            Posts+=int32(Path==Root+TEXT("SM_Sign.SM_Sign"));
+            Arms+=int32(Path==Root+TEXT("SM_Blade.SM_Blade"));
+            Check(Part->IsRegistered() && Part->GetComponentLocation().Equals(Base*100.,1.) &&
+                  Part->GetComponentScale().Equals(FVector::OneVector,.001) &&
+                  Part->GetComponentQuat().Equals(FQuat::Identity,.001) &&
+                  Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("H8 visual transform and channels"));
+            auto* Finish=Part->GetMaterial(0);
+            Check(Finish && GetPathNameSafe(Finish->GetMaterial())==Root+TEXT("M_Finish.M_Finish"),
+                  TEXT("H8 loaded finish"));
+        }
+    }
+    Check(Posts==int32(Active) && Arms==int32(Blade),TEXT("H8 independent assemblies"),Posts,Arms);
+    for (int32 I=0;I<4;++I)
+    {
+        const FRotator Facing(0.,90.*I,0.);
+        const FVector Along=Facing.Vector(),Side(-Along.Y,Along.X,0.);
+        for (double Offset:{-1.5,0.,1.5})
+        {
+            const FVector Mid=Base+Side*Offset+FVector::UpVector*.96;
+            FCrashBody::FSnapshot From,To;
+            From.VisualRoot=FTransform(Facing,100.*(Mid-Along*2.));
+            To.VisualRoot=FTransform(Facing,100.*(Mid+Along*2.));
+            int32 Probe=INDEX_NONE;
+            FHitResult Hit;
+            const bool Found=FCrashBody::Sweep(Bike,From,To,Hit,Probe);
+            if (Found) ++Blocked; else ++Clear;
+            Check(Found==(Active && Offset==0.) && (!Found || (Probe!=INDEX_NONE &&
+                  !Hit.bStartPenetrating && Hit.Normal.Dot(Along)<-.25)),TEXT("H8 motorcycle sweep"),I,Offset);
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("H8 survey posts=%d blades=%d blocked=%d clear=%d grade=%.3f"),
+        Posts,Arms,Blocked,Clear,double(Ground.Z));
+}
+
 // Parked visual evidence only. No timing, powered or traversal credit.
 bool ExpansionPhotos(AMotorcyclePawn& Bike)
 {
@@ -468,6 +524,9 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     }
     if (++Circuit.Settle==140)
     {
+        if (Circuit.StopIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("HalfMoonChecks")))
+            CheckHalfMoon(Bike);
         if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
             FParse::Param(FCommandLine::Get(),TEXT("RanchContacts")))
             RanchContacts(Bike,Circuit.StopIndex);

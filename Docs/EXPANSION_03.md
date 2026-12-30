@@ -20,6 +20,8 @@ Both meshes share the surveyed grade origin. The sign uses an emissive material 
 
 For an isolated comparison, append `-NoHalfMoonBlade` to the circuit arguments to remove only the blade and brace, or `-NoHalfMoon` to disable the entire pilot. Keep the owner shortcut and profile unchanged. Repeat the route 11 pacing method below with `-ExpansionPace=-163:531+163:303` to compare both approaches. Test day and dusk separately from timing.
 
+For a parked route 11 survey with private packages installed, use `-CountyTest -ExpansionStops=-163:710+-163:490+-163:450+163:355 -HalfMoonChecks`. The first stop must load the H8 contact page. The check reads the actual grade and verifies the registered assemblies, material, transform and visual collision settings. It sweeps the full motorcycle shape across the base along four axes, once through the centre and once 1.5 m to either side. Expect four blocked and eight clear with either blade setting. With the entire pilot disabled, expect twelve clear. These are collision queries. They do not simulate a powered crash or the response to it.
+
 ## District and crossings
 
 The signed First-Loop route from N025 back to N025 has 19 legs and 41.365278 km of surveyed centreline, including the shared driveway twice. **27.475563 km** of that route opens beyond the prior stops. District length grew from 28.107177 to 56.324391 km including short branches. Length to visible barriers grew from 28.044219 to 56.243447 km. The difference includes the newly visible side approaches.
