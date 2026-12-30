@@ -90,6 +90,31 @@ class Lifecycle(unittest.TestCase):
             self.review(self.test, "resolved", "--release", "baseline")
         self.assertKept()
 
+    def test_refreshed_editor_thumbnail_preserves_original(self):
+        key = self.write("Saved/AutoScreenshot.png")
+        args = ["review", key, *self.meta, "--status", "original", "--test", "Editor exit",
+                "--reason", "Shared thumbnail", "--until", "Permanent", "--evidence", self.evidence]
+        media.main(self.root, args)
+        before = media.main(self.root, ["inventory"])["reviews"]
+        self.write(key, b"new editor thumbnail")
+        self.assertEqual(self.sweep()["uncertain"], 1)
+        with self.assertRaises(ValueError):
+            media.main(self.root, args)
+        media.main(self.root, [*args, "--editor-thumbnail"])
+        after = media.main(self.root, ["inventory"])
+        self.assertEqual(before, after["reviews"])
+        self.assertEqual(len(after["editorThumbnails"]), 1)
+        self.assertEqual(self.sweep()["uncertain"], 0)
+        with self.assertRaises(ValueError):
+            media.main(self.root, [*args, "--editor-thumbnail"])
+        with self.assertRaises(ValueError):
+            media.main(self.root, ["review", self.test, *args[2:], "--editor-thumbnail"])
+        self.write(key, b"yet another version")
+        self.assertEqual(self.sweep()["uncertain"], 1)
+        with self.assertRaises(ValueError):
+            self.review(key, "baseline", "--test", "Editor exit")
+        self.assertTrue((self.root / key).exists())
+
     def test_original_audio_path_escape_and_private_profile(self):
         for key in ("Saved/EngineAudio/ride.wav", "Saved/TestRecordings/user/take.mp4",
                     "Content/Take.mp4", "Saved/Performance021/Ride/Private/Take.mp4",

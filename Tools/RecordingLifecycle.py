@@ -129,6 +129,20 @@ def registry(root, write):
         yield conn
 
 
+EDITOR_THUMBNAIL = "Saved/AutoScreenshot.png"
+
+
+def thumbnail_versions(db):
+    # Older read-only registries have no version history. The immutable
+    # original remains the sole review consulted by the removal workflow.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_thumbnails'").fetchone():
+        return []
+    versions = [json.loads(row[0]) for row in db.execute("SELECT data FROM editor_thumbnails ORDER BY rowid")]
+    require(all(v["classification"] == "original" and v["path"] == EDITOR_THUMBNAIL for v in versions),
+            "unexpected thumbnail review")
+    return versions
+
+
 def review(root, args):
     for field in ("purpose", "assignment", "reason", "until"):
         require(getattr(args, field).strip(), f"missing {field}")
@@ -141,6 +155,10 @@ def review(root, args):
     if args.files_from:
         args.files.extend(local(root, args.files_from).read_text(encoding="utf-8-sig").splitlines())
     require(args.files, "supply exact paths or a sequence list")
+    if args.editor_thumbnail:
+        require(args.files == [EDITOR_THUMBNAIL] and args.status == "original" and args.test and
+                args.evidence and not (args.release or args.verified or args.preserve),
+                "editor thumbnail refresh requires its own permanent original review and evidence")
     with registry(root, True) as db:
         dependencies = {json.loads(r[0]).get("preserve", "").casefold()
                         for r in db.execute("SELECT data FROM reviews")}
@@ -179,6 +197,15 @@ def review(root, args):
             if args.status in CLOSED:
                 require(name.casefold() not in dependencies, "required retained copy")
             old = db.execute("SELECT data FROM reviews WHERE path=?", (name.casefold(),)).fetchone()
+            if args.editor_thumbnail:
+                require(old and json.loads(old[0])["classification"] == "original", "missing protected original")
+                versions = [json.loads(old[0]), *thumbnail_versions(db)]
+                row["media"] = fingerprint(path)
+                require(all(v["media"]["identity"] != row["media"]["identity"] for v in versions),
+                        "already reviewed thumbnail")
+                db.execute("CREATE TABLE IF NOT EXISTS editor_thumbnails(data TEXT NOT NULL)")
+                db.execute("INSERT INTO editor_thumbnails(data) VALUES (?)", (json.dumps(row),))
+                continue
             if old:
                 previous = json.loads(old[0])["classification"]
                 require(previous != "original", "original permanently protected")
@@ -467,7 +494,13 @@ def housekeeping(root, apply=False, viewers=(), scope=None):
                     db.execute("UPDATE reviews SET data=? WHERE path=? AND data=?",
                                (json.dumps(hold), name, json.dumps(row)))
         result["retained"] = len(rows) - result["removed"]
-        disposition(root, files, rows, result, scope)
+        # Account for the most recently reviewed editor output, still
+        # requiring an exact identity match. Never offer it for retirement.
+        versions = thumbnail_versions(db)
+        if versions:
+            require(any(r["path"] == EDITOR_THUMBNAIL and r["classification"] == "original" for r in rows),
+                    "missing original thumbnail review")
+        disposition(root, files, rows + versions[-1:], result, scope)
         result["errors"] += db.execute("SELECT count(*) FROM manifest WHERE outcome='intent'").fetchone()[0]
     return result
 
@@ -483,6 +516,8 @@ def main(root, argv):
     enroll.add_argument("files", nargs="*")
     enroll.add_argument("--files-from", help="checkout-relative text file with one exact path per line")
     enroll.add_argument("--test", help="originating test for a retention-only review")
+    enroll.add_argument("--editor-thumbnail", action="store_true",
+                        help="retain a reviewed Unreal thumbnail refresh without replacing the original record")
     enroll.add_argument("--status", choices=sorted(CLOSED | PROTECTED), required=True)
     enroll.add_argument("--reason", required=True)
     enroll.add_argument("--until", required=True)
@@ -515,6 +550,7 @@ def main(root, argv):
         return {"reviews": [], "manifest": []}
     with registry(root, False) as db:
         return {"reviews": [json.loads(r[0]) for r in db.execute("SELECT data FROM reviews")],
+                "editorThumbnails": thumbnail_versions(db),
                 "manifest": [dict(json.loads(d), utc=t, outcome=o, recoveredBytes=b)
                              for t, d, o, b in db.execute("SELECT * FROM manifest")]}
 

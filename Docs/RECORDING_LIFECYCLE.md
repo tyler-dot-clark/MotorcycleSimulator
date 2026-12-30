@@ -38,6 +38,10 @@ python -B Tools/RecordingLifecycle.py review $clip --assignment MirrorStudy --pu
 
 Use a .keep marker at run or folder level, or append .keep to a filename, for a hard hold. A .active marker protects an open writer. Protected classifications require a fresh review with the matching --release classification before retirement. Never remove a marker or change a classification just to make space.
 
+### Editor thumbnail refreshes
+
+Unreal may refresh `Saved/AutoScreenshot.png` when the editor exits. If an earlier version is already classified as an original, inspect the new file and confirm the producing session. Use `review Saved/AutoScreenshot.png --editor-thumbnail --status original` with the assignment, test, purpose, reason, permanent retention endpoint and separate session evidence. This records the new identity and digest alongside the unchanged original review. Inventory shows the additional records under `editorThumbnails`. A later change requires another review. No thumbnail version can be released for removal.
+
 ### What --verified certifies
 
 1. Confirm the exact file came from a MotoSim test. Exclude original media, third-party assets and source data.
