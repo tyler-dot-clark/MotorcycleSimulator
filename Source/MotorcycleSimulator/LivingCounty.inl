@@ -4,6 +4,7 @@
 #include "LivingOutbuildings.inl"
 #include "LivingRows.inl"
 #include "Ranch01.inl"
+#include "HalfMoon.inl"
 #endif
 
 namespace LivingCountyArt
@@ -270,6 +271,7 @@ namespace LivingCountyArt
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         using namespace MapCPlaces;
         const auto Plan=Ranch01::Read();
+        HalfMoon::Place(S);
         if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
             UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());
         for (const auto& Pair:Plan)

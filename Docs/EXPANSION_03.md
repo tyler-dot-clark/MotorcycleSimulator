@@ -12,6 +12,14 @@ Open the single **Saddle Gap Circuit - Expansion 03** shortcut in the private Ex
 
 Review the approach to R03, the inside return at R04, the change from fill to cut at R05 and the sightline down R07. Does the reverse ride reveal Mill Creek early enough? Check the turn at Shelter, the first view of the 60 bridge and the familiar apron over the final rise. The private Rider.html includes the map and 14 parked views, 11 matched again after the rendering change. These show composition only.
 
+### ASSET03 · Half Moon on Shelter Road
+
+The local Development Editor circuit now looks for the private H8 sign and optional FRIED PIES blade. Coming down Saddle Gap, turn right onto Shelter. Look across the field on the right about 1 km after the turn. From Laurel Branch the galvanized back is on the left roughly 420 m along Shelter. The west face lights with the county clock. The sign marks a future site. No new entrance or track is open.
+
+Both meshes share the surveyed grade origin. The sign uses an emissive material without a local light or additional camera. The post and footing use the county obstacle channels. Neither the blade nor its support blocks the ground below. The components stay resident with an 850 m draw limit. Three generated conifers obscure the approach at Shelter stations 530–480 m. With H8 active, the woodland builder skips those stems before registering visuals or collision. If the required private packages are missing, the ride continues with the original trees and no sign or obstacles.
+
+For an isolated comparison, append `-NoHalfMoonBlade` to the circuit arguments to remove only the blade and brace, or `-NoHalfMoon` to disable the entire pilot. Keep the owner shortcut and profile unchanged. Repeat the route 11 pacing method below with `-ExpansionPace=-163:531+163:303` to compare both approaches. Test day and dusk separately from timing.
+
 ## District and crossings
 
 The signed First-Loop route from N025 back to N025 has 19 legs and 41.365278 km of surveyed centreline, including the shared driveway twice. **27.475563 km** of that route opens beyond the prior stops. District length grew from 28.107177 to 56.324391 km including short branches. Length to visible barriers grew from 28.044219 to 56.243447 km. The difference includes the newly visible side approaches.
