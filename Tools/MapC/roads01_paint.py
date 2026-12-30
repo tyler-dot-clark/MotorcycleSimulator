@@ -101,6 +101,8 @@ def paint(st, rows, mask, offset, width, ink, broken=False, receivers=None):
     ESU increases to the right; A->B is forward. Normals must face upward.
     """
     ids = np.flatnonzero(mask)
+    if not len(ids):
+        return np.empty((0,13),dtype='<f4')
     s, t = st[ids], st[ids+1]
     if broken:
         require(np.all(t-s < PERIOD-DASH), 'Unexpected station density')
@@ -213,7 +215,10 @@ def generate(yard, gpkg=WORLD):
         require((grid>=0).all() and len(vid)==grid.size,'Unresolved lane section '+str(k))
         rows=vertices[grid]
         four=style=='four lane'
-        if not four:
+        # Highway 60's flared western end follows a compound grade at
+        # four-lane 155. Sample its solid stripes on the receiver triangles.
+        flare = r['parent']=='FC-0026' and np.max(np.ptp(rows[:,:,2],axis=1))>=.001
+        if not four and not flare:
             require(np.max(np.ptp(rows[:,:,2],axis=1))<.001,'Non-planar crown needs triangle cuts')
         stations=ax[j0:j1+1,0]-r['local_begin_m']+r['parent_begin_m']
         # Lane-only strips stop at the edge of the junction patch.
@@ -243,15 +248,18 @@ def generate(yard, gpkg=WORLD):
         age=AGE.get(r['name'],.91 if four or style=='highway' else .57)
         for side,passed,other,hole in ((1,front,back,gaps[1]),(-1,back,front,gaps[0])):
             track=side*(width+.113)*.5/half
-            blocks.append(paint(stations,rows,~passed,track,width/half,-age))
-            blocks.append(paint(stations,rows,passed&~other,track,width/half,-age,True))
-            if four:
+            cells=None
+            if four or flare:
                 arm=addr[faces[idx],1].mean(axis=1)*side>0
                 require(np.all(np.bincount(strips[arm],minlength=len(spans))==2),'Missing highway half-section')
                 cells=vertices[faces[idx[arm][np.argsort(strips[arm])]]].reshape(-1,2,3,3)
+            receivers=cells if flare else None
+            blocks.append(paint(stations,rows,~passed,track,width/half,-age,receivers=receivers))
+            blocks.append(paint(stations,rows,passed&~other,track,width/half,-age,True,receivers))
+            if four:
                 blocks.append(paint(stations,rows,~passed,side*.5,width/half,age,True,cells))
             if style!='narrow seal':
-                blocks.append(paint(stations,rows,~hole,side*(half-.21)/half,width/half,age))
+                blocks.append(paint(stations,rows,~hole,side*(half-.21)/half,width/half,age,receivers=receivers))
             entry['directions'].append(dict(direction='forward' if side==1 else 'reverse',
                 passing_parent_m=[[round(stations[a],3),round(stations[b],3)] for a,b in runs(passed)],
                 edge_m=round(float(np.diff(stations)[~hole].sum()),2) if style!='narrow seal' else 0,

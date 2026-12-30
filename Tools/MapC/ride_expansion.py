@@ -1,4 +1,4 @@
-"""Check Expansion 02 virtual rider plans and optional UE logs (standard library).
+"""Check Expansion 02 and 03 virtual rider plans and optional UE logs (standard library).
 
 python -B Tools/MapC/ride_expansion.py <First-Loop> --yard <Creek/Yard> --route 12 13 16
 Append --logs <run.log> ... to require powered evidence. No files written.
@@ -27,8 +27,10 @@ def plans():
         else:
             require(len(chunks) == 1, 'Unexpected sequence in ' + index)
         routes[int(index)] = sum(chunks, [])
-    require({12, 13, 14, 15, 16} <= routes.keys(), 'Missing core plans')
+    require({12, 13, 14, 15, 16, 20, 21, 22} <= routes.keys(), 'Missing core plans')
     require(routes[13] == [-x for x in reversed(routes[12])], 'Creek reverse')
+    require(routes[22] == [-x for x in reversed(routes[21])], 'Saddle Gap reverse')
+    require(routes[20][9:11] == [72,-72], 'Ridge return changed')
     return routes
 
 
@@ -57,6 +59,10 @@ def audit(root, routes, yard):
     directions = {r['leg']: r for r in rows('directions')}
     turns = {(r['incoming'], r['outgoing']): r for r in rows('movements')}
     rides = rows('rides')
+    home = [r for r in rides if r['ride'] == 'Saddle Gap from home']
+    require([int(r['sequence']) for r in home] == list(range(1,20)) and
+            home[0]['origin'] == home[-1]['destination'] == 'N025' and
+            abs(sum(float(r['length_m']) for r in home)-41365.278) < .01, 'Saddle Gap itinerary')
     if yard:
         def table(name):
             lines = (yard / (name + '.txt')).read_text(encoding='utf-8-sig').splitlines()
@@ -69,6 +75,11 @@ def audit(root, routes, yard):
         if index in (12, 14):
             name = {12: 'Old Mill Creek', 14: 'First Saturday'}[index]
             require(signed == [r['leg'] for r in rides if r['ride'] == name], name)
+        if index in (21, 22):
+            expected = [r['leg'] for r in home]
+            if index == 22:
+                expected = [k[:-1]+('R' if k[-1]=='F' else 'F') for k in reversed(expected)]
+            require(signed == expected, 'Saddle Gap from home')
         for a, b in zip(signed, signed[1:]):
             prev, nxt = directions[a], directions[b]
             node = prev['destination']
@@ -91,6 +102,11 @@ def audit(root, routes, yard):
                 a, b, ja, jb = map(int, endpoints[k])
                 if leg < 0:
                     a, b, ja, jb = b, a, jb, ja
+                if index in (21, 22):
+                    source = directions[f'FC-{k:04}{"F" if leg>0 else "R"}']
+                    require((f'N{a:03}', f'N{b:03}', ja, jb) ==
+                            (source['origin'], source['destination'], int(source['from_patch'][1:] or 0),
+                             int(source['to_patch'][1:] or 0)), f'Unexpected source endpoints on {leg}')
                 if last:
                     require((a, ja) == last and (ja in patches or (k == 63 and a == 68)),
                             f'Runtime turn {leg} at {a}/{ja}, expected {last}')
@@ -109,6 +125,14 @@ def powered(path, routes):
     legs = []
     current = None
     for line in text.splitlines():
+        if current in (21,22):
+            swept = re.search(r'Expansion swept signedRoad=(-?\d+) low=([\d.]+) high=([\d.]+)', line)
+            traveled = re.search(r'Expansion traveled route=(\d+) warm=\d+ meters=([\d.]+)', line)
+            if swept:
+                ranges.append((int(swept[1]),float(swept[2]),float(swept[3])))
+            if traveled:
+                require(current == int(traveled[1]) and distance is None, 'Duplicate or wrong distance record')
+                distance = float(traveled[2])
         if 'MapCLap ' not in line:
             continue
         attrs = dict(re.findall(r'(\w+)=([\d.-]+)', line))
@@ -116,6 +140,8 @@ def powered(path, routes):
             require(current is None, 'Unfinished previous lap')
             current = int(attrs['route'])
             legs = []
+            ranges = []
+            distance = None
             length = float(attrs['length'])
         elif 'MapCLap leg=' in line:
             require(int(attrs['leg']) == len(legs) + 1, 'Out-of-order leg')
@@ -125,6 +151,18 @@ def powered(path, routes):
             progress = float(attrs['progress'])
             require(0 <= length - progress < 2.1 and attrs['failures'] == '0', 'Incomplete route')
             require(attrs['dropped'] == '0', 'Lost steps')
+            if current in (21,22):
+                # Check actual wheel travel, independent of the planned path. The
+                # driver starts and finishes 22 m inside Workshop Drive.
+                require(distance is not None and abs(progress-41365.278) < 150 and
+                        abs(distance-progress) < 100, 'Circuit length')
+                require([road for road,lo,hi in ranges if hi-lo>30] == legs,
+                        'Missing, split or unexpected powered road segment')
+                for road,start,end in [(69,867,890), (72,3845,3868), (79,390,402),
+                                       (79,8621,8631), (-78,1955,2010), (4,676,716), (4,2643,2654)]:
+                    signed = road if current == 21 else -road
+                    require(any(r==signed and lo<=start and hi>=end for r,lo,hi in ranges),
+                            f'No continuous traversal of {signed} at {start}..{end} m')
             require(63 not in legs or attrs['pad'] == '1', 'No Canoe Landing pad')
             if current == 16:
                 require(re.findall(r'Expansion powered cycle=(\d+)', text) == list(map(str, range(1, 11))),

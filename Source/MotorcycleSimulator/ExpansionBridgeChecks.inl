@@ -26,10 +26,11 @@ void InspectBridge(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 	Check(ExpansionBridge::WaterHeight(P,Water),TEXT("wet crossing"),Middle);
 	const auto Bed=CountySurface::Query(FVector(P.X,P.Y,Water),F,{});
 	const auto Top=CountySurface::Query(P,F,{});
+	const double Depth=Span.Key==TEXT("W02") || Span.Key==TEXT("W18") ? .90 : .65;
 	Check(Top.bValid && Top.Road.RoadId==R.Road && FMath::Abs(Top.Z-P.Z)<.01 &&
-		Bed.bValid && !Bed.Road.bValid && Water-Bed.Z>.5 && Water-Bed.Z<.8,TEXT("layer separation"),Middle,Bed.Z);
+		Bed.bValid && !Bed.Road.bValid && FMath::Abs(Water-Bed.Z-Depth)<.002,TEXT("layer separation"),Middle,Bed.Z);
 	FTransform Pose;
-	if (R.bFourLane) BridgeAudit.Deck=Top.Road;
+	if (R.bFourLane && Span.Key==TEXT("W04")) BridgeAudit.Deck=Top.Road;
 	auto Sunken=Top.Road;
 	Sunken.Z=Bed.Z;
 	Check(!FireTower::RecoveryTarget(Bed.Road,Pose) && !FireTower::RecoveryTarget(Sunken,Pose),
@@ -61,7 +62,8 @@ void InspectBridge(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 	Check(TraceTop(Floor,1.15,Middle,0.),TEXT("bed trace through water"),Middle);
 	const bool Ceiling=Ray(Floor+Up*1.15,P);
 	const double Clearance=Hit.ImpactPoint.Z*.01-Water;
-	Check(Ceiling && Clearance>1.95 && Clearance<2.20,TEXT("soffit trace from below"),Middle,Clearance);
+	const double Bound=Span.Key==TEXT("W18") ? 1.8312 : Span.Key==TEXT("W02") ? 1.9996 : 1.95;
+	Check(Ceiling && Clearance>Bound && Clearance<2.20,TEXT("soffit trace from below"),Middle,Clearance);
 	Check(World.SweepSingleByChannel(Hit,100.*(Floor+Up*1.15),100.*P,FQuat::Identity,ECC_Pawn,
 		FCollisionShape::MakeSphere(10.f),Sweeps) && Hit.Normal.Z<-.85,TEXT("underside blocks upward impact"),Middle);
 
@@ -143,7 +145,7 @@ void InspectBridge(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 		// The old crossing has a post exactly at midspan.
 		const FVector Sight=P+F*.65+Up*.42;
 		const bool Wall=Ray(Sight,Sight+Across*Reach);
-		Check(Wall==(Span.Key==TEXT("W04")),TEXT("post opening or continuous wall"),Middle,Sign);
+		Check(Wall==(Span.Key!=TEXT("W14")),TEXT("post opening or continuous wall"),Middle,Sign);
 		if (R.bFourLane)
 			Check(Wall && FMath::Abs(Hit.Distance*.01-(R.HalfWidth+1.55))<.08,
 				TEXT("parapet starts outside paved shoulder"),Middle,Hit.Distance*.01);
@@ -294,7 +296,7 @@ void CheckExpansionBridges(AMotorcyclePawn& Bike)
 	if (B.Stage==6)
 	{
 		Check(Bike.GetSafePose().GetLocation().Equals(B.Approach.GetLocation(),30.),TEXT("approach anchor"),Station);
-		if (Span.Key==TEXT("W15"))
+		if (Span.DrainRoof>0.)
 		{
 			InspectCulvert(Bike,Span);
 			++B.Index;

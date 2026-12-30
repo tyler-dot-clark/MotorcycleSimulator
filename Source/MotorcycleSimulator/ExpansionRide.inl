@@ -86,10 +86,15 @@ bool ExpansionPlan()
     case 19: L.Legs={-19,20,68,-68,-20,19}; break;
     case 20: L.Legs={-19,20,68,69,23,66,67,25,71,72,-72,-71,-74,
                      -169,-168,-167,-166,-165,-6,-5,18,19}; break;
+    // Saddle Gap from home, in each direction. Keep 20's ridge U-turn.
+    case 21: L.Legs={-19,20,68,69,23,66,67,25,71,72,79,-163,-28,-27,-78,-26,4,18,19}; break;
+    case 22: L.Legs={-19,-18,-4,26,78,27,28,163,-79,-72,-71,-25,-67,-66,-23,-69,-68,-20,19}; break;
     default: return false;
     }
     // Reject a missing branch, a clipped stub or a bad sign before riding.
-    int32 Previous=INDEX_NONE;
+    const bool FullCircuit=L.Route==21 || L.Route==22;
+    double ReferenceM=0.;
+    int32 Previous=FullCircuit ? 25 : INDEX_NONE;
     for (const int32 Leg:L.Legs)
     {
         const auto* Piece=Saddle::ByRoad(FMath::Abs(Leg));
@@ -99,8 +104,11 @@ bool ExpansionPlan()
             UE_LOG(LogTemp,Error,TEXT("Expansion disconnected route=%d leg=%d previous=%d"),L.Route,Leg,Previous);
             return false;
         }
+        ReferenceM+=Piece->Length;
         Previous=Leg>0 ? Piece->B : Piece->A;
     }
+    if (FullCircuit && (!FParse::Param(FCommandLine::Get(),TEXT("Expansion03")) ||
+        Previous!=25 || L.Legs.Num()!=19 || !FMath::IsNearlyEqual(ReferenceM,41365.278,.05))) return false;
     return true;
 }
 

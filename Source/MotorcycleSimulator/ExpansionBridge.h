@@ -14,6 +14,16 @@ namespace ExpansionBridge
 		FString Key;
 		uint32 Road=0;
 		double Start=0.,Stop=0.;
+		// Zero for a bridge. Culverts carry a separate water-relative roof
+		// and soffit profile, shared by construction and collision probes.
+		double DrainRoof=0.;
+		bool bArch=false;
+		static constexpr int32 ArchPanels=12;
+		double Air(double T) const
+		{
+			const double X=2.*T-1.;
+			return DrainRoof-.20-(bArch ? .49*X*X : 0.);
+		}
 		TArray<FSection> Sections;
 		TArray<FTriangle> Water,Fascia,Soffit,Protection,Seats;
 		TArray<uint32> BedFaces;

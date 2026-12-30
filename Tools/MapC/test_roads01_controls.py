@@ -16,6 +16,9 @@ def verify(root):
     with (root/'Coverage.csv').open(encoding='utf8') as f:
         rows = list(csv.DictReader(f))
     expected = {-19, -21, 201, -68, 69, -18, -23, -24, 73, -73, 74, -74, -165, 171}
+    circuit=any(r['parent']=='FC-0078' for r in rows)
+    if circuit:
+        expected.update({-26,77,-28,-29,-163,-156})
     check({int(r['leg']) for r in rows if r['control']=='STOP'} == expected, 'Wrong STOP assignment')
     check({int(r['leg']) for r in rows if r['control']=='YIELD'} == {-64}, 'Wrong YIELD assignment')
     for r in rows:
@@ -32,7 +35,7 @@ def verify(root):
     sealed = np.isin(tags[:,3],[1,5]) & np.isin(tags[:,2],[1,4])
     hard = sh.STRtree(sh.polygons(v[faces[np.isin(tags[:,3],[1,2,5,6])],:2]))
     panels = {(p['control'],round(p['east'],4),round(p['south'],4)) for p in controls.values()}
-    check(len(panels)==15,'Duplicate or missing controls')
+    check(len(panels)==1+len(expected),'Duplicate or missing controls')
     check(all(p['cross_clearance_m']>=1.68 for p in controls.values() if p['line']!='unpainted'),
           'Line lies in a crossing lane')
     check(controls['73']['line_m']<668, 'Skewed Porch Row arm needs earlier stop')
@@ -72,9 +75,10 @@ def verify(root):
     check(error<.0001,'Control paint off pavement')
     shapes = sh.get_parts(sh.union_all(sh.polygons(t[:,:,:2]), grid_size=.0001))
     areas = sh.area(shapes)
-    check(np.count_nonzero(areas>.3)==13 and np.count_nonzero((areas>.08)&(areas<.10))==5,
-          'Expected 13 stop lines and five yield triangles')
-    print(root.name,len(t),'paint triangles, max error m',error,'14 STOP, 1 YIELD')
+    bars=18 if circuit else 13
+    check(np.count_nonzero(areas>.3)==bars and np.count_nonzero((areas>.08)&(areas<.10))==5,
+          f'Expected {bars} stop lines and five yield triangles')
+    print(root.name,len(t),'paint triangles, max error m',error,len(expected),'STOP, 1 YIELD')
 
 
 if __name__=='__main__':

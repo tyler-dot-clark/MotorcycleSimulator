@@ -17,6 +17,14 @@ namespace FireTowerData
             Data.Starts.shrink_to_fit(); Data.Ids.shrink_to_fit();
         }
         static bool Index(Mesh& Data) { return Data.Build(); }
+        static bool IndexPlacement(Mesh& Data)
+        {
+            // The complete district plus its terrain horizon exceeds four
+            // million 6 m cells. Coarsen only this temporary lookup. Every
+            // face is still indexed and all contact leaves use 6 m cells.
+            if (FParse::Param(FCommandLine::Get(),TEXT("Expansion03"))) Data.Cell=8.;
+            return Data.Build();
+        }
 	};
 }
 

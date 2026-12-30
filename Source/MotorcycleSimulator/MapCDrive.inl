@@ -877,9 +877,12 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (EventRow) EventStamp=FPlatformTime::Seconds();
         const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
             (Site.bValid || (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) && (T<7. || V>.10);
+        // The two longer circuits take more than an hour at the standard
+        // 9.4 m/s target. Keep the per-step stall and contact guards active.
+        const double TimeoutS=L.Route==21 || L.Route==22 ? 6600. : L.Route>=12 ? 3600. : 1300.;
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
-            Offset<2.25 && T-L.CircuitStart<(L.Route>=12 ? 3600.:1300.),TEXT("MapCLap powered contact"),Progress,Offset);
+            Offset<2.25 && T-L.CircuitStart<TimeoutS,TEXT("MapCLap powered contact"),Progress,Offset);
         if (EventRow)
         {
             EventRow->Check=1000.*(FPlatformTime::Seconds()-EventStamp);

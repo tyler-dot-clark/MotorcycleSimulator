@@ -189,7 +189,7 @@ def fingerprints(yard):
 
 def export(yard, out, cells, network):
     out = out.resolve()
-    check(any(out.is_relative_to(Path('Saved', key).resolve()) for key in ('Expansion01', 'Expansion02', 'LivingCounty011')), 'Write only to the private experiment')
+    check(any(out.is_relative_to(Path('Saved', key).resolve()) for key in ('Expansion01', 'Expansion02', 'Expansion03', 'LivingCounty011')), 'Write only to the private experiment')
     out.mkdir(parents=True, exist_ok=True)
     inputs = fingerprints(yard)
     mapping = identities(yard, network)

@@ -149,7 +149,8 @@ namespace Ranch01
     {
         FPlan Plan;
         if (!FApp::IsGame() || GIsEditor || !FParse::Param(FCommandLine::Get(),TEXT("Ranch01"))) return Plan;
-        const FString Root=FPaths::ProjectDir()/TEXT("Saved/Ranch01");
+        const bool bCircuit=FParse::Param(FCommandLine::Get(),TEXT("Expansion03"));
+        const FString Root=FPaths::ProjectDir()/(bCircuit ? TEXT("Saved/Expansion03/Ranch") : TEXT("Saved/Ranch01"));
         FString Check,Text;
         uint32 CRC;
         TArray<uint8> Bytes;

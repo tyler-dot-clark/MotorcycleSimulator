@@ -14,7 +14,12 @@ STOP = {
     'FC-0068R': (26, 'Landing Road'), 'FC-0021R': (27, 'Landing Road'),
     'FC-0073R': (71, 'Mill Creek Road'), 'FC-0024R': (31, 'Mill Creek Road'),
     'FC-0074F': (33, 'Mill Creek Road'), 'FC-0073F': (32, 'Old Post Road'),
-    'FC-0074R': (32, 'Old Post Road'), 'FC-0171F': (139, 'Old Post Road')
+    'FC-0074R': (32, 'Old Post Road'), 'FC-0171F': (139, 'Old Post Road'),
+    # Stop the incoming minor arms, including a return from a closed stub.
+    # Highway 60 yields to four-lane 155 at its western end.
+    'FC-0026R': (7, 'Highway 155'), 'FC-0077F': (34, 'Highway 60'),
+    'FC-0028R': (36, 'Highway 60'), 'FC-0029R': (36, 'Highway 60'),
+    'FC-0163R': (37, 'Laurel Branch Road'), 'FC-0156R': (37, 'Laurel Branch Road')
 }
 YIELD = {'FC-0064R': (29, 'Canoe Approach')}
 

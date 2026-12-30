@@ -77,12 +77,25 @@ def verify(yard):
                      (24,-169,'S'),(-165,-6,'R'),(-6,-5,'S'),(-5,18,'L'),(18,19,'L')]:
         require(decisions.get((i,o))==mark,f'Unmarked choice {i}->{o}')
     require(not any(-171 in move for move in decisions),'Marquee reverse indicated')
+    if 78 in keys:
+        # Includes the east and west junctions at each end of the gravel,
+        # both turns between highways and the reverse approach from home.
+        legends={(int(r['leg']),int(r['exit'])): r['legend'] for r in data if r['status']=='advance'}
+        for pair,name in [((67,25),'Saddle Gap Rd'),((25,71),'Saddle Gap Rd'),
+                          ((72,79),'Saddle Gap Rd'),((79,-163),'Laurel Branch Rd'),
+                          ((-163,-28),'Highway 60'),((-28,-27),'Highway 155'),
+                          ((-26,4),'Landing Rd'),((4,18),'Workshop Dr'),
+                          ((-18,-4),'Highway 60'),((-4,26),'Laurel Branch Rd'),
+                          ((27,28),'Shelter Rd'),((28,163),'Saddle Gap Rd'),
+                          ((163,-79),'Saddle Gap Rd'),((-79,-72),'Church Ln')]:
+            require(name in legends.get(pair,''),f'Missing connected guidance for {pair}')
     boards=[]
     for row in (yard/'RoadsSigns.txt').read_text().splitlines():
         position,*labels=row.split('|')
         x,y,_,u,v,width,font,ex,ey=map(float,position.split())
         require(abs((x-ex)*v-(y-ey)*u)<.0001 and (x-ex)*u+(y-ey)*v>12,'Facing away from rider')
         require(len(labels) in (1,2,3),'Unreadable assembly')
+        require(1.8<=width<=4.4 and .12<font<=.4 and np.hypot(x-ex,y-ey)<50,'Outside runtime panel limits')
         require(all(np.hypot(x-a,y-b)>7 for a,b in boards),'Overlapping signs')
         boards.append((x,y))
         for label in labels:

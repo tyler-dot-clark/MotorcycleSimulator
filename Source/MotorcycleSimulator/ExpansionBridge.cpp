@@ -33,9 +33,10 @@ namespace ExpansionBridge
 	bool Load(FireTowerData::Mesh& Data)
 	{
 		Survey.Reset();
+		const bool Circuit=Saddle::ByRoad(78)!=nullptr;
 		TArray<FString> Rows,Fields;
 		if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("Bridges.txt"))))
-			return !Saddle::ByRoad(69) && !Saddle::ByRoad(5);
+			return !Circuit && !Saddle::ByRoad(69) && !Saddle::ByRoad(5);
 		int32 Cursor=0;
 		auto Row=[&](int32 Count)
 		{
@@ -48,15 +49,21 @@ namespace ExpansionBridge
 		};
 		TArray<FSpan> Parsed;
 		// The ordered file is part of this yard, not a general bridge permit.
-		for (const uint32 Road:{69u,5u})
+		struct FExpected { uint32 Road; const TCHAR* Key; double Start,Stop,Width; };
+		static constexpr FExpected Schedule[]={
+			{69,TEXT("W14"),867.,890.,8.76}, {5,TEXT("W04"),2487.,2517.,11.06},
+			{4,TEXT("W02"),676.,716.,11.06}, {78,TEXT("W18"),1955.,2010.,11.06}};
+		for (const auto& Site:Schedule)
 		{
+			if (!Circuit && Site.Road==4) break;
+			const uint32 Road=Site.Road;
 			const auto* R=Saddle::ByRoad(Road);
 			if (!R || !Row(10)) return false;
 			FSpan& S=Parsed.AddDefaulted_GetRef();
 			S.Key=Fields[0];
-			if (S.Key!=(Road==69 ? TEXT("W14") : TEXT("W04")) || !LexTryParseString(S.Road,*Fields[1]) ||
+			if (S.Key!=Site.Key || !LexTryParseString(S.Road,*Fields[1]) ||
 				S.Road!=Road || !LexTryParseString(S.Start,*Fields[2]) || !LexTryParseString(S.Stop,*Fields[3]) ||
-				!(S.Start>5. && S.Stop<R->Length-5. && S.Stop-S.Start>1. && S.Stop-S.Start<100.)) return false;
+				S.Start!=Site.Start || S.Stop!=Site.Stop || S.Stop>=R->Length-5.) return false;
 			int32 Count[6]{};
 			for (int32 I=0;I<6;++I)
 				if (!LexTryParseString(Count[I],*Fields[4+I]) || Count[I]<2 || Count[I]>100000) return false;
@@ -65,8 +72,8 @@ namespace ExpansionBridge
 				auto& Pair=S.Sections.AddDefaulted_GetRef();
 				if (!Row(6) || !Point(0,Pair.Right) || !Point(3,Pair.Left)) return false;
 				const double Width=FVector::Dist2D(Pair.Right,Pair.Left);
-				if (!(Width>R->HalfWidth*2. && Width<20.)) return false;
-				if (R->bFourLane && FMath::Abs(Width-2.*(R->HalfWidth+1.55+.43))>.01) return false;
+				const double ExpectedWidth=R->bFourLane ? 2.*(R->HalfWidth+1.55+.43) : Site.Width;
+				if (!(Width>R->HalfWidth*2. && FMath::Abs(Width-ExpectedWidth)<.01)) return false;
 				if (!I || I==Count[0]-1)
 				{
 					const auto K=Data.At(R->Begin+(I ? S.Stop : S.Start));
@@ -118,7 +125,7 @@ namespace ExpansionBridge
 				*S.Key,Road,S.Start,S.Stop,Lanes,Shoulders,S.BedFaces.Num(),S.Water.Num(),S.Protection.Num());
 			if (!Lanes || !Shoulders || S.BedFaces.IsEmpty()) return false;
 		}
-		if (Cursor!=Rows.Num() || !ReadCulvert(Data,Parsed)) return false;
+		if (Cursor!=Rows.Num() || !ReadCulverts(Data,Parsed,Circuit)) return false;
 		Survey=MoveTemp(Parsed);
 		return true;
 	}

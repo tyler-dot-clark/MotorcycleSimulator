@@ -1,4 +1,4 @@
-"""Offline Old Mill Creek geometry in Groundwork ENU metres. No game importer."""
+"""Groundwork bridge geometry in ENU metres, before widening Highway 155."""
 
 import argparse
 from pathlib import Path
@@ -96,15 +96,26 @@ class Crossing:
                 (np.abs(heights[:, 1]-heights[:, 0]) < .05))
 
 
-def crossing_sources(c, package):
-    """Accept only the two scheduled openings. All other exclusions remain in force."""
+def crossing_sources(c, package, circuit=False):
+    """Use the original Old Mill proof plus the two approved Cove Fork decks."""
     requested = rows(package / "Notes/Crossings.csv")
     require([r["key"] for r in requested] == ["W14", "W04"], "Unexpected crossing selection")
-    schedule = {r["key"]: r for r in rows(c.REPORT / "crossings.csv")}
+    survey = rows(c.REPORT / "crossings.csv")
+    schedule = {r["key"]: r for r in survey}
+    require(len(schedule) == len(survey), "Duplicate crossing")
+    if circuit:
+        for name, road, begin, end in (("W02", "FC-0004", 676., 716.), ("W18", "FC-0078", 1955., 2010.)):
+            record = schedule[name]
+            require((record['road_id'], record['style'], record['treatment']) == (road, 'girder', 'bridge')
+                    and (float(record['start_m']), float(record['end_m'])) == (begin, end),
+                    f"Unexpected bridge {name}")
+            requested.append(record)
     db = c.ogr.Open(str(c.WORLD / "water.gpkg"))
     channels = {f["water_id"]: (f.items(), np.array(f.geometry().GetPoints()))
                 for f in db.GetLayerByName("channels")}
-    decks = {f["key"]: f for f in db.GetLayerByName("bridge_decks")}
+    deck_layer = db.GetLayerByName("bridge_decks")
+    decks = {f["key"]: f for f in deck_layer}
+    require(len(decks) == deck_layer.GetFeatureCount(), "Duplicate bridge deck")
     for row in requested:
         name = row["key"]
         require(row == schedule[name], f"Crossing schedule mismatch {name}")
@@ -205,7 +216,13 @@ def pavement(c, road, apron, record, outline):
 
 def ground_height(ground, xy):
     rc = cells(xy)
-    require(np.all(rc == rc[0]), "This proof requires a single source cell per crossing")
+    # W18 crosses a DEM tile boundary. Resolve each bank in its own cell.
+    if np.any(rc != rc[0]):
+        heights = np.empty(len(rc))
+        for cell in np.unique(rc, axis=0):
+            mask = (rc == cell).all(axis=1)
+            heights[mask] = ground_height(ground, xy[mask])
+        return heights
     z = ground.cell(key(rc[0]))
     pixel = xy * [1., -1.] + 12000 - rc[0, ::-1] * 1000
     i, j = np.minimum(999, pixel.astype(int)).T

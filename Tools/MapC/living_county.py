@@ -140,7 +140,13 @@ def generate(profile,base,out,world=WORLD,overrides=None,baseline=None):
     if baseline:
         approved=json.loads((baseline/'Coverage.json').read_text())
         prior={site['id']:site for site in approved['fields']}
-        if approved['profile']!=profile.name or prior.keys()!={f[0] for f in fields}:
+        circuit=78 in roads and approved['profile']=='Ridge3'
+        if circuit:
+            # This extension opens roads only. Re-evaluate each existing
+            # property against the new surface without siting new farms.
+            drives.check(set(map(int,approved['roads']))<=set(roads),'Missing prior road')
+            fields=[f for f in fields if f[0] in prior]
+        if (not circuit and approved['profile']!=profile.name) or prior.keys()!={f[0] for f in fields}:
             raise ValueError('Different district or parcel inventory')
     # Only omit incidental detail. Keep access, layout and identity fixed.
     overrides=overrides or {}
