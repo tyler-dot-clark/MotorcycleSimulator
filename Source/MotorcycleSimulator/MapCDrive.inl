@@ -274,7 +274,9 @@ bool MapCPlan()
         const bool Shuttle=((L.Route==16 || L.Route==19) && Road->Road==68) || (L.Route==20 && Road->Road==72);
         const bool ReverseHere=Shuttle && I>0 && L.Legs[I-1]==-Leg;
         const bool ReverseNext=Shuttle && I+1<L.Legs.Num() && L.Legs[I+1]==-Leg;
-        const double FarTurn=L.Route==20 ? 4000. : L.Route==19 ? 398.:770.;
+        // Keep the delayed-read reversal just past request on either yard.
+        const double Reversal=L.Route==19 && FParse::Param(Args,TEXT("Expansion03")) ? 278. : 398.;
+        const double FarTurn=L.Route==20 ? 4000. : L.Route==19 ? Reversal:770.;
         const double Spin=Road->Begin+(Sign>0 ? FarTurn:125.);
         const double PrevSpin=Road->Begin+(Sign>0 ? 125.:FarTurn);
         const bool PadEnd=Saddle::IsHymnal() && Road->Road==3;
@@ -283,16 +285,28 @@ bool MapCPlan()
         const double A=Sign>0 ? Road->Begin : TurnEnd;
         const double B=Sign>0 ? TurnEnd : Road->Begin;
         const bool Last=I==L.Legs.Num()-1;
+        const bool Circuit=L.Route==21 || L.Route==22;
+        auto ShelterTurn=[&](int32 Other)
+        {
+            return Circuit && L.Legs.IsValidIndex(Other) &&
+                (Road->Road==163 || FMath::Abs(L.Legs[Other])==163);
+        };
         auto Trim=[&](int32 Other)
         {
+            if (ShelterTurn(Other))
+                return Road->Road==79 || FMath::Abs(L.Legs[Other])==79 ? 5.75 : 7.;
             const auto* Adjacent=Saddle::ByRoad(FMath::Abs(L.Legs[Other]));
             // The wider paved footprint delays the turn until much nearer
             // the junction on the highway than on the side road.
             if (Road->bFourLane) return 7.;
             return Adjacent && Adjacent->bFourLane ? 11. : 8.;
         };
-        const double Start=ReverseHere ? PrevSpin : I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Road->End-22.) : A+Sign*(Turn && Sign<0 ? 0.:Trim(I-1));
-        const double Goal=ReverseNext ? Spin : Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Road->End-22.) : B-Sign*(Turn && Sign>0 ? 0.:Trim(I+1));
+        // The workshop apron now warms cell 2005. Start the two cold-page
+        // probes further down Workshop Drive with -SaddleStart=160.
+        const bool Cold=(L.Route==16 || L.Route==19) && FParse::Param(Args,TEXT("Expansion03"));
+        const double Workshop=Cold ? 160. : Road->End-22.;
+        const double Start=ReverseHere ? PrevSpin : I==0 ? (Saddle::IsHymnal() ? (Sign==1 ? 125.:400.) : Workshop) : A+Sign*(Turn && Sign<0 ? 0.:Trim(I-1));
+        const double Goal=ReverseNext ? Spin : Last ? (Saddle::IsHymnal() ? (Sign==1 ? 425.:125.) : Workshop) : B-Sign*(Turn && Sign>0 ? 0.:Trim(I+1));
         auto Point=[&](double Station)
         {
             if (Shuttle)
@@ -321,7 +335,12 @@ bool MapCPlan()
                     FVector(-2495.25-K.X,11560.82-K.Y,0.)*Flare;
             }
             const double Flare=Turn ? FMath::SmoothStep(-11.,-.5,Station-TurnEnd) : 0.;
-            return StudyPoint(Mesh,Station,Sign*(Road->DriveOffset(Station-Road->Begin,.60)+3.90*Flare));
+            // At either end of narrow Shelter use the centre of the shared
+            // gravel. The generic right offset clips the earth inside N077.
+            double Lane=Road->DriveOffset(Station-Road->Begin,.60);
+            if (ShelterTurn(I-1)) Lane*=FMath::SmoothStep(8.,24.,FMath::Abs(Station-A));
+            if (ShelterTurn(I+1)) Lane*=FMath::SmoothStep(8.,24.,FMath::Abs(Station-B));
+            return StudyPoint(Mesh,Station,Sign*(Lane+3.90*Flare));
         };
         if (ReverseHere)
         {
@@ -350,11 +369,16 @@ bool MapCPlan()
             // double yellow, so using it as a control point cuts across lanes.
             const auto* PriorRoad=Saddle::ByRoad(FMath::Abs(L.Legs[I-1]));
             const int32 PriorSign=L.Legs[I-1]>0 ? 1:-1;
-            const double Back=PriorRoad->bFourLane ? 7. : 11.;
+            const double Back=ShelterTurn(I-1) ? Trim(I-1) : PriorRoad->bFourLane ? 7. : 11.;
             const double Before=PriorSign>0 ? PriorRoad->End-Back : PriorRoad->Begin+Back;
             const FVector From=L.Points.Last(),To=Point(Start);
             const FVector In=StudyAxis(Mesh,Before,PriorSign),Out=StudyAxis(Mesh,Start,Sign);
-            const double Handle=FVector::Dist2D(From,To)*.37;
+            double Ratio=.37;
+            if (ShelterTurn(I-1))
+                Ratio=Road->Road==79 || PriorRoad->Road==79 ? .51 : .43;
+            else if (Circuit && PriorRoad->bFourLane && In.X*Out.Y-In.Y*Out.X>0.)
+                Ratio=.47; // stay in the outer lane longer before a right turn
+            const double Handle=FVector::Dist2D(From,To)*Ratio;
             const FVector C1=From+In*Handle,C2=To-Out*Handle;
             for (int32 J=1;J<80;++J)
             {

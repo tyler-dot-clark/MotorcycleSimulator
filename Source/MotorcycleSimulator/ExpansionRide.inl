@@ -139,7 +139,10 @@ void ExpansionProgress(AMotorcyclePawn& Bike,double Progress)
             (!Circuit.Reject || Circuit.Reject()) && FireTower::RecoveryTarget(Site,Target),TEXT("powered reconstructed support"),Progress);
         Circuit.Reject=[Source=Site] { FTransform T; return !FireTower::RecoveryTarget(Source,T); };
     }
-    if (Site.Direction<0 && Site.D<195. && Circuit.Cycles>Circuit.Released)
+    // The circuit releases at 355 m from page 2005. Station 195 is
+    // still inside that band (332 m), station 150 clears it before the U.
+    const double CheckAt=FParse::Param(FCommandLine::Get(),TEXT("Expansion03")) ? 150. : 195.;
+    if (Site.Direction<0 && Site.D<CheckAt && Circuit.Cycles>Circuit.Released)
     {
         ++Circuit.Released;
         Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005) && Circuit.Reject && Circuit.Reject(),

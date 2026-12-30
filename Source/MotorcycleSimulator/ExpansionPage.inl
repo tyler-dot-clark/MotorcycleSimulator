@@ -170,6 +170,11 @@ static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
     int32 Reading=0;
     for (const auto& P:Pages) Reading+=P.Task.IsValid();
     const double Clock=FPlatformTime::Seconds();
+    // Give cold contact reads another 120 m on the extended district.
+    // Keep the 65 m release band, the read cap and the hard stop separate.
+    // A pending recovery still waits for exactly its original support set.
+    static const bool Circuit=FParse::Param(FCommandLine::Get(),TEXT("Expansion03"));
+    const double Prefetch=Circuit ? 290. : 170.;
     for (auto& Page:Pages)
     {
         auto& Slot=ContactPages.FindChecked(Page.Id);
@@ -180,8 +185,8 @@ static bool Tick(FVector Current,FVector Velocity,const FVector* Pending)
         const double Now=Range(Current),Ahead=Range(Current+Velocity*2.);
         const double Guard=40.+Velocity.Size2D()*.35;
         const bool Travel=Pending && Range(*Pending)<170.;
-        const bool Need=Slot.bPinned || Travel || Now<FMath::Max(170.,Guard+Velocity.Size2D()) || Ahead<120.;
-        const bool Far=!Need && Now>235. && Ahead>185.;
+        const bool Need=Slot.bPinned || Travel || Now<FMath::Max(Prefetch,Guard+Velocity.Size2D()) || Ahead<120.;
+        const bool Far=!Need && Now>Prefetch+65. && Ahead>185.;
         if (Page.Task.IsValid())
         {
             Page.Obsolete|=Far;
