@@ -630,7 +630,47 @@ namespace SaddleScene
 		}
 		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
 		if (Art.Travel) Gravel=Art.Travel;
-		for (auto& Pair:Patches)
+		// The extended skyline otherwise submits thousands of small dynamic
+		// terrain meshes. Batch plain hinterland AFTER the 160 m UV phase,
+		// normals and material splits are final. Leave the travel corridor,
+		// its neighbours and every collision or channel patch untouched.
+		TMap<FIntVector,FPatch> Hills;
+		if (Saddle::Expansion02() && FParse::Param(FCommandLine::Get(),TEXT("Expansion03")))
+		{
+			TSet<FIntPoint> NearRoad;
+			for (const auto& Pair:Patches)
+			{
+				if (!(Pair.Key.Z&1) && !Pair.Value.Channel) continue;
+				for (int32 Y=-1;Y<=1;++Y)
+					for (int32 X=-1;X<=1;++X)
+						NearRoad.Add(FIntPoint(Pair.Key.X+X,Pair.Key.Y+Y));
+			}
+			int32 Merged=0;
+			int64 Triangles=0;
+			for (auto It=Patches.CreateIterator();It;++It)
+			{
+				const auto K=It.Key();
+				auto& Patch=It.Value();
+				if (K.Z!=2*int32(ECountyLayer::Ground) || Patch.Channel || !Patch.Cuts.IsEmpty() ||
+					!Patch.Replaced.IsEmpty() || NearRoad.Contains(FIntPoint(K.X,K.Y))) continue;
+				const FIntVector Group(4*FMath::FloorToInt(K.X/4.)+2,4*FMath::FloorToInt(K.Y/4.)+2,K.Z);
+				auto& Dst=Hills.FindOrAdd(Group).Section;
+				const FVector Delta=FVector(K.X-Group.X,K.Y-Group.Y,0.)*(100.*Side);
+				const uint32 First=Dst.ProcVertexBuffer.Num();
+				for (auto& V:Patch.Section.ProcVertexBuffer)
+				{
+					V.Position+=Delta;
+					Dst.SectionLocalBox+=V.Position;
+				}
+				Dst.ProcVertexBuffer.Append(MoveTemp(Patch.Section.ProcVertexBuffer));
+				for (uint32 Id:Patch.Section.ProcIndexBuffer) Dst.ProcIndexBuffer.Add(First+Id);
+				Triangles+=Patch.Section.ProcIndexBuffer.Num()/3;
+				++Merged;
+				It.RemoveCurrent();
+			}
+			UE_LOG(LogTemp,Display,TEXT("Expansion03 relief patches=%d groups=%d triangles=%lld"),Merged,Hills.Num(),Triangles);
+		}
+		auto Submit=[&](auto& Pair)
 		{
 			auto& Section=Pair.Value.Section;
 			const auto& Key=Pair.Key;
@@ -715,8 +755,10 @@ namespace SaddleScene
 				}
 			}
 			C->RegisterComponent();
-		}
-		UE_LOG(LogTemp,Display,TEXT("Saddle surface chunks=%d corridor=%d"),Patches.Num(),Window.Chunks.Num());
+		};
+		for (auto& Pair:Patches) Submit(Pair);
+		for (auto& Pair:Hills) Submit(Pair);
+		UE_LOG(LogTemp,Display,TEXT("Saddle surface chunks=%d corridor=%d"),Patches.Num()+Hills.Num(),Window.Chunks.Num());
 	}
 
 	static void Timber(FFlintScene& S)
