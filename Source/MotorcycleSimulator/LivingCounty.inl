@@ -7,6 +7,7 @@
 #include "HalfMoon.inl"
 #include "GapArt.inl"
 #include "GapWoods.inl"
+#include "ValleyArt.inl"
 #endif
 
 namespace LivingCountyArt
@@ -276,6 +277,7 @@ namespace LivingCountyArt
         HalfMoon::Place(S);
         GapArt::Place(S);
         GapWoods::Place(S);
+        const auto Valley=ValleyArt::Build(S);
         if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
             UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());
         for (const auto& Pair:Plan)
@@ -321,6 +323,7 @@ namespace LivingCountyArt
             const int32 Kind=int32(Part.Kind);
             const uint32 Seed=uint32(Part.Seed);
             if (Kind==3 && Plan.Contains(Seed)) continue; // parking is integral to the new home
+            if (Valley.Replaced(Seed,Kind)) continue;
             ++Count[Kind];
             if (!Kind)
             {

@@ -29,7 +29,8 @@ void CheckGapArt(AMotorcyclePawn& Bike)
             Parts.Add(Key,Part);
         }
     }
-    Check(Banks==4 && Mounted==35+4*int32(Rig)-int32(Shut) && Panels==202,
+    const bool TrackOpen=FParse::Param(Args,TEXT("ValleyLife"));
+    Check(Banks==4 && Mounted==35-int32(TrackOpen)+4*int32(Rig)-int32(Shut) && Panels==202,
           TEXT("GapArt assembly counts"),Mounted,Panels);
     Check(Parts.Contains(TEXT("SM_Hatch"))==!Shut && Parts.Contains(TEXT("SM_Shutter"))==Shut &&
           Parts.Contains(TEXT("SM_PorchProps"))==!Shut && Parts.Contains(TEXT("SM_Trailer"))==Rig &&
@@ -64,7 +65,7 @@ void CheckGapArt(AMotorcyclePawn& Bike)
             SweepAt(TEXT("M2 south"),{5817.2471,3546.9533,266.713},-270.955,-3.*Sign,3.*Sign,Offset,Closed);
             SweepAt(TEXT("H11 locked"),{6038.345,4137.8726,261.355},98.722,-3.*Sign,3.*Sign,Offset,true);
             SweepAt(TEXT("M5 lease"),{5710.7208,3726.4694,264.517},10.984,-3.*Sign,3.*Sign,Offset,true);
-            SweepAt(TEXT("H25 locked"),{5976.,4295.,261.387},180.,-3.*Sign,3.*Sign,Offset,true);
+            SweepAt(TEXT("H25 visitor gate"),{5976.,4295.,261.387},180.,-5.*Sign,5.*Sign,Offset,!TrackOpen);
         }
         SweepAt(TEXT("H4 turn"),{5826.,4178.,261.46},0.,-10.*Sign,10.*Sign,0.,false);
         SweepAt(TEXT("H21 entrance"),{5826.,4191.,261.46},90.,-3.*Sign,4.*Sign,0.,false);

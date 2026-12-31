@@ -65,6 +65,7 @@ struct FVergePage
         {
             FSite Row;
             FMemory::Memcpy(&Row,Seeds.GetData()+Cursor*sizeof(Row),sizeof(Row));
+            if (ValleyWoods::Apply(Row)) continue;
             if (Row.Code>=32 || Row.Distance<4.8 || Row.Distance>35. || Row.Stand>7) continue;
             --Budget;
             FRandomStream R(int32(FCrc::MemCrc32(&Row,2*sizeof(float))));

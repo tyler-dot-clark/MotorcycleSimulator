@@ -174,7 +174,7 @@ namespace Farm3ECover
 		TSet<FIntPoint> Occupied,Pages;
 		auto Scatter=[&](double X,double Y,uint32 Salt,bool Hay,bool Verge,bool Fringe=false,bool Border=false)
 		{
-			if (!Guard.Clear(X,Y)) return;
+			if (!Guard.Clear(X,Y) || ValleyLand::Use(X,Y)) return;
 			FireTowerData::Hit H;
 			if (Saddle::LivingCounty() && Saddle::LivingUse(X,Y)>=7) return;
 			if (!Land.Query(X,Y,H) || H.Kind!=0 || H.NZ<.9) return;

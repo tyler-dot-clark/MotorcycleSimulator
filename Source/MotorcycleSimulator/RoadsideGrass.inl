@@ -96,7 +96,7 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				const double Density=1.-.53*FMath::SmoothStep(5.,18.,D)-.47*FMath::SmoothStep(14.,37.,D);
 				if (R.FRand()>=Density) continue;
 				const double X=(U+R.FRandRange(.08f,.92f))*Step,Y=(V+R.FRandRange(.08f,.92f))*Step;
-				if (!Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
+				if (ValleyLand::Use(X,Y) || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
                     (Saddle::LivingUse(X,Y)>=7 || Saddle::OnPrivateDrive(X,Y)))) continue;
 				FireTowerData::Hit H;
 				if (!M.Query(X,Y,H) || H.Kind || H.NZ<.94) continue;
@@ -198,15 +198,17 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				FRandomStream R{int32(SeedAt(0x67726173,U,V))};
 				const double X=(U+R.FRandRange(.03f,.97f))*Stride,Y=(V+R.FRandRange(.03f,.97f))*Stride;
 				const double Swath=.5+.26*FMath::Sin(.42*X+.19*Y)+.24*FMath::Cos(.15*Y-.09*X);
-				if (R.FRand()>=Cover*(.42+.56*Swath) || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
+				const uint8 Holding=ValleyLand::Use(X,Y);
+                if (R.FRand()>=Cover*(.42+.56*Swath) || Holding>=4 || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
                     (Saddle::LivingUse(X,Y)>=7 || Saddle::OnPrivateDrive(X,Y)))) continue;
 				FireTowerData::Hit H;
 				if (!M.Query(X,Y,H) || H.Kind || H.NZ<.97 || Radius(X,Y)<.46) continue;
 				const auto& F=M.Faces[H.FaceIndex];
-				if (!Free(Saddle::Cover(F.A)) || !Free(Saddle::Cover(F.B)) || !Free(Saddle::Cover(F.C))) continue;
-				const int32 Kind=R.FRand()<.09+.28*Swath ? 1 : 0;
+				if (Holding!=3 && (!Free(Saddle::Cover(F.A)) || !Free(Saddle::Cover(F.B)) || !Free(Saddle::Cover(F.C)))) continue;
+				const bool Straw=Holding==2;
+                const int32 Kind=R.FRand()<(Straw ? .38+.26*Swath : Holding ? .06+.11*Swath : .09+.28*Swath) ? 1 : 0;
 				const FQuat Turn=FRotationMatrix::MakeFromZX(FVector(H.NX,H.NY,H.NZ),Horizontal(R.FRand()*6.283)).ToQuat();
-				const double Height=(.61+.65*Swath)*R.FRandRange(.72f,1.24f);
+				const double Height=(.61+.65*Swath)*R.FRandRange(.72f,1.24f)*(Straw ? .40 : Holding==1 ? .48 : Holding==3 ? .98 : 1.);
 				Queue(S,Tufts[Kind],FTransform(Turn,FVector(X,Y,H.Z),FVector(1.,1.,Height)),ETier::Litter);
 				++Clumps;
 			}

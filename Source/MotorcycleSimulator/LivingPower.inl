@@ -40,7 +40,11 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const
             const FVector Direction=(End-A.P).GetSafeNormal2D();
             if (B.Kind==3 || !Taps.Contains(Edge.A)) Taps.Add(Edge.A,Direction);
             const double Sag=Home && Home->Sag>0. ? Home->Sag:Edge.Sag;
-            if (!Home)
+            if (B.Kind==4 && B.Seed==0x564C01u)
+            {
+                if (B.Arm.Z>.001) S.Rod(End-B.Arm,End,.029,Zinc);
+            }
+            else if (!Home)
             {
                 S.Rod(B.P+Up*1.18,End,.045,Zinc);
                 S.Box(B.P+Up*1.53,{.27,.23,.49},Slate,Direction.Rotation().Yaw);

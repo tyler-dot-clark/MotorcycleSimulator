@@ -44,6 +44,7 @@ static void RiverDetails(FFlintScene& S,const FarmCraft::FSet& Finishes)
 		const double Angle=FMath::DegreesToRadians(Row[3]), H=Row[4];
 		const FVector T(FMath::Cos(Angle),FMath::Sin(Angle),0.);
 		const FSite B{S,{Row[1],Row[2],Ground.Z},T,{-T.Y,T.X,0.}};
+		if (ValleyLand::Farm && Row[0]==4. && FMath::Abs(Row[1]+6170.)<60. && FMath::Abs(Row[2]-6600.)<30.) { ++Built; continue; }
 		if (Row[0]==1.)
 		{
 			B.Box(0.,0.,H*.5-.16,{.48,.48,H+.32},{.41f,.146f,.084f},ECountyLayer::Brick,true);

@@ -187,14 +187,27 @@ namespace GapArt
         const FFrame A=East.Offset(-.119,3.126), C=East.Offset(-.119,-3.126);
         B.Put(GatePostA,A,235.,false);
         B.Put(GatePostB,C,235.,false);
-        const bool LeafA=B.Put(GateLeafA,A,280.),LeafB=B.Put(GateLeafB,C,280.);
-        B.Put(Latch,East,120.,false);
-        if (!LeafA || !LeafB)
-            S.Box(East.P(-.12,0.,.83),{.17,6.35,1.3},{.25f,.055f,.037f},East.Yaw);
-        Block(S,East,-.12,0.,.92,{.16,6.32,1.84},ECountyLayer::Metal);
+        if (FParse::Param(FCommandLine::Get(),TEXT("ValleyLife")))
+        {
+            // Park the leaves against their hinge posts, swung towards the inside.
+            // Each obstruction follows its own frame. No latch across the opening.
+            const FFrame North=A.Offset(0,0,0,90.), South=C.Offset(0,0,0,-90.);
+            B.Put(GateLeafA,North,280.);
+            B.Put(GateLeafB,South,280.);
+            Block(S,North,0.,-1.48,.92,{.19,3.25,1.84},ECountyLayer::Metal);
+            Block(S,South,0., 1.48,.92,{.19,3.25,1.84},ECountyLayer::Metal);
+        }
+        else
+        {
+            const bool LeafA=B.Put(GateLeafA,A,280.),LeafB=B.Put(GateLeafB,C,280.);
+            B.Put(Latch,East,120.,false);
+            if (!LeafA || !LeafB)
+                S.Box(East.P(-.12,0.,.83),{.17,6.35,1.3},{.25f,.055f,.037f},East.Yaw);
+            Block(S,East,-.12,0.,.92,{.16,6.32,1.84},ECountyLayer::Metal);
+        }
 
         // H2 stadium perimeter. Start each run at the true gate post and wrap
-        // both halves to the west pole. No new drivable surface under H25.
+        // both halves to the west pole.
         constexpr double R=52.,Half=44.035,GateEnd=3.152;
         const double Arc=R*UE_DOUBLE_PI*.5,End=2.*(Arc+Half);
         const int32 Count=FMath::RoundToInt((End-GateEnd)/2.564);

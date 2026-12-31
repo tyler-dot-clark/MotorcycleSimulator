@@ -1,7 +1,7 @@
 // Private to FlintScene. Render and cook the same indexed faces read by wheel contact.
 namespace SaddleWoods
 {
-	void Build(FFlintScene& S);
+	void Build(FFlintScene& S,TArray<FVector3f>* Roots);
 	void Advance(FVector PositionM);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	void Stamp06(FFlintScene& S,FVector P,double Spread)
@@ -15,6 +15,7 @@ namespace SaddleWoods
 	}
 }
 
+#include "ValleyLand.inl"
 #include "MapCPlaces.inl"
 #include "Farm3ESurface.inl"
 #include "ExpansionBridgeScene.inl"
@@ -332,7 +333,7 @@ namespace SaddleScene
 namespace SaddleScene
 {
 #endif
-	static void Surface(FFlintScene& S,FWindow& Window)
+	static void Surface(FFlintScene& S,FWindow& Window,UMaterialInstanceDynamic*& Field)
 	{
 		const auto& M=FireTower::Data();
 		auto Point=[&](uint32 I){ const auto& V=M.Vertices[I]; return FVector(V.X,V.Y,V.Z); };
@@ -361,8 +362,13 @@ namespace SaddleScene
 		TMap<FIntVector,FPatch> Patches;
         TMap<uint32,GapClay::FMask> Clay;
         GapClay::Read(Clay,M.Vertices.size());
+        ValleyLand::Read();
+        ValleyVerge::FSet Courts;
+        ValleyVerge::Read(Courts,M.Vertices.size());
 		MapCPlaces::FPaddlesParking Parking;
 		constexpr int32 ParkingLayer=int32(ECountyLayer::Count);
+		constexpr int32 OvalLayer=ParkingLayer+1;
+		int32 OvalFaces=0;
 		TArray<FSkinTriangle> Skin;
 		int32 Cursor=0;
 		const bool Landing=Saddle::IsPilot() && FParse::Param(FCommandLine::Get(),TEXT("PaddlesMargins"));
@@ -380,6 +386,18 @@ namespace SaddleScene
 		}
 		Farm3E::FSurface Art;
 		Art.Prepare(Landing && !Skin.IsEmpty());
+		// Bind one instance to the field, including clipped ground sections.
+		if (ValleyLand::Enabled() && Art.Pasture && FApp::CanEverRender() &&
+			!FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))
+		{
+			Field=UMaterialInstanceDynamic::Create(Art.Pasture,&S.Owner());
+			if (Field)
+			{
+				UE_LOG(LogTemp,Display,TEXT("ValleyLife field initial shade=%s"),
+					*GetPathNameSafe(Field->K2_GetTextureParameterValue(TEXT("RootShade"))));
+				Art.Pasture=Field;
+			}
+		}
 		if (Parking.Material && Art.StandFinish) Parking.Material=Art.StandFinish;
 		const bool bRoadside=Art.Travel && Farm3E::Roadside();
 		const bool bRoads01=Art.Travel && Saddle::Roads01();
@@ -406,6 +424,11 @@ namespace SaddleScene
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
 			const FVector P=Point(F.A);
 			const bool Stand=Curb && Parking.Contains(P,Point(F.B),Point(F.C));
+			// LaneAggregate takes wear from its UVs, not vertex pigments. Only H1
+			// carries complete three-corner clay data on a class 3 private pad.
+			const bool Oval=Pad && MaterialId==3 && ValleyLand::Enabled() &&
+				Clay.Contains(F.A) && Clay.Contains(F.B) && Clay.Contains(F.C);
+			OvalFaces+=int32(Oval);
 			if (Art.Travel)
 			{
 				const auto& Info=Saddle::FaceInfo(I);
@@ -415,7 +438,7 @@ namespace SaddleScene
 				if (Art.Pasture && Finish==ECountyLayer::Ground) ++Art.Fields;
 			}
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
-				2*(Stand ? ParkingLayer : int32(Finish))+int32(Corridor));
+				2*(Stand ? ParkingLayer : Oval ? OvalLayer : int32(Finish))+int32(Corridor));
 			if (bLiving011 && Shoulder && !Sealed && !(Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)))
 			{
 				// A clipped arc can graze a verge vertex by a few microns.
@@ -530,8 +553,12 @@ namespace SaddleScene
 #endif
 				}
 				if (Network && !MaterialId && Saddle::LivingCounty()) LivingCountyArt::Tint(A,Color,Variation);
+                if (Network && !MaterialId) ValleyLand::Tint(A,Color,Variation);
                 V.Color=Color.ToFColor(true);
                 if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
+                if (!Courts.IsEmpty() && !Sealed && !Curb)
+                    if (const auto* Blend=Courts.Find(Id))
+                        ValleyVerge::Apply(V,*Blend,MaterialId==2 || MaterialId==3);
                 if (Pad && !Clay.IsEmpty())
                     if (const auto* Wear=Clay.Find(Id)) GapClay::Apply(*Wear,V,Variation);
 				// Retain the turf blend but do not project a lane edge across paved parking.
@@ -637,6 +664,12 @@ namespace SaddleScene
 			UE_LOG(LogTemp,Display,TEXT("Landing rendered cuts=%d terminal=%s"),Cursor,*GetNameSafe(Terminal));
 		}
 		auto* Gravel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/County/M_Gravel.M_Gravel"));
+		auto* RedClay=Gravel;
+		if (OvalFaces)
+		{
+			UE_LOG(LogTemp,Display,TEXT("ValleyLife H1 faces=%d finish=%s"),OvalFaces,*GetPathNameSafe(RedClay));
+			if (!RedClay) UE_LOG(LogTemp,Error,TEXT("ValleyLife missing clay finish"));
+		}
 		if (Art.Travel) Gravel=Art.Travel;
 		// The extended skyline otherwise submits thousands of small dynamic
 		// terrain meshes. Batch plain hinterland AFTER the 160 m UV phase,
@@ -684,7 +717,7 @@ namespace SaddleScene
 			const auto& Key=Pair.Key;
 			auto* C=S.Impl.Part<UProceduralMeshComponent>();
 			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
-			auto* Finish=Key.Z/2==ParkingLayer ? Parking.Material :
+			auto* Finish=Key.Z/2==OvalLayer ? RedClay : Key.Z/2==ParkingLayer ? Parking.Material :
 				Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
 			if (Art.Travel && Key.Z/2==int32(ECountyLayer::Asphalt)) Finish=Art.Travel;
 			if (Art.Pasture && Key.Z/2==int32(ECountyLayer::Ground)) Finish=Art.Pasture;
@@ -832,7 +865,8 @@ namespace SaddleScene
 		}
 		auto Window=MakeShared<FWindow>();
 		Window->Prepare(S.Owner());
-		Surface(S,*Window);
+		UMaterialInstanceDynamic* Field=nullptr;
+		Surface(S,*Window,Field);
 		if (Saddle::Expansion02())
 		{
 			ExpansionBridge::Build(S);
@@ -847,7 +881,21 @@ namespace SaddleScene
 		}
 		if (Saddle::Layer()>=1) Timber(S);
 		if (Saddle::IsNetwork() && Saddle::Layer()>=1) MapCPlaces::Build(S);
-		if (Saddle::Layer()>=2) SaddleWoods::Build(S);
+		TArray<FVector3f> Roots;
+		if (Saddle::Layer()>=2) SaddleWoods::Build(S,Field ? &Roots : nullptr);
+		if (Field)
+		{
+			// Stamp once from the accepted nursery. Paged meshes can contain
+			// several representations of a single trunk.
+			const int32 Pixels=S.Impl.CoverPixels;
+			S.Impl.Cover.SetNumZeroed(Pixels*Pixels);
+			for (const auto& Stem:Roots)
+				S.Impl.StampCanopy(FVector(Stem.X,Stem.Y,0.),Stem.Z,.63);
+			const uint32 Signature=FCrc::MemCrc32(S.Impl.Cover.GetData(),S.Impl.Cover.Num());
+			S.Impl.FinishCanopy(Field);
+			UE_LOG(LogTemp,Display,TEXT("ValleyLife field stems=%d crc=%u shade=%s"),
+				Roots.Num(),Signature,*GetPathNameSafe(Field->K2_GetTextureParameterValue(TEXT("RootShade"))));
+		}
 		Saddle::BeginContactRide();
 		if (Saddle::Layer()==2) for (auto& Plant:S.Impl.Plants) Plant.Value->SetCastShadow(false);
 		for (auto& Pair:S.Impl.Batches)

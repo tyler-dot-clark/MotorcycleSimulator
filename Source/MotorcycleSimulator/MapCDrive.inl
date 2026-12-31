@@ -14,6 +14,7 @@ struct FMapCLap
     double Elapsed=0., LastWall=0., NextShot=0., Worst=0., Peak=0.;
     bool Real=false, Capture=false, Pad=false, Slow=false, Living=false;
     int32 ClipShots[3]={};
+    int32 TrackWitness=0;
     bool Wood=false, Glance=false;
     bool Mailbox=false, River=false;
     bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
@@ -277,7 +278,7 @@ bool MapCPlan()
         TArray<FString> Rows;
         if (!FParse::Param(Args,TEXT("GapCombined")) || !FParse::Param(Args,TEXT("CountyTest")) ||
             !FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/FString::Printf(TEXT("Trip%d.txt"),L.Route))) ||
-            Rows.Num()>16000) return false;
+            Rows.Num()>26000) return false;
         for (const FString& Row:Rows)
         {
             TArray<FString> Fields;
@@ -289,10 +290,10 @@ bool MapCPlan()
                 Arc.Leg=Id; Arc.Center=Center;
             }
             const FVector Guide(FCString::Atod(*Fields[2]),FCString::Atod(*Fields[3]),FCString::Atod(*Fields[4]));
-            if (!(Guide.X>5500. && Guide.X<6250. && Guide.Y>2900. && Guide.Y<4300. && Guide.Z>2. && Guide.Z<8.)) return false;
+            if (!(Guide.X>-6600. && Guide.X<6250. && Guide.Y>1800. && Guide.Y<11000. && Guide.Z>2. && Guide.Z<8.)) return false;
             Arcs.Last().Route.Add(Guide);
         }
-        if (Arcs.Num()!=3) return false;
+        if (Arcs.Num()<3 || Arcs.Num()>7) return false;
     }
     int32 Fitted=0;
     auto Add=[&](FVector Point,double Speed)
@@ -470,7 +471,7 @@ bool MapCPlan()
         }
         Add(Point(Goal),3.2);
     }
-    if (Stops && Fitted!=3) return false;
+    if (Stops && Fitted!=Arcs.Num()) return false;
     // Anticipate sharp bends and brake before the steering demand arrives.
     for (int32 I=12;I+12<L.Points.Num();++I)
     {
@@ -890,6 +891,20 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (FVector::DistSquared2D(P,L.Points[J])<FVector::DistSquared2D(P,L.Points[L.Index])) L.Index=J;
         const double V=R.GetSignedSpeedKmh()/3.6,T=L.Elapsed;
         const double Progress=L.Meters[L.Index],Target=L.Limit[L.Index];
+        if (Compact && Batch==0 && FParse::Param(FCommandLine::Get(),TEXT("ValleyLife")) &&
+            FMath::Abs(P.X-5880.)<121. && FMath::Abs(P.Y-4295.)<55.)
+        {
+            const int32 Section=P.X>5970. ? (L.TrackWitness>=4 ? 5:1) :
+                P.X<5812. ? 3 : FMath::Abs(P.X-5880.)<12. ? (L.TrackWitness>=3 ? 4:2) : 0;
+            if (Section==L.TrackWitness+1)
+            {
+                ++L.TrackWitness;
+                UE_LOG(LogTemp,Display,TEXT("ValleyOval route=%d section=%d at=%.2f,%.2f speed=%.2f mps"),
+                    L.Route,Section,P.X,P.Y,V);
+                if (FParse::Param(FCommandLine::Get(),TEXT("OvalViews")))
+                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Oval_%d_%d"),L.Route,Section),false,false);
+            }
+        }
         const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,14.);
         int32 J=L.Index;
         while (J+1<L.Points.Num() && L.Meters[J]<Progress+Ahead) ++J;
@@ -964,6 +979,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                     int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),Offset,Site.Offset,Site.Node,
                     double(R.Wheels().Front.LoadN),double(R.Wheels().Rear.LoadN));
             const bool Near=Junction || !Site.bValid || Site.RoadId>=211 ||
+				(Compact && FMath::Abs(P.X-5880.)<155. && FMath::Abs(P.Y-4295.)<155.) ||
+				(Compact && Site.RoadId==4 && FMath::Abs(Site.D-1381.)<90.) ||
+				(Compact && Site.RoadId==78 && FMath::Abs(Site.D-6421.)<90.) ||
                 (Site.RoadId==163 && FMath::Abs(Site.D-490.)<15.) ||
                 (Site.RoadId==28 && (FMath::Abs(Site.D-2380.)<15. || FMath::Abs(Site.D-1940.)<15.));
             if (Segment!=ReportedBranch || (Near && FMath::Abs(int32(Progress)-ReportedSample)>=2))

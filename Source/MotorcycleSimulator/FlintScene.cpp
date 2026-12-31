@@ -87,10 +87,10 @@ struct FFlintImpl
 		}
 	}
 
-	void FinishCanopy()
+	void FinishCanopy(UMaterialInstanceDynamic* Field=nullptr)
 	{
 		auto*& Floor=Layers[int32(ECountyLayer::Ground)];
-		if (Cover.IsEmpty() || !Floor) return;
+		if (Cover.IsEmpty() || (!Floor && !Field)) return;
 		auto* Map=UTexture2D::CreateTransient(CoverPixels,CoverPixels,PF_G8,NAME_None,
 			TConstArrayView64<uint8>(Cover.GetData(),Cover.Num()));
 		if (!Map)
@@ -102,9 +102,11 @@ struct FFlintImpl
 		Map->AddressX=TA_Clamp;
 		Map->AddressY=TA_Clamp;
 		Map->UpdateResource();
-		auto* Mat=UMaterialInstanceDynamic::Create(Floor,&Owner);
+		auto* Mat=Field ? Field : UMaterialInstanceDynamic::Create(Floor,&Owner);
 		Mat->SetTextureParameterValue(TEXT("RootShade"),Map);
-		Floor=Mat;
+		if (!Field) Floor=Mat;
+		else if (Mat->K2_GetTextureParameterValue(TEXT("RootShade"))!=Map)
+			UE_LOG(LogTemp,Error,TEXT("ValleyLife field root mask was not bound"));
 		UE_LOG(LogTemp,Display,TEXT("County root shade %dx%d"),CoverPixels,CoverPixels);
 		Cover.Empty();
 	}

@@ -120,7 +120,17 @@ namespace FireTowerBridge
         // Only a clipped private gravel patch on existing soft ground.
         // Keep face ownership, road identity, normals, height and recovery.
         const bool Drive=H.Kind==0 && Saddle::OnPrivateDrive(P.X,P.Y);
-        switch (Drive ? 2 : H.Kind)
+        // H1's private clay triangles carry the same material code as soft
+        // verges. Limit compacted dirt grip to the surveyed stadium ring.
+        static const bool OpenOval=FParse::Param(FCommandLine::Get(),TEXT("ValleyLife"));
+        bool Clay=false;
+        if (OpenOval && H.Kind==3 && H.Role==6 && FMath::Abs(P.Y-4295.)<42.)
+        {
+            const double X=FMath::Max(0.,FMath::Abs(P.X-5880.)-44.035);
+            const double D2=X*X+FMath::Square(P.Y-4295.);
+            Clay=D2>=30.*30. && D2<=42.*42.;
+        }
+        switch (Drive || Clay ? 2 : H.Kind)
         {
             case 1: Out.Kind = Kind::Asphalt; Out.Grip = 1.; break;
             case 2: Out.Kind = Kind::Gravel;  Out.Grip = .66; break;
@@ -133,7 +143,7 @@ namespace FireTowerBridge
         Out.Z = H.Z;
         Out.Normal = N.GetSafeNormal();
         Out.Road = Footprint(Data, EdgeIndex, H, Heading, Last, P);
-        if (Drive) Out.Road.MaterialId=2;
+        if (Drive || Clay) Out.Road.MaterialId=2;
 #if WITH_EDITOR
         Out.WitnessFace = int32(H.FaceIndex);
 #endif

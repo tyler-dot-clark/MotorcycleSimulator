@@ -219,6 +219,7 @@ static void Boathouse(FFlintScene& S)
 		const FVector T(A[4],A[5],0.);
 		const FSite B{S,{A[1],A[2],A[3]},T,{-T.Y,T.X,0.}};
 		const int32 Type=int32(A[0]);
+		if (ValleyLand::Farm && Type>=1 && Type<=3) continue;
 		if (Type==1 || Type==2) FarmHome(B,Type==1);
 		else if (Type==3 && !FinishSites) HayBarn(B);
 		else if (Type==10 && Rows.Last()[0]==11.)

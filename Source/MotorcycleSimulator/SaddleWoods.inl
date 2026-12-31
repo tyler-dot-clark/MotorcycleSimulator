@@ -31,6 +31,7 @@ namespace SaddleWoods
 		uint8 Code,Stand,Variant,Patch;
 	};
 	static_assert(sizeof(FSite)==28);
+	#include "ValleyWoods.inl"
 	#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 	#include "AccentMeshes.inl"
 	#include "ExpansionVerge.inl"
@@ -558,7 +559,7 @@ namespace SaddleWoods
 	#include "Farm3ECover.inl"
 	#include "Farm3EOaks.inl"
 
-	void Build(FFlintScene& S)
+	void Build(FFlintScene& S,TArray<FVector3f>* Roots)
 	{
 		Floor=FFloor{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -690,6 +691,7 @@ namespace SaddleWoods
 		const auto& Surface=FireTower::Data();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		ResidentOaks=0;
+		if (!ValleyWoods::Start(Bytes,Count)) { UE_LOG(LogTemp,Error,TEXT("Valley woods rejected")); return; }
 		FOakStudy Oaks;
 		if (bRiver && Floor.bSplit && Farm3EActive()) Oaks.Prepare(S,Bytes,Count);
 		FRoadsideTrees RoadTrees;
@@ -724,8 +726,9 @@ namespace SaddleWoods
             {
                 if (P.Kind!=11) continue;
                 const uint32 K=uint32(P.Seed);
-                const FSite Edge{P.X,P.Y,P.D,P.D*(.26f+.012f*(K%9)),float(K%360),P.W,
+                FSite Edge {P.X,P.Y,P.D,P.D*(.26f+.012f*(K%9)),float(K%360),P.W,
                     uint8(K%5==0 ? 3:1),1,uint8(K%3),0};
+                ValleyWoods::Apply(Edge);
                 Bytes.Append(reinterpret_cast<const uint8*>(&Edge),sizeof(FSite));
                 ++NurseryCount;
             }
@@ -734,6 +737,7 @@ namespace SaddleWoods
 		{
 			FSite Row;
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
+            if (Row.Code==255) continue;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			if (Ledger06.bRecord) Ledger06.Members.FindOrAdd(FVergeDetail::Cell(FVector(Row.X,Row.Y,0.)));
 #endif
@@ -828,6 +832,8 @@ namespace SaddleWoods
 			const FRotator Yaw(0.,Row.Yaw,0.);
 			const double R=Row.Radius,H=Row.Height;
 			const int32 Kind=int32(Row.Code)-32;
+			if (Roots && H>3. && Row.X>=-3914.f && Row.X<=5330.f && Row.Y>=-4114.f && Row.Y<=5130.f)
+				Roots->Emplace(Row.X,Row.Y,float(FMath::Clamp(.90*R,2.65,9.25)));
 			const bool bYoung=Kind==3 || Kind==4 || Kind==10 || Kind==20;
 			const bool bAddition=bWoodland && Row.Stand==65;
 			const bool bUnderwood=bAddition && Kind>=26 && Kind<=28;

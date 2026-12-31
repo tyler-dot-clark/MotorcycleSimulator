@@ -1425,4 +1425,5 @@ void County::BuildForest(FFlintScene& S)
 		Close.Sites.Num(),Far.Sites.Num(),Brush.Sites.Num(),Grass.Sites.Num()+Extra.Sites.Num(),Hills.Sites.Num());
 }
 namespace RoadsSigns { bool Obstructs(double X,double Y,double Radius); }
+namespace ValleyLand { uint8 Use(double X,double Y); }
 #include "SaddleWoods.inl"

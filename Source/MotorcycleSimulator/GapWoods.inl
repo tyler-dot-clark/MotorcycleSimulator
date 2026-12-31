@@ -293,9 +293,14 @@ namespace GapWoods
             Group->SetCullDistances(Low ? 10000:26500,Low ? 13500:33500);
             Group->SetCastShadow(!Low);
             Group->ComponentTags.Add(TEXT("SG018"));
-            for (const FPlan& A:Grove)
+            for (FPlan A:Grove)
             {
                 if (FCString::Strcmp(Name,A.Key)) continue;
+                if (ValleyLand::Enabled())
+                {
+                    if (A.X==5930.6 && A.Y==4168.7) { A.X=5935.; A.Y=4164.; }
+                    if (A.X==5922.8 && A.Y==4171.2) { A.X=5922.; A.Y=4180.; }
+                }
                 FireTowerData::Hit H;
                 if (!FireTower::Data().Query(A.X,A.Y,H) || H.Kind==1 || H.Kind==2)
                 {
