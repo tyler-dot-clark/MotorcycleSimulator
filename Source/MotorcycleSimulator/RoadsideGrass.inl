@@ -3,6 +3,8 @@
 static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 {
 	const auto& M=FireTower::Data();
+    const bool bParishClip=FParse::Param(FCommandLine::Get(),TEXT("GapCombined"));
+    int32 ParishCount=0;
 	FPlant Forms[]={FPlant(TEXT("ValleyGrassClipSpring"),802),FPlant(TEXT("ValleyGrassClipMeadow"),803),
 		FPlant(TEXT("ValleyGrassClipStraw"),804),FPlant(TEXT("ValleyGrassClipRunSpring"),805),
 		FPlant(TEXT("ValleyGrassClipRunMeadow"),806),FPlant(TEXT("ValleyGrassClipRunStraw"),807)};
@@ -111,7 +113,22 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				const int32 Kind=Hay || R.FRand()<.045*Swath+Moist*.084 ? 2 : R.FRand()<Swath*.77 ? 1:0;
 				const FQuat Turn=FRotationMatrix::MakeFromZX(FVector(H.NX,H.NY,H.NZ),Horizontal(R.FRand()*6.283)).ToQuat();
 				const bool Run=R.FRand()<.41+.59*FMath::SmoothStep(6.,16.,D);
-				Queue(S,Forms[Kind+(Run ? 3:0)],FTransform(Turn,FVector(X,Y,H.Z),FVector(Width,Width,Height)),ETier::Blades);
+				// Keep the first 15 m of the far leg and the entire shared
+                // junction unchanged. The west verge runs down to the parish green.
+                double Trim=0.;
+                if (bParishClip && D<4.7 && (Road.Road==67 || Road.Road==25 || Road.Road==24))
+                {
+                    const double Station=FMath::Lerp(A.S,B.S,T)-Road.Begin;
+                    if (Road.Road==67)
+                        Trim=FMath::SmoothStep(315.,323.,Station)*(1.-FMath::SmoothStep(398.,405.,Station));
+                    else if (Road.Road==25)
+                        Trim=FMath::SmoothStep(15.,21.,Station)*(1.-FMath::SmoothStep(65.,95.,Station));
+                    else if (-A.TY*Side<0.)
+                        Trim=FMath::SmoothStep(15.,30.,Station)*(1.-FMath::SmoothStep(223.,238.,Station));
+                    Trim*=1.-FMath::SmoothStep(1.85,4.7,D);
+                    if (Trim>0.) ++ParishCount;
+                }
+                Queue(S,Forms[Kind+(Run ? 3:0)],FTransform(Turn,FVector(X,Y,H.Z),FVector(Width,Width,Height*(1.-.55*Trim))),ETier::Blades);
 				LongRange+=Run;
 				++Total; Low+=Moist>.5; Cut+=Hay;
 			}
@@ -194,7 +211,8 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				++Clumps;
 			}
 		}
-		UE_LOG(LogTemp,Display,TEXT("G01 field clumps=%d detail blocks=%d"),Clumps,Blocks.Num());
+		if (bParishClip) UE_LOG(LogTemp,Display,TEXT("GapWoods parish existing grass clipped=%d"),ParishCount);
+    UE_LOG(LogTemp,Display,TEXT("G01 field clumps=%d detail blocks=%d"),Clumps,Blocks.Num());
 	}
 	UE_LOG(LogTemp,Display,TEXT("Roadside clipped patches=%d drainage=%d stubble=%d extended=%d"),Total,Low,Cut,LongRange);
 }

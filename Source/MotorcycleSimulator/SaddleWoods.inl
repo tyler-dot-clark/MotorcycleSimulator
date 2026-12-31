@@ -579,6 +579,7 @@ namespace SaddleWoods
 		const bool bSignClearance=Saddle::Roads01();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		const bool bHalfMoon=S.Owner().ActorHasTag(TEXT("HalfMoonH8"));
+        const bool bLostGrove=FParse::Param(FCommandLine::Get(),TEXT("GapCombined"));
 #endif
 		const FString File=Saddle::Directory()/TEXT("Woods.bin");
 		if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num()<12 ||
@@ -753,7 +754,63 @@ namespace SaddleWoods
 			if (Saddle::LivingCounty() && Saddle::LivingUse(Row.X,Row.Y)>=7 && Row.Stand<64) continue;
 			if (bSignClearance && Row.Height>.8f && RoadsSigns::Obstructs(Row.X,Row.Y,Row.Radius)) continue;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-			// Three existing stems cross the west face from Shelter stations
+
+            // SG009. Keep the two dark forest mouths. Clip only the brush on the
+            // short cross-views or exclude understory inside the occupied walls.
+            if (bLostGrove && Row.Code>=35 && Row.Code<=39 &&
+                ((Row.X>4451.f && Row.X<4463.f && Row.Y>5214.f && Row.Y<5219.f) ||
+                 (Row.X>4535.f && Row.X<4555.f && Row.Y>4912.f && Row.Y<4924.f)))
+            {
+                struct FWindowStem { float X,Y; uint8 Code; float Top; };
+                static constexpr FWindowStem Windows[]={
+                    {4451.8f,5218.6f,37,0.56f},
+                    {4452.6f,5217.4f,35,0.75f},
+                    {4452.6f,5216.5f,37,0.84f},
+                    {4454.5f,5218.8f,35,0.69f},
+                    {4459.5f,5214.2f,37,0.72f},
+                    {4462.0f,5216.5f,37,0.57f},
+                    {4553.2f,4914.7f,39,0.55f},
+                    {4546.1f,4918.3f,36,0.72f},
+                    {4547.4f,4917.3f,36,0.68f},
+                    {4546.4f,4918.2f,39,0.54f},
+                    {4554.2f,4912.1f,35,0.87f},
+                    {4542.0f,4917.6f,35,1.07f},
+                    {4548.1f,4914.8f,36,0.97f},
+                    {4547.8f,4913.3f,36,1.14f},
+                    {4538.1f,4923.1f,36,0.00f},
+                    {4536.3f,4921.9f,38,0.00f},
+                    {4537.2f,4921.7f,38,0.00f},
+                    {4535.9f,4923.0f,39,0.00f},
+                };
+                bool InsideWalls=false;
+                for (const FWindowStem& W:Windows)
+                {
+                    if (Row.Code!=W.Code || FMath::Abs(Row.X-W.X)>.018f || FMath::Abs(Row.Y-W.Y)>.018f) continue;
+                    InsideWalls=W.Top==0.f;
+                    if (!InsideWalls)
+                    {
+                        Row.Height=FMath::Min(Row.Height,W.Top);
+                        Row.Radius=FMath::Min(Row.Radius,.84f);
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("GapWoods SG009 x=%.1f y=%.1f top=%.2f"),Row.X,Row.Y,W.Top);
+                    break;
+                }
+                if (InsideWalls) continue;
+            }
+            // Six close edge stems at the new shoulder returns. Keep the row
+            // indices stable, with render and trunk queries in lockstep.
+            if (bLostGrove && Row.Code<32 && Row.X>5713.f && Row.X<6125.f && Row.Y>3057.f && Row.Y<3679.f &&
+                ((FMath::IsNearlyEqual(Row.X,5814.7f,.02f) && FMath::IsNearlyEqual(Row.Y,3432.9f,.02f))||
+                 (FMath::IsNearlyEqual(Row.X,5967.6f,.02f) && FMath::IsNearlyEqual(Row.Y,3548.2f,.02f))||
+                 (FMath::IsNearlyEqual(Row.X,5714.0f,.02f) && FMath::IsNearlyEqual(Row.Y,3678.3f,.02f))||
+                 (FMath::IsNearlyEqual(Row.X,5870.5f,.02f) && FMath::IsNearlyEqual(Row.Y,3328.2f,.02f))||
+                 (FMath::IsNearlyEqual(Row.X,6124.6f,.02f) && FMath::IsNearlyEqual(Row.Y,3057.9f,.02f))||
+                 (FMath::IsNearlyEqual(Row.X,5754.0f,.02f) && FMath::IsNearlyEqual(Row.Y,3295.9f,.02f))))
+            {
+                UE_LOG(LogTemp,Display,TEXT("GapWoods edge hold %.1f %.1f"),Row.X,Row.Y);
+                continue;
+            }
+            // Three existing stems cross the west face from Shelter stations
 			// 530 to 480. Leave the verge, ground cover and return grove intact.
 			if (bHalfMoon && Row.Code==7 && Row.Height>15.f && Row.X>5801.f && Row.X<5846.f &&
 				((FMath::IsNearlyEqual(Row.X,5801.4f,.05f) && FMath::IsNearlyEqual(Row.Y,4156.2f,.05f)) ||
@@ -842,7 +899,16 @@ namespace SaddleWoods
 				FVector CrownScale(Span,Span,Length);
 				bool bOak=false;
 				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-				if (RoadTrees.Source)
+				// At these two stems keep the original high canopy and trunk instead of the
+                // low roadside replacement. Keep root, scale, collision and shade.
+                const bool DialView=bLostGrove &&
+                    ((Row.Code==1 && FMath::Abs(Row.X-4555.6f)<.018f && FMath::Abs(Row.Y-4911.6f)<.018f) ||
+                     (Row.Code==5 && FMath::Abs(Row.X-4548.3f)<.018f && FMath::Abs(Row.Y-4918.7f)<.018f));
+                if (DialView)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("GapWoods native high stem %.1f %.1f"),Row.X,Row.Y);
+                }
+                else if (RoadTrees.Source)
 				{
 					RoadTrees.Place(S,I,Row,P,bOpen,Oaks);
 					bOak=true;
@@ -853,7 +919,7 @@ namespace SaddleWoods
 					bOak=true;
 				}
 				if (bRiver && !bDetailed && Farm3EActive() && !RoadTrees.Source) CrownScale=Farm3ECover::Silhouette(Row,Span,Length);
-				if (!RoadTrees.Source)
+				if (!RoadTrees.Source || DialView)
 				#endif
 					S.Plant(Saddle::IsNetwork() ? Valley[Type] : Core.Name,FTransform(Yaw,P,CrownScale),Core.Points,Core.Colors);
 				// Geometry beyond the nearest road must depend on camera distance too.

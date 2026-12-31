@@ -10,6 +10,11 @@ namespace ExpansionBridge
 		for (const FSpan& Span:Spans())
 		{
 			const bool Open=Span.Key==TEXT("W14");
+            const bool GapTint=FParse::Param(FCommandLine::Get(),TEXT("GapCombined")) && Span.Key!=TEXT("W04");
+            const bool Cove=Span.Key==TEXT("W18") || Span.Key==TEXT("W02");
+            const bool ApronDark=Span.Key==TEXT("W03");
+            const bool Slant=Span.Key==TEXT("W15");
+            const bool ArchLip=Span.Key==TEXT("W19");
 			const FVector Origin(Span.Sections[0].Left.X,Span.Sections[0].Left.Y,0.);
 			auto Piece=[&](ECountyLayer Finish,bool Solid)
 			{
@@ -31,7 +36,8 @@ namespace ExpansionBridge
 				Part->ComponentTags.Add(FName(*Span.Key));
 				return Part;
 			};
-			auto Face=[&](FProcMeshSection& Out,const FTriangle& T,FLinearColor Color,bool Flip=false)
+			FProcMeshSection Structure,Guard,Stream;
+            auto Face=[&](FProcMeshSection& Out,const FTriangle& T,FLinearColor Color,bool Flip=false)
 			{
 				// Positive Z in ESU in the file. Unreal wants A,C,B. The
 				// proof's soffit and outer fascia face the inside of the slab.
@@ -48,7 +54,37 @@ namespace ExpansionBridge
 					Vertex.Tangent=FProcMeshTangent(U,false);
 					Vertex.UV0=FVector2D(U.Dot(Q),V.Dot(Q));
 					const float Patina=float(.90+.06*FMath::Sin(Q.X*.78+Q.Y*.5)+.04*FMath::Cos(Q.X*2.31-Q.Y*1.7));
-					Vertex.Color=(Color*Patina).ToFColor(true);
+					FLinearColor FinishTint=Color;
+                    if (GapTint && (&Out==&Structure))
+                    {
+                        // A patched buff band joins the seats to the girder, kept clear
+                        // of the deck, approach paint, beam silhouette and actual soffit.
+                        if (Cove || Open)
+                        {
+                            const auto& Front=Span.Sections[0];
+                            const auto& Rear=Span.Sections.Last();
+                            const FVector Begin=(Front.Right+Front.Left)*.5;
+                            const FVector End=(Rear.Right+Rear.Left)*.5;
+                            const FVector Axis=(End-Begin).GetSafeNormal2D();
+                            const double Along=FVector::DotProduct(P-Begin,Axis);
+                            const bool FirstHalf=Along<FVector::Dist2D(Begin,End)*.5;
+                            const double EndGap=FMath::Abs(FirstHalf ? Along:FVector::DotProduct(P-End,Axis));
+                            const double Below=(FirstHalf ? Begin.Z:End.Z)-P.Z;
+                            if (EndGap<1.8)
+                            {
+                                const float Fade=float(FMath::SmoothStep(.35,2.3,Below));
+                                const FLinearColor Buff=Cove ? FLinearColor(.41f,.318f,.205f) : FLinearColor(.344f,.306f,.248f);
+                                FinishTint=FMath::Lerp(Buff,FLinearColor(.099f,.082f,.066f),Fade);
+                            }
+                        }
+                        else if (!Flip)
+                        {
+                            FinishTint=ApronDark ? FLinearColor(.12f,.10f,.077f) :
+                                Slant ? FLinearColor(.26f,.213f,.16f) :
+                                ArchLip ? FLinearColor(.199f,.166f,.127f) : FLinearColor(.27f,.218f,.142f);
+                        }
+                    }
+                    Vertex.Color=(FinishTint*Patina).ToFColor(true);
 					Out.SectionLocalBox+=Vertex.Position;
 				}
 			};
@@ -58,7 +94,7 @@ namespace ExpansionBridge
 				Part->SetProcMeshSection(0,Out);
 				Part->RegisterComponent();
 			};
-			FProcMeshSection Structure,Guard,Stream;
+
 			for (const auto& T:Span.Fascia) Face(Structure,T,{.24f,.222f,.19f},true);
 			for (const auto& T:Span.Soffit) Face(Structure,T,{.151f,.14f,.115f},true);
 			for (const auto& T:Span.Seats) Face(Structure,T,{.185f,.167f,.14f});
@@ -89,7 +125,12 @@ namespace ExpansionBridge
 						const FVector Point=(Side<0 ? Pair.Left : Pair.Right)+Across*(.10*Side)+Out*.017;
 						const double H=-.19+.18*Course;
 						const float Value=.73f+.07f*((Course*7+Side+9)%5);
-						S.Box(Point+FVector(0.,0.,H),{.084,.195,.172},FLinearColor(.22f,.18f,.14f)*Value,Out.Rotation().Yaw);
+						const float Weather=!GapTint ? 1.f :
+                            ApronDark && End && Course<=2 ? .54f :
+                            Slant && End ? 1.28f :
+                            ArchLip ? .78f :
+                            Course==0 ? .72f : 1.09f;
+                        S.Box(Point+FVector(0.,0.,H),{.084,.195,.172},FLinearColor(.22f,.18f,.14f)*Value*Weather,Out.Rotation().Yaw);
 					}
 				}
 				continue;

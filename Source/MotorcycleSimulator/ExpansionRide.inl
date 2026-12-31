@@ -87,12 +87,14 @@ bool ExpansionPlan()
     case 20: L.Legs={-19,20,68,69,23,66,67,25,71,72,-72,-71,-74,
                      -169,-168,-167,-166,-165,-6,-5,18,19}; break;
     // Saddle Gap from home, in each direction. Keep 20's ridge U-turn.
+    case 23:
     case 21: L.Legs={-19,20,68,69,23,66,67,25,71,72,79,-163,-28,-27,-78,-26,4,18,19}; break;
+    case 24:
     case 22: L.Legs={-19,-18,-4,26,78,27,28,163,-79,-72,-71,-25,-67,-66,-23,-69,-68,-20,19}; break;
     default: return false;
     }
     // Reject a missing branch, a clipped stub or a bad sign before riding.
-    const bool FullCircuit=L.Route==21 || L.Route==22;
+    const bool FullCircuit=L.Route>=21 && L.Route<=24;
     double ReferenceM=0.;
     int32 Previous=FullCircuit ? 25 : INDEX_NONE;
     for (const int32 Leg:L.Legs)
@@ -248,6 +250,7 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
 
 // Standalone survey only. Use the complete crash shape and the streamed
 // surface under H8 without moving the powered pawn off the road.
+#include "GapProbe.inl"
 void CheckHalfMoon(AMotorcyclePawn& Bike)
 {
     const bool Active=!FParse::Param(FCommandLine::Get(),TEXT("NoHalfMoon"));
@@ -527,6 +530,9 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         if (Circuit.StopIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
             FParse::Param(FCommandLine::Get(),TEXT("HalfMoonChecks")))
             CheckHalfMoon(Bike);
+        if (Circuit.StopIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("GapChecks")))
+            CheckGapArt(Bike);
         if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
             FParse::Param(FCommandLine::Get(),TEXT("RanchContacts")))
             RanchContacts(Bike,Circuit.StopIndex);

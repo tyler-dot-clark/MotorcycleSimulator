@@ -23,6 +23,7 @@ struct FMapCLap
     bool PrivateDrive=false;
     int32 LastSetting=INDEX_NONE;
     double CircuitStart=0.;
+    TArray<FVector2D> PublicStops;
     FDelegateHandle EndSample;
     TUniquePtr<FProbeEvents> Probe;
     FString ContactLedger;
@@ -37,6 +38,7 @@ struct FMapCLap
 };
 FMapCLap Lap;
 int32 DeliveryDrain=0;
+int32 ReportedBranch=0,ReportedSample=INDEX_NONE;
 // Route 11 is four short, independent powered approaches. No time or
 // contacts during repositioning are counted as riding between the sites.
 struct FVergePass { int32 SignedRoad; double LocalM; };
@@ -176,6 +178,17 @@ bool MapCPlan()
             FParse::Value(Args,TEXT("VergeLengthM="),LengthM);
         if (LengthM<82 || LengthM>4000)
             return false;
+        // Timing passes on the direct loop cross two unaddressed gravel
+        // junctions where the hill pull-in diverges and rejoins the loop.
+        if (ProbeRoad==215 && FParse::Param(Args,TEXT("GapCombined")) &&
+            FParse::Param(Args,TEXT("CountyTest")) && L.Real)
+        {
+            for (const double ForkStation:{1046.,1110.})
+            {
+                const double ForkM=Sign*(ForkStation-Pass.LocalM);
+                L.PublicStops.Emplace(ForkM-8.,ForkM+8.);
+            }
+        }
         double Origin=Pass.LocalM;
         for (int32 I=0;I<=LengthM*4;++I)
         {
@@ -254,6 +267,34 @@ bool MapCPlan()
             L.Legs.Add(19);
         }
     }
+    // Test-only polylines steer the physical rider through the new public junctions.
+    // No physics state, production vehicle inputs or collision queries depend on this file.
+    const bool Stops=L.Route==23 || L.Route==24;
+    struct FArc { int32 Leg, Center; TArray<FVector> Route; };
+    TArray<FArc> Arcs;
+    if (Stops)
+    {
+        TArray<FString> Rows;
+        if (!FParse::Param(Args,TEXT("GapCombined")) || !FParse::Param(Args,TEXT("CountyTest")) ||
+            !FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/FString::Printf(TEXT("Trip%d.txt"),L.Route))) ||
+            Rows.Num()>16000) return false;
+        for (const FString& Row:Rows)
+        {
+            TArray<FString> Fields;
+            if (Row.ParseIntoArrayWS(Fields)!=5) return false;
+            const int32 Id=FCString::Atoi(*Fields[0]), Center=FCString::Atoi(*Fields[1]);
+            if (Arcs.IsEmpty() || Arcs.Last().Center!=Center)
+            {
+                FArc& Arc=Arcs.AddDefaulted_GetRef();
+                Arc.Leg=Id; Arc.Center=Center;
+            }
+            const FVector Guide(FCString::Atod(*Fields[2]),FCString::Atod(*Fields[3]),FCString::Atod(*Fields[4]));
+            if (!(Guide.X>5500. && Guide.X<6250. && Guide.Y>2900. && Guide.Y<4300. && Guide.Z>2. && Guide.Z<8.)) return false;
+            Arcs.Last().Route.Add(Guide);
+        }
+        if (Arcs.Num()!=3) return false;
+    }
+    int32 Fitted=0;
     auto Add=[&](FVector Point,double Speed)
     {
         const double Span=L.Points.IsEmpty() ? 0. : FVector::Dist2D(Point,L.Points.Last());
@@ -285,7 +326,7 @@ bool MapCPlan()
         const double A=Sign>0 ? Road->Begin : TurnEnd;
         const double B=Sign>0 ? TurnEnd : Road->Begin;
         const bool Last=I==L.Legs.Num()-1;
-        const bool Circuit=L.Route==21 || L.Route==22;
+        const bool Circuit=L.Route>=21 && L.Route<=24;
         auto ShelterTurn=[&](int32 Other)
         {
             return Circuit && L.Legs.IsValidIndex(Other) &&
@@ -405,10 +446,31 @@ bool MapCPlan()
         for (double S=Start;(Goal-S)*Sign>0.;S+=Sign*.25)
         {
             const double Margin=FMath::Min(FMath::Abs((ReverseHere ? Start:A)-S),FMath::Abs((ReverseNext ? Goal:B)-S));
+            if (Stops)
+            {
+                // Replace only the 20 m around each turn. The outbound and reciprocal
+                // laps follow different turning arcs and traverse M2 in opposite directions.
+                const FArc* Insert=Arcs.FindByPredicate([&](const FArc& Arc)
+                {
+                    return Arc.Leg==Leg && FMath::Abs(S-Road->Begin-Arc.Center)<=10.;
+                });
+                if (Insert)
+                {
+                    const double BeginM=L.Meters.Last();
+                    for (const FVector& Q:Insert->Route)
+                        Add(FVector(Q.X,Q.Y,0.),Q.Z);
+                    UE_LOG(LogTemp,Display,TEXT("GapTrip entry=%d center=%d along=%.2f end=%.2f"),Leg,Insert->Center,BeginM,L.Meters.Last());
+                    S=Road->Begin+Insert->Center+Sign*10.;
+                    L.PublicStops.Emplace(BeginM,L.Meters.Last());
+                    ++Fitted;
+                    continue;
+                }
+            }
             Add(Point(S),Margin<21. ? 3.2 : FastRoad && !Turn && Margin>40. ? 16. : 9.4);
         }
         Add(Point(Goal),3.2);
     }
+    if (Stops && Fitted!=3) return false;
     // Anticipate sharp bends and brake before the steering demand arrives.
     for (int32 I=12;I+12<L.Points.Num();++I)
     {
@@ -775,7 +837,8 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         return INDEX_NONE;
     };
     const int32 SampleSteps=L.Mailbox ? 1 : 3;
-    const int32 Updates=L.Real ? 1 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
+    const bool Compact=L.Route>=21 && L.Route<=24 && !L.Capture && FParse::Param(FCommandLine::Get(),TEXT("GapFast"));
+    const int32 Updates=L.Real ? 1 : Compact ? 112 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
     // The powered test disables pawn ticking. Exercise sky motion explicitly
     // in the two lighting diagnostics, never charging readback time to it.
     if (L.VergeClip || L.PaceClock)
@@ -890,6 +953,42 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         L.Peak=FMath::Max(L.Peak,V);
         if (Saddle::Expansion02()) RecordExpansion(Site,StepDistance,R.Wheels());
         if (L.Route>=12) ExpansionProgress(Bike,Progress);
+        if (L.Route>=21 && L.Route<=24)
+        {
+            const int32 Segment=int32(Site.RoadId)*Site.Direction;
+            const auto* Axis=Site.RoadId ? Saddle::ByRoad(Site.RoadId) : nullptr;
+            const bool Junction=Site.Node!=INDEX_NONE || (Axis && (Site.D<16. || Axis->End-Axis->Begin-Site.D<16.));
+            if (Junction && Site.RoadId<211)
+                UE_LOG(LogTemp,Display,TEXT("GapTurn road=%d s=%.3f m=%.2f x=%.3f y=%.3f z=%.5f bar=%.2f grip=%d/%d wheels=%d/%d error=%.3f lane=%.3f node=%d front=%.2f rear=%.2f"),
+                    Segment,Site.D,Progress,P.X,P.Y,P.Z,double(C.BarDegrees),int32(R.FrontPatch.Kind),int32(R.RearPatch.Kind),
+                    int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),Offset,Site.Offset,Site.Node,
+                    double(R.Wheels().Front.LoadN),double(R.Wheels().Rear.LoadN));
+            const bool Near=Junction || !Site.bValid || Site.RoadId>=211 ||
+                (Site.RoadId==163 && FMath::Abs(Site.D-490.)<15.) ||
+                (Site.RoadId==28 && (FMath::Abs(Site.D-2380.)<15. || FMath::Abs(Site.D-1940.)<15.));
+            if (Segment!=ReportedBranch || (Near && FMath::Abs(int32(Progress)-ReportedSample)>=2))
+            {
+                ReportedBranch=Segment; ReportedSample=int32(Progress);
+                // Probe legal lane anchors near both margins without moving the rider.
+                if (Axis && Site.RoadId>=211 && Site.D>3. && Site.D<Axis->Length-3.)
+                {
+                    const auto K=FireTower::Data().At(Axis->Begin+Site.D);
+                    const FVector F(K.TX,K.TY,0.);
+                    for (const double Side:{-.75,.75})
+                    {
+                        const FVector Probe(K.X-K.TY*Side*Axis->HalfWidth,K.Y+K.TX*Side*Axis->HalfWidth,K.Z);
+                        const auto Test=CountySurface::Query(Probe,F*double(Site.Direction),{});
+                        FTransform Respawn;
+                        const bool EdgeRecovery=FireTower::RecoveryTarget(Test.Road,Respawn);
+                        UE_LOG(LogTemp,Display,TEXT("GapEdge road=%d s=%.2f side=%.2f id=%d grip=%d eligible=%d reset=%d"),
+                            Segment,Site.D,Side,int32(Test.Road.RoadId),int32(Test.Kind),int32(Test.Road.Recovery),int32(EdgeRecovery));
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("GapTrace road=%d s=%.3f m=%.2f x=%.2f y=%.2f z=%.4f bar=%.2f grip=%d/%d wheels=%d/%d error=%.3f"),
+                    Segment,Site.D,Progress,P.X,P.Y,P.Z,double(C.BarDegrees),int32(R.FrontPatch.Kind),int32(R.RearPatch.Kind),
+                    int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),Offset);
+            }
+        }
         L.Pad|=Site.SurfaceRole==FireTowerData::Cap && (Site.RoadId==63 || Site.RoadId==202 || (Saddle::IsHymnal() && Site.RoadId==3));
         if (L.NextLeg<L.Legs.Num() && Site.Recovery && Site.RoadId*Site.Direction==L.Legs[L.NextLeg])
         {
@@ -899,11 +998,18 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             ++L.NextLeg;
         }
         if (EventRow) EventStamp=FPlatformTime::Seconds();
+        // The public parking and turning pads have solid gravel contact but no
+        // lane or reset identity. Verify both physical witnesses on those arcs only.
+        const bool Pad=!Site.bValid && R.FrontPatch.bValid && R.RearPatch.bValid &&
+            (R.FrontPatch.Kind==Kind::Gravel || R.FrontPatch.Kind==Kind::Asphalt) &&
+            (R.RearPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Asphalt) &&
+            (R.FrontPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Gravel) &&
+            L.PublicStops.ContainsByPredicate([Progress](const FVector2D& Span){ return Progress>=Span.X && Progress<=Span.Y; });
         const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
-            (Site.bValid || (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) && (T<7. || V>.10);
+            (Site.bValid || Pad || (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) && (T<7. || V>.10);
         // The two longer circuits take more than an hour at the standard
         // 9.4 m/s target. Keep the per-step stall and contact guards active.
-        const double TimeoutS=L.Route==21 || L.Route==22 ? 6600. : L.Route>=12 ? 3600. : 1300.;
+        const double TimeoutS=L.Route>=23 ? 8500. : L.Route>=21 ? 6600. : L.Route>=12 ? 3600. : 1300.;
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && T-L.CircuitStart<TimeoutS,TEXT("MapCLap powered contact"),Progress,Offset);
