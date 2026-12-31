@@ -155,6 +155,7 @@ namespace WheelDynamics
 			+ Drive - Tire.Radius*Spin.Impulse, Tire.bSigned ? -BrakeNm*Dt : 0., BrakeNm*Dt);
 		const double Rotation = .5 * (End.Omega + Spin.Omega);
 		BrakeWork += FMath::Max(0.,UsedBrake * Rotation);
+		End.TreadTravelM += Dt * Rotation * Tire.Radius;
 		End.Angle = FMath::Fmod(End.Angle + Dt * Rotation, 2. * UE_DOUBLE_PI);
 		End.Omega = Spin.Omega;
 		End.LongN = Spin.Impulse / Dt;

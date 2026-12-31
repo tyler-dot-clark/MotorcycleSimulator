@@ -222,6 +222,28 @@ bool UBikeVisuals::MountReplica(UMaterialInterface* Body,UMaterialInterface* Len
 	const bool Short=FParse::Param(FCommandLine::Get(),TEXT("MT07Short"));
 	if (Short) Steering->SetRelativeLocation({39.5,0.,100.});
 	for (auto* Mesh : Pending) Mesh->RegisterComponent();
+	if (auto* Soft=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MT07/M_R09Contact.M_R09Contact")))
+	{
+		auto MakeShade=[&](double Width)
+		{
+			auto* Piece=NewObject<UProceduralMeshComponent>(GetOwner());
+			Piece->SetupAttachment(this);
+			Piece->SetMobility(EComponentMobility::Movable);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetCanEverAffectNavigation(false);
+			Piece->SetGenerateOverlapEvents(false);
+			Piece->SetCastShadow(false);
+			Piece->SetVisibility(false);
+			const TArray<FVector> Points={{-20.,-Width,0.},{20.,-Width,0.},{20.,Width,0.},{-20.,Width,0.}};
+			const TArray<FVector2D> UV={{0.,0.},{1.,0.},{1.,1.},{0.,1.}};
+			Piece->CreateMeshSection(0,Points,{0,2,1,0,3,2},{},UV,{},{},false);
+			Piece->SetMaterial(0,Soft);
+			Piece->RegisterComponent();
+			return Piece;
+		};
+		FrontShade=MakeShade(11.);
+		RearShade=MakeShade(14.);
+	}
 	UE_LOG(LogTemp,Display,TEXT("MT07 r09 components=%d triangles=%d stance=%d mm live=%d load=%.1f ms"),
 		Pending.Num(),Triangles,Short ? 1375:1400,RearGlass!=nullptr,1000.*(FPlatformTime::Seconds()-Start));
 	return true;

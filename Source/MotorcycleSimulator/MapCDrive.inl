@@ -1073,6 +1073,64 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (TraceRide) R.ManualRecorder=nullptr;
     if (EventRow) EventStamp=FPlatformTime::Seconds();
     if (!L.Slow && !L.Living) Bike.UpdateView(Dt,Distance);
+    if (L.Real && FParse::Param(FCommandLine::Get(),TEXT("ReplicaRoll")))
+    {
+        const auto* Rig=Bike.FindComponentByClass<UBikeVisuals>();
+        if (!Rig || !Rig->HasReplica() || !Rig->FrontShade || !Rig->RearShade)
+        { Check(false,TEXT("MT07 rolling rig")); Finish(); return; }
+        const auto& TireState=R.Wheels();
+        for (int32 SideIndex=0; SideIndex<2; ++SideIndex)
+        {
+            const bool IsFront=SideIndex==0;
+            auto* Hub=IsFront ? Rig->FrontWheel.Get() : Rig->RearWheel.Get();
+            const auto* Shade=IsFront ? Rig->FrontShade.Get() : Rig->RearShade.Get();
+            const auto& Tire=IsFront ? TireState.Front : TireState.Rear;
+            const auto Where=Hub->GetComponentLocation();
+            const auto Mark=Hub->GetForwardVector();
+            const auto Axle=Hub->GetRightVector();
+            double Clearance=999.;
+            if (L.Frames%10==0 && Shade->IsVisible())
+            {
+                TInlineComponentArray<UProceduralMeshComponent*> Pieces(&Bike);
+                for (auto* M : Pieces)
+                {
+                    if (M->GetAttachParent()!=Hub || M->GetNumSections()<2) continue;
+                    const auto* Surface=M->GetProcMeshSection(1);
+                    const auto Transform=M->GetComponentTransform();
+                    const auto Down=Transform.InverseTransformVectorNoScale(-Shade->GetUpVector());
+                    double Depth=0.;
+                    FVector Point=FVector::ZeroVector;
+                    for (const auto& Vertex : Surface->ProcVertexBuffer)
+                    {
+                        const double D=Down.Dot(Vertex.Position);
+                        if (D>Depth) { Depth=D; Point=Vertex.Position; }
+                    }
+                    Point=Transform.TransformPosition(Point)*.01;
+                    FireTowerData::Hit SampleHit;
+                    if (FireTower::Data().Query(Point.X,Point.Y,SampleHit,Point.Z))
+                        Clearance=1000.*(Point.Z-SampleHit.Z)*SampleHit.NZ;
+                }
+            }
+            UE_LOG(LogTemp,Display,TEXT("ReplicaRoll,%d,%d,%.6f,%.8f,%.8f,%.9f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.8f,%.5f,%d,%d,%.4f"),
+                L.Frames,SideIndex,L.Elapsed,double(Distance),Tire.TreadTravelM,Tire.Angle,Tire.Omega,Tire.Slip,
+                Where.X,Where.Y,Where.Z,Mark.X,Mark.Y,Mark.Z,Axle.X,Axle.Y,Axle.Z,Clearance,
+                int32(Shade->IsVisible()),int32(Tire.bContact),R.GetSignedSpeedKmh()/3.6);
+        }
+        if (L.Shots<4)
+        {
+            const double When[]={1.5,6.,10.,16.};
+            if (L.Elapsed>=When[L.Shots])
+            {
+                const auto Focus=Rig->GetComponentTransform().TransformPosition({0.,0.,48.});
+                const auto Offset=Bike.GetActorQuat().RotateVector(L.Shots%2 ? FVector(138.,-376.,-8.) : FVector(0.,412.,9.));
+                Bike.Helmet->SetFieldOfView(36.f);
+                Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Rolling_%02d"),L.Shots),false,false);
+                ++L.Shots;
+            }
+        }
+    }
+
     if (L.PrivateDrive && L.Shots==0 && L.Meters[L.Index]>L.Meters.Last()-7.)
     {
         FScreenshotRequest::RequestScreenshot(TEXT("RanchApproach"),false,false);

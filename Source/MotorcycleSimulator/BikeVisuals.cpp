@@ -27,6 +27,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "MotorcyclePawn.h"
 #include "Saddle.h"
+#include "FireTower.h"
 #include "Rendering/MotionVectorSimulation.h"
 #include "ImageUtils.h"
 #include "TextureResource.h"
@@ -1676,6 +1677,92 @@ bool UBikeVisuals::CheckLighting(bool bHigh, int32 Signal, bool bBraking) const
 #include "SaddleRear.inl"
 #endif
 
+// Cosmetic r09 contact only. The hub is already driven by the suspension.
+// Refine the loaded pose against the actual local road plane, including bank.
+void UBikeVisuals::SeatReplicaTires(const FWheelState* State,bool bRigid)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+	using namespace BikeArt;
+	const bool bGround=!bRigid && State && FireTower::Enabled();
+	for (int32 I=0; I<2; ++I)
+	{
+		const bool Front=I==0;
+		auto* Shade=Front ? FrontShade.Get() : RearShade.Get();
+		const auto* End=bGround ? (Front ? &State->Front : &State->Rear) : nullptr;
+		if (!End || !End->bContact || End->GapM>.0005)
+		{
+			if (Shade) Shade->SetVisibility(false);
+			continue;
+		}
+		const auto* Hub=Front ? FrontWheel.Get() : RearWheel.Get();
+		const FVector Center=Hub->GetComponentLocation();
+		const FVector Axle=Hub->GetRightVector();
+		const double Radius=Front ? FrontRadius : RearRadius;
+		// The r09 tire meridian is an ellipse centered on a 25.44 cm ring.
+		const double Crown=Radius-25.44, Width=.994*(Front ? 6. : 9.);
+		FVector Patch=Center-FVector::UpVector*Radius;
+		FVector Normal=FVector::UpVector;
+		double Error=0.;
+		bool Valid=true;
+		for (int32 Pass=0; Pass<2; ++Pass)
+		{
+			FireTowerData::Hit H;
+			if (!FireTower::Data().Query(Patch.X*.01,Patch.Y*.01,H,Patch.Z*.01) || H.NZ<.72)
+			{ Valid=false; break; }
+			const FVector Road(Patch.X,Patch.Y,H.Z*100.);
+			Normal=FVector(H.NX,H.NY,H.NZ);
+			const double Side=Normal.Dot(Axle);
+			const FVector Radial=Normal-Side*Axle;
+			const double Extent=FMath::Sqrt(Crown*Crown*Radial.SizeSquared()+Width*Width*Side*Side);
+			Patch=Center-25.44*Radial.GetSafeNormal()-(Crown*Crown*Radial+Width*Width*Side*Axle)/Extent;
+			Error=(Patch-Road).Dot(Normal);
+		}
+		if (!Valid || FMath::Abs(Error)>1.5)
+		{
+			if (Shade) Shade->SetVisibility(false);
+			continue;
+		}
+		// A small visual contact patch substitutes for deformable rubber.
+		// Ease out at steps so a neighboring surface cannot pull the suspension.
+		const double Weight=1.-FMath::SmoothStep(.65,1.5,FMath::Abs(Error));
+		const double Flatten=.30*FMath::Clamp(End->LoadN/1200.,0.,1.);
+		const double Correction=FMath::Clamp(-(Error+Flatten)*Weight,-.85,.85);
+		if (Front)
+		{
+			const FVector SlideAxis=(Headstock-FrontHub).GetSafeNormal();
+			const double Alignment=Normal.Dot(Steering->GetComponentQuat().RotateVector(SlideAxis));
+			if (Alignment>.4)
+				ForkSlider->SetRelativeLocation(ForkSlider->GetRelativeLocation()+SlideAxis*(Correction/Alignment));
+		}
+		else
+		{
+			const FQuat Swing=Swingarm->GetRelativeRotation().Quaternion();
+			const FVector Arm=Swing.RotateVector(RearHub-ArmPivot);
+			const double Rate=Normal.Dot(GetComponentQuat().RotateVector(FVector(-Arm.Z,0.,Arm.X)));
+			if (FMath::Abs(Rate)>15.)
+			{
+				const double Angle=Correction/Rate;
+				const auto Adjusted=FRotator(FMath::RadiansToDegrees(Angle),0.,0.).Quaternion()*Swing;
+				Swingarm->SetRelativeLocationAndRotation(ArmPivot-Adjusted.RotateVector(ArmPivot),Adjusted);
+				RearDegrees-=float(FMath::RadiansToDegrees(Angle));
+			}
+		}
+		if (Shade)
+		{
+			const bool Visible=FMath::Abs(Error)<.85 && End->LoadN>10.;
+			Shade->SetVisibility(Visible);
+			if (Visible)
+			{
+				const FVector Drift=Hub->GetComponentLocation()-Center;
+				const FVector Floor=Patch+Drift-Normal*(Error+Drift.Dot(Normal));
+				Shade->SetWorldLocationAndRotation(Floor+Normal*.085,FRotationMatrix::MakeFromZY(Normal,Axle).ToQuat());
+			}
+		}
+	}
+#endif
+}
+
+
 void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float DistanceCm, int32 Mph, int32 Rpm, int32 Gear,
 	const FWheelState* Wheels, bool bRigidPose)
 {
@@ -1688,6 +1775,12 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	const FQuat Bars(Axis, FMath::DegreesToRadians(BarDegrees));
 	Steering->SetRelativeRotation(Bars);
 
+	// Preserve tire slip and lock. Wrapping the physical angle before changing
+	// radii would introduce a visible step each revolution.
+	const auto VisualPhase=[this](const FWheelEnd& End, double RadiusCm)
+	{
+		return HasReplica() ? FMath::Fmod(End.TreadTravelM*100./RadiusCm,2.*UE_DOUBLE_PI) : End.Angle;
+	};
 	if (bRigidPose && Wheels)
 	{
 		// The body solver already placed and oriented the whole chassis. Never
@@ -1696,8 +1789,8 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		ForkSlider->SetRelativeLocation(Axis*(100.*Wheels->RigidForkM));
 		const FQuat Swing=FRotator(FMath::RadiansToDegrees(Wheels->RigidSwingRad),0.,0.).Quaternion();
 		Swingarm->SetRelativeLocationAndRotation(ArmPivot-Swing.RotateVector(ArmPivot),Swing);
-		FrontDegrees = float(FMath::RadiansToDegrees(-Wheels->Front.Angle));
-		RearDegrees = float(FMath::RadiansToDegrees(-Wheels->Rear.Angle));
+		FrontDegrees = float(FMath::RadiansToDegrees(-VisualPhase(Wheels->Front,FrontRadius)));
+		RearDegrees = float(FMath::RadiansToDegrees(-VisualPhase(Wheels->Rear,RearRadius)));
 	}
 	else if (Wheels)
 	{
@@ -1746,8 +1839,8 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 
 		// Cancel the moving parent's pitch so a locked wheel stays locked during dive.
 		const FVector ArmUp = Swing.UnrotateVector(Up);
-		FrontDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ForkUp.X,ForkUp.Z)-Wheels->Front.Angle));
-		RearDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ArmUp.X,ArmUp.Z)-Wheels->Rear.Angle));
+		FrontDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ForkUp.X,ForkUp.Z)-VisualPhase(Wheels->Front,FrontRadius)));
+		RearDegrees = float(FMath::RadiansToDegrees(FMath::Atan2(-ArmUp.X,ArmUp.Z)-VisualPhase(Wheels->Rear,RearRadius)));
 	}
 	else
 	{
@@ -1755,6 +1848,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 		FrontDegrees = FMath::UnwindDegrees(FrontDegrees - FMath::RadiansToDegrees(DistanceCm / FrontRadius));
 		RearDegrees = FMath::UnwindDegrees(RearDegrees - FMath::RadiansToDegrees(DistanceCm / RearRadius));
 	}
+	if (HasReplica()) SeatReplicaTires(Wheels,bRigidPose);
 	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
 	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
 

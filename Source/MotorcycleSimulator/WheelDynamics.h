@@ -27,6 +27,9 @@ struct FWheelContact
 
 struct FWheelEnd
 {
+	// Signed tread travel for rendering meshes with a different unloaded radius.
+	// A cumulative coordinate preserves whole revolutions between rendered frames.
+	double TreadTravelM = 0.;
 	double Omega = 0., Angle = 0.; // forward positive, rad/s and rad
 	double LoadN = 0., CompressionM = 0., TravelRate = 0.;
 	double Slip = 0., LongN = 0., LateralN = 0., Usage = 0., BudgetN = 0.;

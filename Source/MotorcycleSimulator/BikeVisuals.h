@@ -68,6 +68,11 @@ private:
 	bool bIcePaint=false;
 	void PoseControls(int32 Gear);
 	void PoseTag(int32 Mph, double Now);
+	void SeatReplicaTires(const FWheelState* State,bool bRigid);
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> FrontShade;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> RearShade;
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> KeyTag;
 	double TagTime=-1., TagPhase=0., TagLift=0.;
