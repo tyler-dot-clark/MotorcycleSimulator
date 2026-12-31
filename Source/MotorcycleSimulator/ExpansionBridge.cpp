@@ -52,10 +52,12 @@ namespace ExpansionBridge
 		struct FExpected { uint32 Road; const TCHAR* Key; double Start,Stop,Width; };
 		static constexpr FExpected Schedule[]={
 			{69,TEXT("W14"),867.,890.,8.76}, {5,TEXT("W04"),2487.,2517.,11.06},
-			{4,TEXT("W02"),676.,716.,11.06}, {78,TEXT("W18"),1955.,2010.,11.06}};
+			{4,TEXT("W02"),676.,716.,11.06}, {78,TEXT("W18"),1955.,2010.,11.06},
+			{7,TEXT("W05"),516.,569.,11.06}};
 		for (const auto& Site:Schedule)
 		{
 			if (!Circuit && Site.Road==4) break;
+			if (Site.Road==7 && !Saddle::ByRoad(7)) break;
 			const uint32 Road=Site.Road;
 			const auto* R=Saddle::ByRoad(Road);
 			if (!R || !Row(10)) return false;

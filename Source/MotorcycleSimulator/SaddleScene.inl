@@ -418,7 +418,8 @@ namespace SaddleScene
 			const bool Sealed=Network && (MaterialId==1 || MaterialId==4);
 			const bool Curb=Network && MaterialId==5;
 			const auto* Road011=bLiving011 && Sealed ? Saddle::ByRoad(Saddle::FaceInfo(I).Road) : nullptr;
-			const bool FourLane=Road011 && Road011->bFourLane && (Lane || Shoulder);
+			const bool FourLane=Road011 && Road011->bFourLane && (Lane || Shoulder) &&
+				(Road011->SourceId!=75 || Road011->Length<2800. || M.Stations[F.A]-Road011->Begin>=2560.);
 			if (!Saddle::Layer() && Corridor) continue;
 			const auto Finish=Carry ? ECountyLayer::Wood : Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;

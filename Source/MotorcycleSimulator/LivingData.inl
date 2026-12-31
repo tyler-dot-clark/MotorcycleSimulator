@@ -103,6 +103,7 @@ namespace LivingData
         }
         if (Queue.Num()!=N || !Services.IsEmpty()) return false;
         #include "ValleyFeeds.inl"
+        #include "MillPower.inl"
         Power=MoveTemp(ParsedPower);
         UE_LOG(LogTemp,Display,TEXT("Living012 power accepted nodes=%d edges=%d legacy=%d countyCRC=%u payloadCRC=%u"),
             N,M,Legacy,BakeCRC,DataCRC);

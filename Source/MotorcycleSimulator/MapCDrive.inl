@@ -8,6 +8,7 @@ struct FMapCLap
     TArray<int32> Legs;
     TArray<FVector> Points;
     TArray<double> Meters,Limit;
+    double MillStart=0., StandAt=-1., HeldFor=0.;
     TArray<float> Wall;
     FString Csv;
     int32 Route=1, NextLeg=0, Index=0, Dropped=0, Frames=0, Shots=0;
@@ -39,6 +40,7 @@ struct FMapCLap
     FDelegateHandle Encoder;
 };
 FMapCLap Lap;
+int32 MillSerial=0,MillFinal=0,MillWait=0;
 int32 DeliveryDrain=0;
 int32 ReportedBranch=0,ReportedSample=INDEX_NONE;
 // Route 11 is four short, independent powered approaches. No time or
@@ -106,6 +108,42 @@ bool MapCPlan()
     L.Witness=!L.Real && !L.Capture && L.Route==4 && FParse::Param(Args,TEXT("FarmWitness"));
     L.FarmClip=L.River && L.Route==4 && FParse::Param(Args,TEXT("FarmClip"));
     L.Coast=L.Witness && FParse::Param(Args,TEXT("FarmCoast"));
+    if (L.Route==25 && FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("Miltown")))
+    {
+        int32 Trip=MillSerial;
+        TArray<FString> Data;
+        if (!Trip)
+        {
+            if (!FParse::Value(Args,TEXT("MillTrip="),Trip)) return false;
+            MillSerial=MillFinal=Trip;
+            FParse::Value(Args,TEXT("MillLast="),MillFinal);
+        }
+        if (Trip<1 || Trip>20 || MillFinal>20 || MillFinal<Trip ||
+            !FFileHelper::LoadFileToStringArray(Data,*(Saddle::Directory()/FString::Printf(TEXT("MillTrip%d.txt"),Trip))) ||
+            Data.Num()<100) return false;
+        TArray<FString> Fields;
+        Data[0].ParseIntoArrayWS(Fields);
+        if (Fields.Num()<3) return false;
+        L.MillStart=FCString::Atod(*Fields[0]);
+        L.StandAt=FCString::Atod(*Fields[1]);
+        for (int32 I=2; I<Fields.Num(); ++I)
+        {
+            const int32 Id=FCString::Atoi(*Fields[I]);
+            if (!Id || !Saddle::ByRoad(FMath::Abs(Id))) return false;
+            L.Legs.Add(Id);
+        }
+        for (int32 I=1; I<Data.Num(); ++I)
+        {
+            if (Data[I].ParseIntoArrayWS(Fields)!=3) return false;
+            const FVector Point(FCString::Atod(*Fields[0]),FCString::Atod(*Fields[1]),0.);
+            const double Speed=FCString::Atod(*Fields[2]);
+            if (Point.ContainsNaN() || Point.GetAbsMax()>12000. || !(Speed>0. && Speed<22.)) return false;
+            L.Meters.Add(L.Points.IsEmpty()?0.:L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()));
+            L.Points.Add(Point);
+            L.Limit.Add(Speed);
+        }
+        return true;
+    }
     if (L.Witness)
     {
         L.ContactLedger=TEXT("step,end,face,z,nx,ny,nz,kind,grip,soundSurface,throttle,frontBrake,rearBrake\n");
@@ -544,7 +582,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     }
     // In a focused segment test, stage the distant start during the
     // existing warmup. Keep the actual start and all timing samples.
-    if (Frame<60 && Saddle::Expansion())
+    if (Frame<60 && Saddle::Expansion() && !FCString::Stristr(FCommandLine::Get(),TEXT("MillTrip=")))
     {
         const auto Pass=VergePass();
         const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
@@ -600,13 +638,25 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     const double Now=FPlatformTime::Seconds();
     if (!L.Frames)
     {
-        if (!Saddle::IsNetwork() || !MapCPlan() || (L.Route!=11 && !Saddle::IsHymnal() &&
+        if (!Saddle::IsNetwork() || (L.Points.IsEmpty() && !MapCPlan()) || (L.Route!=11 && L.Route!=25 && !Saddle::IsHymnal() &&
             (R.CountyPose.RoadId!=19 || R.CountyPose.Direction!=-1 ||
             (L.Route!=6 && FVector::Dist2D(Bike.GetActorLocation()*.01,L.Points[0])>.5))))
         {
             Check(false,TEXT("MapCLap needs Workshop launch facing J022"));
             Finish();
             return;
+        }
+        if (L.Route==25)
+        {
+            // A new powered witness may begin several districts away. Stage at
+            // rest, outside the measured run. Retain the normal pin guard in motion.
+            Bike.SetActorTickEnabled(false);
+            if (!Saddle::PinCells(L.Points[0],Bike.GetSafePose().GetLocation()*.01))
+            {
+                if (++MillWait>900) { Check(false,TEXT("Miltown remote contact timeout")); Finish(); }
+                return;
+            }
+            UE_LOG(LogTemp,Display,TEXT("Miltown powered trip=%d start=%.2f stand=%.2f waited=%d"),MillSerial,L.MillStart,L.StandAt,MillWait);
         }
         if (L.Route>=12 && !DistrictRun.Warm) DistrictRun.Start=Bike.GetActorTransform();
         Bike.SetActorTickEnabled(false);
@@ -645,6 +695,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             }
             R.Reset(Pose);
             UE_LOG(LogTemp,Display,TEXT("Verge pass=%d signedRoad=%d startM=%.2f"),VergePassIndex,Pass.SignedRoad,Pass.LocalM);
+        }
+        if (L.Route==25)
+        {
+            FTransform Pose;
+            const auto* StartRoad=Saddle::ByRoad(FMath::Abs(L.Legs[0]));
+            if (!FireTower::SpawnOn(StartRoad->Edge,L.MillStart,L.Legs[0]>0?1:-1,Pose))
+            { Check(false,TEXT("Miltown staging")); Finish(); return; }
+            R.Reset(Pose);
         }
         if (L.Route==6)
         {
@@ -840,7 +898,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         return INDEX_NONE;
     };
     const int32 SampleSteps=L.Mailbox ? 1 : 3;
-    const bool Compact=L.Route>=21 && L.Route<=24 && !L.Capture && FParse::Param(FCommandLine::Get(),TEXT("GapFast"));
+    const bool Compact=L.Route>=21 && L.Route<=25 && !L.Capture && FParse::Param(FCommandLine::Get(),TEXT("GapFast"));
     const int32 Updates=L.Real ? 1 : Compact ? 112 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
     // The powered test disables pawn ticking. Exercise sky motion explicitly
     // in the two lighting diagnostics, never charging readback time to it.
@@ -958,6 +1016,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 if (T>=At-.06 && T<At+.16) { C.Clutch=1.f; C.Throttle=0.f; }
             }
         }
+        if (L.Route==25 && L.StandAt>0. && L.HeldFor<1.75 && Progress>L.StandAt-3.)
+        {
+            C.Clutch=1.f; C.Throttle=0.f; C.FrontBrake=.36f; C.RearBrake=.36f;
+            if (V<.04)
+            {
+                L.HeldFor+=Delta;
+                if (L.HeldFor>=1.75)
+                    UE_LOG(LogTemp,Display,TEXT("Miltown stand stopped x=%.2f y=%.2f m=%.1f"),P.X,P.Y,Progress);
+            }
+        }
         if (Visit.Active) Visit.Controls(C,Progress,T,V,Bike.LookYawLimit);
         // Release the controls around the actual junction, independently
         // of the route planner's corner cutting in either direction.
@@ -976,7 +1044,21 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         }
         if (EventRow) EventStamp=FPlatformTime::Seconds();
         const FVector Approach=Saddle::Expansion02() ? Bike.GetActorForwardVector()*V : FVector::ZeroVector;
-        Check(Saddle::PinCells(P,Bike.GetSafePose().GetLocation()*.01,nullptr,Approach),TEXT("MapCLap pin"),Progress);
+        const FVector SafeForPin=Bike.GetSafePose().GetLocation()*.01;
+        bool ReadyForStep=Saddle::PinCells(P,SafeForPin,nullptr,Approach);
+        if (!ReadyForStep && L.Route==25 && Compact && !L.Real)
+        {
+            // 112 simulated updates per render can outrun asynchronous disk loads.
+            // Preserve every contact step. Report any pause separately from real-time timings.
+            const double WaitStart=FPlatformTime::Seconds();
+            while (!ReadyForStep && FPlatformTime::Seconds()-WaitStart<2.)
+            {
+                FPlatformProcess::Sleep(.001f);
+                ReadyForStep=Saddle::PinCells(P,SafeForPin,nullptr,Approach);
+            }
+            UE_LOG(LogTemp,Display,TEXT("Miltown accelerated wait progress=%.2f ms=%.2f"),Progress,1000.*(FPlatformTime::Seconds()-WaitStart));
+        }
+        Check(ReadyForStep,TEXT("MapCLap pin"),Progress);
         if (EventRow) EventRow->Pin=1000.*(FPlatformTime::Seconds()-EventStamp);
         float StepDistance;
         {
@@ -995,7 +1077,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         L.Worst=FMath::Max(L.Worst,Offset);
         L.Peak=FMath::Max(L.Peak,V);
         if (Saddle::Expansion02()) RecordExpansion(Site,StepDistance,R.Wheels());
-        if (L.Route>=12) ExpansionProgress(Bike,Progress);
+        if (L.Route>=12 && L.Route!=25) ExpansionProgress(Bike,Progress);
         if (L.Route>=21 && L.Route<=24)
         {
             const int32 Segment=int32(Site.RoadId)*Site.Direction;
@@ -1046,16 +1128,23 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (EventRow) EventStamp=FPlatformTime::Seconds();
         // The public parking and turning pads have solid gravel contact but no
         // lane or reset identity. Verify both physical witnesses on those arcs only.
+        const bool AtStand=L.Route==25 && L.StandAt>0. && FMath::Abs(Progress-L.StandAt)<80.;
         const bool Pad=!Site.bValid && R.FrontPatch.bValid && R.RearPatch.bValid &&
             (R.FrontPatch.Kind==Kind::Gravel || R.FrontPatch.Kind==Kind::Asphalt) &&
             (R.RearPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Asphalt) &&
             (R.FrontPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Gravel) &&
             L.PublicStops.ContainsByPredicate([Progress](const FVector2D& Span){ return Progress>=Span.X && Progress<=Span.Y; });
         const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
-            (Site.bValid || Pad || (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) && (T<7. || V>.10);
+            (Site.bValid || Pad || (AtStand && R.FrontPatch.bValid && R.RearPatch.bValid) ||
+             (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) &&
+            (T<7. || V>.10 || (AtStand && FMath::Abs(Progress-L.StandAt)<5.));
         // The two longer circuits take more than an hour at the standard
         // 9.4 m/s target. Keep the per-step stall and contact guards active.
         const double TimeoutS=L.Route>=23 ? 8500. : L.Route>=21 ? 6600. : L.Route>=12 ? 3600. : 1300.;
+        if (L.Route==25 && (!Supported || R.IsFallen() || R.IsBlocked() || Offset>=2.25 ||
+            R.FrontPatch.Kind==Kind::Grass || R.RearPatch.Kind==Kind::Grass || !R.Wheels().Front.bContact || !R.Wheels().Rear.bContact))
+            UE_LOG(LogTemp,Display,TEXT("Miltown witness m=%.2f v=%.2f leg=%d XY=%.2f,%.2f surfaces=%d,%d support=%d blocked=%d"),
+                Progress,V,L.NextLeg,P.X,P.Y,int32(R.FrontPatch.Kind),int32(R.RearPatch.Kind),int32(Supported),int32(R.IsBlocked()));
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
             R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && T-L.CircuitStart<TimeoutS,TEXT("MapCLap powered contact"),Progress,Offset);
@@ -1272,6 +1361,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     else if (!Failures)
         Check(L.NextLeg==L.Legs.Num() && R.CountyPose.Recovery &&
             (Saddle::IsHymnal() ? (L.Route>=9 || L.Pad) && R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
+            L.Route==25 ? R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() && (L.StandAt<0. || L.HeldFor>=1.75) :
             L.Route==11 ? R.CountyPose.RoadId*R.CountyPose.Direction==L.Legs.Last() :
             L.Route==6 ? R.CountyPose.RoadId==62 && R.CountyPose.Direction==-1 :
             (L.Route<3 || (L.Route>=12 && !L.Legs.Contains(63)) || L.Pad || (Visit.Active && !Visit.Miss)) &&
@@ -1368,7 +1458,16 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Lap=FMapCLap{};
         return;
     }
-    if (L.Route>=12 && !Failures && RepeatExpansion(Bike)) return;
+    if (L.Route==25 && !Failures && MillSerial<MillFinal)
+    {
+        ++MillSerial;
+        MillWait=0;
+        Frame=0;
+        Course=FStudyRoute{};
+        Lap=FMapCLap{};
+        return;
+    }
+    if (L.Route>=12 && L.Route!=25 && !Failures && RepeatExpansion(Bike)) return;
     if (L.Real && !Failures && FParse::Param(FCommandLine::Get(),TEXT("P2Delivery")))
     {
         DeliveryDrain=10;

@@ -36,7 +36,9 @@ namespace ExpansionBridge
 				Part->ComponentTags.Add(FName(*Span.Key));
 				return Part;
 			};
-			FProcMeshSection Structure,Guard,Stream;
+			FProcMeshSection Structure,Guard,Stream,LowerSeat,Scuff;
+			const bool MillDeck=Span.Key==TEXT("W05");
+			const bool MillDrain=Span.Key==TEXT("W16");
             auto Face=[&](FProcMeshSection& Out,const FTriangle& T,FLinearColor Color,bool Flip=false)
 			{
 				// Positive Z in ESU in the file. Unreal wants A,C,B. The
@@ -52,7 +54,7 @@ namespace ExpansionBridge
 					Vertex.Position=100.*Q;
 					Vertex.Normal=N;
 					Vertex.Tangent=FProcMeshTangent(U,false);
-					Vertex.UV0=FVector2D(U.Dot(Q),V.Dot(Q));
+					Vertex.UV0=FVector2D((MillDeck || MillDrain ? .5 : 1.)*U.Dot(Q),V.Dot(Q));
 					const float Patina=float(.90+.06*FMath::Sin(Q.X*.78+Q.Y*.5)+.04*FMath::Cos(Q.X*2.31-Q.Y*1.7));
 					FLinearColor FinishTint=Color;
                     if (GapTint && (&Out==&Structure))
@@ -97,12 +99,55 @@ namespace ExpansionBridge
 
 			for (const auto& T:Span.Fascia) Face(Structure,T,{.24f,.222f,.19f},true);
 			for (const auto& T:Span.Soffit) Face(Structure,T,{.151f,.14f,.115f},true);
-			for (const auto& T:Span.Seats) Face(Structure,T,{.185f,.167f,.14f});
+			for (const auto& T:Span.Seats)
+			{
+				// C04 transfers only the authored finishes onto the actual contact structure.
+				const FVector Center=(T.A+T.B+T.C)/3.;
+				const bool Downstream=MillDeck || (MillDrain &&
+					FVector::DistSquaredXY(Center,Span.Sections.Last().Left)<FVector::DistSquaredXY(Center,Span.Sections[0].Left));
+				Face(Downstream ? LowerSeat : Structure,T,{.185f,.167f,.14f});
+			}
 			for (const auto& T:Span.Protection)
-				Face(Guard,T,Open ? FLinearColor(.23f,.224f,.202f) : FLinearColor(.333f,.313f,.275f));
+			{
+				// One upstream post spacing of worn steel on W05.
+				const FVector Center=(T.A+T.B+T.C)/3.;
+				const bool Worn=MillDeck && Center.Y<106. && Center.X>-6124.4 && Center.X<-6122.7 && Center.Z>203.70;
+				Face(Worn ? Scuff : Guard,T,Open ? FLinearColor(.23f,.224f,.202f) : FLinearColor(.333f,.313f,.275f));
+			}
 			for (const auto& T:Span.Water) Face(Stream,T,{.036f,.073f,.056f});
 			auto* Slab=Piece(ECountyLayer::Concrete,true);
 			auto* Rail=Piece(Open ? ECountyLayer::Metal : ECountyLayer::Concrete,true);
+			auto Tint=[&](UProceduralMeshComponent* Part,const TCHAR* Material)
+			{
+				if (auto* M=LoadObject<UMaterialInterface>(nullptr,Material))
+				{
+					Part->SetMaterial(0,M);
+					UE_LOG(LogTemp,Display,TEXT("C04 host=%s finish=%s"),*Span.Key,*M->GetPathName());
+				}
+				else UE_LOG(LogTemp,Error,TEXT("Missing C04 %s"),Material);
+			};
+			if (MillDeck)
+			{
+				Tint(Rail,TEXT("/Game/Miltown/C04/MI_Bridge.MI_Bridge"));
+				auto* Lip=Piece(ECountyLayer::Concrete,true);
+				Tint(Lip,TEXT("/Game/Miltown/C04/MI_Lip.MI_Lip"));
+				Commit(Lip,LowerSeat,true);
+				if (Scuff.ProcIndexBuffer.Num())
+				{
+					auto* Wear=Piece(ECountyLayer::Metal,true);
+					Tint(Wear,TEXT("/Game/Miltown/C04/MI_Scrape.MI_Scrape"));
+					Commit(Wear,Scuff,true);
+				}
+			}
+			if (MillDrain)
+			{
+				if (LowerSeat.ProcIndexBuffer.Num())
+				{
+					auto* Tail=Piece(ECountyLayer::Concrete,true);
+					Tint(Tail,TEXT("/Game/Miltown/C04/MI_Splash.MI_Splash"));
+					Commit(Tail,LowerSeat,true);
+				}
+			}
 			Commit(Slab,Structure,true);
 			Commit(Rail,Guard,true);
 			Commit(Piece(ECountyLayer::Water,false),Stream,false);

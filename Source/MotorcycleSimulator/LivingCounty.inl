@@ -4,6 +4,8 @@
 #include "LivingOutbuildings.inl"
 #include "LivingRows.inl"
 #include "Crops25.inl"
+#include "MillMargin.inl"
+#include "MillWear.inl"
 #include "Ranch01.inl"
 #include "HalfMoon.inl"
 #include "GapArt.inl"
@@ -298,6 +300,8 @@ namespace LivingCountyArt
         GapWoods::Place(S);
         const auto Valley=ValleyArt::Build(S);
         Crops25::Build(S);
+        MillMargin::Build(S);
+        MillWear::Build(S);
         ValleyLand::Crops=Crops25::Active;
         if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
             UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());

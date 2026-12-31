@@ -53,7 +53,7 @@ struct FTreeLedger06
 	void Save()
 	{
 		if (!bRecord) return;
-		FString Out=TEXT("id,x,y,z,cellX,cellY,code,stand,form,pilot,habitat,target,reason,source,variant,mesh,material,pair,live\n");
+		FString Out=TEXT("id,x,y,z,cellX,cellY,code,stand,form,pilot,habitat,target,reason,source,variant,mesh,material,pair,live,mesh_e,mesh_n,mesh_z,mesh_qx,mesh_qy,mesh_qz,mesh_qw,mesh_sx,mesh_sy,mesh_sz\n");
 		int32 Valid=0;
 		TSet<FIntPoint> Seen;
 		TMap<UInstancedStaticMeshComponent*,int32> Counts;
@@ -67,9 +67,16 @@ struct FTreeLedger06
 			Seen.Add(Key(E.Root));
 			++Counts.FindOrAdd(Group);
 			Valid+=Bound;
-			Out+=FString::Printf(TEXT("%s,%s,%s,%d,%d\n"),*E.Prefix,
+			// Record the actual local transform of the representation registered by Add.
+			// Roots use east/south. Export mesh coordinates as local GIS east/north/up
+			// in metres with the corresponding native, unmodified UE quaternion.
+			const FVector Mets=Bound ? Actual.GetLocation()*.01 : FVector::ZeroVector;
+			const FQuat Spin=Bound ? Actual.GetRotation() : FQuat::Identity;
+			const FVector Axes=Bound ? Actual.GetScale3D() : FVector::ZeroVector;
+			Out+=FString::Printf(TEXT("%s,%s,%s,%d,%d,%.5f,%.5f,%.5f,%.8f,%.8f,%.8f,%.8f,%.7f,%.7f,%.7f\n"),*E.Prefix,
 				*GetPathNameSafe(Group ? Group->GetStaticMesh():nullptr),
-				*GetPathNameSafe(Group ? Group->GetMaterial(0):nullptr),Bound && E.bPair,Bound && E.bLive);
+				*GetPathNameSafe(Group ? Group->GetMaterial(0):nullptr),Bound && E.bPair,Bound && E.bLive,
+				Mets.X,-Mets.Y,Mets.Z,Spin.X,Spin.Y,Spin.Z,Spin.W,Axes.X,Axes.Y,Axes.Z);
 		}
 		const bool Saved=FFileHelper::SaveStringToFile(Out,*(FPaths::ProjectSavedDir()/TEXT("Roots.csv")),
 			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);

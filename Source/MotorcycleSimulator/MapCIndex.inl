@@ -223,7 +223,12 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 			const bool Known=R.SourceId==4 || R.SourceId==5 || R.SourceId==6 || R.SourceId==164 ||
 				(Circuit && R.SourceId==75);
 			if (Candidate && Known && R.Name!=TEXT("Highway 155")) return false;
-			if (R.Name==TEXT("Highway 155"))
+			if (R.SourceId==3 && Circuit && R.Name==TEXT("Highway 155"))
+			{
+				// The Miltown approach is two lanes north of the FC-0075 taper.
+				if (!FMath::IsNearlyEqual(R.HalfWidth,3.55,.001)) return false;
+			}
+			else if (R.Name==TEXT("Highway 155"))
 			{
 				if (!FMath::IsNearlyEqual(R.HalfWidth,Candidate ? 7.10 : 3.55,.001)) return false;
 				R.bFourLane=Candidate;

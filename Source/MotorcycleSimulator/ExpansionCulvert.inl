@@ -33,7 +33,7 @@ static bool ReadCulvert(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,const FD
 	Tail=First+Beds;
 	TArray<FVector> Water;
 	TArray<FSection> Banks;
-	const bool Widened=R->bFourLane;
+	const bool Widened=R->bFourLane && Site.Road!=75;
 	for (int32 I=0;I<Count;++I)
 	{
 		auto& A=Water.AddDefaulted_GetRef();
@@ -166,7 +166,8 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 {
 	static constexpr FDrainSite Sites[]={
 		{TEXT("W15"),72,3855.7055,3845.,3868.,1.}, {TEXT("W20"),79,396.1481,390.,402.,1.},
-		{TEXT("W19"),79,8625.9992,8621.,8631.,1.}, {TEXT("W03"),4,2648.7868,2643.,2654.,.86}};
+		{TEXT("W19"),79,8625.9992,8621.,8631.,1.}, {TEXT("W03"),4,2648.7868,2643.,2654.,.86},
+		{TEXT("W16"),75,1443.5281,1435.,1452.,.92}};
 	TArray<FString> Rows;
 	const auto* R=Saddle::ByRoad(72);
 	if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("Culverts.txt"))))
@@ -174,6 +175,7 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 	int32 Cursor=0,Tail=0;
 	for (const auto& Site:Sites)
 	{
+		if (Site.Road==75 && !Saddle::ByRoad(7)) break;
 		if (!ReadCulvert(Data,Parsed,Site,Rows,Cursor,Tail))
 		{
 			UE_LOG(LogTemp,Error,TEXT("Invalid culvert %s near line %d"),Site.Key,Cursor);
