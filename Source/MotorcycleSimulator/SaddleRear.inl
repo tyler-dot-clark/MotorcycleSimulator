@@ -16,7 +16,10 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 	const bool Recover=Reset!=LastRearReset || (bRearRigid && !bRigidPose);
 	const double Period=CountyGraphics::MirrorInterval();
 	const bool Restart=Jump || Recover || LastRearInterval!=Period;
-	const bool Due=Old ? (Now>=NextRearFrame || Jump) : (Restart || Now>=NextRearFrame);
+    // Synchronize paired fixed-time camera runs only. Wall time remains authoritative for powered tests.
+    static const bool PairClock=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("MotionPair")) && FParse::Param(FCommandLine::Get(),TEXT("MotionVariants"));
+    const bool Due=PairClock ? (Restart || !(GFrameCounter&1)) : Old ? (Now>=NextRearFrame || Jump) : (Restart || Now>=NextRearFrame);
 #if WITH_DEV_AUTOMATION_TESTS
 	// Diagnostic only. Confirm a non-clear image once at startup before
 	// holding the target. No readbacks in normal rides or scored passes.
@@ -41,7 +44,8 @@ void UBikeVisuals::SaddleRear(float Bars, float Lean, bool bRigidPose)
 	const bool Capture=RearView && !bP2RearHeld && Due && LastRearFrame!=GFrameCounter &&
 		(!Freeze || LastRearFrame==MAX_uint64);
 
-	if (Dump && NewFrame && RearView && GFrameCounter>=125 && GFrameCounter<=135)
+	if (Dump && NewFrame && RearView && ((!FParse::Param(FCommandLine::Get(),TEXT("Stages")) && GFrameCounter>=125 && GFrameCounter<=135) ||
+        (FParse::Param(FCommandLine::Get(),TEXT("Stages")) && GFrameCounter>=255 && GFrameCounter<=265)))
 	{
 		// Synchronous readback for inspection ONLY. The target holds the image
 		// of the previous render, before this frame's deferred update is submitted.

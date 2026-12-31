@@ -75,7 +75,8 @@ struct FProbeEvents
             Row.Removed=Saddle::ForestRemoved;
         }
         ++Seen;
-        const bool Trigger=Row.Wall>33.3 || Row.Work>33.3 || Row.Lost ||
+        static const bool bMotionProbe=FParse::Param(FCommandLine::Get(),TEXT("MotionProbe"));
+        const bool Trigger=bMotionProbe || Row.Wall>33.3 || Row.Work>33.3 || Row.Lost ||
             (FMath::Abs(Row.Road)==63 && FMath::Abs(Row.Station-128.)<=8.);
         if (Trigger || Tail)
         {

@@ -20,6 +20,7 @@ struct FMapCLap
     bool Witness=false, FarmClip=false, Coast=false, VergeClip=false;
     bool PaceClock=false, Metrics=false;
     bool Hands=false, Switches=false, Soak=false;
+    bool MotionStraight=false;
     bool PeripheryCrossing=false, ShiftToSecond=false;
     bool PrivateDrive=false;
     int32 LastSetting=INDEX_NONE;
@@ -162,6 +163,7 @@ bool MapCPlan()
         const int32 ProbeRoad=FMath::Abs(Pass.SignedRoad);
         L.PeripheryCrossing=L.Real && Pass.SignedRoad==-19 && FParse::Param(Args,TEXT("CountyTest")) &&
             FParse::Param(Args,TEXT("P021Capture")) && FParse::Param(Args,TEXT("PeripheryCrossing"));
+        L.MotionStraight=Pass.SignedRoad==72 && L.Real && FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("MotionStraight"));
         L.ShiftToSecond=L.PeripheryCrossing && FParse::Param(Args,TEXT("PeripherySecond"));
         const bool FastProbe=L.Real && FParse::Param(Args,TEXT("CountyTest")) &&
             FParse::Param(Args,TEXT("GraphicsFast")) &&
@@ -215,7 +217,7 @@ bool MapCPlan()
             const auto Point=StudyPoint(FireTower::Data(),Road->Begin+Local,Sign*Road->DriveOffset(Local,.60));
             L.Meters.Add(I ? L.Meters.Last()+FVector::Dist2D(Point,L.Points.Last()) : 0.);
             L.Points.Add(Point);
-            L.Limit.Add(L.PeripheryCrossing ? 27. : Creep ? 2.35 : FastProbe ? 16. : 8.);
+            L.Limit.Add(L.MotionStraight ? 51.4 : L.PeripheryCrossing ? 27. : Creep ? 2.35 : FastProbe ? 16. : 8.);
         }
         return true;
     }
@@ -905,7 +907,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                     FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Oval_%d_%d"),L.Route,Section),false,false);
             }
         }
-        const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,14.);
+        const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,L.MotionStraight?35.:14.);
         int32 J=L.Index;
         while (J+1<L.Points.Num() && L.Meters[J]<Progress+Ahead) ++J;
         const auto Look=L.Points[J]-P;
@@ -914,6 +916,21 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         C.bMeasuredBars=V<5.;
         C.Steer=C.bMeasuredBars ? 0.f:float(FMath::Clamp(FMath::Atan(Curve*V*V/9.81)/.59,-.38,.38));
         L.Elapsed+=Delta;
+        static const bool bStudyPasses=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("StudyPasses"));
+        if (T<12. && L.Elapsed>=12. && L.Real && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("MotionCpu")))
+        {
+            const FString SnapshotFile=FPaths::ProjectSavedDir()/FString::Printf(TEXT("Motion-%d.utrace"),VergePassIndex);
+            Check(FTraceAuxiliary::WriteSnapshot(*SnapshotFile),TEXT("Motion CPU snapshot"));
+        }
+        if (bStudyPasses && L.Real)
+        {
+            if (T<6. && L.Elapsed>=6.) GEngine->Exec(Bike.GetWorld(),TEXT("csvprofile start"));
+            if (T<10. && L.Elapsed>=10.) GEngine->Exec(Bike.GetWorld(),TEXT("csvprofile stop"));
+            if ((T<12. && L.Elapsed>=12.) || (T<16. && L.Elapsed>=16.))
+                GEngine->Exec(Bike.GetWorld(),TEXT("ProfileGPU"));
+        }
         if (T<.16 && L.Elapsed>=.16) Course.Events.Buttons(2,FPlatformTime::Seconds());
         if (T<.28 && L.Elapsed>=.28) Course.Events.Buttons(0,FPlatformTime::Seconds());
         const double Slip=FMath::Clamp(.56-.09*FMath::Max(0.,V-2.3),.0,.56);
@@ -929,6 +946,17 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             if (L.ShiftToSecond && T<4.7 && L.Elapsed>=4.7) Course.Events.Buttons(0,FPlatformTime::Seconds());
             if (T>=4.5 && T<4.7) { C.Clutch=1.f; C.Throttle=0.f; }
             else if (T>=2.8) C.Throttle=float(FMath::Clamp(.22+(Target-V)*.15,0.,.72));
+        }
+        // Diagnostic input script, using normal clutch, shift and speed controls.
+        if (L.MotionStraight && T>=2.8)
+        {
+            C.Throttle=float(FMath::Clamp(.38+(Target-V)*.11,0.,V<16.?.58:.94));
+            for (double At:{4.85,6.8,8.95,11.6})
+            {
+                if (T<At && L.Elapsed>=At) Course.Events.Buttons(1,FPlatformTime::Seconds());
+                if (T<At+.14 && L.Elapsed>=At+.14) Course.Events.Buttons(0,FPlatformTime::Seconds());
+                if (T>=At-.06 && T<At+.16) { C.Clutch=1.f; C.Throttle=0.f; }
+            }
         }
         if (Visit.Active) Visit.Controls(C,Progress,T,V,Bike.LookYawLimit);
         // Release the controls around the actual junction, independently
@@ -1082,6 +1110,23 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Check(PC->GetViewTarget()==&Bike && FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),
             Bike.Helmet->GetComponentLocation())<2.,TEXT("Land rider camera"));
     }
+    if (L.MotionStraight && FParse::Param(FCommandLine::Get(),TEXT("PoweredFrames")))
+    {
+        float FirstM=1428.f;
+        FParse::Value(FCommandLine::Get(),TEXT("FirstM="),FirstM);
+        if (!MotionRecorder && R.CountyPose.D>=FirstM)
+        {
+            MotionRecorder=MakeShared<MotionStudy::FRecorder,ESPMode::ThreadSafe>();
+            MotionRecorder->Begin(Bike.GetWorld()->GetGameViewport());
+        }
+        if (MotionRecorder && PoweredShot<24)
+        {
+            MotionRecorder->Next=PoweredShot;
+            UE_LOG(LogTemp,Display,TEXT("PoweredShot shot=%d frame=%llu road=%d station=%.4f mph=%.3f wall=%.7f window=%d"),
+                PoweredShot++,GFrameCounter,int32(R.CountyPose.RoadId),R.CountyPose.D,R.GetSignedSpeedKmh()/1.609344,FPlatformTime::Seconds(),
+                int32(Bike.GetWorld()->GetGameViewport()->Viewport->GetWindowMode()));
+        }
+    }
     if (TraceRide && L.Real) RideTrace.View(Bike,L.Frames,Dt,int32(R.Clock.DroppedSteps()-L.Dropped));
     {
         TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(FlintEnvironmentUpdate,L.TraceHitches);
@@ -1217,6 +1262,12 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     UE_LOG(LogTemp,Display,TEXT("MapCLap complete route=%d real=%d elapsed=%.3f frames=%d progress=%.2f peakMps=%.3f maxErrorM=%.3f legs=%d pad=%d shots=%d dropped=%d residentMiB=%.1f peakMiB=%.1f failures=%d"),
         L.Route,int32(L.Real),L.Elapsed,L.Frames,L.Meters[L.Index],L.Peak,L.Worst,L.NextLeg,int32(L.Pad),L.Shots,
         int32(R.Clock.DroppedSteps()-L.Dropped),Mem.UsedPhysical/1048576.,Mem.PeakUsedPhysical/1048576.,Failures);
+    if (L.MotionStraight && FParse::Param(FCommandLine::Get(),TEXT("PoweredFrames")))
+    {
+        Check(MotionRecorder && PoweredShot==24 && MotionRecorder->Save(0),TEXT("Powered display frames"),PoweredShot);
+        if (MotionRecorder) Bike.GetWorld()->GetGameViewport()->OnEndDraw().Remove(MotionRecorder->Handle);
+        MotionRecorder.Reset();
+    }
     if (L.Route==11 && !ExpansionPasses.IsEmpty() && !Failures && VergePassIndex+1<ExpansionPasses.Num())
     {
         ++VergePassIndex;

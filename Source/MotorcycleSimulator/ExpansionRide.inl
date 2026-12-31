@@ -306,6 +306,8 @@ void CheckHalfMoon(AMotorcyclePawn& Bike)
         Posts,Arms,Blocked,Clear,double(Ground.Z));
 }
 
+TSharedPtr<MotionStudy::FRecorder,ESPMode::ThreadSafe> MotionRecorder;
+int32 PoweredShot=0;
 // Parked visual evidence only. No timing, powered or traversal credit.
 bool ExpansionPhotos(AMotorcyclePawn& Bike)
 {
@@ -321,7 +323,42 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     }
     if (Failures || ++Circuit.Waiting>1600)
     { Check(Circuit.Waiting<=1600,TEXT("view settle timeout"),Circuit.StopIndex); Finish(); return true; }
-    const auto Pass=Circuit.Stops[Circuit.StopIndex];
+    auto Pass=Circuit.Stops[Circuit.StopIndex];
+    FString Motion;
+    const bool bMotionSurvey=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("MotionSpeeds="),Motion);
+    const int32 Shot=Circuit.Settle-240;
+    float SpeedMph=0.f;
+    int32 TestMode=0;
+    if (bMotionSurvey)
+    {
+        TArray<FString> Entries;
+        Motion.ParseIntoArray(Entries,TEXT("+"));
+        if (Entries.Num()!=Circuit.Stops.Num()) { Check(false,TEXT("motion plan")); Finish(); return true; }
+        FString Rate,Mode;
+        Entries[Circuit.StopIndex].Split(TEXT(":"),&Rate,&Mode);
+        SpeedMph=FCString::Atof(*Rate);
+        TestMode=FCString::Atoi(*Mode);
+        Pass.LocalM+=FMath::Clamp(Shot-12,-70,12)*(Pass.SignedRoad<0?-1.:1.)*(SpeedMph*.44704/60.);
+        if (!MotionRecorder)
+        {
+            MotionRecorder=MakeShared<MotionStudy::FRecorder,ESPMode::ThreadSafe>();
+            MotionRecorder->Begin(Bike.GetWorld()->GetGameViewport());
+            FApp::SetFixedDeltaTime(1./60.);
+            FApp::SetUseFixedTimeStep(true);
+        }
+        if (!Circuit.Settle)
+        {
+            auto Int=[](const TCHAR* K,int32 V){if(auto* Var=IConsoleManager::Get().FindConsoleVariable(K))Var->Set(V,ECVF_SetByConsole);};
+            if (FParse::Param(FCommandLine::Get(),TEXT("MotionVariants")))
+            {
+                Int(TEXT("r.AntiAliasingMethod"),TestMode==1?0:2);
+                if (auto* W=IConsoleManager::Get().FindConsoleVariable(TEXT("r.TemporalAACurrentFrameWeight")))
+                    W->Set(TestMode==2?.16f:.04f,ECVF_SetByConsole);
+                Int(TEXT("r.TemporalAA.Quality"),TestMode==3?3:2);
+            }
+        }
+    }
     const auto* Road=Saddle::ByRoad(FMath::Abs(Pass.SignedRoad));
     if (!Road || Pass.LocalM<0. || Pass.LocalM>Road->Length)
     { Check(false,TEXT("station outside road"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
@@ -360,6 +397,8 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         if (Angles.Num()!=Circuit.Stops.Num() || !Angles[Circuit.StopIndex].Split(TEXT(":"),&Angle,&Mode))
         { Check(false,TEXT("one light view per stop")); Finish(); return true; }
         SurveyYaw=FCString::Atof(*Angle);
+        if (bMotionSurvey && SurveyYaw!=0.f)
+            SurveyYaw*=FMath::Sin(FMath::Clamp(float(Shot-12)*.07f,-1.57f,1.57f));
         // The rider tick is disabled on this rig. Advance the real lighting
         // clock at a deterministic step, independent of screenshot readback.
         if (!Circuit.Settle)
@@ -441,9 +480,50 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         Pose.AddToTranslation(FVector(0.,0.,100.*FMath::Clamp(Lift,0.f,60.f)));
         Pose.SetRotation(FRotator(-21.,Pose.Rotator().Yaw,0.).Quaternion());
     }
-    Bike.TestRide().Park(Pose);
+    // Match LiveMotion. Teleport only on arrival, never while a frame history is measured.
+    if (bMotionSurvey && Circuit.Settle>0)
+        Bike.SetActorTransform(Pose,false,nullptr,ETeleportType::None);
+    else Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
+    if (bMotionSurvey && CountyGraphics::Current().Periphery)
+        Bike.UpdatePeriphery(TestMode==4?0.f:FMath::SmoothStep(45.f,105.f,SpeedMph));
     Bike.UpdateEnvironment();
+    if (bMotionSurvey)
+    {
+        auto* PC=Bike.GetWorld()->GetFirstPlayerController();
+        PC->PlayerCameraManager->UpdateCamera(0.f);
+        Check(FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),Bike.Helmet->GetComponentLocation())<2.,TEXT("Motion helmet"));
+        const bool bRead=Shot>=0 && Shot<24;
+        if (auto* Grab=IConsoleManager::Get().FindConsoleVariable(TEXT("r.MotionGrab")))
+            Grab->Set(bRead ? Circuit.StopIndex*24+Shot+1:0,ECVF_SetByConsole);
+        if (bRead)
+        {
+            MotionRecorder->Next=Shot;
+            const auto& Eye=Bike.Helmet->GetComponentTransform();
+            UE_LOG(LogTemp,Display,TEXT("MFrame segment=%d shot=%d frame=%llu wall=%.6f mph=%.2f mode=%d road=%d station=%.5f x=%.4f y=%.4f z=%.4f yaw=%.6f pitch=%.6f fov=%.4f periphery=%d hour=%.6f"),
+                Circuit.StopIndex,Shot,GFrameCounter,FPlatformTime::Seconds(),SpeedMph,TestMode,Pass.SignedRoad,Pass.LocalM,
+                Eye.GetLocation().X,Eye.GetLocation().Y,Eye.GetLocation().Z,Eye.Rotator().Yaw,Eye.Rotator().Pitch,Bike.Helmet->FieldOfView,int32(Bike.bPeripheryActive),CountyClock::Hour(Bike.GetWorld()));
+            if (Shot==0)
+            {
+                for (const auto* K:{TEXT("r.AntiAliasingMethod"),TEXT("r.MotionBlurQuality"),TEXT("r.ScreenPercentage"),TEXT("r.AOHistoryWeight"),TEXT("r.VSync"),TEXT("t.MaxFPS"),TEXT("r.TemporalAA.Quality"),TEXT("r.TemporalAACurrentFrameWeight"),TEXT("r.TemporalAASamples"),TEXT("r.VelocityOutputPass"),TEXT("r.Velocity.EnableVertexDeformation"),TEXT("r.Shadow.CSMScissorOptim")})
+                    if(auto* Var=IConsoleManager::Get().FindConsoleVariable(K))
+                        UE_LOG(LogTemp,Display,TEXT("MOption %s=%s"),K,*Var->GetString());
+                UE_LOG(LogTemp,Display,TEXT("MOutput window=%d offscreen=%d"),int32(Bike.GetWorld()->GetGameViewport()->Viewport->GetWindowMode()),FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))?1:0);
+            }
+        }
+        if (++Circuit.Settle>=288)
+        {
+            Check(MotionRecorder->Save(Circuit.StopIndex),TEXT("24 motion frames"),Circuit.StopIndex);
+            Circuit.Waiting=Circuit.Settle=0;
+            if (++Circuit.StopIndex==Circuit.Stops.Num() || Failures)
+            {
+                Bike.GetWorld()->GetGameViewport()->OnEndDraw().Remove(MotionRecorder->Handle);
+                MotionRecorder.Reset();
+                Finish();
+            }
+        }
+        return true;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
         FParse::Param(FCommandLine::Get(),TEXT("Scale011")))
     {

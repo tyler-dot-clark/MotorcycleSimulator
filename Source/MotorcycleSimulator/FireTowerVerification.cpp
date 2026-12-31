@@ -44,6 +44,7 @@
 #include "MotorcyclePawn.h"
 #include "RideSupport.h"
 #include "UnrealClient.h"
+#include "MotionFrames.inl"
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 namespace SaddleWoods

@@ -1,0 +1,74 @@
+#include "/Engine/Public/Platform.ush"
+
+Texture2D LiveImage;
+RWTexture2D<float4> ResolvedImage;
+Texture2D SceneZ;
+Texture2D HistoryZ;
+SamplerState LinearClamp;
+float4x4 ClipHistory;
+float4 ImageMetrics;
+float2 RawInvExtent;
+float4 Jitter;
+float4 Thresholds;
+
+// Fetch current, jitter-corrected coverage only for newly visible surfaces.
+// The separate near mask keeps the instrument, mirrors and both stems intact.
+[numthreads(8,8,1)]
+void MainCS(uint3 Tid : SV_DispatchThreadID)
+{
+    if (any(Tid.xy >= (uint2)ImageMetrics.xy)) return;
+    const int2 I = int2(Tid.xy);
+    const float2 P = I + .5;
+    float Z = SceneZ.Load(int3(I,0)).r;
+    if (Z > Thresholds.x) return;
+    float2 XY = P * ImageMetrics.zw * float2(2,-2) + float2(-1,1);
+    float4 Prev = mul(float4(XY,Z,1),ClipHistory);
+    if (Prev.w <= 0) return;
+    float2 Q = (Prev.xy / Prev.w * float2(.5,-.5) + .5) * ImageMetrics.xy;
+    float2 Old = Q + Jitter.zw;
+    if (any(Old < 2) || any(Old >= ImageMetrics.xy - 2)) return;
+    // Use the conservative coverage of the previous pixel footprint.
+    // The same post may cover only part of that footprint at the boundary.
+    float4 Foot = HistoryZ.GatherRed(LinearClamp, Old * ImageMetrics.zw);
+    float OldZ = max(max(Foot.x,Foot.y),max(Foot.z,Foot.w));
+    float Expected = max(Prev.z/Prev.w,Thresholds.y);
+    float Gap = OldZ / Expected;
+    if (Gap <= 1.25) return;
+
+    float Travel = length(Q - P);
+    // Distant slopes can be nearly stationary when a near crown sweeps by.
+    // Estimate the occluder's parallax from the same rigid camera transform.
+    float4 NearClip = mul(float4(XY,OldZ,1),ClipHistory);
+    float2 NearQ = (NearClip.xy / max(.01,NearClip.w) * float2(.5,-.5) + .5) * ImageMetrics.xy;
+    float Mask = smoothstep(1.25,1.70,Gap) * smoothstep(3.,9.,max(Travel,length(NearQ-P)));
+    Mask *= Thresholds.z;
+    [branch] if (Mask > .001)
+    {
+        // Protect the antialiased silhouette and thin geometry. Only resolve the
+        // uncovered side. Reconstruct from this frame using the actual jitter.
+        float Closest = Z;
+        [unroll] for (int y=-1;y<=1;++y)
+        [unroll] for (int x=-1;x<=1;++x)
+            Closest = max(Closest,SceneZ.Load(int3(I+int2(x,y),0)).r);
+        if (Closest > Thresholds.x) return;
+        // Use a jitter-centered reconstruction at the same nominal pixel
+        // radius as the native temporal input. This avoids a visible change
+        // of grain in the strip beside the mirrors on grass and gravel.
+        float3 Sum = 0;
+        float Total = 0;
+        [unroll] for (int t=0;t<5;++t)
+        {
+            int2 O = int2(int(t==1)-int(t==2),int(t==3)-int(t==4));
+            float2 R = float2(O) - Jitter.xy;
+            float3 S = LiveImage.SampleLevel(LinearClamp,(P+O)*RawInvExtent,0).rgb;
+            float W = exp(-2.29*dot(R,R)) / (1.+dot(S,float3(.25,.5,.25)));
+            Sum += W*S;
+            Total += W;
+        }
+        bool Mixed = Closest > max(Z*1.45, Thresholds.y);
+        float3 Fresh = Sum/Total;
+        float4 Color = ResolvedImage[I];
+        Color.rgb = lerp(Color.rgb, Fresh, Mask * (Mixed ? .55 : 1.));
+        ResolvedImage[I] = Color;
+    }
+}
