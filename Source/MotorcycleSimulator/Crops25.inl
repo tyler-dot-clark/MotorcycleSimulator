@@ -125,6 +125,10 @@ namespace Crops25
             Group->SetVisibleInRayTracing(false);
             Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Group->SetCullDistances(0,(Pair.Key.X%1000)*100);
+            // One 320 m cell per model and range. Bound the whole batch
+            // beyond its diagonal without shortening individual draw distances.
+            if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
+                Group->SetCullDistance((Pair.Key.X%1000+500)*100.f);
             Group->SetCastShadow(Pair.Key.X%1000>=300);
             Group->AddInstances(Pair.Value,false,false,false);
             Group->RegisterComponent();
