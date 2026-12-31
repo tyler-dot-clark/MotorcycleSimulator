@@ -1,4 +1,4 @@
-"""Scratch ownership, terrain, grip and access probes against an Expansion 02 Yard."""
+"""Scratch ownership, terrain, grip and access probes against an Expansion 02 or 03 Yard."""
 import argparse
 import csv
 import hashlib
@@ -94,11 +94,14 @@ def bridge_clearance(yard,data):
     axis,v,f,t,_ = data
     stations = {int(k):axis[int(i):int(i)+int(n)] for k,i,n,*_ in old.rows(yard,'Roads')}
     result = {}
-    for key,k,start,end in [('W14',69,867,890),('W04',5,2487,2517)]:
+    spans = [('W14',69,867,890),('W04',5,2487,2517)]
+    if 78 in stations:
+        spans.extend([('W02',4,676,716),('W18',78,1955,2010)])
+    for key,k,start,end in spans:
         path = stations[k]
         meter = path[:,0]-path[0,0]
         mid = path[np.searchsorted(meter,.5*(start+end)),1:3]
-        idx = local_surface(v,f,mid,38.)
+        idx = local_surface(v,f,mid,max(38.,(end-start)/2+16.))
         lane = v[f[idx[(t[idx,0]==k)&np.isin(t[idx,3],[r.LANE,r.SHOULDER])]]]
         bed = v[f[idx[np.isin(t[idx,3],[0,r.BANK])]]]
         soil = sh.polygons(bed[:,:,:2])
@@ -195,6 +198,13 @@ def access(yard,axis,first_loop,r2,network):
         i,n,_ = spans[k]
         trimmed[k] = min(axis[j,0]-axis[i,0],axis[i+n-1,0]-axis[j,0])
     total = sum(s[2] for s in spans.values())
+    permitted = {'W14':69,'W04':5}
+    if 72 in spans:
+        permitted['W15']=72
+    if 78 in spans:
+        permitted.update(W02=4,W03=4,W18=78,W19=79,W20=79)
+        check(set(trimmed)=={29,65,70,75,77,156,164,170,172},'Review circuit closures')
+    active = {}
     for k,(i,n,length) in spans.items():
         ref = keys[k]
         if ref['parent'].startswith('FC-') and k not in (62,201):
@@ -203,7 +213,24 @@ def access(yard,axis,first_loop,r2,network):
             for crossing in graph['roads'][ref['parent']]['crossings']:
                 detail = graph['crossings'][crossing]
                 if detail['end_m']>=ref['parent_begin_m'] and detail['start_m']<=ref['parent_end_m']:
-                    check(crossing in ('W14','W04','W15'),'Unverified open crossing')
+                    check(crossing not in active and k not in trimmed,'Duplicate or partial crossing')
+                    active[crossing]=k
+    check(active==permitted,'Open crossings differ from district contract')
+    observed = {}
+    for file,expected in [('Bridges',{'W14','W04','W18','W02'}),('Culverts',{'W03','W15','W19','W20'})]:
+        if not expected.intersection(active):
+            continue
+        for row in old.rows(yard,file):
+            if not row[0].startswith('W'):
+                continue
+            key = row[0]
+            check(key in expected and key in active and key not in observed,'Unexpected crossing header '+key)
+            observed[key]=int(row[1])
+            record=graph['crossings'][key]
+            offset=2 if file=='Bridges' else 3
+            check(abs(float(row[offset])-record['start_m'])<.001 and
+                  abs(float(row[offset+1])-record['end_m'])<.001,'Mismatched station '+key)
+    check(active==observed,'Missing or misplaced crossing sidecar')
     turns = {(row['incoming'],row['outgoing']) for row in table(first_loop/'movements.csv')}
     rides = table(first_loop/'rides.csv')
     ids = {name:[row['leg'] for row in rides if row['ride']==name] for name in ('Old Mill Creek','First Saturday')}
@@ -217,6 +244,12 @@ def access(yard,axis,first_loop,r2,network):
         ids['neighborhood'] = ['FC-0067F','FC-0024F','FC-0074F','FC-0025R']
     if 72 in keys:
         ids['ridge'] = ['FC-0025F','FC-0071F','FC-0072F']
+    if 78 in keys:
+        home = [row for row in rides if row['ride']=='Saddle Gap from home']
+        check([int(row['sequence']) for row in home]==list(range(1,20)) and
+              home[0]['origin']==home[-1]['destination']=='N025','Circuit reference')
+        ids['circuit'] = [row['leg'] for row in home]
+        ids['reverse'] = [k[:-1]+('R' if k[-1]=='F' else 'F') for k in reversed(ids['circuit'])]
     lengths = {}
     for route,legs in ids.items():
         if route=='First Saturday' and 24 not in keys:
@@ -229,6 +262,8 @@ def access(yard,axis,first_loop,r2,network):
             check(not set(slots).intersection(trimmed),'Incomplete route')
             resolved.extend(slots)
         lengths[route] = sum(spans[k][2] for k in resolved)
+        if route in ('circuit','reverse'):
+            check(abs(lengths[route]-41365.278)<.01,'Saddle Gap length')
     return dict(generated_m=total,to_bars_m=total-sum(trimmed.values()),partial_slots=sorted(trimmed),
                 complete_only_m=total-sum(spans[k][2] for k in trimmed),itineraries_m=lengths,excluded=holds)
 

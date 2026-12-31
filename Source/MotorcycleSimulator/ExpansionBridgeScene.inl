@@ -73,9 +73,9 @@ namespace ExpansionBridge
 			UE_LOG(LogTemp,Display,TEXT("ExpansionBridge components %s structure=%s guard=%s"),
 				*Span.Key,*Slab->GetName(),*Rail->GetName());
 
-			if (Span.Key==TEXT("W15"))
+			if (Span.DrainRoof>0.)
 			{
-				// Set stone facing into the sloping box jambs. Each course
+				// Set stone facing into the sloping jambs. Each course
 				// follows its own portal datum, never the road's center height.
 				S.Layer=ECountyLayer::Rock;
 				for (int32 End:{0,Span.Sections.Num()-1})
@@ -84,7 +84,7 @@ namespace ExpansionBridge
 					const FVector Across=(Pair.Right-Pair.Left).GetSafeNormal2D();
 					const FVector Out=FVector(Across.Y,-Across.X,0.)*(End ? 1. : -1.);
 					for (int32 Side:{-1,1})
-					for (int32 Course=0;Course<6;++Course)
+					for (int32 Course=0;Course<(Span.DrainRoof<1. ? 5 : 6);++Course)
 					{
 						const FVector Point=(Side<0 ? Pair.Left : Pair.Right)+Across*(.10*Side)+Out*.017;
 						const double H=-.19+.18*Course;

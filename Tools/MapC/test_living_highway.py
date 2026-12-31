@@ -1,4 +1,4 @@
-"""Run with QGIS Python against the two finished Ridge3 directories."""
+"""Compare a raw road district and its widened counterpart with QGIS Python."""
 import argparse
 from pathlib import Path
 import json
@@ -6,6 +6,7 @@ import zlib
 
 import numpy as np
 import expansion_boundary as src
+import expansion_pages as pages
 from expansion02_test import bridge_clearance
 from region import check
 from living_highway import highway_slots
@@ -21,17 +22,19 @@ def compare(a, b):
         raw=(yard/f'Expansion-{cell}.bin').read_bytes()
         check(len(raw)==int(size)==16+128*int(n) and zlib.crc32(raw)==int(digest),'page '+cell)
     topo = json.loads((yard/'ExpansionMapping.json').read_text())['roads']
-    old = json.loads((control/'ExpansionMapping.json').read_text())['roads']
-    check(set(old)==set(topo) and len(old)==37,'network size')
-    names = {'FC-0004','FC-0005','FC-0006','FC-0164'}
+    old = {str(k):v for k,v in pages.identities(control,pages.NETWORK)['roads'].items()}
     roads = {int(r[0]):r for r in src.rows(yard,'Roads')}
-    check(highway_slots({'roads': old}, roads)==[4,5,6,164], 'Ridge3 corridor order')
+    circuit=78 in roads
+    check(set(old)==set(topo) and len(old)==(46 if circuit else 37),'network size')
+    northern = [75] if circuit else []
+    names={f'FC-{k:04d}' for k in northern+[4,5,6,164]}
+    check(highway_slots({'roads': old}, roads)==northern+[4,5,6,164], '155 corridor order')
     # Splitting a parent into an earlier and later slot must not reorder the route.
     split = dict(old)
     host = next(v for v in old.values() if v['slot']==5)
     split['early'] = dict(host,slot=501,parent_end_m=100.)
     split[next(k for k,v in old.items() if v is host)] = dict(host,parent_begin_m=100.)
-    check(highway_slots({'roads': split},{**roads,501:roads[5]})==[4,501,5,6,164], 'split order')
+    check(highway_slots({'roads': split},{**roads,501:roads[5]})==northern+[4,501,5,6,164], 'split order')
     total = 0.
     for k,item in topo.items():
         expect = dict(old[k])
@@ -56,9 +59,11 @@ def compare(a, b):
     A = src.load(control)
     B = src.load(yard)
     check(np.array_equal(A[0],B[0]),'axis or grade changed')
-    header = src.rows(yard,'Culverts')[0]
-    start,count = map(int,header[-2:])
-    check(start+count==len(B[2]) and np.array_equal(A[2][-count:],B[2][start:]),'W15 bed ownership')
+    headers=[row for row in src.rows(yard,'Culverts') if row[0].startswith('W')]
+    check([h[0] for h in headers]==(['W15','W20','W19','W03'] if circuit else ['W15']),'culverts')
+    count=sum(int(h[-1]) for h in headers)
+    check(int(headers[0][-2])+count==len(B[2]) and
+          np.array_equal(A[2][-count:],B[2][-count:]),'culvert bed ownership')
     print(bridge_clearance(yard,B))
     # Count the actual triangles claiming each new corner. A return
     # missing from the contact mesh must fail even if visible in paint.
@@ -87,13 +92,17 @@ def compare(a, b):
         axis,v,f,t,addr = data
         # Inspect actual signed edge offsets, surface identity and
         # crossfall. No use of the configured width to select faces.
-        for k,st in [(4,85),(5,20),(5,480),(5,1560),(5,2473),(5,2502),(5,3550),(6,210),(164,90)]:
+        stations=[(4,85),(5,20),(5,480),(5,1560),(5,2473),(5,2502),(5,3550),(6,210),(164,90)]
+        if circuit:
+            stations += [(75,100),(4,675),(4,696),(4,717),(4,2649),(4,3290),(78,1983)]
+        for k,st in stations:
             row=roads[k]
             faces=np.flatnonzero((t[:,0]==k)&np.isin(t[:,3],[1,2]))
             s=float(row[3])+st
             near=faces[np.abs(addr[f[faces,0],0]-s)<2.]
             check(len(near)>0,'missing cross section')
-            for role,width in [(1,half),(2,half+1.55)]:
+            radius=3.55 if k==78 else half
+            for role,width in [(1,radius),(2,radius+1.55)]:
                 sel=near[t[near,3]==role]
                 off=addr[np.unique(f[sel]),1]
                 check(len(sel) and np.all(t[sel,2]==1),'unsealed '+str((k,st,role)))
@@ -104,12 +113,27 @@ def compare(a, b):
             at=np.abs(section[:,0]-station)<.01
             if np.any(at):
                 print(k,st,'offset / z',np.round(np.c_[section[at,1],v[verts[at],2]],4).tolist())
-    before,after=[(p/'Bridges.txt').read_text().split('W04') for p in (control,yard)]
-    check(before[0]==after[0],'W14 changed')
-    for block,width in [(before[1],11.06),(after[1],18.16)]:
-        lines=block.splitlines()
-        pairs=np.array([r.split() for r in lines[1:1+int(lines[0].split()[3])]],float)
-        check(np.max(abs(np.linalg.norm(pairs[:,:2]-pairs[:,3:5],axis=1)-width))<.01,'W04 span width')
+    def spans(path):
+        lines=src.rows(path,'Bridges')
+        result={}
+        n=0
+        while n<len(lines):
+            key=lines[n][0]
+            counts=list(map(int,lines[n][4:]))
+            end=n+1+sum(counts)
+            check(key not in result and end<=len(lines),'Duplicate or missing span')
+            result[key]=lines[n:end]
+            n=end
+        return result
+    before,after=spans(control),spans(yard)
+    check(before.keys()==after.keys(),'Lost bridge')
+    for key in before:
+        if key not in ('W02','W04'):
+            check(before[key]==after[key],key+' changed')
+            continue
+        for lines,width in [(before[key],11.06),(after[key],18.16)]:
+            pairs=np.array(lines[1:1+int(lines[0][4])],float)
+            check(np.max(abs(np.linalg.norm(pairs[:,:2]-pairs[:,3:5],axis=1)-width))<.01,key+' span width')
     print('OK')
 
 if __name__=='__main__':

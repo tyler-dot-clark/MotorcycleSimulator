@@ -44,7 +44,26 @@ def support(yard, xyz, slots):
             inside = owner & (u>=-.0001) & (w>=-.0001) & (u+w<=1.0001)
             h = rel[:,:,2]-u*a[:,:,2]-w*b[:,:,2]
             worst = max(worst,np.where(inside,np.abs(h),np.inf).min(axis=1).max())
-    return axis,worst
+    return axis,worst,vertices,faces,tags
+
+
+def divider_station(points, road, side, vertices, faces, tags, address):
+    # Corner returns can shear the lane edge longitudinally. Measure dash
+    # phase on the actual divider rather than the axis tangent at the crown.
+    lane=(tags[:,0]==road['slot'])&(tags[:,3]==1)
+    ids=np.unique(faces[lane,:3])
+    ids=ids[np.argsort(address[ids,0])].reshape(-1,3)
+    ids=np.take_along_axis(ids,np.argsort(address[ids,1],axis=1),axis=1)
+    line=.5*(vertices[ids[:,1],:2]+vertices[ids[:,1+side],:2])
+    st=address[ids[:,1],0]-road['local_begin_m']+road['parent_begin_m']
+    near=cKDTree(line).query(points)[1]
+    j=np.clip(near[:,None]+[-1,0],0,len(line)-2)
+    delta=points[:,None,:]-line[j]
+    segment=line[j+1]-line[j]
+    t=np.clip((delta*segment).sum(axis=2)/(segment**2).sum(axis=2),0,1)
+    dist=np.linalg.norm(delta-t[:,:,None]*segment,axis=2)
+    hit=np.arange(len(points)),dist.argmin(axis=1)
+    return (st[j]+t*(st[j+1]-st[j]))[hit],dist[hit]
 
 
 class Paint(unittest.TestCase):
@@ -112,7 +131,8 @@ class Paint(unittest.TestCase):
             normals=np.cross(xyz[:,1]-xyz[:,0],xyz[:,2]-xyz[:,0])
             self.assertGreater(np.min(normals[:,2]),0.)
             slots=np.repeat([r['slot'] for r in report['roads']],[r['quads'] for r in report['roads']])
-            axis,worst=support(yard,xyz,slots)
+            axis,worst,vertices,faces,tags=support(yard,xyz,slots)
+            address=np.fromfile(yard/'Address.bin','<f8').reshape(-1,2)
             self.assertLess(worst,.001,'Unsupported paint, wrong road or bad drape')
             print(yard,3*len(xyz),'samples, max drape error mm',round(worst*1000,4))
             axes={}
@@ -152,9 +172,12 @@ class Paint(unittest.TestCase):
                     rows=delta.argmin(axis=1)
                     self.assertEqual(set((rows+1)*np.sign(across)),{-3,-2,-1,1,2,3})
                     self.assertTrue(np.array_equal(rows==0,quads[i:i+count,12]<0))
-                    at=near[:,0]-road['local_begin_m']+road['parent_begin_m']+np.sum(diff*near[:,4:6],axis=1)
-                    phase=at[rows==1]%p.PERIOD
-                    self.assertTrue(np.all(np.minimum(phase-p.DASH,p.PERIOD-phase)<.025))
+                    for side in (-1,1):
+                        dividers=mid[(rows==1)&(side*across>0)]
+                        at,error=divider_station(dividers,road,side,vertices,faces,tags,address)
+                        self.assertLess(error.max(),.001)
+                        phase=at%p.PERIOD
+                        self.assertTrue(np.all(np.minimum(phase-p.DASH,p.PERIOD-phase)<.025))
                 for a,b in forward:
                     for c,d in reverse:
                         lo,hi=max(a,c),min(b,d)

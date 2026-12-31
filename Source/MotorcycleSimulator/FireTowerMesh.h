@@ -42,7 +42,7 @@ class Mesh
     friend struct Resident;
     friend struct SaddleImport;
     using Index = std::uint32_t;
-    static constexpr double Cell = 6.;
+    double Cell = 6.;
     static constexpr double Pad = 1.e-7;
     double X0 = 0., Y0 = 0., X1 = 0., Y1 = 0.;
     Index Columns = 0, Rows = 0;
@@ -74,7 +74,7 @@ class Mesh
         return std::isfinite(value) && std::abs(value) < 1.e6;
     }
 
-    static Index Coord(double value, double origin, Index count)
+    Index Coord(double value, double origin, Index count) const
     {
         const double d = (value - origin) / Cell;
         if (d <= 0.) return 0;

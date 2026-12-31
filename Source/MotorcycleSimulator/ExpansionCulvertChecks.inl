@@ -1,4 +1,4 @@
-// On the separately baked hillside branch. Probe the flowing channel
+// Probe the flowing channel in each box and arch
 // longitudinally, then the highway across it. Neither supplies the other's Z.
 void InspectCulvert(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 {
@@ -30,34 +30,40 @@ void InspectCulvert(AMotorcyclePawn& Bike,const ExpansionBridge::FSpan& Span)
 			const auto Over=CountySurface::Query(W+3.*Up,F,{});
 			Check(Bottom.bValid && !Bottom.Road.bValid && Over.bValid &&
 				FMath::Abs(Bottom.Z-W.Z+.27)<.002,TEXT("culvert invert and water"),I,Fraction);
-			const double Cover=Over.Z-W.Z-1.;
+			const double Cover=Over.Z-W.Z-Span.DrainRoof;
 			Check(Cover>=-.003,TEXT("culvert roof below cover"),I,Cover);
 			if (Over.Road.bValid)
 			{
-				Check(Cover>=.56 && Over.Road.RoadId==72,TEXT("FC72 cover"),I,Cover);
+				Check(Cover>=.56 && Over.Road.RoadId==R.Road,TEXT("culvert road cover"),I,Cover);
 				Minimum=FMath::Min(Minimum,Cover);
 				++Roads;
 			}
-			Check(Ray(W+.4*Up,W-.45*Up,Bottom.Z) && Ray(W+.4*Up,W+.9*Up,W.Z+.80),
-				TEXT("box floor and soffit"),I,Fraction);
+			Check(Ray(W+.4*Up,W-.45*Up,Bottom.Z) && Ray(W+.4*Up,W+.9*Up,W.Z+Span.Air(Fraction)),
+				TEXT("drain floor and soffit"),I,Fraction);
 			++Points;
 		}
 	}
-	Check(Roads>0,TEXT("box crosses highway"));
+	Check(Roads>0,TEXT("drain crosses roadway"));
+	for (int32 Sign:{-1,1})
 	for (double D=Span.Start-1.;D<Span.Stop+1.;D+=.20)
 	{
 		const auto K=FireTower::Data().At(R.Begin+D);
 		const FVector F(K.TX,K.TY,0.),Side(-K.TY,K.TX,0.);
-		for (double Offset:{-R.HalfWidth-.25,-1.65,0.,1.65,R.HalfWidth+.25})
+		const double Inner=R.HalfWidth*(R.bFourLane ? .25 : .5);
+		const double Outside=R.bFourLane ? R.HalfWidth*.75 : R.HalfWidth-.2;
+		for (double Offset:{-R.HalfWidth-.25,-Outside,-Inner,0.,Inner,Outside,R.HalfWidth+.25})
 		{
 			const FVector Q=FVector(K.X,K.Y,K.Z)+Side*Offset;
 			FWheelContact Pair;
 			CountySurface::FHit Front,Rear;
-			CountySurface::Sample(Q,F,{},Pair,Front,Rear);
-			Check(Pair.Front && Pair.Rear && Front.Road.RoadId==72 && Rear.Road.RoadId==72 &&
-				Front.Kind==(FMath::Abs(Offset)>R.HalfWidth ? Kind::Gravel : Kind::Asphalt),
-				TEXT("box lane and shoulder support"),D,Offset);
+			CountySurface::Sample(Q,F*double(Sign),{},Pair,Front,Rear);
+			const bool Loose=R.Road==79 || (R.Road==72 && FMath::Abs(Offset)>R.HalfWidth);
+			const auto Surface=Loose ? Kind::Gravel : Kind::Asphalt;
+			const double Grip=Loose ? .66 : 1.;
+			Check(Pair.Front && Pair.Rear && Front.Road.RoadId==R.Road && Rear.Road.RoadId==R.Road &&
+				Front.Kind==Surface && Rear.Kind==Surface && Front.Grip==Grip && Rear.Grip==Grip,
+				TEXT("drain lane and shoulder support"),D,Offset);
 		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("ExpansionCulvert W15 samples=%d road=%d minimumCoverM=%.4f failures=%d"),Points,Roads,Minimum,Failures);
+	UE_LOG(LogTemp,Display,TEXT("ExpansionCulvert %s samples=%d road=%d minimumCoverM=%.4f failures=%d"),*Span.Key,Points,Roads,Minimum,Failures);
 }

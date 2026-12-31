@@ -577,6 +577,9 @@ namespace SaddleWoods
 		auto* Crash=S.Owner().GetWorld()->GetSubsystem<UCrashScenery>();
 		TArray<uint8> Bytes;
 		const bool bSignClearance=Saddle::Roads01();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+		const bool bHalfMoon=S.Owner().ActorHasTag(TEXT("HalfMoonH8"));
+#endif
 		const FString File=Saddle::Directory()/TEXT("Woods.bin");
 		if (!FFileHelper::LoadFileToArray(Bytes,*File) || Bytes.Num()<12 ||
 			FMemory::Memcmp(Bytes.GetData(),"SGWOODS1",8)!=0)
@@ -749,6 +752,18 @@ namespace SaddleWoods
 			// Cull only sightline conflicts before either visuals or crash proxies register.
 			if (Saddle::LivingCounty() && Saddle::LivingUse(Row.X,Row.Y)>=7 && Row.Stand<64) continue;
 			if (bSignClearance && Row.Height>.8f && RoadsSigns::Obstructs(Row.X,Row.Y,Row.Radius)) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+			// Three existing stems cross the west face from Shelter stations
+			// 530 to 480. Leave the verge, ground cover and return grove intact.
+			if (bHalfMoon && Row.Code==7 && Row.Height>15.f && Row.X>5801.f && Row.X<5846.f &&
+				((FMath::IsNearlyEqual(Row.X,5801.4f,.05f) && FMath::IsNearlyEqual(Row.Y,4156.2f,.05f)) ||
+				 (FMath::IsNearlyEqual(Row.X,5823.3f,.05f) && FMath::IsNearlyEqual(Row.Y,4153.9f,.05f)) ||
+				 (FMath::IsNearlyEqual(Row.X,5845.1f,.05f) && FMath::IsNearlyEqual(Row.Y,4161.7f,.05f))))
+			{
+				UE_LOG(LogTemp,Display,TEXT("HalfMoon H8 sightline stem=%.1f,%.1f"),Row.X,Row.Y);
+				continue;
+			}
+#endif
 			const FVector P(Row.X,Row.Y,Hit.Z);
 			const FVector Normal(Hit.NX,Hit.NY,Hit.NZ);
 			const FRotator Yaw(0.,Row.Yaw,0.);

@@ -1,5 +1,5 @@
 """Living County 01.1. Apply the approved Highway 155 cross-section to a
-verified GIS-derived Expansion 02 bake. ENU metres until region.export.
+verified GIS-derived Expansion 02 or 03 bake. ENU metres until region.export.
 Run with QGIS Python. No edits to private surveys or reference bakes.
 """
 import argparse
@@ -93,9 +93,11 @@ HIGHWAY_PARENTS = ('FC-0004', 'FC-0005', 'FC-0006', 'FC-0164')
 
 
 def highway_slots(mapping, roads):
-    rows = [r for r in mapping['roads'].values() if r['parent'] in HIGHWAY_PARENTS]
-    check({r['parent'] for r in rows} == set(HIGHWAY_PARENTS), 'Missing highway parent')
-    rows.sort(key=lambda r: (HIGHWAY_PARENTS.index(r['parent']), r['parent_begin_m']))
+    # The 155 stub north of Highway 60 runs south into N007.
+    parents = (('FC-0075',) if 78 in roads else ()) + HIGHWAY_PARENTS
+    rows = [r for r in mapping['roads'].values() if r['parent'] in parents]
+    check({r['parent'] for r in rows} == set(parents), 'Missing highway parent')
+    rows.sort(key=lambda r: (parents.index(r['parent']), r['parent_begin_m']))
     ids = [r['slot'] for r in rows]
     named = {k for k, road in roads.items() if ' '.join(road[7:]) == 'Highway 155'}
     check(len(ids) == len(named) and set(ids) == named, 'Review new highway connections')
@@ -137,6 +139,26 @@ def adjust(axis, v, f, tags, a, roads, ids, spans):
         verts = np.unique(f[own])
         a[verts,1] += shift[np.searchsorted(idx,verts)]
         if section is highway:
+            # At N007 the old junction plane rises toward Highway 60. Its
+            # vertices moved along that approach during the widening. Use
+            # the surveyed grade at the new station and blend to zero on
+            # the unchanged through axis. Preserve the fitted centreline.
+            if 26 in roads:
+                start,count=map(int,roads[26][1:3])
+                approach=axis[start:start+count]
+                pivot=approach[0,1:3]
+                through=axis[int(roads[4][1]),4:6]
+                along=approach[0,4:6]
+                check(np.linalg.norm(pivot-axis[int(roads[4][1]),1:3])<.001,'N007 detached')
+                local=idx[np.max(abs(original[idx,:2]-pivot),axis=1)<47.]
+                def grade(xy):
+                    return np.interp((xy-pivot)@along,approach[:,0]-approach[0,0],approach[:,3])
+                delta=grade(v[local,:2])-grade(original[local,:2])
+                offset=v[local,:2]-pivot
+                main=offset@(through[::-1]*[1.,-1.])
+                side=offset@(along[::-1]*[1.,-1.])
+                weight=main**2/(main**2+side**2+1.e-9)*fade((17.-np.abs(side))/10.)
+                v[local,2]+=delta*weight
             # Preserve axial profile and shoulder crossfall. Fade the added
             # crown to the original junction plane over the last 24 m.
             for k in keys:
@@ -144,10 +166,9 @@ def adjust(axis, v, f, tags, a, roads, ids, spans):
                 pick = verts[(a[verts,0]>=float(row[3])-.001)&(a[verts,0]<=float(row[4])+.001)]
                 approach = np.minimum(a[pick,0]-float(row[3]),float(row[4])-a[pick,0])
                 rate = CROWN
-                if k in spans:
-                    lo, hi = spans[k]
+                for lo,hi in spans.get(k,()):
                     st = a[pick,0]-float(row[3])
-                    rate = BRIDGE_CROWN+(CROWN-BRIDGE_CROWN)*fade((np.maximum(lo-st,st-hi)-3.)/38.)
+                    rate = np.minimum(rate, BRIDGE_CROWN+(CROWN-BRIDGE_CROWN)*fade((np.maximum(lo-st,st-hi)-3.)/38.))
                 fall = np.minimum(np.abs(a[pick,1]),2*LANE)*rate*fade((approach-16.)/24.)
                 v[pick,2] -= fall*fade((12.-np.abs(a[pick,1]))/3.)
     changed = np.any(original!=v,axis=1)
@@ -206,10 +227,52 @@ def relocate(src,out,sections,report):
         (out/'District'/(name+'.crc')).write_text(str(zlib.crc32(data)),encoding='ascii')
 
 
-def build(control,dest):
+def culverts(path,section,keys,t,before):
+    """Keep bores as contiguous tail faces and carry surveyed bank edges.
+
+    The W03 centreline and bed shear with Highway 155. Reconstructing its
+    banks from tangent normals afterwards would detach the physical walls.
+    """
+    rows=path.read_text().splitlines()
+    first=int(rows[0].split()[-2])
+    cursor=first
+    i=0
+    names=[]
+    while i<len(rows):
+        fields=rows[i].split()
+        code=fields[0]
+        n=int(fields[5])
+        check(len(fields)==13 and int(fields[-2])==cursor and int(fields[-1])>0,'Culvert bed address')
+        names.append(code)
+        fields[-2]=str(cursor+len(t)-before)
+        rows[i]=' '.join(fields)
+        cursor+=int(fields[-1])
+        i+=1
+        if int(fields[1]) in keys:
+            check(code=='W03','Unreviewed highway culvert')
+            esu=np.loadtxt(rows[i:i+n])
+            tangent=np.gradient(esu[:,:2],axis=0)
+            normal=tangent[:,::-1]*[-1.,1.]
+            normal*=float(fields[6])/np.linalg.norm(normal,axis=1)[:,None]
+            banks=[esu[:,:2]+sign*normal for sign in (1.,-1.)]
+            for xy in [esu[:,:2],*banks]:
+                xy[:,1]*=-1.
+                section.apply(xy)
+                xy[:,1]*=-1.
+            rows[i:i+n]=[' '.join('%.9f'%v for v in q) for q in np.column_stack([esu,*banks])]
+        i+=n
+    expected=['W15','W20','W19','W03'] if 75 in keys else ['W15']
+    check(names==expected and cursor==before and np.all(t[first:before,3]==0),'Invalid culvert tails')
+    path.write_text('\n'.join(rows)+'\n',encoding='ascii',newline='\n')
+    return np.r_[:first,before:len(t),first:before]
+
+
+def build(control,dest,*,circuit=False):
     src=control/'Yard'
     out=dest/'Yard'
-    check(not dest.exists() and dest.resolve().is_relative_to(Path('Saved/LivingCounty011').resolve()),'Fresh private output required')
+    private=Path('Saved/Expansion03' if circuit else 'Saved/LivingCounty011').resolve()
+    check(not dest.exists() and dest.resolve().is_relative_to(private) and
+          not dest.resolve().is_relative_to(control.resolve()), 'Fresh private output required')
     report=json.loads((src/'Surface.json').read_text())
     for name,digest in report['sha256'].items():
         check((src/name).resolve().is_relative_to(src.resolve()) and old.sha(src/name)==digest,'Changed source '+name)
@@ -218,7 +281,12 @@ def build(control,dest):
     roads={int(row[0]):row for row in old.rows(src,'Roads')}
     ids=highway_slots(mapping,roads)
     axis,v,f,t,a=old.load(src)
-    spans={int(z[1]):(float(z[2]),float(z[3])) for z in old.rows(src,'Bridges') if z[0].startswith('W')}
+    check(circuit==(78 in roads), 'Select the matching highway profile')
+    spans={}
+    for name,index in [('Bridges',2),('Culverts',3)]:
+        for z in old.rows(src,name):
+            if z[0].startswith('W'):
+                spans.setdefault(int(z[1]),[]).append(tuple(map(float,z[index:index+2])))
     sections=adjust(axis,v,f,t,a,roads,ids,spans)
     closures=old.rows(src,'Closures')
     for row in closures:
@@ -236,19 +304,9 @@ def build(control,dest):
             (out/name).parent.mkdir(exist_ok=True)
             shutil.copyfile(src/name,out/name)
     bridge(src,out,sections[0],ids)
-    # W15's contact reader requires its complete bed as the final block.
-    # Insert the extra church splits before it, retaining prior face IDs
-    # elsewhere (including the Landing skin).
-    path=out/'Culverts.txt'
-    rows=path.read_text().splitlines()
-    header=rows[0].split()
-    first,count=map(int,header[-2:])
-    check(header[0]=='W15' and first+count==before and np.all(t[first:before,3]==0),'W15 tail')
-    order=np.r_[:first,before:len(t),first:before]
+    # Preserve original face IDs through the Landing skin.
+    order=culverts(out/'Culverts.txt',sections[0],ids,t,before)
     f,t=f[order],t[order]
-    header[-2]=str(len(t)-count)
-    rows[0]=' '.join(header)
-    path.write_text('\n'.join(rows)+'\n',encoding='ascii',newline='\n')
     r.export(out,dict(Roads=list(roads.values()),Closures=closures),axis,v,f,t,a)
     old.materials(src,out,np.arange(len(v)),np.zeros(before,bool))
     relocate(src,out,sections,report)
@@ -260,6 +318,10 @@ def build(control,dest):
         report['crc32'][name]='%08x'%zlib.crc32(p.read_bytes())
     district.verify(out,report)
     (out/'Surface.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
+    if circuit:
+        # Install the approved church footprint before the single page bake.
+        # This profile was created here and has no intermediate published form.
+        roads01_lot.dress_new_profile(dest)
     pages.export(out,out,None,pages.NETWORK)
     for record in mapping['roads'].values():
         if record['slot'] in ids:
@@ -271,5 +333,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('control',type=Path)
     parser.add_argument('destination',type=Path)
+    parser.add_argument('--circuit',action='store_true',help='Dress new circuit including Mill Creek lot before paging')
     args=parser.parse_args()
-    build(args.control,args.destination)
+    build(args.control,args.destination,circuit=args.circuit)

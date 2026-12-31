@@ -128,12 +128,24 @@ class World:
         d,i=self.trees.query(xy,k=3)
         return np.min(d-self.tree_radius[i],axis=-1)
 
-    def choices(self):
+    def choices(self, corridor=None):
+        # Open roads are not permission to run a new feeder over the pass.
+        # Keep the authorized service corridor in stored parent metres.
+        prior=None
+        if corridor:
+            prior={v['key']:v for v in json.loads((corridor/'Yard/ExpansionMapping.json').read_text())['roads'].values()}
+            check(set(prior)<=set(v['key'] for v in self.by_slot.values()),'Missing legacy power corridor')
         positions=[]; labels=[]; road=[]; station=[]; side=[]; cost=[]
         for k,axis in self.roads.items():
             if self.by_slot[k]['parent']=='FC-0171': continue
             parent=self.by_slot[k]
-            s=np.arange(8.,axis.length-4.,9.)
+            if prior is not None and parent['key'] not in prior: continue
+            selected=prior[parent['key']] if prior is not None else parent
+            lo=selected['parent_begin_m']-parent['parent_begin_m']
+            hi=selected['parent_end_m']-parent['parent_begin_m']
+            check(selected['parent']==parent['parent'] and lo>=-.001 and
+                  selected['parent_end_m']<=parent['parent_end_m']+.001,'Detached corridor')
+            s=np.arange(8.+lo,min(hi,axis.length)-4.,9.)
             q=position(axis,s)
             n=left(unit(position(axis,s+1)-position(axis,s-1)))
             for sign in [1,-1]:
@@ -340,7 +352,9 @@ class World:
                 floor[index]=0.
         print('drainage',np.round(floor.max(),3),flush=True)
         axis=self.roads[self.feed]
-        outward=unit(position(axis,0)[0]-position(axis,20)[0])
+        root_s=self.station[self.root]
+        start=max(0.,root_s-8.) if 78 in self.roads else 0.
+        outward=unit(position(axis,start)[0]-position(axis,start+20.)[0])
         heading=defaultdict(list)
         self.nodes={}
         self.edges=[]
@@ -366,6 +380,21 @@ class World:
         prior=self.labels[self.root]
         for i in range(1,4):
             q=xy[self.root]+outward*44*i
+            if 78 in self.roads:
+                # Former off-district supports now run beside a full highway.
+                # Fit each support to the moving verge and avoid its trough.
+                s=root_s-44*i
+                check(s>1.,'Feed extends beyond opened highway')
+                along=unit(position(axis,s+1.)[0]-position(axis,s-1.)[0])
+                outward=-along
+                normal=left(along)*self.side[self.root]
+                options=position(axis,s)+normal*(self.width[self.feed]+np.array([3.,4.6,5.6,7.,9.]))[:,None]
+                pts=options[:,None,:]+normal*np.linspace(-1.5,1.5,7)[None,:,None]
+                levels=self.height(pts).reshape(-1,7)
+                trough=np.minimum(levels[:,:3].max(1),levels[:,4:].max(1))-levels[:,3]
+                fit=np.flatnonzero(self.clear(options)&(trough<.045))
+                check(len(fit)>0,'No safe feeder support')
+                q=options[fit[0]]
             uid='FEED%d'%i
             z=self.height([q])[0]
             self.nodes[uid]=np.array([2 if i==3 else 0,0,*q,z,10.7,*left(outward)])
@@ -396,8 +425,9 @@ class World:
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ['profile','county','out']:parser.add_argument(key,type=Path)
+    parser.add_argument('--corridor',type=Path,help='Prior approved road profile limiting power coverage')
     args=parser.parse_args()
     world=World(args.profile,args.county)
-    world.choices()
+    world.choices(args.corridor)
     world.network()
     world.write(args.out)

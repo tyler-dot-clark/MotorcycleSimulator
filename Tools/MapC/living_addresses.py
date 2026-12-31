@@ -46,7 +46,7 @@ def body(house, street, surface):
     return [*xy,float(z.max()),*direction,size[(i+1)%4],size[i]]
 
 
-def candidates(profile):
+def candidates(profile,baseline=None):
     ogr.UseExceptions()
     yard = Path(profile)/'Yard'
     db = ogr.Open(str(ATLAS),0)
@@ -71,10 +71,15 @@ def candidates(profile):
     trees = cKDTree(np.column_stack((stems['x'],stems['y'])))
     lots = {a['id']:a for a,_ in records(db,'lots')}
     entries = {a['id']:g for a,g in records(db,'drives')}
+    approved = None
+    if baseline:
+        approved = {uid for uid,*_ in json.loads((baseline/'Extras.json').read_text())}
     eligible = {}
     audit = {}
     for record,home in sorted(records(db,'houses'),key=lambda p:p[0]['id']):
         key = record['id']
+        if approved is not None and 'r2:'+key not in approved:
+            continue
         source = lots[key]['road_id']
         if not source.startswith('FC-'):
             continue
@@ -122,6 +127,8 @@ def candidates(profile):
     final,_ = d.plan(profile,accepted,surface=surface)
     active = {s['id'] for s in final['sites'] if s['status']=='open'}
     check(active==original_open|{row[0] for row in accepted},'Review competing or unsupported opening')
+    if approved is not None:
+        check({r[0] for r in accepted}==approved,'Lost prior home: '+str(approved-{r[0] for r in accepted}))
     return accepted,audit
 
 
@@ -133,8 +140,9 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile',type=Path)
     parser.add_argument('out',type=Path)
+    parser.add_argument('--baseline',type=Path,help='Re-evaluate only homes approved in this drive bake')
     args = parser.parse_args()
-    rows,audit = candidates(args.profile)
+    rows,audit = candidates(args.profile,args.baseline)
     report = d.generate(args.profile,args.out,rows)
     (args.out/'Extras.json').write_text(json.dumps(rows,indent=1)+'\n')
     (args.out/'AddressAudit.json').write_text(json.dumps(audit,indent=1)+'\n')

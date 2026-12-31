@@ -29,6 +29,22 @@ VIA = {
     ('FC-0024F','FC-0073R'): 'Mill Creek Rd',
     ('FC-0074F','FC-0025R'): 'Church Ln',
 }
+# Name the next *connected* corridor when the rider cannot see it yet.
+# No more boards on the ridge itself. The two through joins change name.
+CIRCUIT_VIA = {
+    ('FC-0067F','FC-0025F'): 'Saddle Gap Rd',
+    ('FC-0025F','FC-0071F'): 'Saddle Gap Rd',
+    ('FC-0079F','FC-0163R'): 'Laurel Branch Rd',
+    ('FC-0163R','FC-0028R'): 'Highway 60',
+    ('FC-0028R','FC-0027R'): 'Highway 155',
+    ('FC-0026R','FC-0004F'): 'Landing Rd',
+    ('FC-0004F','FC-0018F'): 'Workshop Dr',
+    ('FC-0018R','FC-0004R'): 'Highway 60',
+    ('FC-0004R','FC-0026F'): 'Laurel Branch Rd',
+    ('FC-0027F','FC-0028F'): 'Shelter Rd',
+    ('FC-0028F','FC-0163F'): 'Saddle Gap Rd',
+    ('FC-0079R','FC-0072R'): 'Church Ln',
+}
 PLACE = {'FC-0024F': 'Church Ln / First Baptist', 'FC-0019F': 'Workshop Dr / Motor Works', 'FC-0022F': 'Canoe Landing', 'FC-0063F': 'Canoe Landing'}
 
 
@@ -51,6 +67,7 @@ def survey(yard, loop):
     directions = {r['leg'] for r in rows('directions')}
     moves = {(int(r['node'][1:]),r['incoming'],r['outgoing']) for r in rows('movements')}
     mapping = {m['slot']:m for m in json.loads((yard/'ExpansionMapping.json').read_text())['roads'].values()}
+    via = {**VIA, **CIRCUIT_VIA} if 78 in mapping else VIA
     ends = {int(k):tuple(map(int,rest)) for k,*rest in table('Ends')}
     closures = np.array([r[:2] for r in table('Closures')],float).reshape(-1,2)
     with (yard/'Surface.bin').open('rb') as f:
@@ -127,7 +144,7 @@ def survey(yard, loop):
                 continue
             out,_,_,_,dest,op,_=roads[o]
             label=short(dest)
-            supplement=VIA.get((key,out))
+            supplement=via.get((key,out))
             if supplement and leads_to(o,supplement):
                 label=('Hwy 155' if dest=='Highway 155' else label)+' / '+supplement
             if out in PLACE:

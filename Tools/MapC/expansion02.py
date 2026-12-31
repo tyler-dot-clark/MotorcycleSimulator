@@ -26,14 +26,23 @@ CREEK = [69, 5, 18]
 SATURDAY = CREEK + [23, 66, 67, 24, 73, 25, 74]
 POST = SATURDAY + [169, 168, 167, 166, 165, 6, 171]
 OPTIONS = dict(creek=CREEK, saturday=SATURDAY, post=POST, ridge=POST+[71, 72])
+OPTIONS['circuit'] = OPTIONS['ridge'] + [79, 163, 28, 27, 78, 26, 4]
+# Stored parent metres, before any district clipping or highway widening.
+CIRCUIT_WATER = {
+    (4, 'W02'): ('girder', 676., 696.6637, 716.),
+    (4, 'W03'): ('box', 2643., 2648.7868, 2654.),
+    (78, 'W18'): ('girder', 1955., 1983.1496, 2010.),
+    (79, 'W19'): ('arch', 8621., 8625.9992, 8631.),
+    (79, 'W20'): ('box', 390., 396.1481, 402.),
+}
 
 
 def mobilize(c, package, roads, patches):
-    """Apply only the two scheduled crossings. Discard temporary outer
+    """Apply only the scheduled bridge openings. Discard temporary outer
     construction strips at the excavation stage, leaving the proof lips."""
     lip, points, nxt, water, material = c.apron()
     decks = {}
-    for record, outline, channel in bridges.crossing_sources(c, package):
+    for record, outline, channel in bridges.crossing_sources(c, package, circuit=78 in roads):
         k = int(record['road_id'][3:])
         check(k in roads and roads[k]['lo'] == 0, 'Need both complete crossing roads')
         full = dict(roads[k], axis=roads[k]['full'])
@@ -179,16 +188,28 @@ def gate(c, roads):
     # Preserve Bellflower's accepted split and Hymnal trial separately.
     check(172 not in roads or roads[172]['hi']<280., 'Bellflower requires its accepted split')
     check(not {201,202}.intersection(roads), 'Pilot slots already occupied')
-    for cross in bridges.rows(c.REPORT/'crossings.csv'):
+    expected = {(69,'W14'): ('girder', 867., 878.3565, 890.),
+                (5,'W04'): ('girder', 2487., 2501.6945, 2517.)}
+    if 72 in roads:
+        expected[72,'W15'] = ('box', 3845., 3855.7055, 3868.)
+    if 78 in roads:
+        check(set(OPTIONS['circuit']).issubset(roads), 'Require complete Saddle Gap circuit')
+        expected.update(CIRCUIT_WATER)
+    schedule = bridges.rows(c.REPORT/'crossings.csv')
+    check(len({row['key'] for row in schedule}) == len(schedule), 'Duplicate crossing key')
+    for cross in schedule:
         k = int(cross['road_id'][3:])
         if k not in roads:
             continue
         road = roads[k]
         if float(cross['start_m'])>road['hi'] or float(cross['end_m'])<road['lo']:
             continue
-        check((k,cross['key']) in ((69,'W14'),(5,'W04'),(72,'W15')),
-              'District includes an unverified crossing '+cross['key'])
+        spec = expected.pop((k, cross['key']), None)
+        check(spec == (cross['style'], float(cross['start_m']), float(cross['station_m']), float(cross['end_m']))
+              and cross['treatment'] == ('bridge' if cross['style'] == 'girder' else 'culvert'),
+              'Unsupported, duplicate or mismatched crossing '+cross['key'])
         check(len(road['axis'])==len(road['full']), 'No closure on a crossing')
+    check(not expected, f'Missing crossing records {list(expected)}')
 
 
 def geometry(c, package, base, selection):
@@ -213,7 +234,8 @@ def excavate(surface, decks):
     summary['crossings'] = {}
     for k, (rec, d) in decks.items():
         center = np.array([rec['east_m'], rec['north_m']])
-        nearby = (np.abs(v[:, :2]-center)<30.).all(1)
+        wide_channel = k in (4,78)
+        nearby = (np.abs(v[:, :2]-center)<(50. if wide_channel else 30.)).all(1)
         idx = np.flatnonzero(nearby[f].all(1))
         road = tags[idx, 0] == k
         roles = tags[idx, 3]
@@ -229,7 +251,7 @@ def excavate(surface, decks):
         # Reuse the surveyed proof from the channel floor up to both banks.
         sections = d['sections']
         lateral = np.linalg.norm(sections[0,:,:2]-d['flow'][0,:2], axis=1)
-        band = sections[:, lateral <= 9.0001, :]
+        band = sections[:, lateral <= (13.0001 if wide_channel else 9.0001), :]
         posts = band.reshape(-1, 3)
         source = np.arange(len(posts)).reshape(band.shape[:2])
         left, right = source[:-1,:-1].ravel(), source[1:,:-1].ravel()
@@ -268,7 +290,9 @@ def qualify_banks(v, f, tags, report):
     """
     removed = np.zeros(len(f),bool)
     details = {}
-    for k,key in ((69,'W14'), (5,'W04')):
+    for k,key in ((69,'W14'), (5,'W04'), (4,'W02'), (78,'W18')):
+        if key not in report['crossings']:
+            continue
         travel = (tags[:,0]==k) & np.isin(tags[:,3],[r.LANE,r.SHOULDER])
         ids = np.unique(f[travel])
         same = np.zeros(len(v),bool)
@@ -288,12 +312,42 @@ def qualify_banks(v, f, tags, report):
     return f[~removed],tags[~removed]
 
 
-def culvert(c, geometry, out, exclusions, name='W15'):
+def culvert(c, geometry, out, exclusions):
+    """Keep the contact beds together as a terminal block after all excavations."""
+    spans = set(geometry[-1]['crossings'])
+    circuit = spans == {'W14', 'W04', 'W02', 'W18'}
+    check(circuit or spans == {'W14', 'W04'}, 'Incomplete crossing set')
+    # Dimensions above the water line. W03 needs a low highway box under
+    # the added shoulder crossfall. W19 has a segmented arch inside its roof.
+    sites = [('W15', 72, 'box', 3855.7055, 1.)]
+    if circuit:
+        sites += [('W20', 79, 'box', 396.1481, 1.), ('W19', 79, 'arch', 8625.9992, 1.),
+                  ('W03', 4, 'box', 2648.7868, .86)]
+    bores = []
+    for spec in sites:
+        geometry = excavate_drain(c, geometry, exclusions, bores, *spec)
+    v,f,t,a,active,cut,report = geometry
+    first = len(f)
+    with (out/'Culverts.txt').open('x',encoding='ascii') as h:
+        for header, flow, bore in bores:
+            print(*header,first,len(bore),file=h)
+            np.savetxt(h,flow*[1,-1,1],fmt='%.9f')
+            first += len(bore)
+    f = np.vstack([f, *(bore for _,_,bore in bores)])
+    t = np.vstack([t,np.zeros((len(f)-len(t),4),int)])
+    used,remap = np.unique(f.ravel(),return_inverse=True)
+    return v[used],remap.reshape(-1,3),t,a[used],active[used],cut,report
+
+
+def excavate_drain(c, geometry, exclusions, bores, name, road_id, style, station, roof):
     """Excavate two keyed portals. The road, its margins and intervening
     ground remain the upper layer. Append the clear bore below it, last."""
     v,f,t,a,active,cut,report = geometry
     record, = [p for p in bridges.rows(c.REPORT/'crossings.csv') if p['key'] == name]
-    check(record['style']=='box' and record['treatment']=='culvert','Unsupported crossing')
+    check(record['style']==style and record['treatment']=='culvert' and
+          record['road_id']==f'FC-{road_id:04}' and float(record['station_m'])==station and
+          float(record['start_m'])<station<float(record['end_m']) and
+          float(record['top_reserve_m'])==.56, 'Crossing mismatch '+name)
     db = c.ogr.Open(str(c.WORLD/'water.gpkg'))
     channel = next(feature for feature in db.GetLayerByName('channels')
                    if feature['water_id']==int(record['water_id']))
@@ -328,7 +382,7 @@ def culvert(c, geometry, out, exclusions, name='W15'):
         check(not hole.interiors, 'Split portal')
         # Close the terrain at the top of each concrete headwall. At the
         # wall sides it descends to the exact invert-width bottom corners.
-        lip = portal+np.array([0.,0.,1.])+side[p]*np.array([[-width-.18],[width+.18]])
+        lip = portal+np.array([0.,0.,roof])+side[p]*np.array([[-width-.18],[width+.18]])
         # A 2 cm ear outside the structural box prevents a zero-width land
         # triangle at the two ends of the same XY edge.
         lip[:,:2] -= .02*sign*tangent[p]
@@ -363,24 +417,25 @@ def culvert(c, geometry, out, exclusions, name='W15'):
     paved = sh.contains_xy(road,*xy.T)
     check(paved.any(), 'No lane above culvert')
     z = check_region.sample(v,top,xy)
-    cover = z-spots[:,:,2].ravel()-1.
-    check(cover[paved].min()>=float(record['top_reserve_m']), 'Insufficient road cover')
-    print('Box minimum cover road, earth',cover[paved].min(),cover.min(),flush=True)
-    check(cover.min()>=-.001,'Exposed box roof')
+    check(np.all(t[near & np.isin(t[:,3],[r.LANE,r.SHOULDER]),0]==road_id), 'Mismatched culvert road')
+    cover = z-spots[:,:,2].ravel()-roof
+    print(name,style,'minimum cover road, earth',cover[paved].min(),cover.min(),flush=True)
+    # W03 carries an additional 0.03905 m crossfall at final width.
+    reserve = float(record['top_reserve_m']) + (.04 if name=='W03' else 0.)
+    check(cover[paved].min()>=reserve, 'Insufficient road cover '+name)
+    check(cover.min()>=-.001,'Exposed roof '+name)
     bore = strip(i,j)
-    first = len(f)
-    f = np.vstack([f,bore])
-    t = np.vstack([t,np.zeros((len(bore),4),int)])
-    with (out/'Culverts.txt').open('x',encoding='ascii') as h:
-        print(name,int(record['road_id'][3:]),record['station_m'],record['start_m'],record['end_m'],
-              len(flow),width,depth,record['top_reserve_m'],i,j,first,len(bore),file=h)
-        np.savetxt(h,flow*[1,-1,1],fmt='%.9f')
-    report['culvert'] = dict(key=name,min_road_cover_m=float(cover[paved].min()),
-                              min_cover_m=float(cover.min()),samples=len(q)*15)
+    header = [name,road_id,record['station_m'],record['start_m'],record['end_m'],
+              len(flow),width,depth,record['top_reserve_m'],i,j]
+    bores.append((header,flow,bore))
+    metrics = dict(key=name,style=style,roof_m=roof,min_road_cover_m=float(cover[paved].min()),
+                   min_cover_m=float(cover.min()),samples=len(q)*15)
+    report.setdefault('culverts',[]).append(metrics)
+    if name=='W15':
+        report['culvert'] = metrics
     a = np.vstack([a,np.zeros((len(v)-len(a),2))])
     active = np.r_[active,int(active.max())+1+np.arange(len(v)-len(active))]
-    used,remap = np.unique(f.ravel(),return_inverse=True)
-    return v[used],remap.reshape(-1,3),t,a[used],active[used],cut,report
+    return v,f,t,a,active,cut,report
 
 
 def sidecar(out, decks):

@@ -294,15 +294,33 @@ def generate(source, destination, world=WORLD):
     tags,firm,records,data = plan(yard,Path(world))
     shutil.copytree(yard,out)
     shutil.copyfile(source/'Stations.csv',destination/'Stations.csv')
+    return _install(destination, source/'Landing.bin', metadata, tags, firm, records, data, paged=True)
+
+
+def dress_new_profile(destination):
+    # Called by the circuit baker once, after widening, before page export.
+    destination = destination.resolve()
+    yard = destination/'Yard'
+    check(destination.is_relative_to(Path('Saved/Expansion03').resolve()) and
+          not any((yard/name).exists() for name in ('Expansion.txt','RoadsLot.txt','Roads01.txt')),
+          'Expected fresh, unpaged circuit')
+    metadata = json.loads((yard/'Surface.json').read_text())
+    check(metadata.get('highway155')==[75,4,5,6,164] and
+          metadata['skin_sha256']==old.sha(destination/'Landing.bin'), 'Check circuit and skin')
+    return _install(destination, destination/'Landing.bin', metadata, *plan(yard,WORLD), paged=False)
+
+
+def _install(destination, skin_source, metadata, tags, firm, records, data, *, paged):
+    out = destination/'Yard'
     tags.astype('<u4').tofile(out/'FaceInfo.bin')
-    skin = bytearray((source/'Landing.bin').read_bytes())
+    skin = bytearray(skin_source.read_bytes())
     struct.pack_into('<I',skin,12,zlib.crc32((out/'FaceInfo.bin').read_bytes()))
     (destination/'Landing.bin').write_bytes(skin)
     # Record indices and triangle positions are unchanged. Refresh just the
     # matching kind words in every affected page, including cross-cell copies.
     changed = set()
     manifest = []
-    for line in (out/'Expansion.txt').read_text().splitlines():
+    for line in ((out/'Expansion.txt').read_text().splitlines() if paged else ()):
         cell,n,size,crc = map(int,line.split())
         page = out/f'Expansion-{cell}.bin'
         raw = bytearray(page.read_bytes())
@@ -317,8 +335,9 @@ def generate(source, destination, world=WORLD):
             page.write_bytes(raw)
             crc=zlib.crc32(raw)
         manifest.append(f'{cell} {n} {size} {crc}\n')
-    check(changed==set(map(int,firm)),'Missing contact ownership')
-    (out/'Expansion.txt').write_text(''.join(manifest),encoding='ascii')
+    if paged:
+        check(changed==set(map(int,firm)),'Missing contact ownership')
+        (out/'Expansion.txt').write_text(''.join(manifest),encoding='ascii')
     with (out/'RoadsLot.txt').open('x',encoding='ascii') as stream:
         for code,*vals in records:
             stream.write(code+' '+' '.join(f'{value:.7f}' for value in vals)+'\n')
@@ -330,12 +349,13 @@ def generate(source, destination, world=WORLD):
         else:
             metadata['sha256'][name]=old.sha(path)
     metadata['by_material']=np.bincount(tags[:,2]).tolist()
-    metadata['roads01_lot']=dict(control=old.sha(yard/'Surface.json'),
+    metadata['roads01_lot']=dict(control=old.sha(out/'Surface.json'),
                                  painted=data['painted'],accessible=data['accessible'])
     (out/'Surface.json').write_text(json.dumps(metadata,sort_keys=True,indent=2)+'\n')
-    with (out/'ExpansionInputs.txt').open('w',encoding='ascii') as stream:
-        for name,digest in pages.fingerprints(out).items():
-            stream.write(f'{name} {digest}\n')
+    if paged:
+        with (out/'ExpansionInputs.txt').open('w',encoding='ascii') as stream:
+            for name,digest in pages.fingerprints(out).items():
+                stream.write(f'{name} {digest}\n')
     (destination/'Lot.json').write_text(json.dumps(data,indent=2)+'\n')
     draw(data,destination/'Lot.svg')
     print('Roads01 lot',data['painted'],'stalls',data['accessible'],'accessible',

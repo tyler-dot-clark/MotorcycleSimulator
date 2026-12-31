@@ -86,10 +86,15 @@ bool ExpansionPlan()
     case 19: L.Legs={-19,20,68,-68,-20,19}; break;
     case 20: L.Legs={-19,20,68,69,23,66,67,25,71,72,-72,-71,-74,
                      -169,-168,-167,-166,-165,-6,-5,18,19}; break;
+    // Saddle Gap from home, in each direction. Keep 20's ridge U-turn.
+    case 21: L.Legs={-19,20,68,69,23,66,67,25,71,72,79,-163,-28,-27,-78,-26,4,18,19}; break;
+    case 22: L.Legs={-19,-18,-4,26,78,27,28,163,-79,-72,-71,-25,-67,-66,-23,-69,-68,-20,19}; break;
     default: return false;
     }
     // Reject a missing branch, a clipped stub or a bad sign before riding.
-    int32 Previous=INDEX_NONE;
+    const bool FullCircuit=L.Route==21 || L.Route==22;
+    double ReferenceM=0.;
+    int32 Previous=FullCircuit ? 25 : INDEX_NONE;
     for (const int32 Leg:L.Legs)
     {
         const auto* Piece=Saddle::ByRoad(FMath::Abs(Leg));
@@ -99,8 +104,11 @@ bool ExpansionPlan()
             UE_LOG(LogTemp,Error,TEXT("Expansion disconnected route=%d leg=%d previous=%d"),L.Route,Leg,Previous);
             return false;
         }
+        ReferenceM+=Piece->Length;
         Previous=Leg>0 ? Piece->B : Piece->A;
     }
+    if (FullCircuit && (!FParse::Param(FCommandLine::Get(),TEXT("Expansion03")) ||
+        Previous!=25 || L.Legs.Num()!=19 || !FMath::IsNearlyEqual(ReferenceM,41365.278,.05))) return false;
     return true;
 }
 
@@ -131,7 +139,10 @@ void ExpansionProgress(AMotorcyclePawn& Bike,double Progress)
             (!Circuit.Reject || Circuit.Reject()) && FireTower::RecoveryTarget(Site,Target),TEXT("powered reconstructed support"),Progress);
         Circuit.Reject=[Source=Site] { FTransform T; return !FireTower::RecoveryTarget(Source,T); };
     }
-    if (Site.Direction<0 && Site.D<195. && Circuit.Cycles>Circuit.Released)
+    // The circuit releases at 355 m from page 2005. Station 195 is
+    // still inside that band (332 m), station 150 clears it before the U.
+    const double CheckAt=FParse::Param(FCommandLine::Get(),TEXT("Expansion03")) ? 150. : 195.;
+    if (Site.Direction<0 && Site.D<CheckAt && Circuit.Cycles>Circuit.Released)
     {
         ++Circuit.Released;
         Check(!Saddle::Generation(2005) && !Saddle::CellBytes(2005) && Circuit.Reject && Circuit.Reject(),
@@ -233,6 +244,62 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
     Bike.UpdateEnvironment();
     ++Circuit.Settle;
     return true;
+}
+
+// Standalone survey only. Use the complete crash shape and the streamed
+// surface under H8 without moving the powered pawn off the road.
+void CheckHalfMoon(AMotorcyclePawn& Bike)
+{
+    const bool Active=!FParse::Param(FCommandLine::Get(),TEXT("NoHalfMoon"));
+    const bool Blade=Active && !FParse::Param(FCommandLine::Get(),TEXT("NoHalfMoonBlade"));
+    FireTowerData::Hit Ground;
+    if (!FireTower::Data().Query(5868.,4176.,Ground))
+    {
+        Check(false,TEXT("H8 contact page unavailable"));
+        return;
+    }
+    const FVector Base(5868.,4176.,Ground.Z);
+    int32 Posts=0,Arms=0,Blocked=0,Clear=0;
+    const FString Root=TEXT("/Game/ASSET01/FC_SG_001_r01/A02/");
+    for (TActorIterator<AActor> It(Bike.GetWorld());It;++It)
+    {
+        if (!It->ActorHasTag(TEXT("HalfMoonH8"))) continue;
+        for (auto* Component:It->GetComponentsByTag(UStaticMeshComponent::StaticClass(),TEXT("HalfMoonH8")))
+        {
+            auto* Part=CastChecked<UStaticMeshComponent>(Component);
+            const FString Path=GetPathNameSafe(Part->GetStaticMesh());
+            Posts+=int32(Path==Root+TEXT("SM_Sign.SM_Sign"));
+            Arms+=int32(Path==Root+TEXT("SM_Blade.SM_Blade"));
+            Check(Part->IsRegistered() && Part->GetComponentLocation().Equals(Base*100.,1.) &&
+                  Part->GetComponentScale().Equals(FVector::OneVector,.001) &&
+                  Part->GetComponentQuat().Equals(FQuat::Identity,.001) &&
+                  Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("H8 visual transform and channels"));
+            auto* Finish=Part->GetMaterial(0);
+            Check(Finish && GetPathNameSafe(Finish->GetMaterial())==Root+TEXT("M_Finish.M_Finish"),
+                  TEXT("H8 loaded finish"));
+        }
+    }
+    Check(Posts==int32(Active) && Arms==int32(Blade),TEXT("H8 independent assemblies"),Posts,Arms);
+    for (int32 I=0;I<4;++I)
+    {
+        const FRotator Facing(0.,90.*I,0.);
+        const FVector Along=Facing.Vector(),Side(-Along.Y,Along.X,0.);
+        for (double Offset:{-1.5,0.,1.5})
+        {
+            const FVector Mid=Base+Side*Offset+FVector::UpVector*.96;
+            FCrashBody::FSnapshot From,To;
+            From.VisualRoot=FTransform(Facing,100.*(Mid-Along*2.));
+            To.VisualRoot=FTransform(Facing,100.*(Mid+Along*2.));
+            int32 Probe=INDEX_NONE;
+            FHitResult Hit;
+            const bool Found=FCrashBody::Sweep(Bike,From,To,Hit,Probe);
+            if (Found) ++Blocked; else ++Clear;
+            Check(Found==(Active && Offset==0.) && (!Found || (Probe!=INDEX_NONE &&
+                  !Hit.bStartPenetrating && Hit.Normal.Dot(Along)<-.25)),TEXT("H8 motorcycle sweep"),I,Offset);
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("H8 survey posts=%d blades=%d blocked=%d clear=%d grade=%.3f"),
+        Posts,Arms,Blocked,Clear,double(Ground.Z));
 }
 
 // Parked visual evidence only. No timing, powered or traversal credit.
@@ -457,6 +524,9 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     }
     if (++Circuit.Settle==140)
     {
+        if (Circuit.StopIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("HalfMoonChecks")))
+            CheckHalfMoon(Bike);
         if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
             FParse::Param(FCommandLine::Get(),TEXT("RanchContacts")))
             RanchContacts(Bike,Circuit.StopIndex);

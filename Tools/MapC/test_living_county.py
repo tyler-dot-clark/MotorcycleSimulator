@@ -20,7 +20,8 @@ def require(ok, label):
 
 def compare_sites(data, baseline):
     before = json.loads((baseline/'Coverage.json').read_text())
-    require(before['roads'].keys()==data['roads'].keys(), 'road identity changed')
+    added={'26','27','28','29','75','77','78','156','163'} if '78' in data['roads'] and '78' not in before['roads'] else set()
+    require(before['roads'].keys()|added==data['roads'].keys(), 'road identity changed')
     for kind in ('homes','fields'):
         old = {a['id']:a for a in before[kind]}
         new = {a['id']:a for a in data[kind]}

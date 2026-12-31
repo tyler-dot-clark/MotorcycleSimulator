@@ -187,6 +187,31 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		if (R.A<=0 || R.B<=0 || R.JA<0 || R.JB<0) return false;
 	}
 	if (!AtStation(Entry) || !ReadKeys(Data)) return false;
+	const bool Circuit=FParse::Param(FCommandLine::Get(),TEXT("Expansion03"));
+	if (Circuit)
+	{
+		// Both interval ends matter. Ridge3 already contains clipped 4 and
+		// 79 with the same names, but their missing patches close the route.
+		if (!Pilot || !Roads01() || !FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"))) return false;
+		struct FLink { uint32 Id; int32 A,B,JA,JB; double Length; };
+		static constexpr FLink Links[]={
+			{79,75,77,59,61,10148.6577}, {163,37,77,34,61,1417.4336},
+			{28,36,37,33,34,2867.298}, {27,35,36,32,33,895.2887},
+			{78,34,35,31,32,8747.6361}, {26,7,34,6,31,387.9821},
+			{4,7,8,6,7,3373.219}
+		};
+		for (const auto& Link:Links)
+		{
+			const auto* Part=ByRoad(Link.Id);
+			if (!Part || Part->SourceId!=Link.Id || Part->A!=Link.A || Part->B!=Link.B ||
+				Part->JA!=Link.JA || Part->JB!=Link.JB || FMath::Abs(Part->Length-Link.Length)>.01)
+			{
+				UE_LOG(LogTemp,Error,TEXT("Expansion03 missing or partial link FC-%04u"),Link.Id);
+				return false;
+			}
+		}
+		if (!FMath::IsNearlyEqual(ByRoad(79)->HalfWidth,2.10,.001)) return false;
+	}
 	if (Pilot && Expansion02())
 	{
 		const bool Candidate=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
@@ -195,7 +220,8 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		{
 			// Runtime indices can change across bakes. Match the stable GIS
 			// catalogue and reject a candidate layered over two-lane data.
-			const bool Known=R.SourceId==4 || R.SourceId==5 || R.SourceId==6 || R.SourceId==164;
+			const bool Known=R.SourceId==4 || R.SourceId==5 || R.SourceId==6 || R.SourceId==164 ||
+				(Circuit && R.SourceId==75);
 			if (Candidate && Known && R.Name!=TEXT("Highway 155")) return false;
 			if (R.Name==TEXT("Highway 155"))
 			{
@@ -207,7 +233,7 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		}
 		if (Candidate)
 		{
-			if (Highways!=4 || !Roads01()) return false;
+			if (Highways!=(Circuit ? 5 : 4) || !Roads01()) return false;
 			for (auto& Arm:Segments)
 				Arm.bHighwayArm=!Arm.bFourLane && Segments.ContainsByPredicate([&](const auto& Main)
 				{
@@ -408,7 +434,7 @@ static bool IndexNetwork(FireTowerData::Mesh& Data)
         // Placement samples all terrain, even far from the rider. Discard this
         // temporary world lookup before letting the motorcycle advance.
         PlacementIndex=true;
-        return FireTowerData::SaddleImport::Index(Data);
+        return FireTowerData::SaddleImport::IndexPlacement(Data);
     }
 	Data.ContactLeaf=&FindContact;
 	return true;
