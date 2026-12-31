@@ -111,7 +111,7 @@ namespace CountyShade
 
 		// Called only on the single native rider view. Keep all RDG resources within
 		// their originating graph. CountyShade already retains previous primary depth.
-		const bool bReveal = FParse::Param(FCommandLine::Get(),TEXT("Motion01"));
+		const bool bReveal = FParse::Param(FCommandLine::Get(),TEXT("Motion02"));
 		bool bReportedReveal = false;
 		FRDGBuilder* LiveGraph = nullptr;
 		FRDGTextureRef LiveColor = nullptr;
@@ -145,7 +145,7 @@ namespace CountyShade
 			auto* Live=LiveColor;
 			LiveColor=nullptr;
 			if (!Live || LiveGraph!=&Graph || LiveFrame!=View.Family->FrameCounter ||
-				!Input.TextureSRV || !Textures || !Textures->SceneDepthTexture || !bMoving ||
+				!Input.TextureSRV || !Textures || !Textures->SceneDepthTexture ||
 				RevealAmount<=0.f || !History || !DepthHistory || DepthHistory->GetDesc().Extent!=Extent ||
 				LastDepthSize!=Extent || LastAA!=AAM_TemporalAA || Rect!=View.UnscaledViewRect ||
 				Rect.Min!=FIntPoint::ZeroValue || Extent.X<=0 || Extent.Y<=0 ||
@@ -169,7 +169,7 @@ namespace CountyShade
 			Params->RawInvExtent=FVector2f(1.f/Live->Desc.Extent.X,1.f/Live->Desc.Extent.Y);
 			Params->LinearClamp=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp>::GetRHI();
 			Params->Jitter=FVector4f(LastJitter.X,LastJitter.Y,OldJitter.X,OldJitter.Y);
-			Params->Thresholds=FVector4f(float(LastProjection.M[3][2]/145.),float(LastProjection.M[3][2]/16000.),RevealAmount,0.f);
+			Params->Thresholds=FVector4f(float(LastProjection.M[3][2]/145.),float(LastProjection.M[3][2]/10000000.),RevealAmount,0.f);
 			auto* Map=GetGlobalShaderMap(View.GetFeatureLevel());
 			TShaderMapRef<FCountyRevealCS> Shader(Map);
 			// Native TAA shares the returned image with the history for the next frame.
@@ -179,7 +179,7 @@ namespace CountyShade
 			if (!bReportedReveal)
 			{
 				bReportedReveal=true;
-				UE_LOG(LogTemp,Display,TEXT("CountyReveal sparse %dx%d source=%s live=%s amount=%.3f"),Extent.X,Extent.Y,
+				UE_LOG(LogTemp,Display,TEXT("CountyReveal visibility %dx%d source=%s live=%s amount=%.3f"),Extent.X,Extent.Y,
 					Temporal.Texture->Name,Live->Name,RevealAmount);
 			}
 			return Temporal;
@@ -225,7 +225,7 @@ namespace CountyShade
 			bMoving = !WorldToView.Equals(LastView, 1.e-7) || !Projection.Equals(LastProjection, 1.e-7);
 			const bool bContinuous = !View.bCameraCut && View.Family->FrameNumber == LastFrame + 1 &&
 				View.Family->Time.GetDeltaRealTimeSeconds() < .08f;
-			if (bTravel && bMoving && bContinuous)
+			if (bTravel && bContinuous && (bMoving || bReveal))
 			{
 				// Compose before narrowing to float. The world origin can be kilometres away.
 				Reprojection = FMatrix44f((WorldToView * Projection).Inverse() * (LastView * LastProjection));
@@ -239,7 +239,9 @@ namespace CountyShade
 				const double TravelCm=FVector::Dist(LastEye,Matrices.GetViewOrigin());
 				LastEye=Matrices.GetViewOrigin();
 				const float Speed=Seconds>0. ? float(.01*TravelCm/Seconds) : 0.f;
-				RevealAmount=bContinuous && Seconds<=.080 && Speed<120.f ? FMath::SmoothStep(3.f,12.f,Speed) : 0.f;
+				// A visible surface can change even when the viewpoint is stationary.
+                // Keep cuts, stalls and discontinuities out of the history test.
+                RevealAmount=bContinuous && Seconds>0. && Seconds<=.080 && Speed<120.f ? 1.f : 0.f;
 			}
 			LastFrame = View.Family->FrameNumber;
 			LastView = Matrices.GetWorldToView();

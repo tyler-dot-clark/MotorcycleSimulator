@@ -352,10 +352,23 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
             auto Int=[](const TCHAR* K,int32 V){if(auto* Var=IConsoleManager::Get().FindConsoleVariable(K))Var->Set(V,ECVF_SetByConsole);};
             if (FParse::Param(FCommandLine::Get(),TEXT("MotionVariants")))
             {
-                Int(TEXT("r.AntiAliasingMethod"),TestMode==1?0:2);
+                Int(TEXT("r.AntiAliasingMethod"),(TestMode==1 || TestMode==11 || TestMode==13 || TestMode==15)?0:2);
                 if (auto* W=IConsoleManager::Get().FindConsoleVariable(TEXT("r.TemporalAACurrentFrameWeight")))
                     W->Set(TestMode==2?.16f:.04f,ECVF_SetByConsole);
                 Int(TEXT("r.TemporalAA.Quality"),TestMode==3?3:2);
+                // Diagnostic process only. Compare individual temporal layers
+                // on a matched moving foreground and shaded background.
+                if (FParse::Param(FCommandLine::Get(),TEXT("VisibilityAB")))
+                {
+                    auto Scalar=[](const TCHAR* Key,float Value)
+                    {
+                        if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(Key))
+                            Setting->Set(Value,ECVF_SetByConsole);
+                    };
+                    Scalar(TEXT("r.AOHistoryWeight"), TestMode==16 ? 0.f : .85f);
+                    Scalar(TEXT("r.AOHistoryDistanceThreshold"), TestMode==17 ? 3.f : 30.f);
+                    Int(TEXT("r.SSR.Quality"),TestMode==18 ? 0 : 2);
+                }
             }
         }
     }
@@ -480,16 +493,36 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         Pose.AddToTranslation(FVector(0.,0.,100.*FMath::Clamp(Lift,0.f,60.f)));
         Pose.SetRotation(FRotator(-21.,Pose.Rotator().Yaw,0.).Quaternion());
     }
+    // Matched moving foreground over a textured surface. Poses are
+    // deterministic in this CountyTest-only observer, never in a live ride.
+    const bool bFollowSurvey=bMotionSurvey && (TestMode>=10 && TestMode<=18);
+    const FTransform LaneForSurvey=Pose;
+    const bool bOrbitSurvey=bFollowSurvey && TestMode>=12;
+    const FVector SurveyCenter(0.,TestMode>=14 ? -465. : bOrbitSurvey ? -545. : 72.,bOrbitSurvey ? -49. : -56.);
+    if (bFollowSurvey)
+    {
+        const FQuat SurveySpin=FRotator(0.,bOrbitSurvey ? 40.+.38*Shot : 60.+.24*Shot,bOrbitSurvey ? 72. : 84.).Quaternion();
+        Pose.SetRotation(LaneForSurvey.GetRotation()*SurveySpin);
+        Pose.SetLocation(LaneForSurvey.TransformPosition(SurveyCenter)+
+            Pose.GetRotation().GetAxisZ()*39.);
+    }
     // Match LiveMotion. Teleport only on arrival, never while a frame history is measured.
     if (bMotionSurvey && Circuit.Settle>0)
         Bike.SetActorTransform(Pose,false,nullptr,ETeleportType::None);
     else Bike.TestRide().Park(Pose);
     Bike.UpdateView(1.f/60,0.f);
     if (bMotionSurvey && CountyGraphics::Current().Periphery)
-        Bike.UpdatePeriphery(TestMode==4?0.f:FMath::SmoothStep(45.f,105.f,SpeedMph));
+        Bike.UpdatePeriphery((TestMode==4 || bFollowSurvey)?0.f:FMath::SmoothStep(45.f,105.f,SpeedMph));
     Bike.UpdateEnvironment();
     if (bMotionSurvey)
     {
+        if (bFollowSurvey)
+        {
+            const FVector SurveyFocus=LaneForSurvey.TransformPosition(SurveyCenter);
+            const FVector SurveyArm=LaneForSurvey.TransformVectorNoScale(bOrbitSurvey ? FVector(-378.,306.,280.) : FVector(-450.,190.,230.));
+            Bike.Helmet->SetFieldOfView(72.f);
+            Bike.Helmet->SetWorldLocationAndRotation(SurveyFocus+SurveyArm,(-SurveyArm).Rotation());
+        }
         auto* PC=Bike.GetWorld()->GetFirstPlayerController();
         PC->PlayerCameraManager->UpdateCamera(0.f);
         Check(FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),Bike.Helmet->GetComponentLocation())<2.,TEXT("Motion helmet"));
@@ -505,7 +538,7 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
                 Eye.GetLocation().X,Eye.GetLocation().Y,Eye.GetLocation().Z,Eye.Rotator().Yaw,Eye.Rotator().Pitch,Bike.Helmet->FieldOfView,int32(Bike.bPeripheryActive),CountyClock::Hour(Bike.GetWorld()));
             if (Shot==0)
             {
-                for (const auto* K:{TEXT("r.AntiAliasingMethod"),TEXT("r.MotionBlurQuality"),TEXT("r.ScreenPercentage"),TEXT("r.AOHistoryWeight"),TEXT("r.VSync"),TEXT("t.MaxFPS"),TEXT("r.TemporalAA.Quality"),TEXT("r.TemporalAACurrentFrameWeight"),TEXT("r.TemporalAASamples"),TEXT("r.VelocityOutputPass"),TEXT("r.Velocity.EnableVertexDeformation"),TEXT("r.Shadow.CSMScissorOptim")})
+                for (const auto* K:{TEXT("r.AntiAliasingMethod"),TEXT("r.MotionBlurQuality"),TEXT("r.ScreenPercentage"),TEXT("r.AOHistoryWeight"),TEXT("r.AOHistoryDistanceThreshold"),TEXT("r.SSR.Quality"),TEXT("r.VSync"),TEXT("t.MaxFPS"),TEXT("r.TemporalAA.Quality"),TEXT("r.TemporalAACurrentFrameWeight"),TEXT("r.TemporalAASamples"),TEXT("r.VelocityOutputPass"),TEXT("r.Velocity.EnableVertexDeformation"),TEXT("r.Shadow.CSMScissorOptim")})
                     if(auto* Var=IConsoleManager::Get().FindConsoleVariable(K))
                         UE_LOG(LogTemp,Display,TEXT("MOption %s=%s"),K,*Var->GetString());
                 UE_LOG(LogTemp,Display,TEXT("MOutput window=%d offscreen=%d"),int32(Bike.GetWorld()->GetGameViewport()->Viewport->GetWindowMode()),FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))?1:0);

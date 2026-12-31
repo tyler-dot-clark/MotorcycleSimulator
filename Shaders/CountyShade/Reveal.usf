@@ -33,14 +33,11 @@ void MainCS(uint3 Tid : SV_DispatchThreadID)
     float OldZ = max(max(Foot.x,Foot.y),max(Foot.z,Foot.w));
     float Expected = max(Prev.z/Prev.w,Thresholds.y);
     float Gap = OldZ / Expected;
-    if (Gap <= 1.25) return;
-
-    float Travel = length(Q - P);
-    // Distant slopes can be nearly stationary when a near crown sweeps by.
-    // Estimate the occluder's parallax from the same rigid camera transform.
-    float4 NearClip = mul(float4(XY,OldZ,1),ClipHistory);
-    float2 NearQ = (NearClip.xy / max(.01,NearClip.w) * float2(.5,-.5) + .5) * ImageMetrics.xy;
-    float Mask = smoothstep(1.25,1.70,Gap) * smoothstep(3.,9.,max(Travel,length(NearQ-P)));
+    // Classify visibility in depth space. Previously a screen-speed fade
+    // left valid-looking old colour behind moving surfaces. On a textured
+    // background the native temporal clamp can keep that colour for many frames.
+    if (Gap <= 1.025) return;
+    float Mask = smoothstep(1.025,1.095,Gap);
     Mask *= Thresholds.z;
     [branch] if (Mask > .001)
     {
@@ -51,6 +48,45 @@ void MainCS(uint3 Tid : SV_DispatchThreadID)
         [unroll] for (int x=-1;x<=1;++x)
             Closest = max(Closest,SceneZ.Load(int3(I+int2(x,y),0)).r);
         if (Closest > Thresholds.x) return;
+        // Preserve subpixel coverage where the foreground still overlaps
+        // this filter footprint. A static edge with moving jitter is not a reveal.
+        bool Mixed = Closest > max(Z*1.07, Thresholds.y);
+        float4 NearClip = mul(float4(XY,OldZ,1),ClipHistory);
+        float2 NearQ = (NearClip.xy / max(.01,NearClip.w) * float2(.5,-.5) + .5) * ImageMetrics.xy;
+        float Travel = length(Q-P);
+        float Motion = max(Travel,length(NearQ-P));
+        // A single subpixel tap at a nearly stationary boundary may be jitter.
+        // Full occlusion still invalidates even with a fixed camera.
+        float Farthest = min(min(Foot.x,Foot.y),min(Foot.z,Foot.w));
+        if (Farthest < Expected*1.025) Mask *= smoothstep(.65,2.25,Motion);
+        if (Mixed) Mask *= .55 * smoothstep(1.,3.,Motion);
+        if (Mask < .001) return;
+
+        // A slowly moving surface normally has many accumulated subpixel
+        // samples. Rebuild that coverage from the current depth layer on
+        // reveal. Never average across an intervening depth edge.
+        [branch] if (Travel < 2.5 && !Mixed)
+        {
+            float3 Local = 0;
+            float Weights = 0;
+            [unroll] for (int v=-2;v<=2;++v)
+            [unroll] for (int u=-2;u<=2;++u)
+            {
+                const int2 Offset = int2(u,v);
+                int2 At = clamp(I+Offset,int2(0,0),int2(ImageMetrics.xy)-1);
+                float D = SceneZ.Load(int3(At,0)).r;
+                float2 Delta = float2(Offset) - Jitter.xy;
+                float3 C = LiveImage.Load(int3(At,0)).rgb;
+                float W = exp(-.40*dot(Delta,Delta)) / (1.+dot(C,float3(.25,.5,.25)));
+                W *= 1.-smoothstep(.06,.14,abs(D-Z)/max(Z,Thresholds.y));
+                Local += W*C;
+                Weights += W;
+            }
+            float4 Result = ResolvedImage[I];
+            Result.rgb = lerp(Result.rgb, Local / max(Weights,1.e-7), Mask);
+            ResolvedImage[I] = Result;
+            return;
+        }
         // Use a jitter-centered reconstruction at the same nominal pixel
         // radius as the native temporal input. This avoids a visible change
         // of grain in the strip beside the mirrors on grass and gravel.
@@ -65,10 +101,9 @@ void MainCS(uint3 Tid : SV_DispatchThreadID)
             Sum += W*S;
             Total += W;
         }
-        bool Mixed = Closest > max(Z*1.45, Thresholds.y);
         float3 Fresh = Sum/Total;
         float4 Color = ResolvedImage[I];
-        Color.rgb = lerp(Color.rgb, Fresh, Mask * (Mixed ? .55 : 1.));
+        Color.rgb = lerp(Color.rgb, Fresh, Mask);
         ResolvedImage[I] = Color;
     }
 }

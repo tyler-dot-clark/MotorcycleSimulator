@@ -136,8 +136,17 @@ void MainPS(float4 Position : SV_POSITION, out float4 Color : SV_Target0, out fl
 #endif
 	if (FrameSeconds > 0 && Depth < NearLimit)
 	{
+#if COUNTY_TRAVEL && !COUNTY_RECONSTRUCTED
+        // The camera can hold still while a nearer surface moves away.
+        // Keep the parked display history from restoring that silhouette.
+        if (PreviousDepth.Load(Pixel).r > max(Depth*1.07, 1.e-6))
+        {
+            History = float4(Color.rgb, Luma);
+            return;
+        }
+#endif
 #if COUNTY_RECONSTRUCTED && COUNTY_TRAVEL
-		// Even at rest, jitter can uncover a display pixel at the mirror rim.
+        // Even at rest, jitter can uncover a display pixel at the mirror rim.
 		if (PreviousDepth.Load(Pixel).r >= NearLimit)
 		{
 			History = float4(Color.rgb, Luma);

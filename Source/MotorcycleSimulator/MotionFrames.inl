@@ -80,6 +80,11 @@ namespace MotionStudy
             if (Pending) return false;
             for (int I=0;I<24;++I)
             {
+                if (FParse::Param(FCommandLine::Get(),TEXT("MotionSlice")) && (I<5 || I>=13))
+                {
+                    Images[I].Reset();
+                    continue;
+                }
                 const FString Path=FPaths::ProjectSavedDir()/FString::Printf(TEXT("M%02d_%03d.bgra"),Section,I);
                 if (Images[I].Num()!=1920*1080 ||
                     !FFileHelper::SaveArrayToFile(TArrayView<const uint8>(reinterpret_cast<const uint8*>(Images[I].GetData()),Images[I].Num()*4),*Path)) return false;
