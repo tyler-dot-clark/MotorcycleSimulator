@@ -717,6 +717,10 @@ namespace SaddleWoods
 #endif
 		const bool bContinuity=bDogwood && Floor.bSplit && (bRiver || FParse::Param(FCommandLine::Get(),TEXT("HymnalMargins")));
 		int32 Partitioned=0;
+        const bool SignedFields=FParse::Param(FCommandLine::Get(),TEXT("Valley02"));
+        const bool SurveyStems=FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleySurvey"));
+        TArray<uint8> Accepted;
         uint32 NurseryCount=Count;
         // Append only to this validated in-memory nursery. Existing rows keep
         // their indices, selection keys, authored heights and orientations.
@@ -737,6 +741,8 @@ namespace SaddleWoods
 		{
 			FSite Row;
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
+            // Lookup the physical nursery slot. Windbreaks follow all new rows.
+
             if (Row.Code==255) continue;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			if (Ledger06.bRecord) Ledger06.Members.FindOrAdd(FVergeDetail::Cell(FVector(Row.X,Row.Y,0.)));
@@ -828,10 +834,22 @@ namespace SaddleWoods
 			}
 #endif
 			const FVector P(Row.X,Row.Y,Hit.Z);
+            if (SurveyStems && (Row.Code<32 || Row.Height>=1.f || Row.Code>=58))
+            {
+                FSite Stamp=Row;
+                Stamp.Distance=float(Hit.Z);
+                Accepted.Append(reinterpret_cast<const uint8*>(&Stamp),sizeof(Stamp));
+            }
 			const FVector Normal(Hit.NX,Hit.NY,Hit.NZ);
 			const FRotator Yaw(0.,Row.Yaw,0.);
 			const double R=Row.Radius,H=Row.Height;
 			const int32 Kind=int32(Row.Code)-32;
+            if (SignedFields && (Kind==11 || Kind==12 || Kind==18 || Kind==24 || Kind==25))
+            {
+                const uint8 Parcel=ValleyLand::Use(Row.X,Row.Y);
+                const uint8 Farm=Saddle::LivingUse(Row.X,Row.Y);
+                if ((Farm>=1 && Farm<=6) || Parcel==2 || Parcel==3 || Saddle::Cover(Surface.Faces[Hit.FaceIndex].A)==5) continue;
+            }
 			if (Roots && H>3. && Row.X>=-3914.f && Row.X<=5330.f && Row.Y>=-4114.f && Row.Y<=5130.f)
 				Roots->Emplace(Row.X,Row.Y,float(FMath::Clamp(.90*R,2.65,9.25)));
 			const bool bYoung=Kind==3 || Kind==4 || Kind==10 || Kind==20;
@@ -1045,7 +1063,9 @@ namespace SaddleWoods
 		#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 		RoadTrees.Finish();
 		Oaks.Report();
-		if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
+		if (SurveyStems && !FFileHelper::SaveArrayToFile(Accepted,*(FPaths::ProjectSavedDir()/TEXT("Stems.bin"))))
+            UE_LOG(LogTemp,Error,TEXT("ValleySurvey stems unavailable"));
+        if (bRiver && Saddle::Layer()>=4 && Farm3E::Stage>=2) Farm3ECover::Populate(S,Bytes,Count);
 		if (Detail05.bEnabled)
 		{
 			UE_LOG(LogTemp,Display,TEXT("V05 authored tips=%d accents=%d trunks=%d extraCopies=%d pages=%d cells=%d"),

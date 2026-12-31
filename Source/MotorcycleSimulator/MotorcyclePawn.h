@@ -144,7 +144,12 @@ private:
 	void TrackRecovery();
 	FTransform SafePose;
 	FCountyPosition SafeTowerLane;
-	bool TowerClear(const FTransform& Candidate) const;
+	bool TowerClear(const FTransform& Candidate,bool Clay=false) const;
+    int32 OvalSense=0;
+    FTransform ApproachLane=FTransform::Identity;
+    bool ClayLanding(FVector P,int32 Sense,FTransform& Out) const;
+    bool RememberClay();
+    bool ResolveClay();
 	bool bOffRoute = false;
 	double Progress = 0.;
 	int32 Completed = 0;

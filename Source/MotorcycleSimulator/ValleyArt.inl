@@ -69,18 +69,27 @@ namespace ValleyArt
             return {};
         }
         TMap<FString,UInstancedStaticMeshComponent*> Groups;
-        int32 Blocks=0;
+        int32 Blocks=0,Posts=0;
+        auto* Stock=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Valley02/Fence/M_Stock.M_Stock"));
+        if (!Stock) { UE_LOG(LogTemp,Error,TEXT("Missing grade finish")); return {}; }
         const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("GapChecks"));
         TArray<TPair<UInstancedStaticMeshComponent*,int32>> Ids;
         for (const auto& P:Places)
         {
             const FVector At=P.Frame.At;
+            const bool Wire=P.Path.Contains(TEXT("/FC_FN_001_r01/"));
             const FString Bucket=FString::Printf(TEXT("%s_%d_%d_%d"),*P.Path,P.Range,FMath::FloorToInt32(At.X/300.),FMath::FloorToInt32(At.Y/300.));
             auto*& Group=Groups.FindOrAdd(Bucket);
             if (!Group)
             {
                 Group=S.Impl.Part<UInstancedStaticMeshComponent>();
                 Group->SetStaticMesh(Models.FindChecked(P.Path));
+                if (Wire)
+                {
+                    Group->SetNumCustomDataFloats(5);
+                    Group->SetMaterial(0,Stock);
+                    Group->SetBoundsScale(1.45f);
+                }
                 Group->SetVisibleInRayTracing(false);
                 Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Group->SetCullDistances(0,P.Range*100);
@@ -90,7 +99,35 @@ namespace ValleyArt
             const int32 Instance=Group->AddInstance(FTransform(FRotator(0.,P.Frame.Yaw,0.).Quaternion(),At*100.,FVector(P.Scale)));
             if (Audit) Ids.Emplace(Group,Instance);
             ++S.Impl.Instances;
-            if (auto* Boxes=Shapes.Find(P.Id))
+            if (Wire)
+            {
+                // The original Little Cove model rises 8 cm/m toward -Y.
+                // Independent world offsets seat its five posts and carry
+                // every wire between them, without tipping any post.
+                double Last=At.Z;
+                for (int32 J=0;J<5;++J)
+                {
+                    const double Along=J*1.8*P.Scale;
+                    const auto Site=P.Frame.P(0.,-Along,0.);
+                    FireTowerData::Hit Soil;
+                    if (!FireTower::Data().Query(Site.X,Site.Y,Soil) ||
+                        !Group->SetCustomDataValue(Instance,J,float(100.*(Soil.Z-At.Z-.08*Along)),false))
+                    {
+                        UE_LOG(LogTemp,Error,TEXT("Unseated post %s"),*P.Id);
+                        continue;
+                    }
+                    if (J)
+                    {
+                        const double Mid=.5*(Soil.Z+Last)-At.Z;
+                        GapArt::Block(S,P.Frame,0.,-Along+.9*P.Scale,Mid+.72*P.Scale,
+                            {.16,1.8*P.Scale,1.56*P.Scale+FMath::Abs(Soil.Z-Last)});
+                        ++Blocks;
+                    }
+                    Last=Soil.Z;
+                    ++Posts;
+                }
+            }
+            else if (auto* Boxes=Shapes.Find(P.Id))
                 for (const auto& Pair:*Boxes)
                 {
                     const FVector Q=Pair.Key*P.Scale;
@@ -98,6 +135,7 @@ namespace ValleyArt
                     ++Blocks;
                 }
         }
+        UE_LOG(LogTemp,Display,TEXT("Valley02 seated posts=%d"),Posts);
         int32 Live=0;
         for (const auto& Pair:Groups)
         {
@@ -120,7 +158,7 @@ namespace ValleyArt
                     Pose.GetScale3D().Equals(FVector(P.Scale),.0001) &&
                     Pose.GetRotation().Equals(FRotator(0.,P.Frame.Yaw,0.).Quaternion(),.0001);
                 for (int32 Slot=0;Slot<Model->GetStaticMaterials().Num();++Slot)
-                    OK=OK && Id.Key->GetMaterial(Slot)==Model->GetMaterial(Slot);
+                    OK=OK && Id.Key->GetMaterial(Slot)==(P.Path.Contains(TEXT("/FC_FN_001_r01/")) ? Stock:Model->GetMaterial(Slot));
                 if (OK) ++Matched;
                 else UE_LOG(LogTemp,Error,TEXT("ValleyLife placement mismatch %s"),*P.Id);
             }

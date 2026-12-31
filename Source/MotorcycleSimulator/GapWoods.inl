@@ -278,6 +278,10 @@ namespace GapWoods
         };
         for (const TCHAR* Name:{TEXT("OakWide"),TEXT("OakUpright"),TEXT("Pecan"),TEXT("Verge")})
         {
+            // Only the two planted lanes on Lost Mile use SG018 oaks.
+            // Their replacements live in the county nursery, including trunks.
+            if (FParse::Param(FCommandLine::Get(),TEXT("Valley02")) &&
+                (!FCString::Strcmp(Name,TEXT("OakWide")) || !FCString::Strcmp(Name,TEXT("OakUpright")))) continue;
             const FString Folder=TEXT("/Game/ASSET01/FC_SG_018_r01/A01/");
             const FString Id=FString(TEXT("SM_"))+Name;
             auto* Mesh=LoadObject<UStaticMesh>(nullptr,*(Folder+Id+TEXT(".")+Id));

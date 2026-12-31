@@ -38,7 +38,8 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 	TMap<FIntPoint,TArray<int32>> Blocked;
 	auto Cell=[](double V){return FMath::FloorToInt32(V/2.);};
 	int32 FaceIndex=-1;
-	auto Free=[](uint8 Use){return Use<=1 || Use==5;};
+	const bool SignedCrops=FParse::Param(FCommandLine::Get(),TEXT("ValleyLife"));
+    auto Free=[SignedCrops](uint8 Use){return Use<=1 || (!SignedCrops && Use==5);};
 	for (const auto& F:M.Faces)
 	{
 		++FaceIndex;
@@ -97,7 +98,7 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				if (R.FRand()>=Density) continue;
 				const double X=(U+R.FRandRange(.08f,.92f))*Step,Y=(V+R.FRandRange(.08f,.92f))*Step;
 				if (ValleyLand::Use(X,Y) || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
-                    (Saddle::LivingUse(X,Y)>=7 || Saddle::OnPrivateDrive(X,Y)))) continue;
+                    (Saddle::LivingUse(X,Y)>=(SignedCrops ? 1 : 7) || Saddle::OnPrivateDrive(X,Y)))) continue;
 				FireTowerData::Hit H;
 				if (!M.Query(X,Y,H) || H.Kind || H.NZ<.94) continue;
 				const auto& F=M.Faces[H.FaceIndex];
@@ -199,8 +200,8 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 				const double X=(U+R.FRandRange(.03f,.97f))*Stride,Y=(V+R.FRandRange(.03f,.97f))*Stride;
 				const double Swath=.5+.26*FMath::Sin(.42*X+.19*Y)+.24*FMath::Cos(.15*Y-.09*X);
 				const uint8 Holding=ValleyLand::Use(X,Y);
-                if (R.FRand()>=Cover*(.42+.56*Swath) || Holding>=4 || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
-                    (Saddle::LivingUse(X,Y)>=7 || Saddle::OnPrivateDrive(X,Y)))) continue;
+                if (R.FRand()>=Cover*(.42+.56*Swath) || Holding>=(SignedCrops ? 2 : 4) || !Reservations.Clear(X,Y) || (Saddle::LivingCounty() &&
+                    (Saddle::LivingUse(X,Y)>=(SignedCrops ? 1 : 7) || Saddle::OnPrivateDrive(X,Y)))) continue;
 				FireTowerData::Hit H;
 				if (!M.Query(X,Y,H) || H.Kind || H.NZ<.97 || Radius(X,Y)<.46) continue;
 				const auto& F=M.Faces[H.FaceIndex];

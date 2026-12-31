@@ -14,6 +14,7 @@
 #include "EngineBench.h"
 #include "EngineVoice.h"
 #include "FireTower.h"
+#include "RideSupport.h"
 #include "Saddle.h"
 #include "WheelDynamics.h"
 #include "FlintEnvironment.h"
@@ -247,8 +248,12 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
         // return to the permanent start. Keep the exact recovery tests below.
         if (!bLive && Home && bReset && Saddle::Expansion02() && Saddle::Generation(Saddle::Cell(Target)))
             bLive=true;
-		if (bLive && bReset)
-		{
+		if (bLive && bReset && !Home && OvalSense)
+        {
+            bLive=ResolveClay();
+        }
+        else if (bLive && bReset)
+        {
 			const auto Restored=FireTower::Locate(Target,Pose.GetRotation().GetForwardVector(),{},true);
 			const int32 Expected=Home ? FireTower::Edge() : SafeTowerLane.Edge;
 			const int32 Sign=Home ? FireTower::Direction() : SafeTowerLane.Direction;
@@ -324,7 +329,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 			if (FireTower::Enabled())
 			{
 				// Home uses the selected end. Ordinary recovery retains the last safe lane.
-				if (PendingStation!=INDEX_NONE) SafePose=Start;
+				if (PendingStation!=INDEX_NONE) { SafePose=Start; OvalSense=0; }
 				PendingTravelEdge=PendingStation=INDEX_NONE;
 			}
 			else if (bTravel)
@@ -427,7 +432,11 @@ bool AMotorcyclePawn::AtMotorWorks() const
 	return bCounty && !FireTower::Enabled() && Works::Inside(GetActorLocation()*.01);
 }
 
-bool AMotorcyclePawn::TowerClear(const FTransform& Candidate) const
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "HalfMoonRecovery.inl"
+#endif
+
+bool AMotorcyclePawn::TowerClear(const FTransform& Candidate,bool Clay) const
 {
 	const FVector Forward=Candidate.GetRotation().GetForwardVector();
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(TowerLanding),true,this);
@@ -435,7 +444,16 @@ bool AMotorcyclePawn::TowerClear(const FTransform& Candidate) const
 	{
 		const FVector Patch=Candidate.GetLocation()*.01-FVector(0.,0.,.96)+Forward*(Side*WheelDynamics::WheelbaseM);
 		const auto Expected=FireTower::Probe(Patch,Forward,{});
-		if (!Expected.bValid || !Expected.Road.Recovery || Expected.Road.SurfaceGeneration<=0) return false;
+		if (!Expected.bValid) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Clay)
+        {
+            double Z=0.;
+            if (!HalfMoonRecovery::OnClay(Patch,Forward,Z) || FMath::Abs(Patch.Z-Z)>.08) return false;
+        }
+        else
+#endif
+        if (!Expected.Road.Recovery || Expected.Road.SurfaceGeneration<=0) return false;
 		FHitResult Hit;
 		const FVector Up(0.,0.,35.);
 		if (!GetWorld()->LineTraceSingleByChannel(Hit,Patch*100.+Up,Patch*100.-Up,ECC_Visibility,Params) ||
@@ -448,6 +466,10 @@ bool AMotorcyclePawn::TowerClear(const FTransform& Candidate) const
 
 void AMotorcyclePawn::TrackRecovery()
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Open=FParse::Param(FCommandLine::Get(),TEXT("Valley02"));
+    if (Open && Saddle::IsNetwork() && RememberClay()) return;
+#endif
 	const auto& Here=Ride->CountyPose;
 	if (Here.bWorks)
 	{
@@ -552,6 +574,7 @@ void AMotorcyclePawn::Park(bool bTitle)
 	ViewIndex=0;
 	bWorksRecovery=false;
 	PendingTravelEdge=PendingStation=INDEX_NONE;
+	OvalSense=0;
 	SafePose=Start;
 	if (FireTower::M5() || Saddle::IsNetwork()) SafeTowerLane=FireTower::Locate(Start.GetLocation()*.01,Start.GetRotation().GetForwardVector(),{},true);
 	bOffRoute=bRecover=false;

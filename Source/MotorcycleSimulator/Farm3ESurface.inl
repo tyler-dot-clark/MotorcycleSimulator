@@ -285,6 +285,15 @@ namespace Farm3E
 			{
 				const uint8 Use=Saddle::Cover(Id);
 				V.UV2=FVector2D(Use==5 ? 1. : 0.,Use);
+                if (ValleyLand::Enabled())
+                {
+                    // Preserve the turf below working land without legacy hay-cut
+                    // or distance-swath masks. Only M_Bed owns the crop finish.
+                    const uint8 FarmUse=Saddle::LivingUse(P.X,P.Y);
+                    const uint8 ParcelUse=ValleyLand::Use(P.X,P.Y);
+                    if ((Use>=3 && Use<=5) || (FarmUse>=1 && FarmUse<=6) || ParcelUse==2 || ParcelUse==3)
+                        V.UV2=FVector2D(0.,3.);
+                }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 				// UV1 controls #07 in the existing Roadside field blend. Limit
 				// leaf patches to unmanaged ground, leaving road UVs untouched.

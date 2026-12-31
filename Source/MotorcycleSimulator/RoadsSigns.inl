@@ -214,7 +214,10 @@ namespace RoadsSigns
     {
         const FLinearColor Metal(.26f,.27f,.28f),White(.94f,.93f,.88f),Red(.355f,.0015f,.006f);
         const double Height=GiveWay ? 2.31:2.22;
-        Channel(B,0,-.18,Height+(GiveWay ? .306:.403));
+        // The registered back owns the single post. Preserve the face,
+        // legend, stopping rule and clearance envelope at the exact point.
+        if (GiveWay || !FParse::Param(FCommandLine::Get(),TEXT("Valley02")))
+            Channel(B,0,-.18,Height+(GiveWay ? .306:.403));
         const int32 Corners=GiveWay ? 3:8,Steps=GiveWay ? 12:4,Sides=Corners*(Steps+1);
         const FVector Hub=B.At(-.012,0,Height),Rear=.010*B.T;
         auto Edge=[&](int32 I,int32 Ring)
@@ -336,7 +339,9 @@ namespace RoadsSigns
             const double Base=Blade ? 1.92:1.57,Height=Count*Pitch+.065;
             const int32 Posts=W<2.4 ? 1:2;
             // Follow the actual ground independently at each end on sloping banks.
-            for (int32 I=0;I<Posts;++I)
+            const bool Paired=FParse::Param(FCommandLine::Get(),TEXT("Valley02")) &&
+                Count==2 && !Blade && W>=2.8 && W<=3.19;
+            for (int32 I=0;!Paired && I<Posts;++I)
             {
                 const double Y=Posts==1 ? 0.:(I==0 ? -.31:.31)*W;
                 const FVector Leg=B.At(.013,Y,0.);

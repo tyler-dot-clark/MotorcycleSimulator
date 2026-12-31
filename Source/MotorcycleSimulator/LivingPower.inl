@@ -75,6 +75,8 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const
         S.Cylinder(P+Up*((Node.H-.23)*.5),bTransformer ? .145 : .112,Node.H+.29,FirPole,true);
         S.Box(Top-Up*.25,{1.18,.17,.15},FirPole,Node.Arm.Rotation().Yaw);
         S.Layer=ECountyLayer::Metal;
+        // RD015 includes the two pins, insulators and braces on cans.
+        if (!bTransformer || !FParse::Param(FCommandLine::Get(),TEXT("Valley02")))
         for (double Side:{-.46,.46})
             S.Cylinder(Top-Up*.08+Node.Arm*Side,.078,.23,Glass);
         if (!bTransformer) continue;

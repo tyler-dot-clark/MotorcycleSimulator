@@ -183,7 +183,8 @@ namespace Farm3ECover
 			for (uint32 Id:{F.A,F.B,F.C})
 			{
 				const uint8 Use=Saddle::Cover(Id);
-				if (Hay ? Use!=5 : (Use>2 && Use!=5 && Use!=6)) return;
+				if (Use==5 && FParse::Param(FCommandLine::Get(),TEXT("ValleyLife"))) return;
+                if (Hay ? Use!=5 : (Use>2 && Use!=5 && Use!=6)) return;
 				Yard|=Use==6;
 			}
 			const FIntPoint Cell(FMath::FloorToInt32(X*6.),FMath::FloorToInt32(Y*6.));
@@ -300,6 +301,7 @@ namespace Farm3ECover
 		// One jittered proposal per half-metre in verified harvested ground.
 		// Rasterize only cells touching this cover, independent of triangle size.
 		TSet<FIntPoint> HayCells;
+		if (!FParse::Param(FCommandLine::Get(),TEXT("ValleyLife")))
 		for (const auto& F:Land.Faces)
 		{
 			if (F.Kind || Saddle::Cover(F.A)!=5 || Saddle::Cover(F.B)!=5 || Saddle::Cover(F.C)!=5) continue;

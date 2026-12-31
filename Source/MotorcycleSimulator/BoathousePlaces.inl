@@ -242,6 +242,7 @@ static void Boathouse(FFlintScene& S)
 		UE_LOG(LogTemp,Display,TEXT("Farm3E sites=%d applied=%d parts=%d retained=%d"),Rows.Num(),Applied,Parts,Rows.Num()-Applied);
 #endif
 	if (Saddle::HasLivingCover()) RiverDetails(S,Finishes);
+	if (ValleyLand::Crops) return;
 	// Grounded canopy strips, clustered into the same 160 m batches as terrain.
 	// These stand for crop cover, never a wall or a traversable traffic lane.
 	S.bCastLandscapeShadows=false;

@@ -30,7 +30,9 @@ void CheckGapArt(AMotorcyclePawn& Bike)
         }
     }
     const bool TrackOpen=FParse::Param(Args,TEXT("ValleyLife"));
-    Check(Banks==4 && Mounted==35-int32(TrackOpen)+4*int32(Rig)-int32(Shut) && Panels==202,
+    const bool NewValley=FParse::Param(Args,TEXT("Valley02"));
+    Check(Parts.Contains(TEXT("SM_H9Seats")) && Parts.Contains(TEXT("SM_M8Seats"))!=NewValley,TEXT("Separate grandstands"));
+    Check(Banks==4 && Mounted==35-int32(TrackOpen)-int32(NewValley)+4*int32(Rig)-int32(Shut) && Panels==202,
           TEXT("GapArt assembly counts"),Mounted,Panels);
     Check(Parts.Contains(TEXT("SM_Hatch"))==!Shut && Parts.Contains(TEXT("SM_Shutter"))==Shut &&
           Parts.Contains(TEXT("SM_PorchProps"))==!Shut && Parts.Contains(TEXT("SM_Trailer"))==Rig &&
@@ -70,7 +72,7 @@ void CheckGapArt(AMotorcyclePawn& Bike)
         SweepAt(TEXT("H4 turn"),{5826.,4178.,261.46},0.,-10.*Sign,10.*Sign,0.,false);
         SweepAt(TEXT("H21 entrance"),{5826.,4191.,261.46},90.,-3.*Sign,4.*Sign,0.,false);
         SweepAt(TEXT("H22 entrance"),{5839.,4178.,261.46},0.,-4.*Sign,5.*Sign,0.,false);
-        SweepAt(TEXT("M9 turn"),{5859.32,3549.74,267.3},0.,-9.*Sign,9.*Sign,0.,false);
+        SweepAt(TEXT("M9 through"),{5859.32,3549.74,267.3},18.7,-9.*Sign,9.*Sign,0.,false);
         SweepAt(TEXT("L2 and L5"),{6072.,3017.,253.69},0.,-9.*Sign,11.*Sign,0.,false);
         SweepAt(TEXT("H12 clear"),{6035.,4300.,261.37},0.,-17.*Sign,17.*Sign,0.,false);
     }

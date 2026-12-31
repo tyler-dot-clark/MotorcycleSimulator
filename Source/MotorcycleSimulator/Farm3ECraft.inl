@@ -15,7 +15,7 @@ namespace FarmCraft
 				TEXT("Farm_1226/M_Recess"),TEXT("Pasture3E/MI_Zinc"),TEXT("Batch01/Materials/M_Metal"),TEXT("Batch01/Meshes/SM_Bale")};
 			for (int32 I=0;I<Num;++I)
 			{
-				const FString Path=FString(TEXT("/Game/ArtLab/"))+Sources[I];
+				const FString Path=I==Roll && FParse::Param(FCommandLine::Get(),TEXT("Valley02")) ? FString(TEXT("/Game/ValleyLife/FC_CR_019_r01/SM_Main")) : FString(TEXT("/Game/ArtLab/"))+Sources[I];
 				const FString Asset=Path+TEXT(".")+FPackageName::GetShortName(Path);
 				if (FPackageName::DoesPackageExist(Path))
 				{

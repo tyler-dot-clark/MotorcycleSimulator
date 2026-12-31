@@ -1,3 +1,4 @@
+#include "HalfMoonProbe.inl"
 // Inside the editor-only FFireTowerVerification. Only the virtual rider
 // sees these directions. Paging receives the same pose and velocity as play.
 struct FExpansionRun
@@ -544,7 +545,12 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     if (Circuit.Settle>144 && !FScreenshotRequest::IsScreenshotRequested())
     {
         Circuit.Waiting=Circuit.Settle=0;
-        if (++Circuit.StopIndex==Circuit.Stops.Num()) Finish();
+        if (++Circuit.StopIndex==Circuit.Stops.Num())
+        {
+            if (FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("ClayReset"))) TestClayReset(Bike,Pose);
+            Finish();
+        }
     }
     return true;
 }

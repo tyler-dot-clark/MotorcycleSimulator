@@ -3,6 +3,7 @@
 #include "LivingHomes.inl"
 #include "LivingOutbuildings.inl"
 #include "LivingRows.inl"
+#include "Crops25.inl"
 #include "Ranch01.inl"
 #include "HalfMoon.inl"
 #include "GapArt.inl"
@@ -15,7 +16,7 @@ namespace LivingCountyArt
     static void Tint(FVector A,FLinearColor& Color,double Variation)
     {
         const uint8 Kind=Saddle::LivingUse(A.X,A.Y);
-        if (!Kind) return;
+        if (!Kind || (ValleyLand::Enabled() && Kind<=6)) return;
         const FLinearColor Tints[]={{0,0,0},{.084f,.158f,.032f},{.072f,.142f,.031f},{.30f,.182f,.074f},
             {.264f,.228f,.075f},{.14f,.202f,.056f},{.21f,.125f,.062f},{.165f,.193f,.066f},{.195f,.158f,.089f}};
         Color=FMath::Lerp(Color,Tints[Kind]*float(.78+.39*Variation),.72f);
@@ -120,7 +121,8 @@ namespace LivingCountyArt
             }
         // Bin exposed segments once at startup. Distinguish the road end
         // by sampling just across the shared edge, even on a curved drive.
-        struct FBoundary { FVector2D A,B; bool bTie; };
+        const bool bValley=FParse::Param(FCommandLine::Get(),TEXT("ValleyLife"));
+        struct FBoundary { FVector2D A,B; bool bTie,bSealed; };
         TMap<FIntPoint,TArray<FBoundary>> Grid;
         auto Cell=[](FVector2D A){return FIntPoint(FMath::FloorToInt(A.X/3.),FMath::FloorToInt(A.Y/3.));};
         int32 Ties=0;
@@ -130,14 +132,17 @@ namespace LivingCountyArt
             auto Lane=[](FVector2D Q)
             {
                 FireTowerData::Hit H{};
-                return FireTower::Data().Query(Q.X,Q.Y,H) && H.Kind==1;
+                return FireTower::Data().Query(Q.X,Q.Y,H) ? int32(H.Kind) : 0;
             };
-            const bool bTie=Lane((A+B)*.5+Offset) || Lane((A+B)*.5-Offset);
+            const int32 SideA=Lane((A+B)*.5+Offset),SideB=Lane((A+B)*.5-Offset);
+            const bool bSealed=SideA==1 || SideB==1;
+            // A gravel-to-gravel tie has neither an asphalt lip nor a turf wedge.
+            const bool bTie=bSealed || (bValley && (SideA==2 || SideB==2));
             Ties+=int32(bTie);
             const auto L=Cell(A),R=Cell(B);
             for (int32 X=FMath::Min(L.X,R.X)-1;X<=FMath::Max(L.X,R.X)+1;++X)
                 for (int32 Y=FMath::Min(L.Y,R.Y)-1;Y<=FMath::Max(L.Y,R.Y)+1;++Y)
-                    Grid.FindOrAdd(FIntPoint(X,Y)).Add(FBoundary{A,B,bTie});
+                    Grid.FindOrAdd(FIntPoint(X,Y)).Add(FBoundary{A,B,bTie,bSealed});
         };
         for (uint64 Pair:Rim)
         {
@@ -170,18 +175,20 @@ namespace LivingCountyArt
         auto Measure=[&](const FVector& P)
         {
             const FVector2D Q(P);
-            FVector2D D(3.,3.);
+            FVector D(3.,3.,3.);
             if (const auto* Nearby=Grid.Find(Cell(Q)))
                 for (const auto& E:*Nearby)
                 {
                     const auto V=E.B-E.A;
                     const double U=FMath::Clamp(((Q-E.A)|V)/FMath::Max(1.e-9,V.SizeSquared()),0.,1.);
                     double& Distance=E.bTie ? D.Y:D.X;
-                    Distance=FMath::Min(Distance,(Q-E.A-U*V).Size());
+                    const double Gap=(Q-E.A-U*V).Size();
+                    Distance=FMath::Min(Distance,Gap);
+                    if (E.bSealed) D.Z=FMath::Min(D.Z,Gap);
                 }
             return D;
         };
-        TArray<FVector2D> Depth;
+        TArray<FVector> Depth;
         for (const FVector& P:Positions) Depth.Add(Measure(P));
         int32 Bad=0;
         TMap<FIntPoint,FProcMeshSection> Tiles;
@@ -194,7 +201,7 @@ namespace LivingCountyArt
             auto& Section=Tiles.FindOrAdd(Tile);
             const FVector Origin(Tile.X*160.,Tile.Y*160.,0.);
             const FVector Normal=FVector::CrossProduct(P[1]-P[0],P[2]-P[0]).GetSafeNormal(1.e-18,FVector::UpVector);
-            auto Corner=[&](FVector Q,FVector2D D)
+            auto Corner=[&](FVector Q,FVector D)
             {
                 const double Wear=.54+.23*FMath::Sin(.79*Q.X+.55*Q.Y)+.23*FMath::Cos(1.64*Q.X-.85*Q.Y);
                 // UV3.y gates the shared scanned turf/soil/gravel margin in
@@ -216,12 +223,24 @@ namespace LivingCountyArt
                 V.UV1=FVector2D(D.X,bReturns ? -(.08+.92*Shoulder):-1.);
                 V.UV2=FVector2D(bReturns ? .018-.65*D.Y:-FMath::Min(4.,D.Y),0.);
                 V.UV3=FVector2D(Border,(FMath::SmoothStep(.16,.85,D.X)-1.)*Shoulder);
+                if (bValley)
+                {
+                    // The two curved outside edges already describe each flare.
+                    // Follow their inward offsets with lighter wear on turn-in.
+                    const double Mouth=1.-Shoulder;
+                    const double Scuff=.08*FMath::Sin(1.47*Q.X-.65*Q.Y)+.19*(Wear-.54);
+                    const double Lip=.77*(Border+Scuff-.14*Shoulder);
+                    V.UV1=FVector2D(D.X-.24*Mouth+.42*Scuff,-1.+.39*Mouth);
+                    V.UV2=FVector2D(FMath::Max(-4.,.024+.52*Scuff-1.34*D.Z),0.);
+                    V.UV3=FVector2D(Lip,(1.-FMath::SmoothStep(.18,1.34,D.X))*
+                        FMath::SmoothStep(.02,.77,D.Y));
+                }
                 V.Color=FColor::White;
                 Section.SectionLocalBox+=V.Position;
             };
             // Long support faces can span both verges. Interpolate around
             // their interior instead of drawing a band of turf across gravel.
-            const FVector2D D[]={Depth[Ids[I]],Depth[Ids[I+1]],Depth[Ids[I+2]]};
+            const FVector D[]={Depth[Ids[I]],Depth[Ids[I+1]],Depth[Ids[I+2]]};
             bool Split[3]{},Any=false;
             for (int32 K=0;K<3;++K)
             {
@@ -278,6 +297,8 @@ namespace LivingCountyArt
         GapArt::Place(S);
         GapWoods::Place(S);
         const auto Valley=ValleyArt::Build(S);
+        Crops25::Build(S);
+        ValleyLand::Crops=Crops25::Active;
         if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
             UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());
         for (const auto& Pair:Plan)
@@ -301,7 +322,7 @@ namespace LivingCountyArt
         }
         int32 Count[13]{};
         UInstancedStaticMeshComponent* Hay=nullptr;
-        UStaticMesh* Straw=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/ArtLab/Batch01/Meshes/SM_Bale.SM_Bale"));
+        UStaticMesh* Straw=Crops25::Active ? nullptr : LoadObject<UStaticMesh>(nullptr,TEXT("/Game/ArtLab/Batch01/Meshes/SM_Bale.SM_Bale"));
         for (const auto& Part:Saddle::LivingParts())
         {
             FireTowerData::Hit Ground;
@@ -333,6 +354,12 @@ namespace LivingCountyArt
             else if (Kind==8)
             {
                 const double H=1.42+.024*(Seed%9);
+                if (Crops25::Active)
+                {
+                    // Preserve the same solid bale, once. Its signed model is in Crops25.bin.
+                    S.Obstacle(B.At(0,0,.461*H),{H,H*.90,H*.86},T.Rotation().Yaw,ECountyLayer::Wood);
+                    continue;
+                }
                 if (!Straw || !Straw->GetMaterial(0)) {RiverBale(B,H); continue;}
                 if (!Hay)
                 {
@@ -359,7 +386,7 @@ namespace LivingCountyArt
         TArray<FVector4> Groups;
         Groups.Reserve(Saddle::LivingRowsData().Num());
         for (const auto& V:Saddle::LivingRowsData()) Groups.Emplace(V.X,V.Y,0.,V.Z);
-        LivingRows::Build(S,Groups);
+        if (!Crops25::Active) LivingRows::Build(S,Groups);
         UE_LOG(LogTemp,Display,TEXT("LivingCounty01 houses=%d barns=%d shops=%d garages=%d bins=%d tanks=%d mail=%d gardens=%d bales=%d gates=%d services=%d shelterTrees=%d bad=%d mesh=%s material=%s"),
             Count[0],Count[1],Count[2],Count[3],Count[4],Count[5],Count[6],Count[7],Count[8],Count[9],Count[10],Count[11],Bad,
             *GetPathNameSafe(Straw),*GetPathNameSafe(Hay ? Hay->GetMaterial(0):nullptr));

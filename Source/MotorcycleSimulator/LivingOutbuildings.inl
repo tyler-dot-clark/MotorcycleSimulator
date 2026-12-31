@@ -280,6 +280,7 @@ namespace LivingWorks
             }
         }
         B.S.Layer=ECountyLayer::Base;
+        if (ValleyLand::Crops) return; // keep the clothesline, replace vegetable proxies
         for (int32 I=0;I<14;++I)
         {
             const double Y=(I%7-3)*.71,X=I<7 ? -1.38:-.59,H=.48+.066*(I%4);

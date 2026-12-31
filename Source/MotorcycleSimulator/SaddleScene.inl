@@ -526,12 +526,13 @@ namespace SaddleScene
 					static const FLinearColor Palette[]={
 						FLinearColor::Black,{.104f,.202f,.052f},{.069f,.112f,.038f},{.155f,.19f,.056f},
 						{.106f,.172f,.035f},{.285f,.267f,.084f},{.232f,.161f,.098f},{.266f,.202f,.116f}};
-					if (Use && Use<UE_ARRAY_COUNT(Palette))
+					const bool CropTint=ValleyLand::Enabled() && Use>=3 && Use<=5;
+                    if (!CropTint && Use && Use<UE_ARRAY_COUNT(Palette))
 					{
 						Color=Palette[Use]*float(.72+.38*Variation+.15*Hay);
 						V.UV1.X=Use>=6 ? .85:.042;
 					}
-					Saddle::ApplyLivingCover(Id,Color,V.UV1);
+					if (!CropTint) Saddle::ApplyLivingCover(Id,Color,V.UV1);
 				}
 				else if (Apron)
 				{
@@ -556,9 +557,9 @@ namespace SaddleScene
                 if (Network && !MaterialId) ValleyLand::Tint(A,Color,Variation);
                 V.Color=Color.ToFColor(true);
                 if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
-                if (!Courts.IsEmpty() && !Sealed && !Curb)
+                if (!Courts.IsEmpty() && !Curb && (!Sealed || !FourLane))
                     if (const auto* Blend=Courts.Find(Id))
-                        ValleyVerge::Apply(V,*Blend,MaterialId==2 || MaterialId==3);
+                        ValleyVerge::Apply(V,*Blend,MaterialId==2 || MaterialId==3,Sealed);
                 if (Pad && !Clay.IsEmpty())
                     if (const auto* Wear=Clay.Find(Id)) GapClay::Apply(*Wear,V,Variation);
 				// Retain the turf blend but do not project a lane edge across paved parking.

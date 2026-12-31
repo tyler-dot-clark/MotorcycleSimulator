@@ -335,6 +335,8 @@ namespace GapArt
                     Block(S,Bus,Side*3.44,End*2.784,1.704,{.165,.165,3.41});
             }
         }
+        // Retire only the Lost Mile stand, including its four solid steps.
+        if (FParse::Param(FCommandLine::Get(),TEXT("Valley02"))) return;
         const FFrame Empty=B.Grounded(5805.,3875.5927,264.6957,-180.);
         if (B.Put(M8Seats,Empty,255.))
             for (int32 R=0;R<4;++R)
