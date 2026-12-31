@@ -605,7 +605,10 @@ void APracticeGameMode::StartPlay()
 	// This parked startup check owns its screenshots and exit, with no route driver.
 	if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")) &&
 		FParse::Param(FCommandLine::Get(),TEXT("CockpitLoadingCheck"))) return;
-	if (FireTower::Enabled() && GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
+	// Run the real settings menu on the Saddle launch without a second route driver.
+	const bool bFinishMenu=FParse::Param(FCommandLine::Get(),TEXT("FinishTest")) &&
+		FParse::Param(FCommandLine::Get(),TEXT("ExperienceTest"));
+	if (!bFinishMenu && FireTower::Enabled() && GetWorld()->WorldType==EWorldType::Game && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
 	{
 		extern void StartFireTowerVerification(APracticeGameMode*);
 		StartFireTowerVerification(this);

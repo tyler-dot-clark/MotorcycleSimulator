@@ -1,6 +1,7 @@
 #include "PlayerExperience.h"
 #include "AssistedRide.h"
 #include "AudioV2Settings.h"
+#include "BikeVisuals.h"
 #include "CountyMap.h"
 #include "CountyDestinations.h"
 #include "CountyGraphics.h"
@@ -75,6 +76,24 @@ void FPlayerExperience::Init(ARiderController& Owner)
 	if (WantsTitle()) Screen=EScreen::Title;
 	InitCues();
 	UE_LOG(LogTemp,Display,TEXT("Flint County player startup title=%d"),int32(IsTitle()));
+}
+
+UBikeVisuals* FPlayerExperience::Replica() const
+{
+	APawn* Pawn=PC ? PC->GetPawn() : nullptr;
+	auto* Visual=Pawn ? Pawn->FindComponentByClass<UBikeVisuals>() : nullptr;
+	return Visual && Visual->HasReplica() ? Visual : nullptr;
+}
+
+bool FPlayerExperience::CommitFinish(bool bIce)
+{
+	if (Settings.bIceFluo==bIce) return true;
+	auto Next=Settings;
+	Next.bIceFluo=bIce;
+	if (!bCanSave || !Next.Save()) return false;
+	Settings=MoveTemp(Next);
+	bDirty=false; // The atomic write also included any outstanding audio or controls.
+	return true;
 }
 
 void FPlayerExperience::Save()
@@ -226,6 +245,7 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 	const int32 Confirm=Menu.Answer;
 	const bool Binding=Menu.bBinding,Editing=Menu.IsEditing();
 	const auto Display=Menu.Draft;
+	const bool bIcePreview=Menu.IsIcePreview();
 	const auto Mix=FAudioV2Settings::Get();
 	const auto Tuning=Page==FRideMenu::EPage::Fields ? PC->GetTuning() : nullptr;
 	const auto Values=Tuning ? Tuning->Current().Values : TMap<FString,float>();
@@ -233,7 +253,7 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 	const ERideChoice Choice=Menu.Key(*PC,Key);
 	if (Page!=Menu.Active.Page || Prompt!=Menu.Prompt || Editing!=Menu.IsEditing() || Binding!=Menu.bBinding)
 		Repeat=EKeys::Invalid;
-	if (Settings!=Before) { bDirty=true; SaveIn=.25f; }
+	if (Settings!=Before && Settings.bIceFluo==Before.bIceFluo) { bDirty=true; SaveIn=.25f; }
 	// A held direction may adjust values, but only the initial press sounds.
 	// Screen changes (including opening Map) play once in Open().
 	if (Choice==ERideChoice::None && !bRepeating && !bPreviewing && Menu.PreviewRow()==INDEX_NONE)
@@ -247,7 +267,7 @@ void FPlayerExperience::Navigate(FKey Key,bool bRepeating)
 				(Binding && Menu.Prompt==FRideMenu::EPrompt::None);
 			Play(Back ? C::Cancel : C::Choose);
 		}
-		else if (Row!=Menu.SelectedId() || Confirm!=Menu.Answer || Settings!=Before ||
+		else if (Row!=Menu.SelectedId() || Confirm!=Menu.Answer || Settings!=Before || bIcePreview!=Menu.IsIcePreview() ||
 			Display!=Menu.Draft || Mix!=FAudioV2Settings::Get() ||
 			(Tuning && !Values.OrderIndependentCompareEqual(Tuning->Current().Values))) Play(C::Step);
 	}
@@ -391,6 +411,16 @@ void FPlayerExperience::Tick(float Dt)
 	if (!bEnabled && Screen!=EScreen::Map && ArrivalSeconds<=0.f) return;
 	auto* Bike=Cast<AMotorcyclePawn>(PC->GetPawn());
 	if (!Bike || !Bike->HasActorBegunPlay()) return;
+	// Possession can precede BeginPlay. Bind the saved finish once per ready pawn.
+	if (bEnabled && FinishOwner.Get()!=Bike)
+	{
+		FinishOwner=Bike;
+		if (auto* Visual=Replica())
+		{
+			Visual->SetIceFluo(Settings.bIceFluo);
+			UE_LOG(LogTemp,Display,TEXT("MT07 finish on spawn %s"),Settings.bIceFluo ? TEXT("ice_fluo") : TEXT("graphite"));
+		}
+	}
 	Dt=FMath::Clamp(Dt,0.f,.065f);
 	Age+=Dt;
 	Transition=FMath::Max(0.f,Transition-Dt);

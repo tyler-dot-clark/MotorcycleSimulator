@@ -1,6 +1,7 @@
 #include "RideMenu.h"
 
 #include "AudioV2Settings.h"
+#include "BikeVisuals.h"
 #include "CountyArt.h"
 #include "WheelIndicators.h"
 #include "CountyGraphics.h"
@@ -136,6 +137,7 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 		if(!T) { Error=TEXT("Motorcycle settings unavailable."); return; }
 		T->BeginEdit();
 		bBikeDirty=false;
+		bIceDraft=bIceAtEntry=PC.Experience->Settings.bIceFluo;
 		{
 			auto Category=[&](FName Id,const TCHAR* Label,ETuningPage Group,const TCHAR* Help)
 			{
@@ -150,6 +152,7 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 			Category("Handling",TEXT("Handling"),ETuningPage::Handling,TEXT("Fine-tune steering, lean and balance assistance."));
 			Category("Helmet",TEXT("Helmet"),ETuningPage::Helmet,TEXT("Preview your riding position and field of view."));
 		}
+		if(PC.Experience->Replica()) Add("Finish",TEXT("Finish"),TEXT(""),Finish);
 		LinkTo("Presets",TEXT("Presets"),EPage::Presets,TEXT("Keep a named setup, edit notes or bring back a previous ride."));
 		Add("Revert",TEXT("Revert Changes"),TEXT("Restore all values and notes from when you opened Motorcycle Settings."));
 		Add("Factory",TEXT("Restore Factory Settings"),TEXT("Reset the motorcycle only. Named presets are kept."));
@@ -250,12 +253,28 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 	}
 	if(Page!=EPage::Main) Parents.Add(MoveTemp(Active));
 	Active=MoveTemp(Next);
-	Focus(0);
+	Focus(PC,0);
 }
 
-void FRideMenu::Focus(int32 Index)
+void FRideMenu::PreviewFinish(ARiderController& PC,bool bIce)
+{
+	bIceDraft=bIce;
+	if(auto* Visual=PC.Experience->Replica()) Visual->SetIceFluo(bIce);
+}
+
+bool FRideMenu::SaveFinish(ARiderController& PC,bool bIce)
+{
+	const bool Saved=PC.Experience->CommitFinish(bIce);
+	PreviewFinish(PC,PC.Experience->Settings.bIceFluo);
+	if(!Saved) Error=TEXT("Could not save the finish. Previous finish restored.");
+	return Saved;
+}
+
+void FRideMenu::Focus(ARiderController& PC,int32 Index)
 {
 	StopPreview();
+	if(Active.Focus=="Finish" && bIceDraft!=PC.Experience->Settings.bIceFluo)
+		PreviewFinish(PC,PC.Experience->Settings.bIceFluo);
 	Active.Focus=Active.Rows[Index].Id;
 	Active.First=FMath::Clamp(Active.First,Index-Visible+1,Index);
 }
@@ -268,7 +287,7 @@ int32 FRideMenu::PreviewRow() const
 bool FRideMenu::Adjustable(EKind Kind)
 {
 	return Kind==EKind::Audio || Kind==EKind::Control || Kind==EKind::Engine || Kind==EKind::Voice ||
-		Kind==EKind::Environment || Kind==EKind::Graphic || Kind==EKind::Field;
+		Kind==EKind::Environment || Kind==EKind::Graphic || Kind==EKind::Field || Kind==EKind::Finish;
 }
 
 void FRideMenu::Tick()
@@ -289,6 +308,9 @@ void FRideMenu::Adjust(ARiderController& PC,int32 Direction)
 	};
 	switch(R.Kind)
 	{
+	case EKind::Finish:
+		if(bIceDraft!=(Direction>0)) PreviewFinish(PC,Direction>0);
+		break;
 	case EKind::Field:
 		{
 			const auto T=PC.GetTuning();
@@ -361,6 +383,8 @@ void FRideMenu::Ask(EPrompt Question)
 ERideChoice FRideMenu::Leave(ARiderController& PC,bool bResume)
 {
 	StopPreview();
+	if(Active.Focus=="Finish" && bIceDraft!=PC.Experience->Settings.bIceFluo)
+		PreviewFinish(PC,PC.Experience->Settings.bIceFluo);
 	if((Active.Page==EPage::Graphics || (bResume && Active.Page==EPage::Display)) && Draft!=CountyGraphics::Current())
 	{
 		bResumePending=bResume;
@@ -442,7 +466,12 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 	const auto T=PC.GetTuning();
 	const auto& R=Active.Current();
 	const FName Id=R.Id;
-	if(R.Kind==EKind::Link)
+	if(R.Kind==EKind::Finish)
+	{
+		if(bIceDraft==PC.Experience->Settings.bIceFluo) Notice=TEXT("This is your current finish.");
+		else if(SaveFinish(PC,bIceDraft)) Notice=TEXT("Finish saved for future rides.");
+	}
+	else if(R.Kind==EKind::Link)
 	{
 		if(Active.Page==EPage::Bike && Id!="Presets") Enter(PC,EPage::Fields);
 		else if(Active.Page==EPage::Graphics) Enter(PC,EPage::Display);
@@ -477,7 +506,12 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 	}
 	else if(Id=="Revert" || Id=="Session" || R.Kind==EKind::Load || R.Kind==EKind::Import)
 	{
-		if(Id=="Revert") T->Revert();
+		if(Id=="Revert")
+		{
+			if(Active.Find("Finish")!=INDEX_NONE && bIceAtEntry!=PC.Experience->Settings.bIceFluo &&
+				!SaveFinish(PC,bIceAtEntry)) return ERideChoice::None;
+			T->Revert();
+		}
 		else if(Id=="Session") T->RestoreSession();
 		else if(R.Kind==EKind::Load) T->Load(R.Label);
 		else T->ImportPrevious(R.Item ? FString() : R.Label);
@@ -618,11 +652,12 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		else if(IsConfirming()) { Answer=I; K=EKeys::Enter; }
 		else
 		{
-			if(I!=GetSelection()) Focus(I);
+			if(I!=GetSelection()) Focus(PC,I);
 			K=EKeys::Enter;
 			const float LocalX=(X-Left)/Scale;
 			const auto Kind=Active.Current().Kind;
-			if(Adjustable(Kind) && !(Kind==EKind::Environment && LocalX>=344 && LocalX<=430) &&
+			if(Adjustable(Kind) && !(Kind==EKind::Finish && LocalX>465 && LocalX<615) &&
+				!(Kind==EKind::Environment && LocalX>=344 && LocalX<=430) &&
 				!(Kind==EKind::Graphic && LocalX<430))
 				K=LocalX<540 ? EKeys::Left : EKeys::Right;
 		}
@@ -659,7 +694,7 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 			if(bUp || K==EKeys::Left) Answer=FMath::Max(Answer-1,0);
 		}
 		else if(K==EKeys::Gamepad_Special_Right) return Leave(PC,true);
-		else if(bUp || bDown) Focus((GetSelection()+Active.Rows.Num()+(bUp ? -1 : 1))%Active.Rows.Num());
+		else if(bUp || bDown) Focus(PC,(GetSelection()+Active.Rows.Num()+(bUp ? -1 : 1))%Active.Rows.Num());
 		else if(K==EKeys::Left || K==EKeys::Right) Adjust(PC,K==EKeys::Left ? -1 : 1);
 		else if((K==EKeys::R || K==EKeys::Gamepad_FaceButton_Top) && Active.Page==EPage::Fields)
 		{
@@ -680,6 +715,7 @@ FString FRideMenu::Value(ARiderController& PC,const FRow& R) const
 	const int32 I=R.Item;
 	switch(R.Kind)
 	{
+	case EKind::Finish: return bIceDraft ? TEXT("Ice Fluo") : TEXT("Graphite");
 	case EKind::Field:
 		{
 			const auto& F=T->Fields()[I];
@@ -725,7 +761,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			{
 				if(IsEditing()) Cursor=I;
 				else if(IsConfirming()) Answer=I;
-				else if(I!=GetSelection()) { Focus(I); Notice.Reset(); Error.Reset(); }
+				else if(I!=GetSelection()) { Focus(PC,I); Notice.Reset(); Error.Reset(); }
 			}
 		}
 		LastMouse=Mouse;
@@ -781,7 +817,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 	};
 
-	HUD.DrawRect(FLinearColor(.002f,.006f,.012f,Page==EPage::Fields ? .12f : .34f),0,0,W,H);
+	const bool bFinish=R.Kind==EKind::Finish;
+	HUD.DrawRect(FLinearColor(.002f,.006f,.012f,bFinish ? 0.f : Page==EPage::Fields ? .12f : .34f),0,0,W,H);
 	Box(70,48,616,804,Panel,16);
 	Box(103,48,104,4,Mint);
 	Line(112,101,129,82,Mint,3);
@@ -824,6 +861,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			const auto Member=CountyGraphics::Fields()[Row.Item].Member;
 			Modified=Draft.*Member!=G.*Member;
 		}
+		if(Row.Kind==EKind::Finish) Modified=bIceDraft!=P.bIceFluo;
 		if(Modified) Art.Disc(Pos(106,B),3.2f*Scale,Current ? Navy : Amber);
 		Text(Row.Label,118,B,Channel ? 14 : 15,Ink,Current,false,Channel ? 219 : Option.IsEmpty() ? 485 : 309);
 		if(Channel) Chip(PreviewRow()==Row.Item ? TEXT("Stop") : TEXT("Preview"),344,B,86);
@@ -848,10 +886,10 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const FString OK=bPad ? TEXT("A") : TEXT("Enter");
 		Chip(PadAdjust ? (bPad ? TEXT("D-pad") : TEXT("<  >")) : OK,Field ? 268 : 300,799,73);
 		Text(PadAdjust ? TEXT("Adjust") : Page==EPage::Layout ? TEXT("Reassign") : TEXT("Select"),Field ? 352 : 384,799,14,Ice);
-		if(Field || Env)
+		if(Field || Env || bFinish)
 		{
 			Chip(Field ? (bPad ? TEXT("Y") : TEXT("R")) : OK,484,799,62);
-			Text(Field ? TEXT("Reset") : PreviewRow()==INDEX_NONE ? TEXT("Preview") : TEXT("Stop"),558,799,14,Ice);
+			Text(Field ? TEXT("Reset") : bFinish ? TEXT("Save") : PreviewRow()==INDEX_NONE ? TEXT("Preview") : TEXT("Stop"),558,799,14,Ice);
 		}
 	}
 	if(Page==EPage::Main)
@@ -869,6 +907,18 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				Text(Bike->AtMotorWorks() ? FString(TEXT("Flint River Motor Works")) : Edges[Index].Name,1096,807,21,Ice,true);
 			}
 		}
+	}
+	else if(bFinish)
+	{
+		// Keep the motorcycle visible beneath a compact paint and wheel sample.
+		Box(926,156,604,121,Panel,16);
+		const auto Paint=bIceDraft ? FColor(217,222,218) : FColor(57,73,89);
+		const auto Rim=bIceDraft ? FColor(252,53,21) : FColor(16,19,24);
+		Box(960,186,75,61,FLinearColor::FromSRGBColor(Paint),7);
+		Box(1042,186,25,61,FLinearColor::FromSRGBColor(Rim),5);
+		Text(Value(PC,R),1090,197,21,Ice,true);
+		Text(bIceDraft==P.bIceFluo ? TEXT("Cycle camera before pausing for a full view.") :
+			TEXT("Preview only. Save before leaving this row."),1090,236,14,Mint,false,false,413);
 	}
 	else if(Page==EPage::Layout)
 	{

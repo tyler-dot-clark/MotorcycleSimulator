@@ -19,7 +19,7 @@ public class MotorcycleSimulator : ModuleRules
 		}
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
-			PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib", "user32.lib" });
+			PublicSystemLibraries.AddRange(new[] { "bcrypt.lib", "dinput8.lib", "dxguid.lib", "user32.lib" });
 		}
 	}
 }

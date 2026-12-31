@@ -89,6 +89,114 @@ namespace ExperienceVerification
 				for(int32 N=0;N<FMath::Abs(Delta);++N) Tap(Delta<0 ? Up : Down);
 				Check(E.Menu.SelectedId()==Id,*Id.ToString());
 			};
+			if(FParse::Param(FCommandLine::Get(),TEXT("FinishTest")))
+			{
+				const auto* Args=FCommandLine::Get();
+				if(!FParse::Param(Args,TEXT("ExperienceTest")) || !FParse::Param(Args,TEXT("CountyTest")) ||
+					!E.Enabled() || !E.Replica() || !PC->GetTuning())
+				{
+					Check(false,TEXT("FinishTest needs an interactive replica and disposable ExperienceTest storage"));
+					return Finish();
+				}
+				if(E.IsTitle()) { if(E.Ready()) Tap(A); return; }
+				if(Bike->IsLoadingCockpit() || FScreenshotRequest::IsScreenshotRequested()) return;
+				const FString Path=FPaths::ProjectSavedDir()/TEXT("Automation/Player.json");
+				auto& P=E.Settings;
+				FPlayerPreferences Disk;
+				auto Saved=[&](bool bIce)
+				{
+					return P.bIceFluo==bIce && FPaths::FileExists(Path) && Disk.Load() && Disk==P;
+				};
+				auto OpenFinish=[&](){ Go("Bike"); Tap(A); Go("Finish"); };
+				Wait=.22;
+				switch(Phase++)
+				{
+				case 0:
+					if(FParse::Param(Args,TEXT("FinishView"))) Tap(EKeys::V);
+					Wait=.70; // Let the camera, possession and pad polling settle.
+					break;
+				case 1:
+					if(FParse::Param(Args,TEXT("ExperienceReload")))
+					{
+						Check(Saved(true),TEXT("Ice Fluo on next launch"));
+						Freeze(); OpenFinish();
+						Check(E.Menu.IsIcePreview() && Frozen(),TEXT("restored finish on menu entry"));
+						return Finish();
+					}
+					Check(!P.bIceFluo,TEXT("fresh profile defaults to Graphite"));
+					Freeze(); OpenFinish(); Tap(Right);
+					Check(E.Menu.IsIcePreview() && !P.bIceFluo && Frozen(),TEXT("pad preview is isolated"));
+					break;
+				case 2:
+					if(FParse::Param(Args,TEXT("FinishView")))
+						FScreenshotRequest::RequestScreenshot(TEXT("Finish"),true,false);
+					break;
+				case 3:
+				{
+					Tap(B);
+					Check(!E.Menu.IsIcePreview() && !P.bIceFluo && E.Menu.SelectedId()=="Bike",TEXT("cancel preview"));
+					OpenFinish(); Tap(EKeys::Right); Tap(EKeys::Enter);
+					Check(Saved(true),TEXT("keyboard confirm Ice Fluo"));
+					auto Reset=P;
+					Reset.ResetControls();
+					Check(Reset.bIceFluo,TEXT("controls reset preserves finish"));
+					Go("Revert"); Tap(A);
+					Check(Saved(false),TEXT("restore Graphite at menu entry"));
+					Go("Finish"); Tap(Right); Tap(A);
+					Check(Saved(true),TEXT("pad confirm Ice Fluo"));
+					{
+						// Simulate a protected profile, without changing its permissions.
+						TGuardValue<bool> Protected(E.bCanSave,false);
+						Tap(EKeys::Left); Tap(A);
+						Check(Saved(true) && E.Menu.IsIcePreview(),TEXT("refused save restores prior finish"));
+					}
+					Tap(EKeys::Left); Tap(A);
+					Check(Saved(false),TEXT("confirm Graphite"));
+					Tap(Right); Tap(A);
+					Check(Saved(true) && Frozen(),TEXT("paused controls and final finish"));
+					Tap(EKeys::Gamepad_DPad_Left); Tap(Start);
+					Check(!E.IsOpen() && E.Menu.IsIcePreview() && Saved(true),TEXT("resume cancels preview"));
+					if(!bPassed) return Finish();
+					// Exercise older and malformed optional fields only in the automation profile.
+					auto Legacy=P;
+					Legacy.Master=.75f;
+					Legacy.bIceFluo=false;
+					FString Source;
+					TSharedPtr<FJsonObject> Object;
+					Check(Legacy.Save() && FFileHelper::LoadFileToString(Source,*Path) &&
+						FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Source),Object) && Object.IsValid(),
+						TEXT("read v1 automation profile"));
+					if(bPassed)
+					{
+						auto Fallback=[&]()
+						{
+							FString Json;
+							Disk=P;
+							return FJsonSerializer::Serialize(Object.ToSharedRef(),TJsonWriterFactory<>::Create(&Json)) &&
+								FFileHelper::SaveStringToFile(Json,*Path) && Disk.Load() && Disk==Legacy;
+						};
+						Object->RemoveField(TEXT("mt07Finish"));
+						Check(Fallback(),TEXT("legacy v1 defaults finish only"));
+						Object->SetStringField(TEXT("mt07Finish"),TEXT("unknown"));
+						Check(Fallback(),TEXT("unknown finish preserves custom mix"));
+						Object->SetBoolField(TEXT("mt07Finish"),true);
+						Check(Fallback(),TEXT("wrong finish type preserves custom mix"));
+					}
+					Check(P.Save() && Saved(true),TEXT("restore isolated player file"));
+					StartIndex=Bike->GetResetCount();
+					Tap(Start); Go("Recover"); Tap(A);
+					Wait=.65;
+					break;
+				}
+				default:
+					if(Bike->GetResetCount()==StartIndex && Phase<24) return;
+					Check(Bike->GetResetCount()==StartIndex+1 && Saved(true),TEXT("recovery preserves finish"));
+					UE_LOG(LogTemp,Display,TEXT("MT07 FinishTest selection=%d checks=%d"),P.bIceFluo,Checks);
+					return Finish();
+				}
+				if(!bPassed) Finish();
+				return;
+			}
 			if(FParse::Param(FCommandLine::Get(),TEXT("GraphicsSettingsTest")))
 			{
 				using namespace CountyGraphics;

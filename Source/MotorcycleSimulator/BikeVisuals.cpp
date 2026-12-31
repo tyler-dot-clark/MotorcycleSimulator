@@ -1024,21 +1024,24 @@ namespace BikeArt
 			Flush();
 		}
 
-		UProceduralMeshComponent* Dashboard(UMaterialInterface* Light, UTexture2D* White, TArray<FVector>& Segments)
+		UProceduralMeshComponent* Dashboard(UMaterialInterface* Light, UTexture2D* White, TArray<FVector>& Segments, bool bReplica)
 		{
-			Tube(Graphite,{0,0,2},{-1,0,16},5);
-			if (bEnhanced)
+			if (!bReplica)
 			{
-				// Fork-top and split instrument bracket beneath the display.
-				Casting(Satin,{-5.2,0.,2.1},{7.3,16.2,2.8},FRotator(-6.,0.,0.),.94);
-				Tube(RimBlack,{-5.4,0.,3.43},{-5.4,0.,4.31},5.6);
-				Socket({-5.4,0.,4.22},3.33);
-				for (double S : {-1.,1.})
+				Tube(Graphite,{0,0,2},{-1,0,16},5);
+				if (bEnhanced)
 				{
-					Tube(Satin,{-4.,3.5*S,3.4},{-.8,8.92*S,15.5},1.75);
-					Tube(RimBlack,{-1.,8.93*S,13.4},{.34,8.93*S,13.4},2.44);
-					Tube(Grip,{-5.8,5.79*S,3.52},{-5.8,5.79*S,4.33},2.96);
-					Socket({-5.8,5.79*S,4.33},1.6);
+					// Fork-top and split instrument bracket beneath the display.
+					Casting(Satin,{-5.2,0.,2.1},{7.3,16.2,2.8},FRotator(-6.,0.,0.),.94);
+					Tube(RimBlack,{-5.4,0.,3.43},{-5.4,0.,4.31},5.6);
+					Socket({-5.4,0.,4.22},3.33);
+					for (double S : {-1.,1.})
+					{
+						Tube(Satin,{-4.,3.5*S,3.4},{-.8,8.92*S,15.5},1.75);
+						Tube(RimBlack,{-1.,8.93*S,13.4},{.34,8.93*S,13.4},2.44);
+						Tube(Grip,{-5.8,5.79*S,3.52},{-5.8,5.79*S,4.33},2.96);
+						Socket({-5.8,5.79*S,4.33},1.6);
+					}
 				}
 			}
 			const FVector Center(-2,0,17.5);
@@ -1049,107 +1052,118 @@ namespace BikeArt
 				return Center + Facing.RotateVector({Depth,-Right,Up});
 			};
 
-			// Stepped, beveled molded case. Coordinates in the face plane, in cm.
-			const FVector2D Outline[] = {
-				{-13.8,2.8},{-10.2,5.6},{-9.6,5.8},{9.6,5.8},{10.2,5.6},{13.8,2.8},
-				{13.9,2.1},{13.1,-3.6},{12.6,-4.1},{4,-5.95},{-4,-5.95},{-12.6,-4.1},
-				{-13.1,-3.6},{-13.9,2.1}};
-			const auto Rim = [&](double D0, double S0, double D1, double S1, FColor Tint)
+			if (!bReplica)
 			{
-				auto& Side = Sections.FindOrAdd(Tint);
-				FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
-				for (const FVector2D& B : Outline)
+				// Stepped, beveled molded case. Coordinates in the face plane, in cm.
+				const FVector2D Outline[] = {
+					{-13.8,2.8},{-10.2,5.6},{-9.6,5.8},{9.6,5.8},{10.2,5.6},{13.8,2.8},
+					{13.9,2.1},{13.1,-3.6},{12.6,-4.1},{4,-5.95},{-4,-5.95},{-12.6,-4.1},
+					{-13.1,-3.6},{-13.9,2.1}};
+				const auto Rim = [&](double D0, double S0, double D1, double S1, FColor Tint)
 				{
-					Side.Quad(At(D0,A.X*S0,A.Y*S0),At(D0,B.X*S0,B.Y*S0),
-						At(D1,B.X*S1,B.Y*S1),At(D1,A.X*S1,A.Y*S1),
-						Facing.RotateVector({S0-S1,A.Y-B.Y,B.X-A.X}));
-					A = B;
-				}
-			};
-			Rim(-2.4,.84,-1,1,Rubber);
-			if (bEnhanced)
-			{
-				Rim(-1,1,1.58,1,Satin);
-				Rim(1.58,1,1.71,1.004,RimBlack);
-				Rim(1.71,1.004,1.86,1,Graphite);
-				Rim(1.86,1,2.31,.989,Satin);
-				Rim(2.31,.989,2.49,.972,Graphite);
-				Rim(2.49,.972,2.5,.964,RimBlack);
-				Rim(2.5,.964,2.35,.955,Satin);
-				// The LCD sits behind a raised lip. It follows the glass rather
-				// than crossing the printed tachometer or the indicator lamps.
-				const FVector2D Window[]={{-12.,-2.5},{-4.,-3.8},{4.,-3.8},{12.,-2.5},
-					{12.6,2.4},{9.7,4.7},{-9.7,4.7},{-12.6,2.4}};
-				auto& Lip=Sections.FindOrAdd(RimBlack);
-				FVector2D Prev=Window[UE_ARRAY_COUNT(Window)-1];
-				for (const FVector2D& P : Window)
-				{
-					const FVector A=At(2.56,Prev.X,Prev.Y), B=At(2.56,P.X,P.Y);
-					Lip.Quad(A,B,At(2.37,P.X,P.Y),At(2.37,Prev.X,Prev.Y),
-						Facing.RotateVector({0.,Prev.X, -Prev.Y}));
-					Lip.Quad(A,B,At(2.36,P.X*1.015,P.Y*1.035),At(2.36,Prev.X*1.015,Prev.Y*1.035),Out);
-					Prev=P;
-				}
-			}
-			else
-			{
-				Rim(-1,1,1.9,1,Graphite);
-				Rim(1.9,1,2.3,.97,Rubber);
-				Rim(2.3,.97,2.35,.955,Graphite);
-			}
-			for (double D : {-2.4,2.35})
-			{
-				const double Scale = D<0 ? .84 : .955;
-				auto& Cover = Sections.FindOrAdd(Rubber);
-				FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
-				for (const FVector2D& B : Outline)
-				{
-					Cover.Polygon(At(D,0,0),At(D,A.X*Scale,A.Y*Scale),At(D,B.X*Scale,B.Y*Scale), D<0 ? -Out : Out);
-					A = B;
-				}
-			}
-
-			Panel(Rubber,Out,{At(2.43,-2.6,4.9),At(2.43,-1.35,3.55),At(2.43,1.35,3.55),At(2.43,2.6,4.9)});
-			Tube(Alloy,At(2.45,0,4.48),At(2.5,0,4.48),1.4);
-			Tube(Rubber,At(2.5,0,4.48),At(2.55,0,4.48),1.16);
-			for (int32 I=0; I<3; ++I)
-			{
-				const double A = I*UE_DOUBLE_PI/3.;
-				const double Y = .48*FMath::Sin(A), Z = .48*FMath::Cos(A);
-				Tube(Alloy,At(2.57,-Y,4.48-Z),At(2.57,Y,4.48+Z),.11);
-			}
-			for (double S : {-1.,1.})
-			{
+					auto& Side = Sections.FindOrAdd(Tint);
+					FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
+					for (const FVector2D& B : Outline)
+					{
+						Side.Quad(At(D0,A.X*S0,A.Y*S0),At(D0,B.X*S0,B.Y*S0),
+							At(D1,B.X*S1,B.Y*S1),At(D1,A.X*S1,A.Y*S1),
+							Facing.RotateVector({S0-S1,A.Y-B.Y,B.X-A.X}));
+						A = B;
+					}
+				};
+				Rim(-2.4,.84,-1,1,Rubber);
 				if (bEnhanced)
 				{
-					Casting(RimBlack,At(2.51,S*.94,-4.75),{.4,1.86,1.33},Facing,.18);
-					Casting(Gunmetal,At(2.73,S*.94,-4.75),{.36,1.71,.96},Facing,.17);
-					for (double Offset : {-.17,.17})
-						Add(Block,Graphite,At(2.92,S*.94,-4.75+Offset),{.09,1.16,.14},Facing);
+					Rim(-1,1,1.58,1,Satin);
+					Rim(1.58,1,1.71,1.004,RimBlack);
+					Rim(1.71,1.004,1.86,1,Graphite);
+					Rim(1.86,1,2.31,.989,Satin);
+					Rim(2.31,.989,2.49,.972,Graphite);
+					Rim(2.49,.972,2.5,.964,RimBlack);
+					Rim(2.5,.964,2.35,.955,Satin);
+					// The LCD sits behind a raised lip. It follows the glass rather
+					// than crossing the printed tachometer or the indicator lamps.
+					const FVector2D Window[]={{-12.,-2.5},{-4.,-3.8},{4.,-3.8},{12.,-2.5},
+						{12.6,2.4},{9.7,4.7},{-9.7,4.7},{-12.6,2.4}};
+					auto& Lip=Sections.FindOrAdd(RimBlack);
+					FVector2D Prev=Window[UE_ARRAY_COUNT(Window)-1];
+					for (const FVector2D& P : Window)
+					{
+						const FVector A=At(2.56,Prev.X,Prev.Y), B=At(2.56,P.X,P.Y);
+						Lip.Quad(A,B,At(2.37,P.X,P.Y),At(2.37,Prev.X,Prev.Y),
+							Facing.RotateVector({0.,Prev.X, -Prev.Y}));
+						Lip.Quad(A,B,At(2.36,P.X*1.015,P.Y*1.035),At(2.36,Prev.X*1.015,Prev.Y*1.035),Out);
+						Prev=P;
+					}
 				}
 				else
 				{
-					Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.86,1.1},Facing);
-					Add(Block,Alloy,At(2.74,S*.94,-4.75),{.12,1.72,.92},Facing);
+					Rim(-1,1,1.9,1,Graphite);
+					Rim(1.9,1,2.3,.97,Rubber);
+					Rim(2.3,.97,2.35,.955,Graphite);
 				}
-				for (int32 I=0; I<5; ++I)
+				for (double D : {-2.4,2.35})
 				{
-					const double X=S*(4.+I*1.62), Y=-4.62+.32*I;
+					const double Scale = D<0 ? .84 : .955;
+					auto& Cover = Sections.FindOrAdd(Rubber);
+					FVector2D A = Outline[UE_ARRAY_COUNT(Outline)-1];
+					for (const FVector2D& B : Outline)
+					{
+						Cover.Polygon(At(D,0,0),At(D,A.X*Scale,A.Y*Scale),At(D,B.X*Scale,B.Y*Scale), D<0 ? -Out : Out);
+						A = B;
+					}
+				}
+
+				Panel(Rubber,Out,{At(2.43,-2.6,4.9),At(2.43,-1.35,3.55),At(2.43,1.35,3.55),At(2.43,2.6,4.9)});
+				Tube(Alloy,At(2.45,0,4.48),At(2.5,0,4.48),1.4);
+				Tube(Rubber,At(2.5,0,4.48),At(2.55,0,4.48),1.16);
+				for (int32 I=0; I<3; ++I)
+				{
+					const double A = I*UE_DOUBLE_PI/3.;
+					const double Y = .48*FMath::Sin(A), Z = .48*FMath::Cos(A);
+					Tube(Alloy,At(2.57,-Y,4.48-Z),At(2.57,Y,4.48+Z),.11);
+				}
+				for (double S : {-1.,1.})
+				{
 					if (bEnhanced)
 					{
-						Tube(Gunmetal,At(2.36,X,Y),At(2.397,X,Y),1.13);
-						Tube(RimBlack,At(2.398,X,Y),At(2.432,X,Y),1.01);
-						Tube(Satin,At(2.432,X,Y),At(2.449,X,Y),.78);
+						Casting(RimBlack,At(2.51,S*.94,-4.75),{.4,1.86,1.33},Facing,.18);
+						Casting(Gunmetal,At(2.73,S*.94,-4.75),{.36,1.71,.96},Facing,.17);
+						for (double Offset : {-.17,.17})
+							Add(Block,Graphite,At(2.92,S*.94,-4.75+Offset),{.09,1.16,.14},Facing);
 					}
-					else Tube(Graphite,At(2.36,X,Y),At(2.42,X,Y),.96);
+					else
+					{
+						Add(Block,Graphite,At(2.51,S*.94,-4.75),{.4,1.86,1.1},Facing);
+						Add(Block,Alloy,At(2.74,S*.94,-4.75),{.12,1.72,.92},Facing);
+					}
+					for (int32 I=0; I<5; ++I)
+					{
+						const double X=S*(4.+I*1.62), Y=-4.62+.32*I;
+						if (bEnhanced)
+						{
+							Tube(Gunmetal,At(2.36,X,Y),At(2.397,X,Y),1.13);
+							Tube(RimBlack,At(2.398,X,Y),At(2.432,X,Y),1.01);
+							Tube(Satin,At(2.432,X,Y),At(2.449,X,Y),.78);
+						}
+						else Tube(Graphite,At(2.36,X,Y),At(2.42,X,Y),.96);
+					}
 				}
-			}
-			Flush();
+				Flush();
 
+			}
 			// Use the engine's unlit material to keep the LCD legible in shade and sun.
 			auto* Screen = NewObject<UProceduralMeshComponent>(Parent->GetOwner());
 			Screen->SetupAttachment(Parent);
-			Screen->SetRelativeLocationAndRotation(At(2.39,0,0),Facing);
+			// The molded r09 window is 17.41 by 5.04 cm with only 0.13 cm of lens clearance.
+			if (bReplica)
+			{
+				const FVector Cluster(-14.71,0,13.78);
+				Screen->SetRelativeLocationAndRotation(Cluster+Facing.RotateVector({.055,0.,.075}),Facing);
+				Screen->SetRelativeScale3D({.56,.692,.586});
+			}
+			else Screen->SetRelativeLocationAndRotation(At(2.39,0,0),Facing);
+			Screen->SetGenerateOverlapEvents(false);
 			Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Screen->SetCanEverAffectNavigation(false);
 			Screen->SetCastShadow(false);
@@ -1169,14 +1183,22 @@ namespace BikeArt
 			const auto Lamp = [&](int32 Index, double X, double Z, FLinearColor Tint)
 			{
 				FSurface Geo;
+				// Center indicators on the modeled r09 telltale sockets, inside the lens.
+				if (bReplica)
+				{
+					const int32 SocketIndex=Index==BlueLamp ? 1 : Index==2 || Index==3 ? 2 : 3;
+					X=FMath::Sign(X)*(2.873+1.4367*SocketIndex)/.692;
+					Z=(-2.734+.246*SocketIndex-.075)/.586;
+				}
+				const double Depth=bReplica ? .134 : .08;
 				for (int32 I=0; I<16; ++I)
 				{
 					auto Point = [&](int32 J)
 					{
 						const double A = J*UE_DOUBLE_PI/8.;
-						return FVector(.08,-X+.42*FMath::Sin(A),Z+.42*FMath::Cos(A));
+						return FVector(Depth,-X+(bReplica ? .35 : .42)*FMath::Sin(A),Z+.42*FMath::Cos(A));
 					};
-					Geo.Polygon({.08,-X,Z},Point(I),Point(I+1),FVector::ForwardVector);
+					Geo.Polygon({Depth,-X,Z},Point(I),Point(I+1),FVector::ForwardVector);
 				}
 				Layer(Index,Geo,Ink(Tint));
 			};
@@ -1260,7 +1282,7 @@ namespace BikeArt
 			Print.Quad({.06,2.89,-.92},{.06,-2.89,-.92},{.06,-1.25,-.23},{.06,1.25,-.23},FVector::ForwardVector);
 			Rect(Print,-11.4,-1.19,22.8,.14);
 			Layer(1,Print,Ivory);
-			if (Lens)
+			if (Lens && !bReplica)
 			{
 				FSurface Cover;
 				const FVector Perimeter[]={{.175,12.,-2.5},{.175,4.,-3.8},{.175,-4.,-3.8},{.175,-12.,-2.5},
@@ -1281,8 +1303,8 @@ namespace BikeArt
 			const auto Label = [&](double X, double Y, float Size, const FString& Value, bool bReverse=false)
 			{
 				auto* Text = NewObject<UTextRenderComponent>(Parent->GetOwner());
-				Text->SetupAttachment(Parent);
-				Text->SetRelativeLocationAndRotation(At(2.53,X,Y),Facing);
+				Text->SetupAttachment(Screen);
+				Text->SetRelativeLocation({bReplica ? .12 : .14,-X,Y});
 				Text->SetTextRenderColor(bReverse ? FColor(17,10,45) : FColor(250,248,255));
 				Text->SetWorldSize(Size);
 				Text->SetHorizontalAlignment(EHTA_Center);
@@ -1385,17 +1407,35 @@ void UBikeVisuals::BeginPlay()
 		UE_LOG(LogTemp,Display,TEXT("County cockpit finish=%d lens=%d mirrors=%s"),Finish!=nullptr,Parts.Lens!=nullptr,
 			RearView ? TEXT("live 576x176") : TEXT("static"));
 	}
-	Parts.Chassis();
-	Parts.Parent = Swingarm;
-	Parts.RearArm();
-	Parts.Parent = ForkSlider;
-	Parts.Sliders();
-	Parts.Parent = Steering;
-	Parts.FrontEnd();
-	Display = Parts.Dashboard(Backlight,White,Segments);
+	const auto Emitter = [this](FLinearColor Color)
+	{
+		auto* Mat = UMaterialInstanceDynamic::Create(Backlight,this);
+		Mat->SetTextureParameterValue(TEXT("Texture"),White);
+		Mat->SetVectorParameterValue(TEXT("Color"),Color);
+		return Mat;
+	};
+	HighEmitter=Emitter(MainOff);
+	TailEmitter=Emitter(RunningRed);
+	LeftEmitter=Emitter(AmberOff);
+	RightEmitter=Emitter(AmberOff);
+	if (FParse::Param(FCommandLine::Get(),TEXT("MT07R09")) &&
+		(!Parts.bEnhanced || Parts.Surface==Paint || !MountReplica(Parts.Surface,Parts.Lens)))
+		UE_LOG(LogTemp,Warning,TEXT("MT07 r09 unavailable, keeping original bike"));
+	if (!HasReplica())
+	{
+		Parts.Chassis();
+		Parts.Parent = Swingarm;
+		Parts.RearArm();
+		Parts.Parent = ForkSlider;
+		Parts.Sliders();
+		Parts.Parent = Steering;
+		Parts.FrontEnd();
+		Parts.Wheel(FrontWheel, true);
+		Parts.Wheel(RearWheel, false);
+	}
+	Parts.Parent=Steering;
+	Display=Parts.Dashboard(Backlight,White,Segments,HasReplica());
 	CreateLighting(Parts.Lens);
-	Parts.Wheel(FrontWheel, true);
-	Parts.Wheel(RearWheel, false);
 	if (Parts.bEnhanced)
 	{
 		for (const auto& Pair : Parts.Finishes) BodyFinishes.Add(Pair.Value);
@@ -1423,87 +1463,82 @@ void UBikeVisuals::CreateLighting(UMaterialInterface* Lens)
 	using namespace BikeArt;
 	// The headstock follows the sprung chassis and the steering axis. Keep glass, emitters
 	// and projection together here, independent of rider look and fork slider travel.
-	const auto Optics = [this](USceneComponent* Mount)
+	if (!HasReplica())
 	{
-		auto* Mesh = NewObject<UProceduralMeshComponent>(GetOwner());
-		Mesh->SetupAttachment(Mount);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetGenerateOverlapEvents(false);
-		Mesh->SetCanEverAffectNavigation(false);
-		Mesh->SetCastShadow(false);
-		return Mesh;
-	};
-	auto* Front = Optics(Steering);
-	auto* Rear = Optics(this);
-	const auto Emitter = [this](FLinearColor Color)
-	{
-		auto* Mat = UMaterialInstanceDynamic::Create(Backlight,this);
-		Mat->SetTextureParameterValue(TEXT("Texture"),White);
-		Mat->SetVectorParameterValue(TEXT("Color"),Color);
-		return Mat;
-	};
-	const auto Fit = [](UProceduralMeshComponent* Mesh, const FSurface& Surface, UMaterialInterface* Material)
-	{
-		const int32 Index = Mesh->GetNumSections();
-		TArray<FVector2D> UV;
-		for (const FVector& P : Surface.Points) UV.Add({.5+P.Y/23.,-P.Z/22.});
-		Mesh->CreateMeshSection(Index,Surface.Points,Surface.Triangles,Surface.Normals,UV,{},{},false);
-		Mesh->SetMaterial(Index,Material);
-	};
-	const auto Dome = [](FSurface& Into, FVector Centre, double Width, double Height, double Depth)
-	{
-		const FVector Out = Depth > 0 ? FVector::ForwardVector : -FVector::ForwardVector;
-		const auto Rim = [&](int32 I)
+		const auto Optics = [this](USceneComponent* Mount)
 		{
-			const double A = I*UE_DOUBLE_PI/12.;
-			return Centre + FVector(0,Width*FMath::Cos(A),Height*FMath::Sin(A));
+			auto* Mesh = NewObject<UProceduralMeshComponent>(GetOwner());
+			Mesh->SetupAttachment(Mount);
+			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Mesh->SetGenerateOverlapEvents(false);
+			Mesh->SetCanEverAffectNavigation(false);
+			Mesh->SetCastShadow(false);
+			return Mesh;
 		};
-		for (int32 I=0; I<24; ++I)
-			Into.Polygon(Centre+FVector(Depth,0,0),Rim(I),Rim(I+1),Out);
-	};
-
-	FSurface Dipped, Main, Stop;
-	Dome(Dipped,{22.28,0,-8},2.5,2.5,.9);
-	Dome(Main,{20.6,0,-14.6},2.16,2.16,.82);
-	for (double S : {-1.,1.})
-	{
-		Dipped.Quad({22,S*2,-2.2},{21.9,S*10,-4.1},{21.94,S*9.6,-4.96},{22,S*2.7,-3.03},FVector::ForwardVector);
-		Stop.Quad({-92.8,0,87.1},{-92.8,S*8,87.93},{-92.8,S*7.6,88.78},{-92.8,0,88.21},-FVector::ForwardVector);
-		for (int32 I=0; I<8; ++I)
-			Dome(Stop,{-92.76,S*(.5+I),86.5+I*.11},.34,.31,-.15);
-	}
-	HighEmitter = Emitter(MainOff);
-	TailEmitter = Emitter(RunningRed);
-	Fit(Front,Dipped,Emitter({2.55f,2.42f,2.25f}));
-	Fit(Front,Main,HighEmitter);
-	Fit(Rear,Stop,TailEmitter);
-	if (Lens)
-	{
-		FSurface Cover;
-		const FVector Edge[]={{22.5,0,0},{22.5,11,-3},{22,10,-10},{19,5,-20},{18,0,-22},
-			{19,-5,-20},{22,-10,-10},{22.5,-11,-3}};
-		FVector Prev = Edge[UE_ARRAY_COUNT(Edge)-1];
-		for (const FVector& P : Edge)
+		auto* Front = Optics(Steering);
+		auto* Rear = Optics(this);
+		const auto Fit = [](UProceduralMeshComponent* Mesh, const FSurface& Surface, UMaterialInterface* Material)
 		{
-			Cover.Polygon({24,0,-9},Prev,P,FVector::ForwardVector);
-			Prev=P;
-		}
-		Fit(Front,Cover,Lens);
-	}
-	LeftEmitter = Emitter(AmberOff);
-	RightEmitter = Emitter(AmberOff);
-	for (double S : {-1.,1.})
-	{
-		auto* Mat = S < 0 ? LeftEmitter.Get() : RightEmitter.Get();
-		FSurface Nose, Tail;
-		Dome(Nose,{13.8,S*21,-3},3.15,1.38,1.42);
-		Dome(Tail,{-100.8,S*15,68},2.76,1.38,-1.42);
-		Fit(Front,Nose,Mat);
-		Fit(Rear,Tail,Mat);
-	}
-	Front->RegisterComponent();
-	Rear->RegisterComponent();
+			const int32 Index = Mesh->GetNumSections();
+			TArray<FVector2D> UV;
+			for (const FVector& P : Surface.Points) UV.Add({.5+P.Y/23.,-P.Z/22.});
+			Mesh->CreateMeshSection(Index,Surface.Points,Surface.Triangles,Surface.Normals,UV,{},{},false);
+			Mesh->SetMaterial(Index,Material);
+		};
+		const auto Dome = [](FSurface& Into, FVector Centre, double Width, double Height, double Depth)
+		{
+			const FVector Out = Depth > 0 ? FVector::ForwardVector : -FVector::ForwardVector;
+			const auto Rim = [&](int32 I)
+			{
+				const double A = I*UE_DOUBLE_PI/12.;
+				return Centre + FVector(0,Width*FMath::Cos(A),Height*FMath::Sin(A));
+			};
+			for (int32 I=0; I<24; ++I)
+				Into.Polygon(Centre+FVector(Depth,0,0),Rim(I),Rim(I+1),Out);
+		};
 
+		FSurface Dipped, Main, Stop;
+		Dome(Dipped,{22.28,0,-8},2.5,2.5,.9);
+		Dome(Main,{20.6,0,-14.6},2.16,2.16,.82);
+		for (double S : {-1.,1.})
+		{
+			Dipped.Quad({22,S*2,-2.2},{21.9,S*10,-4.1},{21.94,S*9.6,-4.96},{22,S*2.7,-3.03},FVector::ForwardVector);
+			Stop.Quad({-92.8,0,87.1},{-92.8,S*8,87.93},{-92.8,S*7.6,88.78},{-92.8,0,88.21},-FVector::ForwardVector);
+			for (int32 I=0; I<8; ++I)
+				Dome(Stop,{-92.76,S*(.5+I),86.5+I*.11},.34,.31,-.15);
+		}
+		auto* Dip=UMaterialInstanceDynamic::Create(Backlight,this);
+		Dip->SetTextureParameterValue(TEXT("Texture"),White);
+		Dip->SetVectorParameterValue(TEXT("Color"),FLinearColor(2.55f,2.42f,2.25f));
+		Fit(Front,Dipped,Dip);
+		Fit(Front,Main,HighEmitter);
+		Fit(Rear,Stop,TailEmitter);
+		if (Lens)
+		{
+			FSurface Cover;
+			const FVector Edge[]={{22.5,0,0},{22.5,11,-3},{22,10,-10},{19,5,-20},{18,0,-22},
+				{19,-5,-20},{22,-10,-10},{22.5,-11,-3}};
+			FVector Prev = Edge[UE_ARRAY_COUNT(Edge)-1];
+			for (const FVector& P : Edge)
+			{
+				Cover.Polygon({24,0,-9},Prev,P,FVector::ForwardVector);
+				Prev=P;
+			}
+			Fit(Front,Cover,Lens);
+		}
+		for (double S : {-1.,1.})
+		{
+			auto* Mat = S < 0 ? LeftEmitter.Get() : RightEmitter.Get();
+			FSurface Nose, Tail;
+			Dome(Nose,{13.8,S*21,-3},3.15,1.38,1.42);
+			Dome(Tail,{-100.8,S*15,68},2.76,1.38,-1.42);
+			Fit(Front,Nose,Mat);
+			Fit(Rear,Tail,Mat);
+		}
+		Front->RegisterComponent();
+		Rear->RegisterComponent();
+
+	}
 	// Both optics share the fork's +X axis. Pitching a wide circular flood down
 	// rotates it partly onto the raked steering axis, reducing its yaw at lock.
 	// Put the cutoff, hot spot and spread in angular space inside each cone.
@@ -1722,6 +1757,7 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
 	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
 
+	if (HasReplica()) PoseControls(Gear);
 	TripCm += FMath::Abs(DistanceCm);
 	UpdateDisplay(Mph,Rpm,Gear);
 	if (!BodyFinishes.IsEmpty()) SetSkyGlint(1.f-.985f*CountyClock::Darkness(GetWorld()));

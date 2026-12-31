@@ -25,6 +25,7 @@ struct FRideMenu
 	bool IsBinding() const { return bBinding; }
 	bool IsEditing() const { return !Editing.IsNone(); }
 	bool IsConfirming() const { return Prompt!=EPrompt::None; }
+	bool IsIcePreview() const { return bIceDraft; }
 	int32 GetSelection() const { return Active.Index(); }
 	int32 FirstVisible() const { return Active.First; }
 	FName SelectedId() const { return Active.Focus; }
@@ -39,7 +40,7 @@ private:
 	enum class EPage : uint8 { Main, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
 		Graphics, Display, Audio, EngineMix, EnvironmentMix };
 	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending, VideoMode };
-	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide };
+	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide, Finish };
 	struct FRow
 	{
 		FName Id;
@@ -65,6 +66,7 @@ private:
 	int32 SwapIndex=INDEX_NONE,Answer=0,BenchFrames=0;
 	bool bBinding=false,bPreview=false,bResumePending=false,bBikeDirty=false;
 	bool bLeaveAfterVideo=false;
+	bool bIceAtEntry=false,bIceDraft=false;
 	FString Error,Notice,Buffer;
 	FName Editing;
 	int32 Cursor=0,TextPage=0;
@@ -76,7 +78,9 @@ private:
 	static constexpr int32 BackHit=-2,ResetHit=-3,EarlierHit=-4,LaterHit=-5,CharsPerPage=48;
 
 	void Enter(ARiderController& PC,EPage Page);
-	void Focus(int32 Index);
+	void Focus(ARiderController& PC,int32 Index);
+	void PreviewFinish(ARiderController& PC,bool bIce);
+	bool SaveFinish(ARiderController& PC,bool bIce);
 	void Ask(EPrompt Question);
 	void Adjust(ARiderController& PC,int32 Direction);
 	bool ApplyGraphics(bool bLeaving=false);

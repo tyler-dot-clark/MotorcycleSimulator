@@ -628,6 +628,82 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
             }
         }
     }
+    if (Survey && FParse::Param(FCommandLine::Get(),TEXT("ReplicaFit")))
+    {
+        auto* R=Bike.FindComponentByClass<UBikeVisuals>();
+        if (!R || !R->HasReplica() || !R->RearView || !R->Display)
+        { Check(false,TEXT("MT07 rider interfaces")); Finish(); return true; }
+        const int32 RigView=Circuit.StopIndex;
+        // Initial short art stance and the contact-aligned pose, at exactly the same station.
+        const bool Short=RigView<2;
+        R->Steering->SetRelativeLocation(FVector(Short ? 39.5:42.,0.,100.));
+        R->SetIceFluo(RigView==3 || RigView==5 || RigView==7 || RigView==9);
+        if (RigView==11 || RigView==6 || RigView==7 || RigView==10) R->UpdateDisplay(68,6850,4);
+        R->SetLighting(RigView>=7,RigView==7 ? -1 : RigView==8 ? 1:0,RigView==8,0.f);
+        if (RigView==10) R->UpdatePose(0.f,15.f,0.f,68,6850,4,nullptr);
+        if (RigView==6 || RigView==1 || RigView==4 || RigView==5 || RigView==8 || RigView==9 || RigView==10)
+        {
+            const FVector Focus=R->GetComponentTransform().TransformPosition({0.,0.,65.});
+            const FVector Offset=Pose.TransformVectorNoScale(RigView==6 ? FVector(-398.,-249.,95.) : RigView==8 ? FVector(-398.,-249.,79.) :
+                RigView==9 ? FVector(384.,-255.,75.) : RigView==10 ? FVector(0.,-430.,25.) : FVector(38.,428.,53.));
+            Bike.Helmet->SetFieldOfView(39.f);
+            Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+        }
+        if (RigView==11 && Circuit.Settle==0)
+        {
+            // Known rider-left (red), center (white), rider-right (green) targets.
+            auto* Unit=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+            for (int32 I=-1;I<=1;++I)
+            {
+                auto* Holder=Bike.GetWorld()->SpawnActor<AActor>();
+                auto* Rod=NewObject<UStaticMeshComponent>(Holder);
+                Holder->SetRootComponent(Rod);
+                Rod->SetStaticMesh(Unit);
+                Rod->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Rod->SetCastShadow(false);
+                Rod->SetWorldTransform(FTransform(Pose.GetRotation(),R->GetComponentTransform().TransformPosition({-820.,I*276.,103.}),FVector(.24,.43,1.96)));
+                auto* Ink=UMaterialInstanceDynamic::Create(R->Backlight,Holder);
+                Ink->SetTextureParameterValue(TEXT("Texture"),LoadObject<UTexture>(nullptr,TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture")));
+                Ink->SetVectorParameterValue(TEXT("Color"),I<0 ? FLinearColor(4,0,0) : I>0 ? FLinearColor(0,4,0) : FLinearColor(4,4,4));
+                Rod->SetMaterial(0,Ink);
+                Rod->RegisterComponent();
+            }
+        }
+        if (Circuit.Settle==139)
+        {
+            // Signed normal distance between the actual tire vertices and the same lane
+            // triangles used by recovery. Excludes the striking shadow at low sun angles.
+            TInlineComponentArray<UProceduralMeshComponent*> Meshes(&Bike);
+            int32 Tires=0;
+            for (auto* M : Meshes)
+            {
+                const bool IsFront=M->GetAttachParent()==R->FrontWheel.Get();
+                if (!IsFront && M->GetAttachParent()!=R->RearWheel.Get()) continue;
+                auto* Tread=M->GetProcMeshSection(1);
+                if (!Tread) continue;
+                double Clearance=1.e6;
+                int32 Hits=0;
+                const auto Mat=M->GetComponentTransform();
+                for (const auto& V : Tread->ProcVertexBuffer)
+                {
+                    const auto Pm=Mat.TransformPosition(V.Position)*.01;
+                    if (Pm.Z>Mat.GetLocation().Z*.01-.275) continue;
+                    FireTowerData::Hit SurfaceHit;
+                    if (FireTower::Data().Query(Pm.X,Pm.Y,SurfaceHit))
+                    {
+                        Clearance=FMath::Min(Clearance,(Pm.Z-SurfaceHit.Z)*1000.*SurfaceHit.NZ);
+                        ++Hits;
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("ReplicaContact view=%d front=%d mm=%.3f vertices=%d"),RigView,IsFront,Clearance,Hits);
+                if (Hits>0) ++Tires;
+            }
+            Check(Tires==2,TEXT("both r09 tire surfaces sampled"));
+            const auto Relative=R->GetComponentTransform().InverseTransformPosition(R->FrontWheel->GetComponentLocation());
+            UE_LOG(LogTemp,Display,TEXT("MT07 fit RigView=%d front=%s mph=%d gear=%d signal=%d"),RigView,*Relative.ToString(),R->DisplayedMph,R->DisplayedGear,R->LitSignal);
+            Check(R->CheckLighting(RigView>=7,RigView==7 ? -1:RigView==8 ? 1:0,RigView==8),TEXT("MT07 lights"));
+        }
+    }
     // Park() is engine-off. Exercise the existing lights explicitly on
     // the isolated nighttime survey, alternating dipped and full beams.
     if (FParse::Param(FCommandLine::Get(),TEXT("ExpansionLamps")))

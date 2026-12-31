@@ -31,6 +31,7 @@ void FPlayerPreferences::ResetControls()
 {
 	const auto Mix=*this;
 	*this=FPlayerPreferences{};
+	bIceFluo=Mix.bIceFluo;
 	Master=Mix.Master;
 	Motor=Mix.Motor;
 	Interface=Mix.Interface;
@@ -43,6 +44,7 @@ bool FPlayerPreferences::Save() const
 {
 	auto Object=MakeShared<FJsonObject>();
 	Object->SetNumberField(TEXT("version"),1);
+	Object->SetStringField(TEXT("mt07Finish"),bIceFluo ? TEXT("ice_fluo") : TEXT("graphite"));
 	for (const auto& O:PlayerOptions) Object->SetNumberField(O.Key,this->*O.Member);
 	Object->SetNumberField(TEXT("music"),Music);
 	for (int32 I=0; I<FlintMixMenu::ResetRow; ++I)
@@ -75,6 +77,10 @@ bool FPlayerPreferences::Load()
 		if (!Object->TryGetNumberField(O.Key,Value) || !FMath::IsFinite(Value) || float(Value)<O.Min || float(Value)>O.Max) return false;
 		Candidate.*O.Member=float(Value);
 	}
+	// Optional v1 cosmetic. Keep valid controls and audio even if the finish is unknown.
+	FString Finish;
+	Candidate.bIceFluo=Object->HasTypedField<EJson::String>(TEXT("mt07Finish")) &&
+		Object->TryGetStringField(TEXT("mt07Finish"),Finish) && Finish.Equals(TEXT("ice_fluo"),ESearchCase::CaseSensitive);
 	// Existing version 1 profiles have no music key. Keep their other options.
 	if (Object->HasField(TEXT("music")))
 	{

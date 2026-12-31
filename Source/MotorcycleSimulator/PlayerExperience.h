@@ -7,13 +7,19 @@ class AHUD;
 class UCanvas;
 class ARiderController;
 class AMotorcyclePawn;
+class UBikeVisuals;
 struct FInputKeyEventArgs;
+#if WITH_DEV_AUTOMATION_TESTS
+namespace ExperienceVerification { struct FRun; }
+#endif
 
 class FPlayerExperience
 {
 public:
 	FPlayerPreferences Settings;
 	FRideMenu Menu;
+	UBikeVisuals* Replica() const;
+	bool CommitFinish(bool bIce);
 	enum class EScreen : uint8 { Ride, Title, Pause, Map };
 	EScreen Screen=EScreen::Ride;
 	void Init(ARiderController& Owner);
@@ -43,6 +49,7 @@ private:
 	friend struct FCountyMap;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FAtlasVerification;
+	friend struct ExperienceVerification::FRun;
 	uint32 CueSerial=0;
 	uint32 CueEvents[int32(FlintAtlasCues::ECue::Resume)+1]={};
 	FlintAtlasCues::ECue LastCue=FlintAtlasCues::ECue::Step;
@@ -54,6 +61,7 @@ private:
 	void Play(FlintAtlasCues::ECue Sound);
 	void UpdateCues();
 	ARiderController* PC=nullptr;
+	TWeakObjectPtr<AMotorcyclePawn> FinishOwner;
 	bool bEnabled=false,bPad=false,bReady=false,bLost=false,bBack=false,bChord=false;
 	bool bSetup=false,bDirty=false,bExit=false,bCanSave=true;
 	int32 Frames=0;

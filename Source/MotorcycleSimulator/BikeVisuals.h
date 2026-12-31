@@ -29,6 +29,8 @@ public:
 	/** Signal is -1 left, +1 right. Advance with gameplay delta, zero when paused.
 	 *  bEnabled controls projection alone for matched performance measurements. */
 	void SetLighting(bool bHigh, int32 Signal, bool bBraking, float Seconds, bool bEnabled = true);
+	bool HasReplica() const { return ReplicaPaint.Num()==4; }
+	void SetIceFluo(bool bIce);
 	void ResetTrip() { TripCm=0.; }
 	bool RearViewStarted() const { return !RearView || NextRearFrame>0.; }
 #if WITH_DEV_AUTOMATION_TESTS
@@ -60,6 +62,23 @@ protected:
 private:
 	friend struct FCrashReview;
 	friend struct FFireTowerVerification;
+	bool MountReplica(UMaterialInterface* Body, UMaterialInterface* Lens);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> ReplicaPaint;
+	bool bIcePaint=false;
+	void PoseControls(int32 Gear);
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> BrakeLever;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> ClutchLever;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> GripPivot;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> FootBrake;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> ShiftPedal;
+	double ShiftStart=-1.;
+	int32 ShiftDirection=0;
 	void CreateLighting(UMaterialInterface* Lens);
 	void ApplyOptics();
 	uint32 OpticsRevision=0;
