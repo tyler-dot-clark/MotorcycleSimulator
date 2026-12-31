@@ -74,6 +74,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> RearShade;
 	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> EngineShade;
+	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> KeyTag;
 	double TagTime=-1., TagPhase=0., TagLift=0.;
 	UPROPERTY(Transient)

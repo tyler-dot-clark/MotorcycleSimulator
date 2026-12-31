@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "CrashCues.h"
+#include "WheelDynamics.h"
 
 class AActor;
 struct FBalanceState;
@@ -41,7 +42,7 @@ struct FCrashBody
 	{
 		FTransform VisualRoot=FTransform::Identity;
 		FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
-		FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
+		FVector FrontHub={WheelDynamics::HalfSpanM,0.,.30}, RearHub={-WheelDynamics::HalfSpanM,0.,.315};
 		double ForkM=0., SwingRad=0., SteeringRad=0.;
 		uint8 YieldedTrim=0;
 	};
@@ -60,7 +61,7 @@ struct FCrashBody
 
 	FVector Velocity=FVector::ZeroVector, Omega=FVector::ZeroVector;
 	FVector LastNormal=FVector::UpVector;
-	FVector FrontHub={.70,0.,.30}, RearHub={-.70,0.,.315};
+	FVector FrontHub={WheelDynamics::HalfSpanM,0.,.30}, RearHub={-WheelDynamics::HalfSpanM,0.,.315};
 	uint8 YieldedTrim=0;
 	double MassKg=265., FrontSpin=0., RearSpin=0.;
 	double FrontInertia=.55, RearInertia=.75, SteeringRad=0.;

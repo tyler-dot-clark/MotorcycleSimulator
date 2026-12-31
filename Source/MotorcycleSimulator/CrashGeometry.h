@@ -12,7 +12,8 @@ namespace CrashModel
 	constexpr double Height=.57, RootOffset=.96-Height;
 	constexpr double G=9.81, Skin=.001;
 	constexpr double Radius=1.29; // enclosing radius including full fork travel
-	inline const FVector Head(.42,0.,1.), Front(.70,0.,.30), Rear(-.70,0.,.315), Pivot(-.23,0.,.40);
+	inline const FVector Head(WheelDynamics::SteeringXM,0.,1.), Front(WheelDynamics::HalfSpanM,0.,.30),
+		Rear(-WheelDynamics::HalfSpanM,0.,.315), Pivot(WheelDynamics::SwingPivotXM,0.,.40);
 	inline const FVector Axis=(Head-Front).GetSafeNormal();
 
 	// Local SI coordinates from BikeVisuals. The bars and mirrors rotate about
@@ -52,6 +53,7 @@ namespace CrashModel
 			{
 				auto& P=Probes[I];
 				P=Chassis[I-2*Beads];
+				P.Position.X+=P.Kind==Part::Frame ? WheelDynamics::RigShiftM : -WheelDynamics::RigShiftM;
 				// Bits 0/1 are mirror stalks. Grip and control pod share one
 				// load path on each side, bits 2/3. Identity precedes steering.
 				if (P.Kind==Part::Mirror) P.TrimBit=P.Position.Y>0. ? 1 : 2;

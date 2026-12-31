@@ -157,8 +157,8 @@ bool FCrashBody::Verify(AActor& Bike)
 	for (double X=4.;X<92. && !Shore;X+=.10)
 	{
 		const FVector P0(X,60.,County::WaterZ);
-		const auto Dry=CountySurface::Query(P0+FVector(.70,0.,0.),FVector::ForwardVector,{});
-		const auto Wet=CountySurface::Query(P0-FVector(.70,0.,0.),FVector::ForwardVector,{});
+		const auto Dry=CountySurface::Query(P0+FVector(WheelDynamics::HalfSpanM,0.,0.),FVector::ForwardVector,{});
+		const auto Wet=CountySurface::Query(P0-FVector(WheelDynamics::HalfSpanM,0.,0.),FVector::ForwardVector,{});
 		if (!Dry.bValid || Wet.Kind!=CountySurface::EKind::Water) continue;
 		River.Begin(FTransform(FQuat::Identity,100.*(P0+FVector(0.,0.,.92))),FVector::ZeroVector,FVector::ZeroVector,true);
 		River.Ground(Dt);

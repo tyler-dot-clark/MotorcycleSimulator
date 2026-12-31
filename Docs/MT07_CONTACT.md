@@ -1,5 +1,7 @@
 # MT-07 wheel travel and contact
 
+See the [latest stance and contact changes](MT07_STANCE.md) for the current build. The following records the previous wheel correction at ddf669a.
+
 Tyler reported apparent overspin and slight floating after riding the private r09. This changes the cosmetic pose and contact shading in the existing ride. The rider profile and launcher stay in place.
 
 ## Rolling

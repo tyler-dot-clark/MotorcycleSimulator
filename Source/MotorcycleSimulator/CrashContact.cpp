@@ -464,7 +464,7 @@ bool CrashModel::CheckFriction()
 	B.FrontSpin=40.;
 	B.Velocity={12.,0.,-.6};
 	FConstraint Wheel;
-	Wheel.Init(B,FQuat::Identity,FVector::ZeroVector,FVector(.70,0.,-Height),FVector::UpVector,
+	Wheel.Init(B,FQuat::Identity,FVector::ZeroVector,FVector(WheelDynamics::HalfSpanM,0.,-Height),FVector::UpVector,
 		Part::FrontWheel,Material::Asphalt);
 	const double Slip=Wheel.E.SlipMps;
 	const FVector L=Momentum(B,FQuat::Identity);

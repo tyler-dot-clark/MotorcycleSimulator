@@ -640,8 +640,6 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
         { Check(false,TEXT("MT07 control view")); Finish(); return true; }
         const int32 RigView=Original ? StockViews[Circuit.StopIndex] : Circuit.StopIndex;
         // Initial short art stance and the contact-aligned pose, at exactly the same station.
-        const bool Short=RigView<2;
-        R->Steering->SetRelativeLocation(FVector(Short ? 39.5:42.,0.,100.));
         R->SetIceFluo(RigView==3 || RigView==5 || RigView==7 || RigView==9 || RigView==12 || RigView==15 || RigView==17);
         if (RigView==11 || RigView==6 || RigView==7 || RigView==10) R->UpdateDisplay(68,6850,4);
         R->SetLighting(RigView==7 || RigView==11,RigView==7 ? -1 : RigView==8 ? 1:0,RigView==8,0.f);

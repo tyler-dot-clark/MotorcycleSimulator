@@ -134,7 +134,7 @@ namespace WheelChecks
 			const double Decel = (Before - Speed) / (60. * Dt);
 			const double EffectiveKg = Mass + .55 / (.295*.295) + .75 / (.31*.31);
 			const double Expected = (277.*3.1 + .015*Weight + .5*1.225*.48*FMath::Square(.5*(Before+Speed))) / EffectiveKg;
-			const double Transfer = Mass * Decel * .60 / 1.40;
+			const double Transfer = Mass * Decel * .60 / 1.375;
 			const auto& W = Bike.Wheels;
 			Expect(FMath::Abs(Decel - Expected) < .05 * Expected, TEXT("rolling inertia and road load"));
 			Expect(FMath::Abs(W.Front.LoadN - StaticFront - Transfer) < 40., TEXT("steady load transfer"));

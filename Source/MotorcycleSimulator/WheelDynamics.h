@@ -59,6 +59,12 @@ struct FWheelState
 
 namespace WheelDynamics
 {
-	constexpr double WheelbaseM = 1.40;
+	// Kit-Air r09 is authored from a rear axle at -700 mm to a front at +675 mm.
+	// Dynamics and contact sampling use the midpoint as their origin.
+	constexpr double WheelbaseM = 1.375;
+	constexpr double HalfSpanM = WheelbaseM*.5;
+	constexpr double RigShiftM = .700-HalfSpanM;
+	constexpr double SteeringXM = HalfSpanM-.280;
+	constexpr double SwingPivotXM = -.230+RigShiftM;
 	constexpr double FrontRadiusM = .295;
 }

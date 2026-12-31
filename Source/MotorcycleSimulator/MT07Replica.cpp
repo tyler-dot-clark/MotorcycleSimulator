@@ -1,4 +1,5 @@
 #include "BikeVisuals.h"
+#include "WheelDynamics.h"
 #include "CountyGraphics.h"
 #include "MotorcyclePawn.h"
 #include "AssistedRide.h"
@@ -176,6 +177,9 @@ bool UBikeVisuals::MountReplica(UMaterialInterface* Body,UMaterialInterface* Len
 			Offset=FVector(R[0]->AsNumber(),R[1]->AsNumber(),R[2]->AsNumber());
 		}
 		if (!Driver) return false;
+		// Recenter only the roots still in kit space. Hubs, sliders and the
+		// steering tree already inherit their corrected pivots from BikeArt.
+		if (Driver==this || Driver==Swingarm.Get()) Offset.X+=100.*WheelDynamics::RigShiftM;
 		// Keep the upper deck visible at rider height. Give the heavy block and
 		// tail their own bounds so the renderer can cull them independently.
 		auto NewMesh=[&]()
@@ -219,12 +223,10 @@ bool UBikeVisuals::MountReplica(UMaterialInterface* Body,UMaterialInterface* Len
 	// No registration until the entire rig is valid. Do not draw the parked stand.
 	for (auto* M : Coats) { ReplicaPaint.Add(M); BodyFinishes.Add(M); }
 	BodyFinishes.Add(Lookup);
-	const bool Short=FParse::Param(FCommandLine::Get(),TEXT("MT07Short"));
-	if (Short) Steering->SetRelativeLocation({39.5,0.,100.});
 	for (auto* Mesh : Pending) Mesh->RegisterComponent();
-	if (auto* Soft=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MT07/M_R09Contact.M_R09Contact")))
+	if (auto* Soft=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MT07/M_R09Ground.M_R09Ground")))
 	{
-		auto MakeShade=[&](double Width)
+		auto MakeShade=[&](double Length,double Width,double U)
 		{
 			auto* Piece=NewObject<UProceduralMeshComponent>(GetOwner());
 			Piece->SetupAttachment(this);
@@ -234,18 +236,20 @@ bool UBikeVisuals::MountReplica(UMaterialInterface* Body,UMaterialInterface* Len
 			Piece->SetGenerateOverlapEvents(false);
 			Piece->SetCastShadow(false);
 			Piece->SetVisibility(false);
-			const TArray<FVector> Points={{-20.,-Width,0.},{20.,-Width,0.},{20.,Width,0.},{-20.,Width,0.}};
-			const TArray<FVector2D> UV={{0.,0.},{1.,0.},{1.,1.},{0.,1.}};
+			const TArray<FVector> Points={{-Length,-Width,0.},{Length,-Width,0.},{Length,Width,0.},{-Length,Width,0.}};
+			const TArray<FVector2D> UV={{U,0.},{U+1.,0.},{U+1.,1.},{U,1.}};
 			Piece->CreateMeshSection(0,Points,{0,2,1,0,3,2},{},UV,{},{},false);
 			Piece->SetMaterial(0,Soft);
 			Piece->RegisterComponent();
 			return Piece;
 		};
-		FrontShade=MakeShade(11.);
-		RearShade=MakeShade(14.);
+		// UVs in the second band select the softer under-engine falloff.
+		FrontShade=MakeShade(35.,23.,0.);
+		RearShade=MakeShade(37.,27.,0.);
+		EngineShade=MakeShade(82.,32.,2.);
 	}
 	UE_LOG(LogTemp,Display,TEXT("MT07 r09 components=%d triangles=%d stance=%d mm live=%d load=%.1f ms"),
-		Pending.Num(),Triangles,Short ? 1375:1400,RearGlass!=nullptr,1000.*(FPlatformTime::Seconds()-Start));
+		Pending.Num(),Triangles,FMath::RoundToInt32(1000.*WheelDynamics::WheelbaseM),RearGlass!=nullptr,1000.*(FPlatformTime::Seconds()-Start));
 	return true;
 #else
 	return false;

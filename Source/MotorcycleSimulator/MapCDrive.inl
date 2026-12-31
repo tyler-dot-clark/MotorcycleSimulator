@@ -1076,7 +1076,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (L.Real && FParse::Param(FCommandLine::Get(),TEXT("ReplicaRoll")))
     {
         const auto* Rig=Bike.FindComponentByClass<UBikeVisuals>();
-        if (!Rig || !Rig->HasReplica() || !Rig->FrontShade || !Rig->RearShade)
+        if (!Rig || !Rig->HasReplica() || !Rig->FrontShade || !Rig->RearShade || !Rig->EngineShade)
         { Check(false,TEXT("MT07 rolling rig")); Finish(); return; }
         const auto& TireState=R.Wheels();
         for (int32 SideIndex=0; SideIndex<2; ++SideIndex)
@@ -1116,15 +1116,20 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 Where.X,Where.Y,Where.Z,Mark.X,Mark.Y,Mark.Z,Axle.X,Axle.Y,Axle.Z,Clearance,
                 int32(Shade->IsVisible()),int32(Tire.bContact),R.GetSignedSpeedKmh()/3.6);
         }
-        if (L.Shots<4)
+        if (L.Shots<5)
         {
-            const double When[]={1.5,6.,10.,16.};
+            const double When[]={1.5,6.,10.,16.,19.};
             if (L.Elapsed>=When[L.Shots])
             {
-                const auto Focus=Rig->GetComponentTransform().TransformPosition({0.,0.,48.});
-                const auto Offset=Bike.GetActorQuat().RotateVector(L.Shots%2 ? FVector(138.,-376.,-8.) : FVector(0.,412.,9.));
-                Bike.Helmet->SetFieldOfView(36.f);
-                Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+                if (L.Shots!=4) // Last sample keeps the live cockpit.
+                {
+                    const bool Profile=L.Shots==3;
+                    const auto Focus=Rig->GetComponentTransform().TransformPosition({0.,0.,Profile ? 61. : 48.});
+                    const auto Offset=Bike.GetActorQuat().RotateVector(Profile ? FVector(0.,-458.,7.) :
+                        L.Shots%2 ? FVector(138.,-376.,-8.) : FVector(0.,412.,9.));
+                    Bike.Helmet->SetFieldOfView(36.f);
+                    Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+                }
                 FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Rolling_%02d"),L.Shots),false,false);
                 ++L.Shots;
             }

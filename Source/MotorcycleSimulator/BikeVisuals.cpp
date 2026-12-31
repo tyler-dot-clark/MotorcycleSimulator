@@ -109,10 +109,10 @@ namespace BikeArt
 {
 	constexpr float FrontRadius = 30.f;
 	constexpr float RearRadius = 31.5f;
-	const FVector Headstock(42, 0, 100);
-	const FVector FrontHub(70, 0, FrontRadius);
-	const FVector RearHub(-70, 0, RearRadius);
-	const FVector ArmPivot(-23, 0, 40);
+	const FVector Headstock(100.*WheelDynamics::SteeringXM, 0, 100);
+	const FVector FrontHub(100.*WheelDynamics::HalfSpanM, 0, FrontRadius);
+	const FVector RearHub(-100.*WheelDynamics::HalfSpanM, 0, RearRadius);
+	const FVector ArmPivot(100.*WheelDynamics::SwingPivotXM, 0, 40);
 	constexpr int32 BlueLamp = 13, LeftLamp = 14, RightLamp = 15;
 	constexpr float BlinkPeriod = .7f;
 	constexpr float LowOuterDegrees = 38.f, HighOuterDegrees = 16.f;
@@ -1725,7 +1725,8 @@ void UBikeVisuals::SeatReplicaTires(const FWheelState* State,bool bRigid)
 		// A small visual contact patch substitutes for deformable rubber.
 		// Ease out at steps so a neighboring surface cannot pull the suspension.
 		const double Weight=1.-FMath::SmoothStep(.65,1.5,FMath::Abs(Error));
-		const double Flatten=.30*FMath::Clamp(End->LoadN/1200.,0.,1.);
+		// The nominal loaded radius is 5 mm inside the free crown.
+		const double Flatten=.50*FMath::Sqrt(FMath::Clamp(End->LoadN/1200.,0.,1.));
 		const double Correction=FMath::Clamp(-(Error+Flatten)*Weight,-.85,.85);
 		if (Front)
 		{
@@ -1755,9 +1756,29 @@ void UBikeVisuals::SeatReplicaTires(const FWheelState* State,bool bRigid)
 			{
 				const FVector Drift=Hub->GetComponentLocation()-Center;
 				const FVector Floor=Patch+Drift-Normal*(Error+Drift.Dot(Normal));
-				Shade->SetWorldLocationAndRotation(Floor+Normal*.085,FRotationMatrix::MakeFromZY(Normal,Axle).ToQuat());
+				Shade->SetWorldLocationAndRotation(Floor+Normal*.18,FRotationMatrix::MakeFromZY(Normal,Axle).ToQuat());
 			}
 		}
+	}
+	if (EngineShade)
+	{
+		bool Visible=FrontShade->IsVisible() && RearShade->IsVisible();
+		if (Visible)
+		{
+			const FVector A=FrontShade->GetComponentLocation(), B=RearShade->GetComponentLocation();
+			const FVector Mid=(A+B)*.5;
+			FireTowerData::Hit H;
+			// Don't bridge a step, a gap or a sharp crest with a flat shadow.
+			Visible=FireTower::Data().Query(Mid.X*.01,Mid.Y*.01,H,Mid.Z*.01) &&
+				H.NZ>.72 && FMath::Abs(H.Z*100.-Mid.Z)<1.5;
+			if (Visible)
+			{
+				const FVector N(H.NX,H.NY,H.NZ);
+				EngineShade->SetWorldLocationAndRotation(FVector(Mid.X,Mid.Y,H.Z*100.)+N*.18,
+					FRotationMatrix::MakeFromZX(N,A-B).ToQuat());
+			}
+		}
+		EngineShade->SetVisibility(Visible);
 	}
 #endif
 }
