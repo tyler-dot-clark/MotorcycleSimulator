@@ -22,6 +22,7 @@ struct FMapCLap
     bool PaceClock=false, Metrics=false;
     bool Hands=false, Switches=false, Soak=false;
     bool MotionStraight=false;
+    bool bMillHighway=false;
     bool PeripheryCrossing=false, ShiftToSecond=false;
     bool PrivateDrive=false;
     int32 LastSetting=INDEX_NONE;
@@ -110,6 +111,8 @@ bool MapCPlan()
     L.Coast=L.Witness && FParse::Param(Args,TEXT("FarmCoast"));
     if (L.Route==25 && FParse::Param(Args,TEXT("CountyTest")) && FParse::Param(Args,TEXT("Miltown")))
     {
+        // Keep the 1.45 s steering preview on faster highway probes only.
+        L.bMillHighway=FParse::Param(Args,TEXT("MillHighway"));
         int32 Trip=MillSerial;
         TArray<FString> Data;
         if (!Trip)
@@ -965,7 +968,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                     FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Oval_%d_%d"),L.Route,Section),false,false);
             }
         }
-        const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,L.MotionStraight?35.:14.);
+        const double Ahead=V<5. ? FMath::Clamp(.88*V,2.75,4.) : FMath::Clamp(1.45*V,6.,(L.MotionStraight || L.bMillHighway) ? 35. : 14.);
         int32 J=L.Index;
         while (J+1<L.Points.Num() && L.Meters[J]<Progress+Ahead) ++J;
         const auto Look=L.Points[J]-P;
