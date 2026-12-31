@@ -10,6 +10,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/Scene.h"
+#include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -1757,7 +1758,11 @@ void UBikeVisuals::UpdatePose(float LeanDegrees, float BarDegrees, float Distanc
 	FrontWheel->SetRelativeRotation(FRotator(FrontDegrees,0,0));
 	RearWheel->SetRelativeRotation(FRotator(RearDegrees,0,0));
 
-	if (HasReplica()) PoseControls(Gear);
+	if (HasReplica())
+	{
+		PoseControls(Gear);
+		PoseTag(Mph,GetWorld()->GetTimeSeconds());
+	}
 	TripCm += FMath::Abs(DistanceCm);
 	UpdateDisplay(Mph,Rpm,Gear);
 	if (!BodyFinishes.IsEmpty()) SetSkyGlint(1.f-.985f*CountyClock::Darkness(GetWorld()));

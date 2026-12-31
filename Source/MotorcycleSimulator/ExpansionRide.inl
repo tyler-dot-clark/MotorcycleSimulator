@@ -631,15 +631,20 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
     if (Survey && FParse::Param(FCommandLine::Get(),TEXT("ReplicaFit")))
     {
         auto* R=Bike.FindComponentByClass<UBikeVisuals>();
-        if (!R || !R->HasReplica() || !R->RearView || !R->Display)
+        const bool Original=FParse::Param(FCommandLine::Get(),TEXT("OriginalBikeFit"));
+        if (!R || R->HasReplica()==Original || !R->RearView || !R->Display)
         { Check(false,TEXT("MT07 rider interfaces")); Finish(); return true; }
-        const int32 RigView=Circuit.StopIndex;
+        // Compare the original procedural bike and replica through identical optics.
+        constexpr int32 StockViews[]={2,4,16,18,19,20};
+        if (Original && (Circuit.StopIndex<0 || Circuit.StopIndex>=UE_ARRAY_COUNT(StockViews)))
+        { Check(false,TEXT("MT07 control view")); Finish(); return true; }
+        const int32 RigView=Original ? StockViews[Circuit.StopIndex] : Circuit.StopIndex;
         // Initial short art stance and the contact-aligned pose, at exactly the same station.
         const bool Short=RigView<2;
         R->Steering->SetRelativeLocation(FVector(Short ? 39.5:42.,0.,100.));
-        R->SetIceFluo(RigView==3 || RigView==5 || RigView==7 || RigView==9);
+        R->SetIceFluo(RigView==3 || RigView==5 || RigView==7 || RigView==9 || RigView==12 || RigView==15 || RigView==17);
         if (RigView==11 || RigView==6 || RigView==7 || RigView==10) R->UpdateDisplay(68,6850,4);
-        R->SetLighting(RigView>=7,RigView==7 ? -1 : RigView==8 ? 1:0,RigView==8,0.f);
+        R->SetLighting(RigView==7 || RigView==11,RigView==7 ? -1 : RigView==8 ? 1:0,RigView==8,0.f);
         if (RigView==10) R->UpdatePose(0.f,15.f,0.f,68,6850,4,nullptr);
         if (RigView==6 || RigView==1 || RigView==4 || RigView==5 || RigView==8 || RigView==9 || RigView==10)
         {
@@ -647,6 +652,50 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
             const FVector Offset=Pose.TransformVectorNoScale(RigView==6 ? FVector(-398.,-249.,95.) : RigView==8 ? FVector(-398.,-249.,79.) :
                 RigView==9 ? FVector(384.,-255.,75.) : RigView==10 ? FVector(0.,-430.,25.) : FVector(38.,428.,53.));
             Bike.Helmet->SetFieldOfView(39.f);
+            Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+        }
+        // Tight side views of the actual assemblies for decimation and spoke checks.
+        if (RigView>=12 && RigView<=15)
+        {
+            const bool FrontDisc=RigView==12 || RigView==15;
+            const auto Hub=FrontDisc ? R->FrontWheel.Get() : R->RearWheel.Get();
+            if (RigView==15) R->FrontWheel->SetRelativeRotation(FRotator(24.,0.,0.));
+            const auto Arm=Pose.TransformVectorNoScale(FVector(FrontDisc ? 32. : -28.,RigView==14 ? -140. : 140.,9.));
+            Bike.Helmet->SetFieldOfView(31.f);
+            Bike.Helmet->SetWorldLocationAndRotation(Hub->GetComponentLocation()+Arm,(-Arm).Rotation());
+        }
+        if (RigView==16 || RigView==17)
+        {
+            const auto Focus=R->GetComponentTransform().TransformPosition({3.,0.,63.});
+            const auto Offset=Pose.TransformVectorNoScale({345.,-460.,106.});
+            Bike.Helmet->SetFieldOfView(28.5f);
+            Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+        }
+        if (RigView>=18 && RigView<=20)
+        {
+            R->UpdateDisplay(42,4200,3);
+            const auto Focus=R->GetComponentTransform().TransformPosition({24.,(RigView-19)*30.,113.});
+            const auto Eye=Bike.Helmet->GetComponentLocation();
+            Bike.Helmet->SetFieldOfView(RigView==19 ? 39.f : 33.f);
+            Bike.Helmet->SetWorldRotation((Focus-Eye).Rotation());
+        }
+        if (RigView==21 || RigView==22)
+        {
+            // Two repeatable phases of the same 78 mph input. No road or solver changes.
+            R->TagTime=0.; R->TagPhase=0.; R->TagLift=0.;
+            for (int32 StepTag=1;StepTag<=(RigView==21 ? 96 : 104);++StepTag)
+                R->PoseTag(78,StepTag/60.);
+            R->UpdateDisplay(78,6940,5);
+            const auto Focus=R->GetComponentTransform().TransformPosition({29.,0.,115.});
+            const auto Eye=Bike.Helmet->GetComponentLocation();
+            Bike.Helmet->SetFieldOfView(34.f);
+            Bike.Helmet->SetWorldRotation((Focus-Eye).Rotation());
+        }
+        if (RigView==23)
+        {
+            const auto Focus=R->GetComponentTransform().TransformPosition({23.,0.,37.});
+            const auto Offset=Pose.TransformVectorNoScale({105.,-90.,-21.});
+            Bike.Helmet->SetFieldOfView(28.f);
             Bike.Helmet->SetWorldLocationAndRotation(Focus+Offset,(-Offset).Rotation());
         }
         if (RigView==11 && Circuit.Settle==0)
@@ -658,6 +707,7 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
                 auto* Holder=Bike.GetWorld()->SpawnActor<AActor>();
                 auto* Rod=NewObject<UStaticMeshComponent>(Holder);
                 Holder->SetRootComponent(Rod);
+                Holder->SetLifeSpan(4.f);
                 Rod->SetStaticMesh(Unit);
                 Rod->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Rod->SetCastShadow(false);
@@ -669,8 +719,22 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
                 Rod->RegisterComponent();
             }
         }
-        if (Circuit.Settle==139)
+        if (Circuit.Settle==139 && Original)
         {
+            Check(!R->HasReplica(),TEXT("Original bike active"));
+            UE_LOG(LogTemp,Display,TEXT("Original bike comparison RigView=%d"),RigView);
+        }
+        if (Circuit.Settle==139 && !Original)
+        {
+            if (RigView==21 || RigView==22)
+            {
+                const FVector Pin(-4.54,-2.,15.06);
+                const auto T=R->KeyTag->GetRelativeTransform();
+                Check(T.TransformPosition(Pin).Equals(Pin,.001),TEXT("fixed tag pin"));
+                const FVector TagTip=T.TransformPosition(FVector(-6.47,-7.73,8.27));
+                UE_LOG(LogTemp,Display,TEXT("ReplicaTag view=%d tip=%s"),RigView,*TagTip.ToString());
+                Check(TagTip.Z>10. && TagTip.Z<16.,TEXT("tag lift"));
+            }
             // Signed normal distance between the actual tire vertices and the same lane
             // triangles used by recovery. Excludes the striking shadow at low sun angles.
             TInlineComponentArray<UProceduralMeshComponent*> Meshes(&Bike);
@@ -701,7 +765,7 @@ bool ExpansionPhotos(AMotorcyclePawn& Bike)
             Check(Tires==2,TEXT("both r09 tire surfaces sampled"));
             const auto Relative=R->GetComponentTransform().InverseTransformPosition(R->FrontWheel->GetComponentLocation());
             UE_LOG(LogTemp,Display,TEXT("MT07 fit RigView=%d front=%s mph=%d gear=%d signal=%d"),RigView,*Relative.ToString(),R->DisplayedMph,R->DisplayedGear,R->LitSignal);
-            Check(R->CheckLighting(RigView>=7,RigView==7 ? -1:RigView==8 ? 1:0,RigView==8),TEXT("MT07 lights"));
+            Check(R->CheckLighting(RigView==7 || RigView==11,RigView==7 ? -1:RigView==8 ? 1:0,RigView==8),TEXT("MT07 lights"));
         }
     }
     // Park() is engine-off. Exercise the existing lights explicitly on

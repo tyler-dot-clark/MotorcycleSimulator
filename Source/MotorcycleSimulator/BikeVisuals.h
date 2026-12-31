@@ -67,6 +67,10 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> ReplicaPaint;
 	bool bIcePaint=false;
 	void PoseControls(int32 Gear);
+	void PoseTag(int32 Mph, double Now);
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> KeyTag;
+	double TagTime=-1., TagPhase=0., TagLift=0.;
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> BrakeLever;
 	UPROPERTY(Transient)
