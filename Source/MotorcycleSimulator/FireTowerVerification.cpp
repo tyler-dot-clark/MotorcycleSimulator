@@ -16,6 +16,7 @@
 #include "Engine/Texture.h"
 #include "ContentStreaming.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "UObject/UObjectIterator.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"

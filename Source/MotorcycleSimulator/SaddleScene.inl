@@ -20,6 +20,7 @@ namespace SaddleWoods
 #include "ExpansionBridgeScene.inl"
 #include "ExpansionParish.inl"
 #include "LivingCounty.inl"
+#include "GapClay.inl"
 #include "RoadsLot.inl"
 #include "RoadsPaint.inl"
 #include "RoadsSigns.inl"
@@ -358,6 +359,8 @@ namespace SaddleScene
 				Banks.Add(Sign*J,FCString::Atoi(*Fields[5]));
 		}
 		TMap<FIntVector,FPatch> Patches;
+        TMap<uint32,GapClay::FMask> Clay;
+        GapClay::Read(Clay,M.Vertices.size());
 		MapCPlaces::FPaddlesParking Parking;
 		constexpr int32 ParkingLayer=int32(ECountyLayer::Count);
 		TArray<FSkinTriangle> Skin;
@@ -522,10 +525,15 @@ namespace SaddleScene
 					const double Band=FMath::Sin(A.Z*3.4+A.X*.089);
 					Color=FLinearColor(.193f,.158f,.121f)*float(.65+.49*Variation+.11*Band);
 					V.UV0=FVector2D(Local(A.X*.63+A.Y*.77,X*.63+Y*.77,4.2),Local(-A.Z,-P.Z,4.2));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    GapWoods::Cut(A,V,Color);
+#endif
 				}
 				if (Network && !MaterialId && Saddle::LivingCounty()) LivingCountyArt::Tint(A,Color,Variation);
                 V.Color=Color.ToFColor(true);
                 if (Art.Travel) Art.Dress(V,A,Saddle::FaceInfo(I),Id,Sealed);
+                if (Pad && !Clay.IsEmpty())
+                    if (const auto* Wear=Clay.Find(Id)) GapClay::Apply(*Wear,V,Variation);
 				// Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
 				// Apply after the parking reset, irrespective of which triangle
