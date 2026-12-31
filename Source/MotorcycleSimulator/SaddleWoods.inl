@@ -777,6 +777,8 @@ namespace SaddleWoods
                     {4542.0f,4917.6f,35,1.07f},
                     {4548.1f,4914.8f,36,0.97f},
                     {4547.8f,4913.3f,36,1.14f},
+                    {4542.9f,4923.2f,38,0.96f},
+                    {4544.5f,4915.3f,38,0.96f},
                     {4538.1f,4923.1f,36,0.00f},
                     {4536.3f,4921.9f,38,0.00f},
                     {4537.2f,4921.7f,38,0.00f},
@@ -899,11 +901,15 @@ namespace SaddleWoods
 				FVector CrownScale(Span,Span,Length);
 				bool bOak=false;
 				#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-				// At these two stems keep the original high canopy and trunk instead of the
-                // low roadside replacement. Keep root, scale, collision and shade.
-                const bool DialView=bLostGrove &&
+				// Keep the native high branches on six existing stems around the dial.
+                // Only the low roadside crown substitution is excluded here.
+                const bool DialView=bLostGrove && Row.X>4543.f && Row.X<4556.f &&
                     ((Row.Code==1 && FMath::Abs(Row.X-4555.6f)<.018f && FMath::Abs(Row.Y-4911.6f)<.018f) ||
-                     (Row.Code==5 && FMath::Abs(Row.X-4548.3f)<.018f && FMath::Abs(Row.Y-4918.7f)<.018f));
+                     (Row.Code==5 && FMath::Abs(Row.X-4548.3f)<.018f && FMath::Abs(Row.Y-4918.7f)<.018f) ||
+                     (Row.Code==2 && FMath::Abs(Row.X-4543.3f)<.018f && FMath::Abs(Row.Y-4914.5f)<.018f) ||
+                     (Row.Code==4 && FMath::Abs(Row.X-4545.2f)<.018f && FMath::Abs(Row.Y-4923.3f)<.018f) ||
+                     (Row.Code==4 && FMath::Abs(Row.X-4548.2f)<.018f && FMath::Abs(Row.Y-4912.8f)<.018f) ||
+                     (Row.Code==10 && FMath::Abs(Row.X-4550.1f)<.018f && FMath::Abs(Row.Y-4922.4f)<.018f));
                 if (DialView)
                 {
                     UE_LOG(LogTemp,Display,TEXT("GapWoods native high stem %.1f %.1f"),Row.X,Row.Y);
