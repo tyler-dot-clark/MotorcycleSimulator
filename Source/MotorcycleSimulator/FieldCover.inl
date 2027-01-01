@@ -8,11 +8,11 @@ struct FSeed
 struct FTile
 {
     TArray<FSeed> Seeds;
-    int32 Asset=0,Slot=INDEX_NONE,Band=0;
+    int32 Asset=0,Slot=INDEX_NONE;
     FIntPoint Cell;
 };
 static constexpr int32 SideM=12;
-static constexpr int32 PoolSize=168;
+static constexpr int32 PoolSize=480;
 static FIntPoint Bin(double X,double Y)
 {
     return FIntPoint(FMath::FloorToInt32(X/SideM),FMath::FloorToInt32(Y/SideM));
@@ -56,6 +56,11 @@ struct FWindow
             Part->RegisterComponent();
             Parts.Add(Part); Free.Add(J);
         }
+        Patches.SetNum(PoolSize);
+        for (auto& Tile:Tiles)
+            if (Tile.Asset!=18) Tile.Seeds.Sort([](const FSeed& A,const FSeed& B){
+                return ((A.Variation>>16)&255u)<((B.Variation>>16)&255u);
+            });
         Poses.Reserve(900);
         Queue.Reserve(PoolSize); Live.Reserve(PoolSize);
         UE_LOG(LogTemp,Display,TEXT("FieldFit beds=%d plots=%d sites=%d cells=%d pool=%d"),
@@ -66,81 +71,155 @@ struct FWindow
         const double DX=(T.Cell.X+.5)*SideM-P.X,DY=(T.Cell.Y+.5)*SideM-P.Y;
         return FMath::Sqrt(DX*DX+DY*DY);
     }
-    static int32 Tier(const FTile& T,double D)
+    struct FPlant
     {
-        // Retention band avoids rebuilding cells when turning around a boundary.
-        const double H=T.Band ? 2.5 : 0.;
-        if (T.Asset==18) return D<62.+H ? 1 : 0;
-        const bool Heavy=T.Asset>=12 && T.Asset!=16 && T.Asset!=17;
-        if (D<(Heavy ? 20.:26.)+(T.Band==1 ? H:0.)) return 1;
-        if (D<(Heavy ? 33.:43.)+(T.Band<=2 ? H:0.)) return 2;
-        return D<(Heavy ? 48.:58.)+H ? 3:0;
+        FVector Scale;
+        double Outer,InvWidth;
+    };
+    struct FPatch
+    {
+        TArray<FTransform> Roots;
+        TArray<FPlant> Plants;
+        FVector Sample=FVector::ZeroVector;
+        int32 Count=0;
+        bool Full=false;
+    };
+    TArray<FPatch> Patches;
+    TArray<int32> Retire;
+    static bool Heavy(int32 K) {return K>=12 && K!=16 && K!=17;}
+    static double Reach(int32 K) {return K==18 ? 108.:Heavy(K) ? 70.:84.;}
+    void Prepare(const FTile& T,FPatch& Patch)
+    {
+        const bool Hay=T.Asset==18,Graze=T.Asset>=24;
+        const double Limit=Reach(T.Asset);
+        Patch.Roots.Reset(T.Seeds.Num());
+        Patch.Plants.Reset(T.Seeds.Num());
+        Patch.Count=0; Patch.Full=false;
+        for (const auto& Seed:T.Seeds)
+        {
+            const uint32 V=Seed.Variation;
+            const double Size=.91+.18*double(V>>24)/255.;
+            FVector Scale(Size);
+            if (Graze)
+            {
+                const double Pasture=.5+.25*FMath::Sin(Seed.XYZ.X*.48+Seed.XYZ.Y*.17)+.25*FMath::Sin(Seed.XYZ.Y*.77);
+                Scale*=.60+Pasture*.33;
+                Scale.Z*=.37+.65*Pasture;
+            }
+            if (Hay) Scale.X*=1.04;
+            // Continuous distribution from the old density rank. Windrows stay
+            // connected instead of losing individual sections to thinning.
+            const double Rank=double((V>>16)&255u)/255.;
+            const double Outer=Hay ? Limit : Limit*(.51+.49*FMath::Square(1.-Rank));
+            const double Width=Hay ? 56.:Outer*.47;
+            Patch.Plants.Add(FPlant{Scale,Outer,1./Width});
+            const double Yaw=double(V&65535u)*360./65536.;
+            Patch.Roots.Emplace(FRotator(0.,Yaw,0.).Quaternion(),FVector(Seed.XYZ)*100.,Scale);
+        }
+    }
+    void Blend(const FTile& T,const FVector& P,double D)
+    {
+        auto& Patch=Patches[T.Slot];
+        if (Patch.Count && FVector::DistSquared2D(P,Patch.Sample)<.09) return;
+        Patch.Sample=P;
+        const bool Hay=T.Asset==18;
+        const double Closest=D-8.49; // half diagonal of the 12 m bin
+        const bool Full=D+8.49<(Hay ? 52.:Reach(T.Asset)*.51*.53);
+        if (Full && Patch.Full) return;
+        Patch.Full=Full;
+        auto* Part=Parts[T.Slot].Get();
+        if (!Part) return;
+        // Stable far-to-near prefix. Only append or retire hidden instances.
+        // Hysteresis on the tail keeps buffer resizes out of small corrections.
+        const int32 Old=Patch.Count;
+        int32 N=Old;
+        while (N && Patch.Plants[N-1].Outer<Closest-5.) --N;
+        while (N<Patch.Plants.Num() && Patch.Plants[N].Outer>=Closest-2.) ++N;
+        N=FMath::Min(Patch.Plants.Num(),(N+31)&~31);
+        if (N<Old)
+        {
+            Retire.Reset();
+            for (int32 J=Old-1;J>=N;--J) Retire.Add(J);
+            Part->RemoveInstances(Retire,true);
+        }
+        Patch.Count=N;
+        if (!N) return;
+        bool Changed=false;
+        for (int32 J=0;J<N;++J)
+        {
+            auto& Root=Patch.Roots[J];
+            const auto& Plant=Patch.Plants[J];
+            const double R=Full ? 0.:FVector::Dist2D(P,Root.GetTranslation()*.01);
+            const double A=FMath::Clamp((Plant.Outer-R)*Plant.InvWidth,0.,1.);
+            const double W=A*A*(3.-2.*A);
+            // Keep the foot anchored in the bed. Hay blends into the
+            // permanent rake profile with its along-row length intact.
+            const double H=FMath::Max(.001,W);
+            const double L=FMath::Max(.001,FMath::Sqrt(W));
+            const FVector Scale=Plant.Scale*FVector(Hay ? 1.:L,L,H);
+            if (!Scale.Equals(Root.GetScale3D(),.0001))
+            {
+                Root.SetScale3D(Scale);
+                Changed=true;
+            }
+        }
+        if (Changed && Old)
+        {
+            Part->BatchUpdateInstancesTransforms(0,TArrayView<const FTransform>(Patch.Roots.GetData(),FMath::Min(N,Old)),false,false,true);
+            Part->MarkRenderInstancesDirty();
+        }
+        if (N>Old)
+        {
+            Poses.Reset();
+            Poses.Append(Patch.Roots.GetData()+Old,N-Old);
+            Part->AddInstances(Poses,false,false,false);
+        }
     }
     void Tick(const FVector& P)
     {
         if (Parts.IsEmpty()) return;
         const double D2=FVector::DistSquared2D(P,Last);
         const bool Jump=!Started || D2>45.*45.;
-        if (Jump || D2>2.25)
+        if (Jump || D2>1.)
         {
             Last=P; Started=true; Queue.Reset();
             for (int32 J=Live.Num()-1;J>=0;--J)
             {
                 auto& T=Tiles[Live[J]];
-                if (Tier(T,Distance(T,P))) continue;
+                if (Distance(T,P)<Reach(T.Asset)+18.) continue;
                 auto* Part=Parts[T.Slot].Get();
                 if (!Part) return;
                 Part->ClearInstances();
-                Free.Add(T.Slot); T.Slot=INDEX_NONE; T.Band=0;
+                Free.Add(T.Slot); T.Slot=INDEX_NONE;
                 Live.RemoveAtSwap(J,1,EAllowShrinking::No);
             }
             const auto Home=Bin(P.X,P.Y);
-            for(int32 Y=-6;Y<=6;++Y) for(int32 X=-6;X<=6;++X)
+            for(int32 Y=-11;Y<=11;++Y) for(int32 X=-11;X<=11;++X)
                 for(auto It=Grid.CreateConstKeyIterator(Home+FIntPoint(X,Y));It;++It)
                 {
                     const int32 I=It.Value(); const auto& T=Tiles[I];
-                    if (Tier(T,Distance(T,P))!=T.Band) Queue.Add(I);
+                    if (T.Slot==INDEX_NONE && Distance(T,P)<Reach(T.Asset)+14.) Queue.Add(I);
                 }
-            Queue.Sort([&](int32 A,int32 B){return Distance(Tiles[A],P)>Distance(Tiles[B],P);});
+            Queue.Sort([&](int32 A,int32 B){
+                return Distance(Tiles[A],P)-Reach(Tiles[A].Asset)>Distance(Tiles[B],P)-Reach(Tiles[B].Asset);
+            });
         }
         int32 Writes=0;
-        while (!Queue.IsEmpty() && (Jump || Writes<3))
+        while (!Queue.IsEmpty())
         {
-            const int32 Index=Queue.Pop(EAllowShrinking::No);
+            const int32 Index=Queue.Last();
             auto& T=Tiles[Index];
-            const int32 Next=Tier(T,Distance(T,P));
-            if (!Next || Next==T.Band) continue;
-            if (!T.Band)
-            {
-                if (!ensure(!Free.IsEmpty())) return;
-                T.Slot=Free.Pop(EAllowShrinking::No); Live.Add(Index);
-            }
+            if (!Jump && Writes>=6 && Distance(T,P)>Reach(T.Asset)+10.) break;
+            if (!ensure(!Free.IsEmpty())) break;
+            Queue.Pop(EAllowShrinking::No);
+            T.Slot=Free.Pop(EAllowShrinking::No); Live.Add(Index);
             auto* Part=Parts[T.Slot].Get();
             auto* Mesh=Models.FindChecked(T.Asset).Get();
             if (!Part || !Mesh) return;
-            T.Band=Next; ++Writes;
-            Part->ClearInstances();
             if (Part->GetStaticMesh()!=Mesh) Part->SetStaticMesh(Mesh);
-            Poses.Reset();
-            const bool Graze=T.Asset>=24,Hay=T.Asset==18;
-            for (const auto& Seed:T.Seeds)
-            {
-                const uint32 V=Seed.Variation;
-                if (Next>1 && ((V>>16)&255u)>uint32(Next==2 ? 122:40)) continue;
-                const float Size=.91f+.18f*float((V>>24)&255u)/255.f;
-                const float Yaw=double(V&65535u)*360./65536.;
-                FVector Scale(Size);
-                if (Graze)
-                {
-                    const double Pasture=.5+.25*FMath::Sin(Seed.XYZ.X*.48+Seed.XYZ.Y*.17)+.25*FMath::Sin(Seed.XYZ.Y*.77);
-                    Scale*=.60+Pasture*.33;
-                    Scale.Z*=.37+.65*Pasture;
-                }
-                if (Hay) Scale.X*=1.04;
-                Poses.Emplace(FRotator(0.,Yaw,0.).Quaternion(),FVector(Seed.XYZ)*100.,Scale);
-            }
-            if (Poses.Num()) Part->AddInstances(Poses,false,false,false);
+            Prepare(T,Patches[T.Slot]); ++Writes;
         }
+        for (const auto I:Live) Blend(Tiles[I],P,Distance(Tiles[I],P));
         if (Jump && FParse::Param(FCommandLine::Get(),TEXT("CountyTest")))
             UE_LOG(LogTemp,Display,TEXT("FieldFit window x=%.1f y=%.1f tiles=%d"),P.X,P.Y,Live.Num());
     }

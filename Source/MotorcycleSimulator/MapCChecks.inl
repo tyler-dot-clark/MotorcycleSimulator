@@ -948,7 +948,8 @@ void MapCViews(AMotorcyclePawn& Bike)
     if (Survey06) { Site={0,0.,1}; ReviewYaw=0.; }
     const auto* Road=Saddle::ByRoad(Site.Road);
     FTransform Pose;
-    if (!Wait || (CrownViews && View>=5 && Wait<=60))
+    const bool FieldMotion=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("FieldMotion"));
+    if (!Wait || FieldMotion || (CrownViews && View>=5 && Wait<=60))
     {
         // The public turning disk intentionally excludes recovery spawns.
         // Stage those test-only sightlines from its surveyed centerline.
@@ -973,8 +974,14 @@ void MapCViews(AMotorcyclePawn& Bike)
                 bStandHighBeam=Values[4]==TEXT("1");
                 CountyClock::Seek(Bike.GetWorld(),StandHour);
             }
-            const FVector P(FCString::Atod(*Values[0]),FCString::Atod(*Values[1]),210.);
+            FVector P(FCString::Atod(*Values[0]),FCString::Atod(*Values[1]),210.);
             const FRotator Facing(0.,FCString::Atod(*Values[2]),0.);
+            // Private fixed-distance motion witness. No screenshot time in pace metrics.
+            if (FieldMotion)
+            {
+                P+=Facing.Vector()*(FMath::Max(Wait-45,0)*.30);
+                if (View==0) ReviewYaw=61.;
+            }
             // Arbitrary parked poses can be several contact pages from the launch.
             // Use the expansion photo driver's cold-cell gate before querying the wheels.
             if (Saddle::Expansion())
@@ -1177,7 +1184,9 @@ void MapCViews(AMotorcyclePawn& Bike)
     }
     // Allow full mip residency after a stand jump on both halves of a material comparison.
     const bool SettleSurface=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("SurfaceViews"));
-    const int32 CaptureAt=SettleSurface ? 150 : bMeasure ? 138 : CrownViews && View>=5 ? 68 : 45;
+    if (FieldMotion && Wait>=45 && Wait<205 && (Wait-45)%10==0)
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Pass_%02d_%04d"),View,Wait),false,false);
+    const int32 CaptureAt=FieldMotion ? 205 : SettleSurface ? 150 : bMeasure ? 138 : CrownViews && View>=5 ? 68 : 45;
     if (++Wait==CaptureAt)
     {
         Check(Bike.GetWorld()->GetFirstPlayerController()->GetViewTarget()==&Bike,TEXT("Map C helmet view"));
