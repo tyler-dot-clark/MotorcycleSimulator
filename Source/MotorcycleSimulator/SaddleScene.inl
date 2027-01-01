@@ -573,7 +573,17 @@ namespace SaddleScene
                         ValleyVerge::Apply(V,*Blend,MaterialId==2 || MaterialId==3,Sealed);
                 if (Pad && !Clay.IsEmpty())
                     if (const auto* Wear=Clay.Find(Id)) GapClay::Apply(*Wear,V,Variation);
-				// Retain the turf blend but do not project a lane edge across paved parking.
+				// Paired wheel polish on packed clay. Keep the shared contact mesh,
+                // its graded breaks and the existing Half Moon material.
+                if (MaterialId==3 && Lane && Saddle::FaceInfo(I).Road==109)
+                {
+                    const double Offset=M.Deck[Id].Offset+.043*FMath::Sin(.14*A.X+.073*A.Y);
+                    const double Across=FMath::Abs(Offset);
+                    const float Rut=float(1.-FMath::SmoothStep(.07,.37,FMath::Abs(Across-.72)));
+                    const float ShoulderMix=float(FMath::SmoothStep(1.1,1.68,Across));
+                    GapClay::Apply({.21f*float(Variation),.69f*Rut,.37f*Rut,ShoulderMix,0.f},V,Variation);
+                }
+                // Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
 				// Apply after the parking reset, irrespective of which triangle
 				// first added this vertex. Preserve wheel wear on the public lane.

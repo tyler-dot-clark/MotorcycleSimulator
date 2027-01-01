@@ -50,5 +50,29 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
     UE_LOG(LogTemp,Display,TEXT("Miltown VL1841 overhead=%d duct=%d service=%d transformer=%d"),
         Air,BoxesBelow,ServicesBelow,TransformersNew);
     UE_LOG(LogTemp,Display,TEXT("Miltown pad mounted=%d aerial transformers=%d"),PadMounted,TransformersNew-PadMounted);
+    // Only the terminal pedestal is a node. Retain buried alignments
+    // separately for GIS. As with other services, never draw overhead drops.
+    if (FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk")))
+    {
+        TArray<FString> Feeds;
+        if (!FFileHelper::LoadFileToStringArray(Feeds,*(FPaths::GetPath(Path)/TEXT("TMFeeds.txt"))) || Feeds.Num()!=2) return false;
+        for (int32 I=0;I<Feeds.Num();++I)
+        {
+            TArray<FString> W;
+            if (Feeds[I].ParseIntoArrayWS(W)!=8 || W[0]!=(I ? TEXT("VL3773") : TEXT("ML-P075-57")) ||
+                W[1]!=(I ? TEXT("T10") : TEXT("T02"))) return false;
+            const auto* Source=I ? IDs.Find(W[0]) : Reached.Find(W[0]);
+            if (!Source || ParsedPower.Nodes[*Source].IsMast()) return false;
+            FVector P[2];
+            for (int32 J=0;J<2;++J)
+                for (int32 K=0;K<3;++K)
+                    if (!LexTryParseString(P[J][K],*W[2+3*J+K]) || !FMath::IsFinite(P[J][K])) return false;
+            if (!P[0].Equals(ParsedPower.Nodes[*Source].P,.01) || P[1].GetAbsMax()>12000.) return false;
+            FPowerNode Meter;
+            Meter.P=P[1]; Meter.Kind=4; Meter.H=1.; Meter.Arm=FVector::ForwardVector;
+            Reached.Add(W[1],ParsedPower.Nodes.Add(Meter));
+            UE_LOG(LogTemp,Display,TEXT("TM01 service %s to %s underground"),*W[0],*W[1]);
+        }
+    }
     if (PadMounted!=30 || Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
 }

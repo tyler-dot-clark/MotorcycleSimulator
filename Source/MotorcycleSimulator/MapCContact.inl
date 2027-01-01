@@ -28,13 +28,37 @@ namespace MapCContact
 		Site.Z=H.Z;
 		const FVector F=Heading.GetSafeNormal2D();
 		Site.Grade=-(H.NX*F.X+H.NY*F.Y)/H.NZ;
-		if (Info.Role==5)
-		{
+		// The through axis stays continuous across each minor road mouth.
+        // Hold its address through a shared patch just as for endpoint arms.
+        // A flush timber crossing carries an address but never a reset site.
+        const uint32 Main=Info.Junction==301 || Info.Junction==303 ? 76 :
+            Info.Junction==305 ? 107 : Info.Junction==306 ? 108 : 0;
+        if (H.Role==FireTowerData::TimberCarry)
+        {
+            if (const auto* Clay=Saddle::ByRoad(109))
+            {
+                const auto K=Data.At(Clay->Begin+520.);
+                const double X=Position.X-K.X,Y=Position.Y-K.Y;
+                if (X*X+Y*Y<16.)
+                {
+                    Site.Edge=Clay->Edge;
+                    Site.RoadId=109;
+                    Site.D=520.+K.TX*X+K.TY*Y;
+                    Site.Offset=K.TX*Y-K.TY*X;
+                    Site.Direction=K.TX*F.X+K.TY*F.Y<0. ? -1:1;
+                    Site.Recovery=false;
+                    Site.bValid=true;
+                }
+            }
+            return Site;
+        }
+        if (Info.Role==5)
+        {
 			Site.Node=Saddle::JunctionNode(int32(Info.Junction));
 			if (Site.Node==INDEX_NONE) return Site;
 			const auto* Previous=Last.bValid ? Saddle::ByRoad(Last.RoadId) : nullptr;
 			if (Previous && Previous->Edge==Last.Edge &&
-				(Previous->StartNode==Site.Node || Previous->EndNode==Site.Node))
+				(Previous->StartNode==Site.Node || Previous->EndNode==Site.Node || (Main && Previous->Road==Main)))
 			{
 				Site.Edge=Last.Edge;
 				Site.RoadId=Last.RoadId;
@@ -50,7 +74,22 @@ namespace MapCContact
 				double Best=-1.;
 				for (const auto& R:Saddle::Roads())
 				{
-					const bool Start=R.StartNode==Site.Node;
+					if (Main && R.Road==Main)
+                    {
+                        const double At=Info.Junction==301 ? 1319.743 : Info.Junction==303 ? 967. :
+                            Info.Junction==305 ? 400. : 119.;
+                        const auto Axis=Data.At(R.Begin+At);
+                        const double Dot=Axis.TX*F.X+Axis.TY*F.Y;
+                        if (FMath::Abs(Dot)>Best)
+                        {
+                            Best=FMath::Abs(Dot);
+                            Site.Edge=R.Edge;
+                            Site.RoadId=uint8(R.Road);
+                            Site.Direction=Dot<0. ? -1:1;
+                            Site.D=At;
+                        }
+                    }
+                    const bool Start=R.StartNode==Site.Node;
 					if (!Start && R.EndNode!=Site.Node) continue;
 					const auto& K=Data.Samples[Start ? R.First : R.First+R.Count-1];
 					const double Along=K.TX*F.X+K.TY*F.Y;

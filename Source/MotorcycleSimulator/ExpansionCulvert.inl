@@ -167,7 +167,8 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 	static constexpr FDrainSite Sites[]={
 		{TEXT("W15"),72,3855.7055,3845.,3868.,1.}, {TEXT("W20"),79,396.1481,390.,402.,1.},
 		{TEXT("W19"),79,8625.9992,8621.,8631.,1.}, {TEXT("W03"),4,2648.7868,2643.,2654.,.86},
-		{TEXT("W16"),75,1443.5281,1435.,1452.,.92}};
+		{TEXT("W16"),75,1443.5281,1435.,1452.,.92},
+		{TEXT("W17"),76,2302.67,2297.,2308.,.92}};
 	TArray<FString> Rows;
 	const auto* R=Saddle::ByRoad(72);
 	if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("Culverts.txt"))))
@@ -175,6 +176,7 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 	int32 Cursor=0,Tail=0;
 	for (const auto& Site:Sites)
 	{
+		if (Site.Road==76 && !Saddle::ByRoad(76)) break;
 		if (Site.Road==75 && !Saddle::ByRoad(7)) break;
 		if (!ReadCulvert(Data,Parsed,Site,Rows,Cursor,Tail))
 		{

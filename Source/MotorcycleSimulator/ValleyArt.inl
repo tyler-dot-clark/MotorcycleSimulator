@@ -43,8 +43,9 @@ namespace ValleyArt
                         FLinearColor(.17f,.108f,.071f),true);
                 }
             }
-            for (const TCHAR* File : {TEXT("MillArt.txt"),TEXT("MillWoods.txt")})
+            for (const TCHAR* File : {TEXT("MillArt.txt"),TEXT("MillWoods.txt"),TEXT("TMArt.txt")})
             {
+                if (FCString::Strcmp(File,TEXT("TMArt.txt"))==0 && !FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk"))) continue;
                 TArray<FString> Extra;
                 if (!FFileHelper::LoadFileToStringArray(Extra,*(Saddle::Directory()/File)))
                 { UE_LOG(LogTemp,Warning,TEXT("Miltown missing schedule %s"),File); }

@@ -11,6 +11,7 @@
 #include "GapArt.inl"
 #include "GapWoods.inl"
 #include "ValleyArt.inl"
+#include "TerraceArt.inl"
 #endif
 
 namespace LivingCountyArt
@@ -302,6 +303,7 @@ namespace LivingCountyArt
         Crops25::Build(S);
         MillMargin::Build(S);
         MillWear::Build(S);
+        if (FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk"))) TerraceArt::Build(S);
         ValleyLand::Crops=Crops25::Active;
         if (FParse::Param(FCommandLine::Get(),TEXT("Ranch01")))
             UE_LOG(LogTemp,Display,TEXT("Ranch01 active=%d fallback=%d"),Plan.Num(),int32(UE_ARRAY_COUNT(Ranch01::Allowed))-Plan.Num());

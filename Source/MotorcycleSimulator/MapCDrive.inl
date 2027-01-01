@@ -125,7 +125,9 @@ bool MapCPlan()
             MillSerial=MillFinal=Trip;
             FParse::Value(Args,TEXT("MillLast="),MillFinal);
         }
-        if (Trip<1 || Trip>20 || MillFinal>20 || MillFinal<Trip ||
+        if (Trip<37 && FParse::Param(Args,TEXT("TerraceSweep"))) L.MillWatch=0.;
+        const int32 LastTrip=FParse::Param(Args,TEXT("TerraceMilk")) ? 48 : 20;
+        if (Trip<1 || Trip>LastTrip || MillFinal>LastTrip || MillFinal<Trip ||
             !FFileHelper::LoadFileToStringArray(Data,*(Saddle::Directory()/FString::Printf(TEXT("MillTrip%d.txt"),Trip))) ||
             Data.Num()<100) return false;
         TArray<FString> Fields;
@@ -750,7 +752,20 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             const int32 FirstId=FMath::Abs(L.Legs[0]);
             const auto SurfaceCode=R.CountyPose.MaterialId;
             const bool GravelRoad=FirstId==202 || (Saddle::Expansion02() && (SurfaceCode==2 || SurfaceCode==3));
-            const auto StartKind=L.Route==11 && GravelRoad ? Kind::Gravel : Kind::Asphalt;
+            // Route 25 previously only staged the bike on sealed roads. Check
+            // both wheels against the planned clay interval, independently of
+            // the contact result. The final 18 m approach is chip seal.
+            const bool ClayStart=L.Route==25 && FirstId==109 && L.MillStart<715.34 &&
+                FMath::Abs(L.MillStart-520.)>3.;
+            const auto StartKind=((L.Route==11 && GravelRoad) || ClayStart) ? Kind::Gravel : Kind::Asphalt;
+            if (L.Route==25 && FirstId>=76)
+            {
+                FTransform RecoveryPose;
+                const bool Recovered=FireTower::RecoveryTarget(R.CountyPose,RecoveryPose);
+                UE_LOG(LogTemp,Display,TEXT("Terrace start trip=%d road=%d s=%.2f kind=%d/%d expected=%d contact=%d/%d recovery=%d"),
+                    MillSerial,FirstId,L.MillStart,int32(R.FrontPatch.Kind),int32(R.RearPatch.Kind),int32(StartKind),
+                    int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),int32(Recovered));
+            }
             Check(R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
                 R.FrontPatch.Kind==StartKind && R.RearPatch.Kind==StartKind,
                 TEXT("MapCLap powered start support"));
@@ -1154,6 +1169,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         // The two longer circuits take more than an hour at the standard
         // 9.4 m/s target. Keep the per-step stall and contact guards active.
         const double TimeoutS=L.Route>=23 ? 8500. : L.Route>=21 ? 6600. : L.Route>=12 ? 3600. : 1300.;
+        if (L.Route==25 && FParse::Param(FCommandLine::Get(),TEXT("TerraceProbe")) && Batch==0)
+            UE_LOG(LogTemp,Display,TEXT("Terrace contact trip=%d s=%.3f road=%d x=%.3f y=%.3f z=%.3f v=%.2f brake=%.3f role=%d wheels=%d/%d reset=%d"),
+                MillSerial,Site.D,Site.RoadId,P.X,P.Y,P.Z,V,double(C.FrontBrake),int32(Site.SurfaceRole),int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),int32(Site.Recovery));
         if (L.Route==25 && (!Supported || R.IsFallen() || R.IsBlocked() || Offset>=2.25 ||
             R.FrontPatch.Kind==Kind::Grass || R.RearPatch.Kind==Kind::Grass || !R.Wheels().Front.bContact || !R.Wheels().Rear.bContact))
             UE_LOG(LogTemp,Display,TEXT("Miltown witness m=%.2f v=%.2f leg=%d XY=%.2f,%.2f surfaces=%d,%d support=%d blocked=%d"),
@@ -1490,6 +1508,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Course=FStudyRoute{};
         Lap=FMapCLap{};
         return;
+    }
+    // One warm county, independent starts. Route validation and clock
+    // accounting still finish before advancing to the next subset.
+    if (L.Route==25 && !Failures && MillSerial==MillFinal && FParse::Param(FCommandLine::Get(),TEXT("TerraceSweep")))
+    {
+        if (MillFinal==48) { MillSerial=36; MillFinal=42; }
+        else if (MillFinal==42) { MillSerial=22; MillFinal=36; }
+        else if (MillFinal==36) { MillSerial=3; MillFinal=6; }
     }
     if (L.Route==25 && !Failures && MillSerial<MillFinal)
     {
