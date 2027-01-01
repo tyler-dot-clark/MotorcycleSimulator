@@ -156,18 +156,21 @@ namespace Saddle
         {
             // A delta only has meaning against its exact parent topology.
             TArray<uint8> Change;
+            const bool Extend=FParse::Param(FCommandLine::Get(),TEXT("ScaleHouse01"));
             if (Data.Faces.size()!=10249017 || Data.Vertices.size()!=5149449 ||
-                !FFileHelper::LoadFileToArray(Change,*(Directory()/TEXT("HR/Contact.bin"))) ||
+                !FFileHelper::LoadFileToArray(Change,*(Directory()/(Extend ? TEXT("HR/ScaleContact.bin") : TEXT("HR/Contact.bin")))) ||
                 Change.Num()<8 || Change.Num()%8!=0) return false;
             uint32 Prior=0;
-            int32 Retired=0,Service=0;
+            int32 Retired=0,Service=0,Gravel=0;
             for (int32 K=0; K<Change.Num(); K+=8)
             {
                 uint32 Pair[2];
                 FMemory::Memcpy(Pair,Change.GetData()+K,8);
                 const uint32 I=Pair[0];
-                if (I<=Prior || I>=Data.Faces.size() || Pair[1]>1) return false;
-                Prior=I; District::OriginalKinds.Add(I,1u-Pair[1]);
+                if (I<=Prior || I>=Data.Faces.size() || Pair[1]>(Extend ? 2u : 1u)) return false;
+                Prior=I;
+                // Preserve both ends of the contact change for streamed page validation.
+                District::OriginalKinds.Add(I,Pair[1] ? (Pair[1]<<8) : 1u);
                 auto& Info=Surfaces[I];
                 if (Info.Road || Info.Junction || (Info.Role!=0 && Info.Role!=6)) return false;
                 if (!Pair[1])
@@ -178,9 +181,13 @@ namespace Saddle
                 else
                 {
                     if (Info.Role!=0 || Info.Material!=0) return false;
-                    Info={0,0,1,6}; Data.Faces[I].Kind=2; ++Service;
+                    Info={0,0,Pair[1],6}; Data.Faces[I].Kind=2;
+                    if (Pair[1]==2) ++Gravel;
+                    else ++Service;
                 }
             }
+            if (Extend && Gravel!=5) return false;
+            UE_LOG(LogTemp,Display,TEXT("Scale House private gravel extensions=%d"),Gravel);
             UE_LOG(LogTemp,Display,TEXT("Hemingway turf faces=%d service=%d"),Retired,Service);
         }
 		for (auto& F:Data.Faces)

@@ -100,7 +100,7 @@ static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uin
         Read(Kind);
         if (const uint32* Original=OriginalKinds.Num() ? OriginalKinds.Find(Parent) : nullptr)
         {
-            if (Kind!=*Original || F.Kind!=1u-Kind) return nullptr;
+            if (Kind!=(*Original & 255u) || F.Kind!=(*Original >> 8)) return nullptr;
             Kind=F.Kind;
         }
         else if (Kind!=F.Kind) return nullptr;

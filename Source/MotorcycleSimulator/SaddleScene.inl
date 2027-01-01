@@ -419,6 +419,7 @@ namespace SaddleScene
 		constexpr uint8 VergeBit=1, HighwayLipBit=2, TurnBit=4;
         const bool WestTurns=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
         const bool bRepairWB=WestTurns && FParse::Param(FCommandLine::Get(),TEXT("Hemingway01"));
+        const bool ScaleHouse=bRepairWB && FParse::Param(FCommandLine::Get(),TEXT("ScaleHouse01"));
         constexpr uint8 JoinedBit=8,WestSealBit=16;
 		TArray<uint8> Pavement;
 		if (bLiving011 && Saddle::IsNetwork())
@@ -722,6 +723,37 @@ namespace SaddleScene
                 if (!FourLane && !Forecourts.IsEmpty())
                     if (const auto* Sample=Forecourts.Find(Id))
                         MillFinish::Apply(V,*Sample,MaterialId);
+
+                // N152, Second Shift Lane. Both material batches use the same
+                // signed distance to the worn seal. Keep the surveyed grade and
+                // tyre support, including the 13 m apron and the stop bar.
+                if (ScaleHouse && (MaterialId==1 || MaterialId==2) &&
+                    A.X>-10032. && A.X<-10018. && A.Y>5356. && A.Y<5377.)
+                {
+                    const FVector2D Delta(A.X+10028.,A.Y-5352.);
+                    const double S=Delta.X*.22590+Delta.Y*.97415;
+                    const double Across=Delta.X*.97415-Delta.Y*.22590;
+                    const double SideM=FMath::Abs(Across);
+                    const double Blend=FMath::SmoothStep(5.2,8.2,S)*(1.-FMath::SmoothStep(17.,23.,S));
+                    if (Blend>0. && SideM<3.85)
+                    {
+                        // Loose stone collects along the sides and between
+                        // tyre paths. The aggregate shader supplies chip-scale breakup.
+                        const double Feet=FMath::Abs(FMath::Abs(SideM-1.52)-.80);
+                        const double Tracks=1.-FMath::SmoothStep(.12,.69,Feet);
+                        const double End=12.74+.52*Tracks-.14*Across
+                            -1.28*FMath::SmoothStep(1.52,3.04,SideM)
+                            +.17*FMath::Sin(3.34*Across+.63*S);
+                        const double Edge=2.98-SideM-.39*FMath::SmoothStep(7.7,12.7,S)
+                            +.075*FMath::Sin(S*2.1+Across);
+                        const double Seal=FMath::Min(.185*(End-S),.47*Edge);
+                        // Blend the outside edge using the same distance on the
+                        // narrow loose shoulders. Avoid inheriting a signed
+                        // road offset from the neighbouring route at the tee.
+                        V.UV1=FMath::Lerp(V.UV1,FVector2D(-Across,3.0),Blend);
+                        V.UV2=FMath::Lerp(V.UV2,FVector2D(Seal,0.),Blend);
+                    }
+                }
 			};
 			Add(F.A); Add(F.C); Add(F.B);
             if (Cattle && Lane && !(Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)))
