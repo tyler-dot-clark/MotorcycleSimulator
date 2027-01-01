@@ -5,6 +5,7 @@
 #include "Modules/ModuleManager.h"
 
 #include "CountyLoading.h"
+#include "FlintFramePace.h"
 #include "PlayerExperience.h"
 #include "MoviePlayer.h"
 #include "ContentStreaming.h"
@@ -164,8 +165,14 @@ bool FCockpitLoading::Finished(bool bSceneReady, bool bRearStarted)
 class FCountyModule final : public FDefaultGameModuleImpl
 {
 public:
+	virtual void ShutdownModule() override
+	{
+		FlintFramePace::Stop();
+	}
+
 	virtual void StartupModule() override
 	{
+		FlintFramePace::Start();
 		if (!IsRunningCommandlet() && (FPlayerExperience::WantsTitle() || FPlayerExperience::WantsCockpitLoading()) &&
 			IsMoviePlayerEnabled() && GetMoviePlayer())
 		{

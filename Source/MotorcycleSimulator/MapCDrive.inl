@@ -775,6 +775,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.Csv.Reserve(L.Soak ? 40000000 : 8388608);
             L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell");
             if (L.Metrics) L.Csv+=TEXT(",ueFrame,rhiMs,hour,sunYaw,mirrorFrame,drawCalls,primitives,direction,swapMs,gameWaitMs,renderWaitMs");
+            if (L.Metrics) L.Csv+=TEXT(",precise,handled,tickMs,stockIdleMs,stockLateMs,timerMs,timerLateMs,focused");
             L.Csv+=TEXT("\n");
         }
         UE_LOG(LogTemp,Display,TEXT("MapCLap start route=%d length=%.1f real=%d captures=%d hour=%.3f"),
@@ -799,6 +800,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
                 FPlatformTime::ToMilliseconds(GSwapBufferTime),
                 FPlatformTime::ToMilliseconds(GGameThreadWaitTime),
                 FPlatformTime::ToMilliseconds(GRenderThreadWaitTime));
+        if (L.Metrics) FlintFramePace::AppendMetrics(L.Csv);
         L.Csv+=TEXT("\n");
         if (L.TraceHitches)
         {

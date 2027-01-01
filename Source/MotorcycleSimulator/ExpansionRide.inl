@@ -223,6 +223,7 @@ bool StageExpansionPace(AMotorcyclePawn& Bike)
     }
     auto& Circuit=DistrictRun;
     const auto Pass=VergePass();
+    if (!Circuit.Waiting) FlintFramePace::BeginPass(VergePassIndex);
     if (++Circuit.Waiting>2400)
     { Check(false,TEXT("ExpansionPace settle timeout"),Pass.SignedRoad,Pass.LocalM); Finish(); return true; }
     // Hold the requested hour while parked. Once measured, the normal
