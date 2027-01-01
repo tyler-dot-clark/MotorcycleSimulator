@@ -81,9 +81,13 @@ namespace Farm3E
 			// private drives. Keep the public road ID for traction and routing.
 			const bool bDistrict=Saddle::Expansion02();
 			const bool bPavedLots=Saddle::Roads01();
-			auto GravelMargin=[bDistrict,bPavedLots](const Saddle::FSurfaceInfo& Info)
+			// Both contour and vertex classification must agree. A sealed West
+			// Bank yard has a turf edge, even if another driveway uses gravel.
+			const bool bTownLawns=FParse::Param(Args,TEXT("Town02"));
+			auto GravelMargin=[bDistrict,bPavedLots,bTownLawns](const Saddle::FSurfaceInfo& Info,int32 FaceIndex)
 			{
-				if (bPavedLots && Info.Role==6 && Info.Material==1) return true;
+				if (bPavedLots && Info.Role==6 && Info.Material==1)
+					return !(bTownLawns && FaceIndex>=8605477 && FaceIndex<=10248552);
 				return Info.Material==2 && (!Info.Road || Info.Road==202 ||
 					(bDistrict && Info.Role==6 /* region.YARD, before mesh role conversion */));
 			};
@@ -111,7 +115,7 @@ namespace Farm3E
 						}
 					}
 				}
-				if (!GravelMargin(Info)) continue;
+				if (!GravelMargin(Info,I)) continue;
 				const uint32 Id[]={F.A,F.B,F.C};
 				for (int32 J=0;J<3;++J)
 				{
@@ -149,7 +153,7 @@ namespace Farm3E
 			{
 				const auto& Info=Saddle::FaceInfo(I);
 				const auto& F=M.Faces[I];
-				if (GravelMargin(Info))
+				if (GravelMargin(Info,I))
 				{
 					Stone.Add(F.A); Stone.Add(F.B); Stone.Add(F.C);
 				}

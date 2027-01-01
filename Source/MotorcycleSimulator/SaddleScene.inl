@@ -420,7 +420,7 @@ namespace SaddleScene
         const bool WestTurns=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
         const bool bRepairWB=WestTurns && FParse::Param(FCommandLine::Get(),TEXT("Hemingway01"));
         const bool ScaleHouse=bRepairWB && FParse::Param(FCommandLine::Get(),TEXT("ScaleHouse01"));
-        constexpr uint8 JoinedBit=8,WestSealBit=16;
+        constexpr uint8 JoinedBit=8,WestSealBit=16,LawnBit=32;
 		TArray<uint8> Pavement;
 		if (bLiving011 && Saddle::IsNetwork())
 		{
@@ -437,7 +437,8 @@ namespace SaddleScene
                 {
                     // A shared vertex inherits one result regardless of face order.
                     // Pads have no valid lane width. Passing (0,0) exposes the dust mask.
-                    const uint8 Bit=(Info.Role==6 || Info.Role==5) ? JoinedBit : WestSealBit;
+                    const uint8 Bit=((Info.Role==6 || Info.Role==5) ? JoinedBit : WestSealBit) |
+                        (Info.Role==6 ? LawnBit : 0);
                     Pavement[F.A]|=Bit; Pavement[F.B]|=Bit; Pavement[F.C]|=Bit;
                 }
                 if (WestTurns && Info.Material==1 && Info.Junction>=400 && Info.Role==5)
@@ -805,6 +806,16 @@ namespace SaddleScene
                 if (!FourLane && !Forecourts.IsEmpty())
                     if (const auto* Sample=Forecourts.Find(Id))
                         MillFinish::Apply(V,*Sample,MaterialId);
+
+                // Apply after the legacy verge passes. Only the turf side of
+                // a shared sealed yard edge inherits the adjacent lawn finish.
+                if (Town02 && !MaterialId && Finish==ECountyLayer::Ground && (Boundary&LawnBit))
+                {
+                    V.UV1=FVector2D(.055,.025);
+                    V.UV2=FVector2D::ZeroVector;
+                    V.UV3=FVector2D::ZeroVector;
+                    V.Color=(FLinearColor(.088f,.151f,.041f)*float(.88+.23*Variation)).ToFColor(true);
+                }
 
                 // N152, Second Shift Lane. Both material batches use the same
                 // signed distance to the worn seal. Keep the surveyed grade and
