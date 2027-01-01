@@ -36,10 +36,12 @@ namespace MillFinish
 
     static void Apply(FProcMeshVertex& V,const FEntry& Row,uint32 SurfaceId)
     {
-        if (SurfaceId>2) return;
+        if (SurfaceId>3) return;
         const double T=Row.Amount;
         V.UV3=FMath::Lerp(V.UV3,FVector2D(Row.Depth,Row.Verge),T);
-        if (!SurfaceId) return;
+        // Carry the identical verge coverage over the narrow earth strip.
+        // Its soil contact and the outside grass retain independent bases.
+        if (!SurfaceId || SurfaceId==3) return;
         // A road's lateral stripe would continue across its adjoining asphalt pad.
         // Gate dust by the true asphalt/gravel joint instead. Neutralise both
         // lane coordinates, including on the gravel shoulder shared with a pad.

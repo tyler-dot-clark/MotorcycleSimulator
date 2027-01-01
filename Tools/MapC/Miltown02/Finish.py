@@ -25,6 +25,11 @@ def produce():
  valid=np.zeros(nv,bool);valid[inside[dist<=27]]=True
  local=valid[tri].any(1)
  t=tri[local];m=tags[local,2];road=tags[local,0]
+ # A class 3 strip on a road specified with no shoulder is bare verge,
+ # rather than a separate gravel lane. Fade through both rows of the
+ # margin and onto the turf using a single shared mask.
+ earth=np.unique(t[m==3])
+ m=np.where(m==3,0,m)
  edges=np.concatenate([t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]])
  edges.sort(axis=1)
  u,ix=np.unique(edges,axis=0,return_inverse=True)
@@ -49,6 +54,10 @@ def produce():
  # The 0.55 m dusty band falls on the grass boundary only. Do not use
  # a nearest-vertex fade around the triangles on the interior of the yard.
  shade=np.clip(1.-np.abs(signed)/.6,0.,1.)
+ edge_row=np.isin(ids,earth)
+ shade[edge_row]=1.
+ assert np.all(shade[np.isin(ids,t[np.isin(road,[98,104]) & (tags[local,2]==3)])]==1)
+ assert len(earth)>0 and np.any(signed[edge_row]<-.08)
  wear=np.exp(-np.square((signed-1.06)/.49))*.59
  data=np.rec.fromarrays([ids,np.clip(signed,-2.,2.),shade,np.minimum(seal,4),wear,weight],dtype='<u4,<f4,<f4,<f4,<f4,<f4')
  assert np.isfinite(data.view('<f4').reshape(-1,6)[:,1:]).all()
@@ -56,7 +65,7 @@ def produce():
  z=data.tobytes()
  buf=struct.pack('<8sIII',b'MILLUV01',len(ids),nv,zlib.crc32(z))+z
  (yard/'MillFinish.bin').write_bytes(buf)
- report=dict(sha256=hashlib.sha256(buf).hexdigest(),vertices=len(ids),grass_edges=len(turf),seal_joints=len(joint),covered_faces=int(selected.sum()),one_field_per_id=len(np.unique(ids))==len(ids))
+ report=dict(earth_blend_vertices=int(edge_row.sum()),sha256=hashlib.sha256(buf).hexdigest(),vertices=len(ids),grass_edges=len(turf),seal_joints=len(joint),covered_faces=int(selected.sum()),one_field_per_id=len(np.unique(ids))==len(ids))
  print(report)
  Path('Finish.json').write_text(json.dumps(report,indent=1))
 if __name__=='__main__':produce()
