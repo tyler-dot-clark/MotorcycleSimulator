@@ -440,6 +440,11 @@ namespace SaddleScene
 			const bool Oval=Pad && MaterialId==3 && ValleyLand::Enabled() &&
 				Clay.Contains(F.A) && Clay.Contains(F.B) && Clay.Contains(F.C);
 			OvalFaces+=int32(Oval);
+            // The general travel material replaces gravel below and ignores
+            // vertex pigments. Keep the pigment-capable batch for clay.
+            const bool Cattle=Network && Saddle::FaceInfo(I).Road==109 &&
+                ((Lane && MaterialId==3) || (Shoulder && MaterialId==2 && M.Stations[F.A]<88207.));
+            const bool DryDeck=Carry && FMath::Abs(P.X+3575.6)<4. && FMath::Abs(P.Y-1293.5)<5.;
 			if (Art.Travel)
 			{
 				const auto& Info=Saddle::FaceInfo(I);
@@ -449,7 +454,7 @@ namespace SaddleScene
 				if (Art.Pasture && Finish==ECountyLayer::Ground) ++Art.Fields;
 			}
 			const FIntVector Key(FMath::FloorToInt(P.X/Side),FMath::FloorToInt(P.Y/Side),
-				2*(Stand ? ParkingLayer : Oval ? OvalLayer : int32(Finish))+int32(Corridor));
+				2*(Stand ? ParkingLayer : (Oval || Cattle || DryDeck) ? OvalLayer : int32(Finish))+int32(Corridor));
 			if (bLiving011 && Shoulder && !Sealed && !(Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)))
 			{
 				// A clipped arc can graze a verge vertex by a few microns.
@@ -575,13 +580,24 @@ namespace SaddleScene
                     if (const auto* Wear=Clay.Find(Id)) GapClay::Apply(*Wear,V,Variation);
 				// Paired wheel polish on packed clay. Keep the shared contact mesh,
                 // its graded breaks and the existing Half Moon material.
-                if (MaterialId==3 && Lane && Saddle::FaceInfo(I).Road==109)
+                if (Cattle)
                 {
-                    const double Offset=M.Deck[Id].Offset+.043*FMath::Sin(.14*A.X+.073*A.Y);
-                    const double Across=FMath::Abs(Offset);
-                    const float Rut=float(1.-FMath::SmoothStep(.07,.37,FMath::Abs(Across-.72)));
-                    const float ShoulderMix=float(FMath::SmoothStep(1.1,1.68,Across));
-                    GapClay::Apply({.21f*float(Variation),.69f*Rut,.37f*Rut,ShoulderMix,0.f},V,Variation);
+                    const double D=FMath::Abs(M.Deck[Id].Offset);
+                    const float Dull=float(FMath::SmoothStep(1.2,2.06,D));
+                    GapClay::Apply({.15f*float(Variation),0.f,0.f,Dull,0.f},V,Variation);
+                    if (D>1.6)
+                    {
+                        const float Edge=float(FMath::SmoothStep(1.6,2.18,D));
+                        V.Color=FMath::Lerp(FLinearColor::FromSRGBColor(V.Color),FLinearColor(.155f,.12f,.053f),Edge).ToFColor(true);
+                    }
+                }
+                if (DryDeck)
+                {
+                    // Ribbed weathered boards on the contact sheet. The transverse
+                    // joints follow the grade. No second wheel or crash surface.
+                    V.UV0=FVector2D((A.X+3576.)*.33,(A.Y-1293.)*3.7);
+                    V.Color=(FLinearColor(.185f,.127f,.08f)*float(.89+.27*Variation)).ToFColor(true);
+                    V.UV1=FVector2D::ZeroVector;
                 }
                 // Retain the turf blend but do not project a lane edge across paved parking.
 				if (bRoads01 && MaterialId==1 && (Pad || Shoulder)) V.UV1=FVector2D::ZeroVector;
@@ -618,6 +634,54 @@ namespace SaddleScene
                         MillFinish::Apply(V,*Sample,MaterialId);
 			};
 			Add(F.A); Add(F.C); Add(F.B);
+            if (Cattle && Lane && !(Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)))
+            {
+                // Four interpolated bands per wheel track. The cut points are
+                // on the existing triangle plane, preserving collision height.
+                auto& Index=Section.ProcIndexBuffer;
+                auto& Buffer=Section.ProcVertexBuffer;
+                struct FBandVertex { uint32 Index; double Offset; };
+                using FBand=TArray<FBandVertex,TInlineAllocator<12>>;
+                FBand Ring;
+                for (uint32 Id:{F.A,F.C,F.B})
+                {
+                    const auto Pt=Point(Id);
+                    Ring.Add({Patch.Indices.FindChecked(Id),M.Deck[Id].Offset+.045*FMath::Sin(.14*Pt.X+.073*Pt.Y)});
+                }
+                const auto WriteBand=[&Index](const FBand& Band)
+                {
+                    for (int32 J=2;J<Band.Num();++J)
+                        Index.Append({Band[0].Index,Band[J-1].Index,Band[J].Index});
+                };
+                Index.SetNum(Index.Num()-3,EAllowShrinking::No);
+                for (double D:{-1.02,-.79,-.64,-.44,.44,.64,.79,1.02})
+                {
+                    FBand Low,High;
+                    for (int32 J=0;J<Ring.Num();++J)
+                    {
+                        const auto U=Ring[J],W=Ring[(J+1)%Ring.Num()];
+                        if (U.Offset<=D) Low.Add(U);
+                        if (U.Offset>=D) High.Add(U);
+                        if ((U.Offset-D)*(W.Offset-D)>=0.) continue;
+                        const double T=(D-U.Offset)/(W.Offset-U.Offset);
+                        const auto& A=Buffer[U.Index];
+                        const auto& B=Buffer[W.Index];
+                        FProcMeshVertex V=A;
+                        V.Position=FMath::Lerp(A.Position,B.Position,T);
+                        V.Normal=FMath::Lerp(A.Normal,B.Normal,T).GetSafeNormal();
+                        V.UV0=FMath::Lerp(A.UV0,B.UV0,T);
+                        const float Noise=.5f+.36f*float(FMath::Sin(V.Position.Y*.017+V.Position.X*.004));
+                        const float Worn=FMath::Abs(FMath::Abs(D)-.71)<.12 ? 1.f : 0.f;
+                        GapClay::Apply({.13f*Noise,Worn*.64f,Worn*(.38f+.23f*Noise),0.f,0.f},V,Noise);
+                        const FBandVertex Cut{uint32(Buffer.Add(V)),D};
+                        Low.Add(Cut); High.Add(Cut);
+                    }
+                    WriteBand(Low);
+                    Ring=MoveTemp(High);
+                    if (Ring.IsEmpty()) break;
+                }
+                WriteBand(Ring);
+            }
 			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
 			{
 				Patch.Replaced.Add(Section.ProcIndexBuffer.Num()-3);

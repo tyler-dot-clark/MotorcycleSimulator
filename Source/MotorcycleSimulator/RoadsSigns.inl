@@ -409,6 +409,15 @@ namespace RoadsSigns
                 const double LetterHeight=FMath::Min(Pitch*.79,Font*1.45);
                 S.Text(B.At(-.031,-Side*.259,Z),(-T).Rotation().Yaw,LetterHeight,
                     Parts[I].Mid(1),Ink,W-(Blade ? .16:.8));
+                if (Blade && Parts[I]==TEXT("NTerrace Rd") && FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk")))
+                {
+                    // A single road-name blade, readable in both directions.
+                    // Rivet a return face to the back of the same steel channel.
+                    const MapCPlaces::FSite Back{S,B.At(.061,0.,0.),-T,-B.R};
+                    Guide(Back,Z,W,.42,Green,Ink);
+                    for (double D:{-.155,.155}) Bolt(Back,-.025,0.,Z+D);
+                    S.Text(Back.At(-.031,0.,Z),T.Rotation().Yaw,LetterHeight,Parts[I].Mid(1),Ink,W-.16);
+                }
                 ++Labels;
             }
             ++Built;
