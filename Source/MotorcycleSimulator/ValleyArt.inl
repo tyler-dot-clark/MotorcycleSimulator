@@ -47,7 +47,7 @@ namespace ValleyArt
             {
                 if (FCString::Strcmp(File,TEXT("TMArt.txt"))==0 && !FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk"))) continue;
                 TArray<FString> Extra;
-                if (!FFileHelper::LoadFileToStringArray(Extra,*(Saddle::Directory()/((FCString::Strcmp(File,TEXT("MillArt.txt"))==0 && FParse::Param(FCommandLine::Get(),TEXT("Circle02"))) ? (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Civic01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Park01")) ? TEXT("HR/ParkArt.txt") : TEXT("HR/CivicArt.txt")) : TEXT("HR/Art.txt")) : TEXT("Circle02/MillArt.txt")) : File))))
+                if (!FFileHelper::LoadFileToStringArray(Extra,*(Saddle::Directory()/((FCString::Strcmp(File,TEXT("MillArt.txt"))==0 && FParse::Param(FCommandLine::Get(),TEXT("Circle02"))) ? (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Civic01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Park01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02/Art.txt") : TEXT("HR/ParkArt.txt")) : TEXT("HR/CivicArt.txt")) : TEXT("HR/Art.txt")) : TEXT("Circle02/MillArt.txt")) : File))))
                 { UE_LOG(LogTemp,Warning,TEXT("Miltown missing schedule %s"),File); }
                 else
                 {

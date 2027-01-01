@@ -111,7 +111,7 @@ namespace Saddle
             if (!FParse::Param(FCommandLine::Get(),TEXT("Access17"))) return true;
             TArray<uint8> B;
             static_assert(sizeof(FAccessFace)==80);
-            if (!FFileHelper::LoadFileToArray(B,*(Directory()/TEXT("HR/Access.bin"))) ||
+            if (!FFileHelper::LoadFileToArray(B,*(Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02/Mesh.bin") : TEXT("HR/Access.bin")))) ||
                 B.Num()<80 || B.Num()>48000000 || B.Num()%80) return false;
             Faces.SetNumUninitialized(B.Num()/80);
             FMemory::Memcpy(Faces.GetData(),B.GetData(),B.Num());
@@ -122,7 +122,7 @@ namespace Saddle
                 if (!J || Faces[J-1].Parent!=F.Parent) Ranges.Add(F.Parent,FIntPoint(J,J+1));
                 else Ranges.FindChecked(F.Parent).Y=J+1;
             }
-            if (!FFileHelper::LoadFileToArray(B,*(Directory()/TEXT("HR/AccessTrees.bin"))) || B.Num()%16) return false;
+            if (!FFileHelper::LoadFileToArray(B,*(Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02/Trees.bin") : TEXT("HR/AccessTrees.bin")))) || B.Num()%16) return false;
             for(int32 J=0;J<B.Num();J+=16)
             {
                 float Q[4]; FMemory::Memcpy(Q,B.GetData()+J,16);
@@ -161,7 +161,8 @@ namespace Saddle
                     const FVector N=FVector::CrossProduct(B,C).GetSafeNormal(1.e-20);
                     if (N.Z>.5) {Z=A.Z+(U*B.Z+V*C.Z)/D;NX=N.X;NY=N.Y;NZ=N.Z;}
                 }
-                return F.Code&7;
+                // Code 8 explicitly restores turf on a retired lot. Zero means no contact edit.
+                return (F.Code&7) ? F.Code&7 : (F.Code==8 && FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? 8u : 0u);
             }
         return 0;
     }

@@ -33,6 +33,24 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
 		}
 	}
 
+    // Replanted ground uses the same streaming and blade meshes as the verge.
+    if (FParse::Param(FCommandLine::Get(),TEXT("Town02")))
+    {
+        TArray<uint8> Bytes;
+        if (FFileHelper::LoadFileToArray(Bytes,*(Saddle::Directory()/TEXT("Town02/Grass.bin"))) && Bytes.Num()%12==0)
+        {
+            for (int32 I=0;I<Bytes.Num();I+=12)
+            {
+                FVector3f Root;
+                FMemory::Memcpy(&Root,Bytes.GetData()+I,12);
+                FRandomStream R(int32(SeedAt(701,Root.X,Root.Y)));
+                const FQuat Turn(FVector::UpVector,R.FRand()*6.283);
+                const double W=R.FRandRange(.77f,1.28f);
+                Queue(S,Forms[R.RandRange(0,1)],FTransform(Turn,FVector(Root),FVector(W,W,W*.85)),ETier::Blades);
+            }
+            UE_LOG(LogTemp,Display,TEXT("Town02 replanted clumps=%d"),Bytes.Num()/12);
+        }
+    }
 	// Fence openings and buildings are already reserved. Use exact edge
 	// distances for traffic surfaces, not the broad tuft AABB guard.
 	TMap<FIntPoint,TArray<int32>> Blocked;

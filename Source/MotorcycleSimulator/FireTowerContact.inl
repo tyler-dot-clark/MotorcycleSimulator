@@ -101,6 +101,12 @@ namespace FireTowerBridge
         const uint32 Kind=Saddle::AccessAt(H.FaceIndex,P.X,P.Y,H.Z,H.NX,H.NY,H.NZ);
         if (Kind && !H.Recovery)
         {
+            if (Kind==8)
+            {
+                H.Role=0;
+                H.Kind=0;
+                return 0;
+            }
             H.Kind=Kind==2 ? 2 : 1;
             H.Role=FireTowerData::Cap;
         }

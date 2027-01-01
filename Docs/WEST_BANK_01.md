@@ -35,3 +35,11 @@ The private launcher adds `-Park01` and `-Access17` over Civic 01. Keep the earl
 Access keys every new surface triangle to its original terrain face. Use the same sorted records for rendering and wheel contact. Bit 3 replaces the complete parent around the school, including the adjoining ground. Other records change only the finish inside the polygon. Preserve all parent roads and existing farm lanes. The Dugout walk ends at the shoulder and introduces no vehicle connection.
 
 For crop cuts retain the original drill UVs, then compact each changed vertex buffer against the surviving indices before calculating the CRC. FieldCover builds a node for each referenced position and expects every vertex to have one. Verify all batches, the 17 new branches including both flanks, the 18 threshold landings and both independent fire exits. Keep the exact GIS inputs, runtime files and evidence in the private engineering workspace.
+
+## Hemingway Town 02
+
+Start this private successor with `-Town02` over the complete Access 01 flag set. The original launchers and their payloads remain independent. Keep the school, frontages, utility feed, paint, turf and reservations together. Check the complete launcher hash set. The nine Town 02 files are private, as are the paired Barber and sidewalk material assets.
+
+A retired hard surface needs an explicit turf contact override. A zero return means no patch. Suppress the former shoulder mask by using the same retained asphalt face for drawing and contact. Subtract active public lanes and existing surfaces before joining new pavement, keep circulation and paint on their final receiver heights, and include the seven legacy openings in the turf pass even when omitted from current retirements. Validate both ends of mixed gravel connections separately. Retain the original 946 utility node keys in feed order. Transformer cabinets, buried junctions, service meters and aerial transformers are distinct types. Check conductor endpoints and grade before updating counts.
+
+The standing survey uses at most 14 poses. Check the shop walk in motion on a later rider pass if filtering or panel joins distract. Keep the station together and the bus approach clear. No changes to time of day, controller calibration, motorcycle geometry or frame pacing.

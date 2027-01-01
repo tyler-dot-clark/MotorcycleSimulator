@@ -465,6 +465,14 @@ namespace SaddleScene
 		int32 WeldedSlivers=0;
         // Private additions use the same material batches as county roads.
         // Only the local school regrade replaces whole parent faces.
+        const bool Town02=FParse::Param(FCommandLine::Get(),TEXT("Town02"));
+        constexpr int32 WalkLayer=OvalLayer+1;
+        auto* WalkMaterial=Town02 ? LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HemingwayTown02/Art/M_TownWalk.M_TownWalk")) : nullptr;
+        // Sparse UV frame table. Angles and origins are shared by every triangle in a run.
+        TArray<uint8> WalkData;
+        const bool HasWalk=WalkMaterial && FFileHelper::LoadFileToArray(WalkData,*(Saddle::Directory()/TEXT("Town02/UV.bin"))) &&
+            WalkData.Num()==Saddle::AccessFaces().Num()*16;
+        if (Town02 && !HasWalk) UE_LOG(LogTemp,Error,TEXT("Town02 walk material or UV frames missing"));
         TBitArray<> Regraded;
         if (!Saddle::AccessFaces().IsEmpty())
         {
@@ -476,9 +484,18 @@ namespace SaddleScene
                 const int32 Code=Face.Code&7;
                 const auto Finish=Code==5 ? ECountyLayer::Concrete : Code==1 ? ECountyLayer::Asphalt :
                     Code==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
+                FVector2D U(1.,0.),Anchor(0.,0.);
+                const bool Walk=HasWalk && Code==5;
+                if (Walk)
+                {
+                    float W[4];
+                    FMemory::Memcpy(W,WalkData.GetData()+16*(&Face-Saddle::AccessFaces().GetData()),16);
+                    U=FVector2D(W[0],W[1]);
+                    Anchor=FVector2D(W[2],W[3]);
+                }
                 const FVector Mid=(Face.V[0]+Face.V[1]+Face.V[2])/3.;
                 const FIntVector Key(FMath::FloorToInt(Mid.X/Side),FMath::FloorToInt(Mid.Y/Side),
-                    2*int32(Finish)+(Code!=0 ? 1:0));
+                    2*(Walk ? WalkLayer : int32(Finish))+(Code!=0 ? 1:0));
                 auto& Section=Patches.FindOrAdd(Key).Section;
                 const FVector Origin(Key.X*Side,Key.Y*Side,0.);
                 const FVector N=FVector::CrossProduct(Face.V[1]-Face.V[0],Face.V[2]-Face.V[0]).GetSafeNormal(1.e-20);
@@ -495,8 +512,29 @@ namespace SaddleScene
                     V.Normal=N;
                     V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal(),false);
                     V.UV0=FVector2D(Q.X,Q.Y)-Phase;
+                    if (Walk)
+                    {
+                        const FVector2D Delta=FVector2D(Q)-Anchor;
+                        V.UV0=FVector2D(Delta|U,(U.GetSafeNormal()^Delta)/6.);
+                        V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector(U.X,U.Y,0.),N).GetSafeNormal(),false);
+                    }
                     V.UV1=Code==2 ? FVector2D(1.1,-1.) : Code==0 ? FVector2D(.09,.025) : FVector2D::ZeroVector;
                     V.UV2=Code==2 ? FVector2D(-4.,0.) : Code==1 ? FVector2D(4.,0.) : FVector2D::ZeroVector;
+                    // The Parr pump spur is sealed, the tank spur loose stone.
+                    // Use the same wear front on both sides of the surveyed seam.
+                    if (Town02 && (Code==1 || Code==2) && Q.X<-10518. && Q.X>-10535. &&
+                        Q.Y>4693. && Q.Y<4706.)
+                    {
+                        const double X=Q.X+10523.,Y=Q.Y-4699.;
+                        const double Along=-.9942*X-.1076*Y;
+                        const double Cross=.1076*X-.9942*Y;
+                        const double T=(1.-FMath::SmoothStep(2.1,4.2,FMath::Abs(Cross)))*
+                            FMath::SmoothStep(-2.,.8,Along)*(1.-FMath::SmoothStep(7.,10.,Along));
+                        const double Track=1.-FMath::SmoothStep(.14,.68,FMath::Abs(FMath::Abs(Cross)-.78));
+                        const double Seal=.53*(3.4+.56*Track-.55*Cross+.13*FMath::Sin(Cross*6.)-Along);
+                        V.UV1=FMath::Lerp(V.UV1,FVector2D(Cross,2.6),T);
+                        V.UV2=FMath::Lerp(V.UV2,FVector2D(Seal,0.),T);
+                    }
                     V.Color=(Code==5 ? FLinearColor(.37f,.342f,.295f) : Code==0 ? FLinearColor(.088f,.151f,.041f)
                         : Code==2 ? FLinearColor(.27f,.22f,.155f) : FLinearColor(.092f,.086f,.083f)).ToFColor(true);
                 }
@@ -974,7 +1012,7 @@ namespace SaddleScene
 			const auto& Key=Pair.Key;
 			auto* C=S.Impl.Part<UProceduralMeshComponent>();
 			C->SetRelativeLocation(FVector(Key.X*Side,Key.Y*Side,0.)*100.);
-			auto* Finish=Key.Z/2==OvalLayer ? RedClay : Key.Z/2==ParkingLayer ? Parking.Material :
+			auto* Finish=Key.Z/2==WalkLayer ? WalkMaterial : Key.Z/2==OvalLayer ? RedClay : Key.Z/2==ParkingLayer ? Parking.Material :
 				Key.Z/2==int32(ECountyLayer::Gravel) ? Gravel : S.Impl.Layers[Key.Z/2];
 			if (Art.Travel && Key.Z/2==int32(ECountyLayer::Asphalt)) Finish=Art.Travel;
 			if (Art.Pasture && Key.Z/2==int32(ECountyLayer::Ground)) Finish=Art.Pasture;

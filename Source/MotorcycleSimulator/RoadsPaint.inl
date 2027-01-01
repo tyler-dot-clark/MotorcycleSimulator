@@ -6,7 +6,7 @@ namespace RoadsPaint
     {
         TArray<uint8> File;
         constexpr int32 Size=13*sizeof(float);
-        if (!FFileHelper::LoadFileToArray(File,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? TEXT("HR/Paint.bin") : TEXT("RoadsPaint.bin")))) ||
+        if (!FFileHelper::LoadFileToArray(File,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02/Paint.bin") : TEXT("HR/Paint.bin")) : TEXT("RoadsPaint.bin")))) ||
             File.Num()<=8 || File.Num()>Size*500000 || (File.Num()-8)%Size ||
             FMemory::Memcmp(File.GetData(),"ROADS01P",8)!=0)
         {

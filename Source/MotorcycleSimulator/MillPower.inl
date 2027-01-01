@@ -11,7 +11,7 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
         // Emit the extension in feed order. Six additional buried loop closures
         // live in GIS only. There is no overhead span or repeated support there.
         TArray<FString> WestRows;
-        if (!FFileHelper::LoadFileToStringArray(WestRows,*(FPaths::GetPath(Path)/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? TEXT("HRPower.txt") : TEXT("WBPower.txt")))) ||
+        if (!FFileHelper::LoadFileToStringArray(WestRows,*(FPaths::GetPath(Path)/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? (FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02Power.txt") : TEXT("HRPower.txt")) : TEXT("WBPower.txt")))) ||
             WestRows.Num()!=946 || !WestRows[0].StartsWith(TEXT("ML-P081-13 "))) return false;
         Branch.Append(MoveTemp(WestRows));
     }
@@ -93,8 +93,16 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
     }
     if (WestBank)
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("Town02")))
+        {
+            if (PadMounted!=61 || Air!=775 || BoxesBelow!=242 || ServicesBelow!=394 || TransformersNew!=158) return false;
+            UE_LOG(LogTemp,Display,TEXT("Town02 power 513 poles, 502 spans, 31 cabinets, 287 meters"));
+        }
+        else
+        {
         if (PadMounted!=252 || Air!=652 || BoxesBelow!=365 || ServicesBelow!=394 || TransformersNew!=327) return false;
         UE_LOG(LogTemp,Display,TEXT("WestBank01 verified feed ML-P081-13 with 388 poles, 379 spans, 222 cabinets, 287 meters"));
+        }
     }
     else if (PadMounted!=30 || Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
 }
