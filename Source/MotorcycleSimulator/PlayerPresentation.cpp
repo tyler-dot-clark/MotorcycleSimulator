@@ -21,6 +21,11 @@ void FPlayerExperience::Shutdown()
 bool FPlayerExperience::Draw(AHUD& HUD,UCanvas& Canvas,const AMotorcyclePawn& Bike)
 {
 	if (!IsOpen()) return false;
+	if (Garage05::On())
+	{
+		if (Screen==EScreen::Map) { Survey.Draw(Canvas,Bike); return true; }
+		if (IsTitle()) { DrawGarage(Canvas); return true; }
+	}
 	if (Screen==EScreen::Map)
 	{
 		if (const auto* Atlas=PC->GetCountyMap())
@@ -96,9 +101,13 @@ void FPlayerExperience::DrawOverlay(AHUD& HUD,UCanvas& Canvas,const AMotorcycleP
 		const float Alpha=FMath::Min(1.f,ArrivalSeconds*2);
 		CountyCartography::FArt Art(Canvas,S);
 		const float Width=Art.Measure(Arrival,15).X+54*S,Top=H-128*S;
-		Art.Panel({(W-Width)*.5,Top},{Width,42*S},8*S,FLinearColor(.002f,.013f,.021f,.88f*Alpha));
-		Art.Disc({(W-Width)*.5+17*S,Top+21*S},4*S,FLinearColor(.1f,.92f,.74f,Alpha));
-		Art.Label(Arrival,{W/2+6*S,Top+21*S},15,FLinearColor(1,1,1,Alpha),.5);
+		if(Garage05::On()) Garage05::RidingNotice(Canvas,Arrival,TEXT(""),TEXT(""),true);
+		else
+		{
+			Art.Panel({(W-Width)*.5,Top},{Width,42*S},8*S,FLinearColor(.002f,.013f,.021f,.88f*Alpha));
+			Art.Disc({(W-Width)*.5+17*S,Top+21*S},4*S,FLinearColor(.1f,.92f,.74f,Alpha));
+			Art.Label(Arrival,{W/2+6*S,Top+21*S},15,FLinearColor(1,1,1,Alpha),.5);
+		}
 	}
 	if (Transition>0) HUD.DrawRect(FLinearColor(0,0,0,Transition/.38f),0,0,W,H);
 }

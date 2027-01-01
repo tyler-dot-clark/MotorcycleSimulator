@@ -9,7 +9,7 @@ void FRiderBuffer::Clear(bool bLoss)
 	Count = LastCount = 0;
 }
 
-void FRiderBuffer::Buttons(uint8 NewMask, double Now)
+void FRiderBuffer::Buttons(uint8 NewMask, double Now, bool bLocalStop)
 {
 	const uint8 Rising = NewMask & ~Mask;
 	Mask = NewMask;
@@ -18,7 +18,9 @@ void FRiderBuffer::Buttons(uint8 NewMask, double Now)
 	if (bKill)
 	{
 		// Stop wins over all pending requests, even between fixed steps.
-		Clear(true);
+		// A deliberate local stop still requires neutral, but the next starter
+		// press can crank directly. Hardware faults still require arming.
+		Clear(!bLocalStop);
 		Mask = NewMask;
 		bKillPending = true;
 		return;

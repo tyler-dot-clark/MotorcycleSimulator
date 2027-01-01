@@ -1,6 +1,7 @@
 #pragma once
 #include "PlayerPreferences.h"
 #include "RideMenu.h"
+#include "Garage05.h"
 #include "FlintAtlasCues.h"
 
 class AHUD;
@@ -47,6 +48,18 @@ public:
 	static bool WantsCockpitLoading();
 private:
 	friend struct FCountyMap;
+	friend struct Garage05::FSurvey;
+	Garage05::FSurvey Survey;
+	Garage05::FFocus GarageFocus;
+	FVector2D GarageMouse{-1.,-1.};
+	int32 GarageRow=0;
+	bool bTitlePanel=false,bFromPause=false;
+	float CameraAge=0.f;
+	TSharedPtr<class SWidget> GarageCover;
+	void GarageAction(FKey K);
+	void DrawGarage(UCanvas& Canvas);
+	void GarageCheck(float Dt);
+	void CloseSurvey();
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FAtlasVerification;
 	friend struct ExperienceVerification::FRun;

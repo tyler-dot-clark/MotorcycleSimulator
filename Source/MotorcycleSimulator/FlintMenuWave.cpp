@@ -146,7 +146,7 @@ void FPlayerExperience::UpdateMenuMusic()
 	}
 	if (Screen==EScreen::Title && !bReady) return;
 	FlintScore::EScene Next=FlintScore::EScene::Ride;
-	if (Screen==EScreen::Title) Next=FlintScore::EScene::Title;
+	if (Screen==EScreen::Title || bTitlePanel) Next=FlintScore::EScene::Title;
 	else if (Screen==EScreen::Pause) Next=FlintScore::EScene::Pause;
 	else if (!WorldAudible()) Next=FlintScore::EScene::Map;
 	// Keep the cursor moving during auditions. When Start resumes directly

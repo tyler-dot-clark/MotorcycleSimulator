@@ -1,5 +1,6 @@
 #include "WheelIndicators.h"
 #include "CountyArt.h"
+#include "Garage05.h"
 #include "WheelDynamics.h"
 
 namespace WheelIndicators
@@ -16,11 +17,20 @@ namespace WheelIndicators
 		if (Event==EEvent::None || Opacity<=0.f || S<=0.f) return;
 		FArt Art(Canvas,S);
 		const V Origin(X,Y);
-		const C Dark=Alpha(Ink,Opacity);
-		const C Body=Alpha(Pale,Opacity);
-		const C Mark=Alpha(Event==EEvent::Lock ? C(1.f,.31f,.16f) : C(1.f,.68f,.15f),Opacity);
-		const C Bright=Alpha(White,Opacity);
-		Art.Panel(Origin,V(100,60)*S,9*S,Alpha(Ink,.91f*Opacity));
+		const bool Garage=Garage05::On();
+		const C Paper=C::FromSRGBColor(FColor(252,246,228));
+		const C Graphite=Garage05::On() && Garage05::Options().Contrast ? C::Black : C::FromSRGBColor(FColor(20,36,38));
+		const C Dark=Alpha(Garage ? Paper : Ink,Opacity);
+		const C Body=Alpha(Garage ? Graphite : Pale,Opacity);
+		const C Mark=Alpha(Garage ? C::FromSRGBColor(FColor(252,99,45)) :
+			Event==EEvent::Lock ? C(1.f,.31f,.16f) : C(1.f,.68f,.15f),Opacity);
+		const C Bright=Alpha(Garage ? Graphite : White,Opacity);
+		if(Garage)
+		{
+			Art.Box(Origin-V(1.,1.),V(100,60)*S+V(2.,2.),Body);
+			Art.Box(Origin,V(100,60)*S,Dark);
+		}
+		else Art.Panel(Origin,V(100,60)*S,9*S,Alpha(Ink,.91f*Opacity));
 
 		// Raise the whole front or tail about the opposite axle. Keep the
 		// instrument symbols upright even when the motorcycle is pitched.

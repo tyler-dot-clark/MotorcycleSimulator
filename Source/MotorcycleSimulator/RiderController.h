@@ -27,6 +27,10 @@ public:
 	bool bHighBeam = false, bRearLook = false;
 	int32 TurnSignal = 0;
 	void ResetRideButtons();
+	bool SuspendForFocus();
+#if WITH_DEV_AUTOMATION_TESTS
+	bool bGarageTestAway=false;
+#endif
 	void ResetMenuInput();
 	void HandlePadLoss();
 	void HandlePadConnection(FInputDeviceId Device);
@@ -108,7 +112,7 @@ private:
 	float FeedbackPulse = 0.f, EnginePhase = 0.f;
 	bool bWasBlocked = false;
 	int32 LastGear = -1;
-	bool bSeenFocus = false;
+	bool bSeenFocus = false, bFocusPaused = false;
 	bool bAutoOpen = false;
 	TSharedPtr<FRideTuning> Tuning;
 	TSharedPtr<SRideTuning> Panel;

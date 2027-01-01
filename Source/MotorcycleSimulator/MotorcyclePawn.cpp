@@ -193,7 +193,7 @@ void AMotorcyclePawn::Tick(float DeltaSeconds)
 		if (Rider) Rider->RequireNeutral();
 	}
 	if (Rider) Rider->TickControls();
-	if (Rider && (Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen() ||
+	if (Rider && (Rider->SuspendForFocus() || Rider->IsTuningOpen() || Rider->IsBenchOpen() || Rider->IsMapOpen() || Rider->IsGraphicsOpen() ||
 		(Rider->Experience && Rider->Experience->IsOpen())))
 	{
 		Ride->ApplyPendingKill(Rider->Events);

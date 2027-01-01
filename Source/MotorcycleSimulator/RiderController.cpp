@@ -103,7 +103,7 @@ void ARiderController::OnPossess(APawn* InPawn)
 
 	FString Directory = FPaths::ProjectSavedDir() / TEXT("Tuning");
 	const TCHAR* Args = FCommandLine::Get();
-	if (FParse::Param(Args, TEXT("TuningTest")) || FParse::Param(Args, TEXT("ManualTest")) || FParse::Param(Args,TEXT("CountyTest")))
+	if (Garage05::Test() || FParse::Param(Args, TEXT("TuningTest")) || FParse::Param(Args, TEXT("ManualTest")) || FParse::Param(Args,TEXT("CountyTest")))
 	{
 		Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Tuning") / FGuid::NewGuid().ToString();
 	}
@@ -121,7 +121,7 @@ void ARiderController::OnPossess(APawn* InPawn)
 void ARiderController::SendButtons()
 {
 	const uint8 Hardware = UsingUsb() ? Rig->MapButtons(Rig->Raw.Buttons) : 0;
-	Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds());
+	Events.Buttons(KeyMask | PadMask | Hardware, FPlatformTime::Seconds(), Garage05::On() && !UsingUsb() && ((KeyMask | PadMask) & 8));
 }
 
 bool ARiderController::IsMapOpen() const
@@ -137,13 +137,19 @@ void ARiderController::ReadPadButton(const FKey& Key, bool bDown)
 		const bool bMap = bPadBack && !bDown && !bPadChord;
 		bPadBack = bDown;
 		bPadChord = false;
-		if (bMap && Atlas) Experience->OpenMap();
+		if (bMap && Garage05::On())
+		{
+			// Resolve a tap on release so Back+B can never crank the engine.
+			PadMask |= 4; SendButtons();
+			PadMask &= ~4; SendButtons();
+		}
+		else if (bMap && Atlas) Experience->OpenMap();
 		return;
 	}
 
 	// Choose the action on the press. Releasing Back first must not turn an
 	// ignition press into a camera change or an engine stop into a downshift.
-	const uint8 Chord = Key==EKeys::Gamepad_FaceButton_Left ? 4 :
+	const uint8 Chord = !Garage05::On() && Key==EKeys::Gamepad_FaceButton_Left ? 4 :
 		Key==EKeys::Gamepad_FaceButton_Right ? 8 : 0;
 	if (Chord && (bDown ? bPadBack : (PadMask & Chord)!=0))
 	{
@@ -191,6 +197,7 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 	const bool bPanel = IsGraphicsOpen() || IsTuningOpen();
 	const bool bInactive = FApp::CanEverRender() && !FApp::IsUnattended() && !FApp::HasFocus();
 	const bool bInitialPoll = bPad && ConnectionFrame==GFrameCounter && ConnectedDevices.Contains(Params.InputDevice);
+	if (bInactive && Garage05::On() && Params.Event==IE_Axis) return true;
 	if (bPad && Experience && Params.Event==IE_Axis)
 	{
 #if WITH_DEV_AUTOMATION_TESTS
@@ -264,7 +271,7 @@ bool ARiderController::InputKey(const FInputKeyEventArgs& Params)
 		if (Experience->Input(Params) || Experience->IsOpen()) return true;
 		// A held keyboard key may send repeats after the menu consumed its press.
 		if (Params.Event==IE_Repeat && !IsInputKeyDown(Button)) return true;
-		if (Atlas && bPressed && Button==EKeys::M)
+		if ((Atlas || Garage05::On()) && bPressed && Button==EKeys::M)
 		{
 			Experience->OpenMap();
 			return true;
@@ -522,11 +529,45 @@ void ARiderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+bool ARiderController::SuspendForFocus()
+{
+	if (!Garage05::On() || UsingUsb()) return false;
+	auto* Client=GetWorld()->GetGameViewport();
+	bool Away=!FApp::IsUnattended() && FApp::CanEverRender() &&
+		(!FApp::HasFocus() || !Client || !Client->Viewport || !Client->Viewport->HasFocus());
+#if WITH_DEV_AUTOMATION_TESTS
+	Away |= bGarageTestAway && Garage05::Test();
+#endif
+	if (Away && !bFocusPaused) FlushPressedKeys();
+	bFocusPaused=Away;
+	return Away;
+}
+
 void ARiderController::FlushPressedKeys()
 {
+	// Do not turn a synthetic Back release into a starter tap.
+	if (Garage05::On()) bPadBack=false;
 	Super::FlushPressedKeys();
 	if (Experience) Experience->LostFocus();
-	if (bSeenFocus && !IsTuningOpen() && !Controls && !IsGraphicsOpen()) Events.Clear(true);
+	if (Garage05::On() && !UsingUsb() && Experience && !Experience->IsOpen() &&
+		!IsTuningOpen() && !Controls && !IsGraphicsOpen())
+	{
+		StopFeedback();
+		Events.DiscardFocusEdges();
+		KeyMask=PadMask=0;
+		PadHeld.Reset();
+		PadGas=PadFront=PadSteer=PadYaw=PadPitch=0.f;
+		bPadBrake=bPadClutch=bPadRecover=bPadForward=bPadBackward=false;
+		bPadBack=bPadChord=bPanelBack=bRearLook=bResetHeld=false;
+		bPadNeedsNeutral=Events.Awaiting();
+		// Preserve actual clutch travel for the normal lever release ramp.
+		const float Pull=Actuators.Pull;
+		Actuators={};
+		Actuators.Pull=Pull;
+		ClutchHintSeconds=0.f;
+		return;
+	}
+	if (bSeenFocus && (!Garage05::On() || UsingUsb()) && !IsTuningOpen() && !Controls && !IsGraphicsOpen()) Events.Clear(true);
 	RequireNeutral();
 }
 
@@ -758,6 +799,11 @@ FRiderCommands ARiderController::SampleCommands(float DeltaSeconds)
 			Accepted.LookPitch=Commands.LookPitch;
 		}
 	}
+	#if WITH_DEV_AUTOMATION_TESTS
+	if (bReplayPadAxes && Garage05::Test() && PadSteer!=0.f)
+		UE_LOG(LogTemp,Display,TEXT("Garage fresh axes steer=%.3f accepted=%.3f gas=%.3f valid=%d gate=%d"),
+			PadSteer,Accepted.Steer,Accepted.Throttle,int(Accepted.bValid),int(bPadNeedsNeutral));
+#endif
 	if (!Accepted.bValid) A.Reset();
 	return Accepted;
 }

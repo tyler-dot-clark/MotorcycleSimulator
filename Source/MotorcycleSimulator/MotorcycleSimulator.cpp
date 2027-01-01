@@ -20,9 +20,28 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
+#include "Brushes/SlateDynamicImageBrush.h"
+#include "IImageWrapperModule.h"
+#include "IImageWrapper.h"
+#include "Misc/FileHelper.h"
 
 class SCountyLoading final : public SLeafWidget
 {
+	TSharedPtr<FSlateDynamicImageBrush> Photo,Logo;
+	bool Ice=false;
+	static TSharedPtr<FSlateDynamicImageBrush> Read(const FString& Name,EImageFormat Format)
+	{
+		auto& Images=FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+		auto Decoder=Images.CreateImageWrapper(Format);
+		TArray<uint8> Bytes,Pixels;
+		if(!FFileHelper::LoadFileToArray(Bytes,*(FPaths::ProjectDir()/TEXT("Saved/Garage05")/Name)) ||
+			!Decoder->SetCompressed(Bytes.GetData(),Bytes.Num()) || !Decoder->GetRaw(ERGBFormat::BGRA,8,Pixels)) return {};
+		// MoviePlayer and the world overlap. Retiring the movie brush must not evict
+		// the viewport's texture from Slate's name-keyed resource table.
+		static int32 Serial=0;
+		const FName Id(*FString::Printf(TEXT("Garage05.Load.%d.%s"),++Serial,*Name));
+		return FSlateDynamicImageBrush::CreateWithImageData(Id,FVector2f(Decoder->GetWidth(),Decoder->GetHeight()),Pixels);
+	}
 	float WordmarkWidth=0.f, StatusWidth=0.f;
 public:
 	float Reveal=0.f;
@@ -31,6 +50,14 @@ public:
 	void Construct(const FArguments&)
 	{
 		ForceVolatile(true);
+		if(Garage05::On())
+		{
+			FPlayerPreferences Pref;
+			Ice=Pref.Load() && Pref.bIceFluo;
+			Photo=Read(Ice?TEXT("IceFluo.jpg"):TEXT("Graphite.jpg"),EImageFormat::JPEG);
+			Logo=Read(TEXT("FC.png"),EImageFormat::PNG);
+			UE_LOG(LogTemp,Display,TEXT("Garage loading photo=%d logo=%d ice=%d"),int(Photo.IsValid()),int(Logo.IsValid()),int(Ice));
+		}
 		// Measure on the game thread. The movie player can paint from its loading thread.
 		const auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 		WordmarkWidth=Measure->Measure(FString(CountyLoading::Wordmark),
@@ -45,6 +72,43 @@ public:
 		const auto Size=G.GetLocalSize();
 		if (Size.X<1 || Size.Y<1) return Layer;
 		const auto* White=FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+		if(Garage05::On())
+		{
+			const float W=Size.X,H=Size.Y,S=FMath::Min(W/1920,H/1080),X=FMath::Min(.048f*W,.104f*H);
+			const auto Ink=FLinearColor::FromSRGBColor(FColor(10,23,29)), Paper=FLinearColor::FromSRGBColor(FColor(252,246,228));
+			auto Box=[&](int Z,float U,float V,float A,float B,const FSlateBrush* Brush,FLinearColor Color)
+			{
+				FSlateDrawElement::MakeBox(List,Layer+Z,G.ToPaintGeometry(FVector2f(A,B),FSlateLayoutTransform(FVector2f(U,V))),Brush,ESlateDrawEffect::None,Color);
+			};
+			Box(0,0,0,W,H,White,Ink);
+			if(Photo)
+			{
+				float K=FMath::Max(W*.78f/Photo->ImageSize.X,H/Photo->ImageSize.Y);
+				float A=Photo->ImageSize.X*K,B=Photo->ImageSize.Y*K;
+				Box(1,W*.22f+(W*.78f-A)*.3f,(H-B)*.55f,A,B,Photo.Get(),FLinearColor::White);
+			}
+			for(int i=0;i<240;i++)
+			{
+				float T=i/240.f;
+				auto Color=Ink;Color.A=T<.24f?1.f:T<.31f?1.f-.11f*(T-.24f)/.07f:.89f*(.77f-T)/.46f;
+				if(Color.A>0)Box(2,FMath::RoundToFloat(T*W),0,FMath::RoundToFloat((i+1)*W/240)-FMath::RoundToFloat(T*W),H,White,Color);
+				Color.A=(T-.55f)/.47f;
+				if(Color.A>0)Box(3,0,FMath::RoundToFloat(T*H),W,FMath::RoundToFloat((i+1)*H/240)-FMath::RoundToFloat(T*H),White,Color);
+			}
+			if(Logo)Box(4,X,H*.05f,.97f*X,.498f*X,Logo.Get(),Paper);
+			auto Label=[&](FString Value,float Y,int Pt,const TCHAR* Style)
+			{
+				FSlateDrawElement::MakeText(List,Layer+5,G.ToPaintGeometry(FVector2f(W,H),FSlateLayoutTransform(S,FVector2f(X,Y))),
+					Value,FCoreStyle::GetDefaultFontStyle(Style,Pt),ESlateDrawEffect::None,Pt==54 ? FLinearColor::FromSRGBColor(FColor(255,180,127)) : Paper);
+			};
+			Label(Ice?TEXT("ICE FLUO"):TEXT("GRAPHITE"),.448f*H,54,TEXT("BoldItalic"));
+			Label(TEXT("L O A D I N G"),.906f*H,12,TEXT("Bold"));
+			float Track=W-X*2-145*S;
+			Box(4,X+145*S,.917f*H,Track,6*S,White,FLinearColor(.08f,.1f,.1f));
+			float Phase=.5f+.5f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),2.5)*2.513274));
+			Box(5,X+145*S+Phase*.76f*Track,.917f*H,Track*.24f,6*S,White,FLinearColor::FromSRGBColor(FColor(252,99,45)));
+			return Layer+5;
+		}
 		// Fade through the bottom ridge colour. Fading thousands of overlapping
 		// individual strips would leave a grid of dark seams over the cockpit.
 		constexpr float Split=.28f;
@@ -68,6 +132,11 @@ public:
 		return Layer+2;
 	}
 };
+
+TSharedRef<SWidget> MakeGarageLoading()
+{
+	return SNew(SCountyLoading).Visibility(EVisibility::HitTestInvisible);
+}
 
 FCockpitLoading::FCockpitLoading(UGameViewportClient& Client) : Viewport(&Client)
 {

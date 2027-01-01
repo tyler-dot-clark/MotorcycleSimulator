@@ -29,7 +29,10 @@ struct FRiderBuffer
 	static constexpr double Timeout = .1;
 	static constexpr int32 Capacity = 16;
 	void Clear(bool bLoss);
-	void Buttons(uint8 NewMask, double Now);
+	void Buttons(uint8 NewMask, double Now, bool bLocalStop=false);
+	// A desktop focus switch discards pending actions without changing any
+	// existing disconnect, emergency stop or invalid-sample interlock.
+	void DiscardFocusEdges() { Mask=0; Count=LastCount=0; bArmRequested=false; }
 	FRiderCommands Accept(FRiderCommands Sample, double Now, bool bNeutral);
 	void Consume(double Now);
 	bool Awaiting() const { return bNeedNeutral || bNeedArm; }

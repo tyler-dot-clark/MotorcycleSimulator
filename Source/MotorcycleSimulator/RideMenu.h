@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 #include "CountyGraphics.h"
+#include "Garage05.h"
 #include "RideTuning.h"
 
 class ARiderController;
@@ -14,7 +15,7 @@ namespace RideMenuUI
 	const TCHAR* Button(FKey Key);
 }
 
-enum class ERideChoice : uint8 { None, Resume, Recover, Home, Title, Exit };
+enum class ERideChoice : uint8 { None, Resume, Survey, Recover, Home, Title, Exit };
 
 struct FRideMenu
 {
@@ -37,10 +38,10 @@ struct FRideMenu
 
 private:
 	friend class FPlayerExperience;
-	enum class EPage : uint8 { Main, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
+	enum class EPage : uint8 { Main, Settings, Interface, Bike, Fields, Presets, Library, Import, Controls, Layout, Icons,
 		Graphics, Display, Audio, EngineMix, EnvironmentMix };
 	enum class EPrompt : uint8 { None, Home, Title, Exit, Restore, Swap, RestoreMix, RestoreEnvironment, Factory, Overwrite, Pending, VideoMode };
-	enum class EKind : uint8 { Action, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide, Finish };
+	enum class EKind : uint8 { Action, UI, Link, Control, Audio, Engine, Voice, Environment, Bind, Field, Graphic, Load, Import, Guide, Finish };
 	struct FRow
 	{
 		FName Id;
@@ -72,6 +73,8 @@ private:
 	int32 Cursor=0,TextPage=0;
 	bool bCaps=false;
 	FVector2D LastMouse=FVector2D(-1,-1);
+	Garage05::FFocus Motion;
+	FBox2D GarageBounds{ForceInit};
 	float Scale=1.f,Left=0.f,Top=0.f;
 	static constexpr int32 Visible=10;
 	static constexpr float RowStart=199,RowHeight=53;

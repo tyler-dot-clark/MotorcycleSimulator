@@ -91,7 +91,10 @@ void APracticeHUD::DrawHUD()
 	}
 #endif
 	const auto& Ride = Bike->GetRide();
-	const bool bAftermath = Ride.IsCrashed() || Ride.IsStranded();
+	bool bAftermath = Ride.IsCrashed() || Ride.IsStranded();
+#if WITH_DEV_AUTOMATION_TESTS
+	bAftermath |= Garage05::PreviewRecovery && Garage05::Test();
+#endif
 	const bool bLive = Bike->IsCounty() && Ride.UsesCoupled();
 	// In the live model a rider can still steer clear after glancing off a rail.
 	const bool bStopped = Ride.IsBlocked() && !bLive;
@@ -108,10 +111,10 @@ void APracticeHUD::DrawHUD()
 	const auto& Input = Ride.GetCommands();
 	const float WidthScale = Canvas->SizeX / 1440.f;
 	const float S = FMath::Clamp(Ride.UsesBalance() ? FMath::Min(WidthScale,Canvas->SizeY/740.f) : WidthScale, .75f, 2.f);
-	const FLinearColor Dark(.008f, .017f, .028f, .91f);
-	const FLinearColor Mint(.10f, .95f, .72f);
-	const FLinearColor Amber(1.f, .57f, .11f);
-	const FLinearColor White(.94f, .97f, 1.f);
+	const FLinearColor Dark=Garage05::On()?FLinearColor::FromSRGBColor(FColor(20,36,38,243)):FLinearColor(.008f, .017f, .028f, .91f);
+	const FLinearColor Mint=Garage05::On()?FLinearColor::FromSRGBColor(FColor(255,189,130)):FLinearColor(.10f, .95f, .72f);
+	const FLinearColor Amber=Garage05::On()?FLinearColor::FromSRGBColor(FColor(255,134,78)):FLinearColor(1.f, .57f, .11f);
+	const FLinearColor White=Garage05::On()?FLinearColor::FromSRGBColor(FColor(252,246,228)):FLinearColor(.94f, .97f, 1.f);
 	auto Label = [&](const FString& Text, float X, float Y, FLinearColor Ink, float Scale = 1.f)
 	{
 		DrawText(Text, Ink, X*S, Y*S, GEngine->GetMediumFont(), Scale*S);
@@ -125,11 +128,19 @@ void APracticeHUD::DrawHUD()
 		const float Top = Canvas->SizeY-(Rider->ShowTelemetry() ? 152.f : Rider->UsbLost() ? 104.f : 60.f)*S;
 		const bool bPitch = !bAftermath && Ride.UsesWheels() && Ride.Wheels().bPitchFall;
 		const TCHAR* State=Ride.IsStranded() ? TEXT("Stranded") : bPitch ? TEXT("Pitch limit") : TEXT("Bike down");
-		Art.Panel({Left,Top},{244*S,36*S},8*S,Dark);
-		Art.Panel({Left+116*S,Top+6*S},{32*S,24*S},6*S,White);
-		Art.Label(State,{Left+16*S,Top+18*S},12,Amber);
-		Art.Label(RecoverKey,{Left+132*S,Top+18*S},11,CountyCartography::Ink,.5);
-		Art.Label(TEXT("Recover"),{Left+158*S,Top+18*S},12,White);
+		if(Garage05::On())
+		{
+			Garage05::RidingNotice(*Canvas,State,RecoverKey,TEXT("Recover"),Rider->ShowTelemetry() || Rider->UsbLost());
+			if(!Rider->ShowTelemetry() && !Rider->UsbLost())return;
+		}
+		else
+		{
+			Art.Panel({Left,Top},{244*S,36*S},8*S,Dark);
+			Art.Panel({Left+116*S,Top+6*S},{32*S,24*S},6*S,White);
+			Art.Label(State,{Left+16*S,Top+18*S},12,Amber);
+			Art.Label(RecoverKey,{Left+132*S,Top+18*S},11,CountyCartography::Ink,.5);
+			Art.Label(TEXT("Recover"),{Left+158*S,Top+18*S},12,White);
+		}
 		if (Rider->HidePanels() && !Rider->UsbLost()) return;
 	}
 	const bool bFlint = Bike->IsFlint();
@@ -173,7 +184,7 @@ void APracticeHUD::DrawHUD()
 			const auto& Pose = Bike->GetSafePose();
 			const FVector P = Pose.GetLocation() * .01;
 			DrawRect(Dark,Left*S,Row*S,Span*S,82*S);
-			DrawRect(Mint,Left*S,Row*S,3*S,82*S);
+			if(!Garage05::On()) DrawRect(Mint,Left*S,Row*S,3*S,82*S);
 			Label(Ride.MotionDebug(),Left+14,Row+7,White,TextScale);
 			Label(FString::Printf(TEXT("RECOVER    %.1f   %.1f   %.1f m      Heading   %.1f deg"),
 				P.X,P.Y,P.Z,Pose.Rotator().Yaw),Left+14,Row+60,Mint,TextScale);
@@ -320,12 +331,19 @@ void APracticeHUD::DrawHUD()
 			if (Rider->UsbLost()) Notice = TEXT("USB lost   /   F4 to reconnect");
 			else if (!bAftermath && !Ride.IsFallen() && !Rider->IsTuningOpen())
 			{
-				if (Rider->Events.NeedsArm()) Notice = Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I");
+				if (Rider->Events.NeedsArm()) Notice = Garage05::On() ? (Pad ? TEXT("Release controls, then tap Back") : TEXT("Release controls, then tap I")) : (Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I"));
 				else if (bStopped) Notice = FString::Printf(TEXT("Blocked    /    %s   Recover"),RecoverKey);
 				else if (Rider->IsAwaitingNeutral()) Notice = TEXT("Release all controls");
 				else if (const auto Tune = Rider->GetTuning(); Tune && Tune->HasError()) Notice = TEXT("F2   Check preset error");
 			}
-			if (!Notice.IsEmpty())
+			if (!Notice.IsEmpty() && Garage05::On())
+			{
+				if (Rider->UsbLost()) Garage05::RidingNotice(*Canvas,TEXT("USB disconnected"),TEXT("F4"),TEXT("Reconnect"));
+				else if (Rider->Events.NeedsArm()) Garage05::RidingNotice(*Canvas,TEXT("Release controls"),Pad?TEXT("Back"):TEXT("I"),TEXT("Rearm"));
+				else if (bStopped) Garage05::RidingNotice(*Canvas,TEXT("Blocked"),RecoverKey,TEXT("Recover"));
+				else Garage05::RidingNotice(*Canvas,Notice);
+			}
+			else if (!Notice.IsEmpty())
 			{
 				CountyCartography::FArt Art(*Canvas,S);
 				const float Span=Art.Measure(Notice,12).X+32*S;
@@ -338,7 +356,7 @@ void APracticeHUD::DrawHUD()
 	}
 
 	DrawRect(Dark, 24*S, 24*S, 244*S, 90*S);
-	DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
+	if(!Garage05::On()) DrawRect(Mint, 24*S, 24*S, 4*S, 90*S);
 	float SpeedScale = 1.5f;
 	if (bFlint)
 	{
@@ -415,7 +433,7 @@ void APracticeHUD::DrawHUD()
 			!Ride.GetDisplaySpeedMph() ? TEXT("Hold T and release C") : TEXT("C   Clutch       E / Q   Shift");
 		if (Pad)
 		{
-			if (Rider->Events.NeedsArm()) Hint=TEXT("Release, BACK + X to rearm");
+			if (Rider->Events.NeedsArm()) Hint=Garage05::On()?TEXT("Release, tap Back to rearm"):TEXT("Release, BACK + X to rearm");
 			else if (!Ride.IsFallen() && !bStopped && !bStop && !Shaft.CrankSteps && !Shaft.bNeedClutch && !Rider->IsAwaitingNeutral())
 				Hint=!Shaft.Gear ? TEXT("Pull clutch, downshift to first") : TEXT("RT   Throttle      LT   Front brake");
 		}
@@ -429,7 +447,7 @@ void APracticeHUD::DrawHUD()
 			bExplain ? TEXT("Hold X as you release C") :
 			Ride.UsesCoupled() && Input.Clutch > 0.f ? TEXT("Release C    X Pause    Z Rapid") :
 			TEXT("T   Light throttle    X   Pause release");
-		if (Pad && !Rider->UsingUsb()) Cue=bStop ? TEXT("RT   Throttle      LT   Front brake") : TEXT("BACK + B    Stop engine");
+		if (Pad && !Rider->UsingUsb()) Cue=bStop ? (Garage05::On()?TEXT("Back    Start engine"):TEXT("RT   Throttle      LT   Front brake")) : TEXT("BACK + B    Stop engine");
 		Label(Cue,X,Y+99,Ride.IsFallen() || bHolding || bRapid || bExplain ? Amber : Pale,.86f);
 	}
 
@@ -535,7 +553,7 @@ void APracticeHUD::DrawHUD()
 	if (bStopped && !Bike->OffRoute()) Prompt = FString::Printf(TEXT("Blocked    /    %s   Recover"),RecoverKey);
 	if (Pad && Bike->OffRoute() && !bLive) Prompt = FString::Printf(TEXT("Off road    /    %s   Recover"),RecoverKey);
 	if (Rider->IsAwaitingNeutral() && !Rider->IsTuningOpen()) Prompt = TEXT("Release all controls");
-	if (Rider->Events.NeedsArm()) Prompt = Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I");
+	if (Rider->Events.NeedsArm()) Prompt = Garage05::On() ? (Pad ? TEXT("Release controls, then tap Back") : TEXT("Release controls, then tap I")) : (Pad ? TEXT("Release, then BACK + X") : TEXT("Release controls, then tap I"));
 	if (bAftermath) Prompt = Pad ?
 		FString::Printf(TEXT("RS   Look     /     %s   View"), RideMenuUI::Button(Player->Settings.Buttons[4])) :
 		FString(TEXT("Arrows   Look     /     V   View"));
