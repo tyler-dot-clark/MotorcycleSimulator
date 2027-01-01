@@ -23,6 +23,7 @@ struct FMapCLap
     bool Hands=false, Switches=false, Soak=false;
     bool MotionStraight=false;
     bool bMillHighway=false;
+    double MillWatch=0.,MillLook=0.;
     bool PeripheryCrossing=false, ShiftToSecond=false;
     bool PrivateDrive=false;
     int32 LastSetting=INDEX_NONE;
@@ -113,6 +114,9 @@ bool MapCPlan()
     {
         // Keep the 1.45 s steering preview on faster highway probes only.
         L.bMillHighway=FParse::Param(Args,TEXT("MillHighway"));
+        FParse::Value(Args,TEXT("MillWatch="),L.MillWatch);
+        FParse::Value(Args,TEXT("MillLook="),L.MillLook);
+        if (L.MillWatch<0. || L.MillWatch>200. || FMath::Abs(L.MillLook)>78.) return false;
         int32 Trip=MillSerial;
         TArray<FString> Data;
         if (!Trip)
@@ -770,7 +774,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             L.Wall.Reserve(L.Soak ? 250000 : 65536);
             L.Csv.Reserve(L.Soak ? 40000000 : 8388608);
             L.Csv=TEXT("frame,seconds,route_m,road,station,mps,wallMs,gameMs,renderMs,gpuMs,dropped,cell");
-            if (L.Metrics) L.Csv+=TEXT(",ueFrame,rhiMs,hour,sunYaw,mirrorFrame,drawCalls,primitives,direction");
+            if (L.Metrics) L.Csv+=TEXT(",ueFrame,rhiMs,hour,sunYaw,mirrorFrame,drawCalls,primitives,direction,swapMs,gameWaitMs,renderWaitMs");
             L.Csv+=TEXT("\n");
         }
         UE_LOG(LogTemp,Display,TEXT("MapCLap start route=%d length=%.1f real=%d captures=%d hour=%.3f"),
@@ -788,10 +792,13 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),int32(R.Clock.DroppedSteps()-L.Dropped),R.CountyPose.SurfaceOwner);
         // The elapsed interval ends here, before this frame advances the simulation.
         if (L.Metrics)
-            L.Csv.Appendf(TEXT(",%llu,%.4f,%.7f,%.7f,%llu,%d,%d,%d"),GFrameCounter,
+            L.Csv.Appendf(TEXT(",%llu,%.4f,%.7f,%.7f,%llu,%d,%d,%d,%.4f,%.4f,%.4f"),GFrameCounter,
                 FPlatformTime::ToMilliseconds(GRHIThreadTime),CountyClock::Hour(Bike.GetWorld()),
                 CountySky::MeasuredSunYaw(Bike.GetWorld()),Saddle::MirrorFrame,
-                GNumDrawCallsRHI[0],GNumPrimitivesDrawnRHI[0],int32(R.CountyPose.Direction));
+                GNumDrawCallsRHI[0],GNumPrimitivesDrawnRHI[0],int32(R.CountyPose.Direction),
+                FPlatformTime::ToMilliseconds(GSwapBufferTime),
+                FPlatformTime::ToMilliseconds(GGameThreadWaitTime),
+                FPlatformTime::ToMilliseconds(GRenderThreadWaitTime));
         L.Csv+=TEXT("\n");
         if (L.TraceHitches)
         {
@@ -902,7 +909,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     };
     const int32 SampleSteps=L.Mailbox ? 1 : 3;
     const bool Compact=L.Route>=21 && L.Route<=25 && !L.Capture && FParse::Param(FCommandLine::Get(),TEXT("GapFast"));
-    const int32 Updates=L.Real ? 1 : Compact ? 112 : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
+    const int32 Updates=L.Real ? 1 : Compact ? (L.MillWatch>0. ? 6 : 112) : (L.Route==11 && L.Capture && !L.VergeClip ? 4 : (L.Living && LivingWindow(16.)!=INDEX_NONE ? SampleSteps : 20));
     // The powered test disables pawn ticking. Exercise sky motion explicitly
     // in the two lighting diagnostics, never charging readback time to it.
     if (L.VergeClip || L.PaceClock)
@@ -1037,6 +1044,7 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             C.Throttle=C.FrontBrake=C.RearBrake=0.f;
             C.Clutch=1.f;
         }
+        if (L.MillLook!=0.) C.LookYaw=float(L.MillLook)/FMath::Max(Bike.LookYawLimit,1.f);
         if (L.Glance) C.LookYaw=38.f/FMath::Max(Bike.LookYawLimit,1.f);
         if (L.Hands)
         {
@@ -1264,6 +1272,26 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         PC->PlayerCameraManager->UpdateCamera(0.f);
         Check(PC->GetViewTarget()==&Bike && FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(),
             Bike.Helmet->GetComponentLocation())<2.,TEXT("Land rider camera"));
+    }
+    // Distance-spaced moving evidence, off for the real-time timing runs.
+    if (L.MillWatch>0. && !Done && L.Meters[L.Index]>=L.NextShot && L.Shots<320 &&
+        !FScreenshotRequest::IsScreenshotRequested())
+    {
+        if (!L.Encoder.IsValid())
+            L.Encoder=UGameViewportClient::OnScreenshotCaptured().AddLambda(
+                [](int32 W,int32 H,const TArray<FColor>& Pixels)
+                {
+                    TArray64<uint8> Bytes;
+                    const FString File=FPaths::ChangeExtension(FScreenshotRequest::GetFilename(),TEXT("jpg"));
+                    if (!FImageUtils::CompressImage(Bytes,TEXT("jpg"),FImageView(Pixels.GetData(),W,H),88) ||
+                        !FFileHelper::SaveArrayToFile(Bytes,*File))
+                        UE_LOG(LogTemp,Error,TEXT("Miltown moving capture failed %s"),*File);
+                });
+        const FString FileName=FString::Printf(TEXT("Trip_%02d_%04d"),MillSerial,L.Shots++);
+        UE_LOG(LogTemp,Display,TEXT("Miltown rolling %s station=%.3f road=%d speed=%.3f yaw=%.3f"),
+            *FileName,R.CountyPose.D,R.CountyPose.RoadId,R.GetSignedSpeedKmh()/3.6,Bike.HeadYaw);
+        FScreenshotRequest::RequestScreenshot(FileName,false,false);
+        L.NextShot+=L.MillWatch;
     }
     if (L.MotionStraight && FParse::Param(FCommandLine::Get(),TEXT("PoweredFrames")))
     {

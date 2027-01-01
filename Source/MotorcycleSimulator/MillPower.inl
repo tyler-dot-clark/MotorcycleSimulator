@@ -7,7 +7,7 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
         Branch.Num()!=465 || !IDs.Contains(TEXT("VL1841"))) return false;
     TMap<FString,int32> Reached;
     Reached.Add(TEXT("VL1841"),IDs.FindChecked(TEXT("VL1841")));
-    int32 Air=0,ServicesBelow=0,BoxesBelow=0,TransformersNew=0;
+    int32 Air=0,ServicesBelow=0,BoxesBelow=0,TransformersNew=0,PadMounted=0;
     for (const FString& MillEdge:Branch)
     {
         TArray<FString> W;
@@ -21,7 +21,17 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
             !LexTryParseString(Node.Arm.Y,*W[9]) || !LexTryParseString(Dip,*W[10]) ||
             Node.P.ContainsNaN() || Node.Arm.ContainsNaN() || !FMath::IsFinite(Dip) ||
             !FMath::IsNearlyEqual(Node.Arm.SizeSquared(),1.,.001)) return false;
-        if (Node.Kind==5) ++TransformersNew;
+        // The grounded cabinet is an authored instance with its own
+        // contact proxy. No aerial conductor may terminate at this role.
+        if (Node.Kind==6)
+        {
+            if (W[2]!=TEXT("duct") || Node.H>1.5) return false;
+            Node.Kind=4;
+            Node.Seed=0x4D4C02u;
+            ++PadMounted;
+            ++TransformersNew;
+        }
+        else if (Node.Kind==5) ++TransformersNew;
         const bool Pole=Node.Kind==0 || Node.Kind==5;
         if (!Pole && Node.Kind!=4) return false;
         if (!(Node.H>0. && Node.H<=18.)) return false;
@@ -39,5 +49,6 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
     }
     UE_LOG(LogTemp,Display,TEXT("Miltown VL1841 overhead=%d duct=%d service=%d transformer=%d"),
         Air,BoxesBelow,ServicesBelow,TransformersNew);
-    if (Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
+    UE_LOG(LogTemp,Display,TEXT("Miltown pad mounted=%d aerial transformers=%d"),PadMounted,TransformersNew-PadMounted);
+    if (PadMounted!=30 || Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
 }

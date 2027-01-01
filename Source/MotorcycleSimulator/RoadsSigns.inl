@@ -210,14 +210,14 @@ namespace RoadsSigns
 
     // The outer white edge follows a constant offset around the corner.
     // The white centre of YIELD is a separate, more tightly rounded triangle.
-    static void ControlPlate(const MapCPlaces::FSite& B,bool GiveWay)
+    static void ControlPlate(const MapCPlaces::FSite& B,bool GiveWay,bool Backed)
     {
         const FLinearColor Metal(.26f,.27f,.28f),White(.94f,.93f,.88f),Red(.355f,.0015f,.006f);
         const double Height=GiveWay ? 2.31:2.22;
-        // The registered back owns the single post. Preserve the face,
-        // legend, stopping rule and clearance envelope at the exact point.
-        if (GiveWay || !FParse::Param(FCommandLine::Get(),TEXT("Valley02")))
-            Channel(B,0,-.18,Height+(GiveWay ? .306:.403));
+        // Match each face independently. New districts may have no legacy back.
+        const double Top=Height+(GiveWay ? .306:.403);
+        if (!Backed) Channel(B,0,-.18,Top);
+        B.S.Obstacle(B.At(Backed ? .1427 : .032,0.,Top*.5),FVector(.062,.082,Top),B.T.Rotation().Yaw,ECountyLayer::Metal);
         const int32 Corners=GiveWay ? 3:8,Steps=GiveWay ? 12:4,Sides=Corners*(Steps+1);
         const FVector Hub=B.At(-.012,0,Height),Rear=.010*B.T;
         auto Edge=[&](int32 I,int32 Ring)
@@ -266,7 +266,21 @@ namespace RoadsSigns
         }
         TGuardValue<ECountyLayer> Material(S.Layer,ECountyLayer::Base);
         TGuardValue<bool> Shadows(S.bCastLandscapeShadows,false);
-        int32 Stops=0,Yields=0,Triangles=0;
+        int32 Stops=0,Yields=0,Triangles=0,Matched=0;
+        TArray<FVector2D> Supports;
+        TArray<FString> Registry;
+        if (FParse::Param(FCommandLine::Get(),TEXT("Valley02")) &&
+            FFileHelper::LoadFileToStringArray(Registry,*(Saddle::Directory()/TEXT("Valley.txt"))))
+        {
+            for (const FString& Row:Registry)
+            {
+                if (!Row.StartsWith(TEXT("place SIGN-8-"))) continue;
+                TArray<FString> W;
+                if (Row.ParseIntoArrayWS(W)==9 && W[2].Contains(TEXT("/FC_RD_008_")) &&
+                    LoadObject<UStaticMesh>(nullptr,*W[2]))
+                    Supports.Emplace(FCString::Atod(*W[3]),FCString::Atod(*W[4]));
+            }
+        }
         for (const FString& Row:Rows)
         {
             TArray<FString> F;
@@ -290,10 +304,17 @@ namespace RoadsSigns
             const FVector P(V(1),V(2),Ground.Z),T(V(3),V(4),0.);
             ClearSight({V(5),V(6)},{P.X,P.Y},.65);
             S.Reserve(P,1.);
-            ControlPlate({S,P,T,FVector(-T.Y,T.X,0.)},GiveWay);
+            const int32 Index=GiveWay ? INDEX_NONE : Supports.IndexOfByPredicate([&](const FVector2D& Q)
+            {
+                return FVector2D::DistSquared(Q,FVector2D(P.X+.1427*T.X,P.Y+.1427*T.Y))<.01;
+            });
+            const bool Backed=Index!=INDEX_NONE;
+            if (Backed) { ++Matched; Supports.RemoveAtSwap(Index); }
+            ControlPlate({S,P,T,FVector(-T.Y,T.X,0.)},GiveWay,Backed);
             if (GiveWay) ++Yields;
             else ++Stops;
         }
+        UE_LOG(LogTemp,Display,TEXT("Control supports registered=%d channels=%d unpaired=%d"),Matched,Stops+Yields-Matched,Supports.Num());
         UE_LOG(LogTemp,Display,TEXT("Roads01 controls stop=%d yield=%d paint=%d"),Stops,Yields,Triangles);
     }
 
@@ -303,6 +324,28 @@ namespace RoadsSigns
         if (!Saddle::Layer()) return;
         Reflectors(&S.Owner());
         Controls(S);
+        // W16 has a full clear shoulder. Mark the outside of the skew box
+        // at the road limits and keep the ditch and outlets unobstructed.
+        if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
+        {
+            const auto* Route=Saddle::ByRoad(75);
+            if (Route && Route->bFourLane)
+            for (double Station:{1435.,1452.})
+            {
+                const auto Axis=FireTower::Data().At(Route->Begin+Station);
+                for (double Side:{-9.35,9.35})
+                {
+                    const double X=Axis.X-Side*Axis.TY,Y=Axis.Y+Side*Axis.TX;
+                    FireTowerData::Hit BaseHit;
+                    if (!FireTower::Data().Query(X,Y,BaseHit)) continue;
+                    const double Azimuth=FVector(Axis.TX,Axis.TY,0.).Rotation().Yaw;
+                    S.Box({X,Y,BaseHit.Z+.42},{.085,.12,1.28},{.69f,.69f,.62f},Azimuth,true,ECountyLayer::Wood);
+                    S.Box({X,Y,BaseHit.Z+.901},{.089,.127,.212},{.03f,.03f,.026f},Azimuth);
+                    S.Box({X,Y,BaseHit.Z+.922},{.098,.085,.074},{.94f,.86f,.61f},Azimuth);
+                    UE_LOG(LogTemp,Display,TEXT("W16 marker %.2f %.2f %.4f %.4f %.4f"),Station,Side,X,Y,BaseHit.Z);
+                }
+            }
+        }
         TArray<FString> Rows;
         if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("RoadsSigns.txt"))) || !Rows.Num())
         {

@@ -69,8 +69,6 @@ namespace Saddle
 		// outer through lane for entry and recovery in either direction.
 		double DriveOffset(double Local,double Fallback) const
 		{
-			if (bFourLane && SourceId==75 && Length>2800.)
-				return FMath::Lerp(1.775,5.325,FMath::SmoothStep(2420.,2570.,Local));
 			if (bFourLane) return HalfWidth*.75;
 			if (bSharedExit) return FMath::Lerp(1.55,Fallback,FMath::SmoothStep(10.,34.,Local));
 			return Fallback;

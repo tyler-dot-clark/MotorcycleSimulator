@@ -333,6 +333,7 @@ namespace SaddleScene
 namespace SaddleScene
 {
 #endif
+#include "MillFinish.inl"
 	static void Surface(FFlintScene& S,FWindow& Window,UMaterialInstanceDynamic*& Field)
 	{
 		const auto& M=FireTower::Data();
@@ -365,6 +366,12 @@ namespace SaddleScene
         ValleyLand::Read();
         ValleyVerge::FSet Courts;
         ValleyVerge::Read(Courts,M.Vertices.size());
+        MillFinish::FTable Forecourts;
+        if (!MillFinish::Read(Forecourts,M.Vertices.size()))
+        {
+            Forecourts.Reset();
+            UE_LOG(LogTemp,Error,TEXT("Miltown forecourt field failed validation"));
+        }
 		MapCPlaces::FPaddlesParking Parking;
 		constexpr int32 ParkingLayer=int32(ECountyLayer::Count);
 		constexpr int32 OvalLayer=ParkingLayer+1;
@@ -418,8 +425,11 @@ namespace SaddleScene
 			const bool Sealed=Network && (MaterialId==1 || MaterialId==4);
 			const bool Curb=Network && MaterialId==5;
 			const auto* Road011=bLiving011 && Sealed ? Saddle::ByRoad(Saddle::FaceInfo(I).Road) : nullptr;
-			const bool FourLane=Road011 && Road011->bFourLane && (Lane || Shoulder) &&
-				(Road011->SourceId!=75 || Road011->Length<2800. || M.Stations[F.A]-Road011->Begin>=2560.);
+			const bool FourLane=Road011 && Road011->bFourLane && (Lane || Shoulder);
+			// These constrained ribbons already carry cross-section samples at
+			// each lane and divider. Only the old strip mesh needs subdivision.
+			const bool Sampled155=FourLane && (Road011->SourceId==3 ||
+				(Road011->SourceId==75 && Road011->Length>2800.));
 			if (!Saddle::Layer() && Corridor) continue;
 			const auto Finish=Carry ? ECountyLayer::Wood : Sealed ? ECountyLayer::Asphalt : Curb ? ECountyLayer::Concrete :
 				Lane || Shoulder || Pad ? ECountyLayer::Gravel : Rock ? ECountyLayer::Rock : ECountyLayer::Ground;
@@ -579,7 +589,9 @@ namespace SaddleScene
 					// Bring the narrow weathered lip up to the grass. A small
 					// irregularity in the mask leaves the support edge fixed.
 					const double Edge=6.96+.10*FMath::Sin(.82*A.X+.54*A.Y)+.04*FMath::Cos(1.35*A.Y-.91*A.X);
-					V.UV1=FVector2D(FMath::Abs(M.Deck[Id].Offset)>7.85 ? Edge : 5.311,6.8);
+					const double Across=FMath::Abs(M.Deck[Id].Offset);
+					const double Track=Sampled155 ? 1.761+2.*FMath::Abs(FMath::Min(Across,7.1)-1.775-3.55*double(Across>3.55)) : 5.311;
+					V.UV1=FVector2D(Across>7.85 ? Edge : Track,6.8);
 					V.UV2=FVector2D(4.,0.);
 				}
 				else if (Road011 && Road011->bSharedExit && Lane)
@@ -591,6 +603,9 @@ namespace SaddleScene
 					const double Width=2.+1.1*(1.-FMath::SmoothStep(10.,34.,Along));
 					V.UV1=FVector2D(M.Deck[Id].Offset*Approach,Width);
 				}
+                if (!FourLane && !Forecourts.IsEmpty())
+                    if (const auto* Sample=Forecourts.Find(Id))
+                        MillFinish::Apply(V,*Sample,MaterialId);
 			};
 			Add(F.A); Add(F.C); Add(F.B);
 			if (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I))
@@ -601,7 +616,7 @@ namespace SaddleScene
 					SplitFace(Patch,Skin[Cursor++],FVector(Key.X*Side,Key.Y*Side,0.),Finish==ECountyLayer::Ground,Landing,bRoadside);
 				} while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I));
 			}
-			if ((!Network && Lane && Saddle::Layer()>=4) || (FourLane && Lane && Saddle::FaceInfo(I).Role==1))
+			if ((!Network && Lane && Saddle::Layer()>=4) || (FourLane && !Sampled155 && Lane && Saddle::FaceInfo(I).Role==1))
 			{
 				// The source half-lane is one triangle across. Add colour samples
 				// *on* its plane, without moving a road vertex or fitting a spline.
@@ -801,6 +816,7 @@ namespace SaddleScene
 		};
 		for (auto& Pair:Patches) Submit(Pair);
 		for (auto& Pair:Hills) Submit(Pair);
+#include "MillRelief.inl"
 		UE_LOG(LogTemp,Display,TEXT("Saddle surface chunks=%d corridor=%d"),Patches.Num()+Hills.Num(),Window.Chunks.Num());
 	}
 

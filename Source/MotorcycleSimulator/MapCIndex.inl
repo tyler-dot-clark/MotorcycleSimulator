@@ -215,20 +215,16 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 	if (Pilot && Expansion02())
 	{
 		const bool Candidate=FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
+		const bool MillRoute=Circuit && FParse::Param(FCommandLine::Get(),TEXT("Miltown"));
 		int32 Highways=0;
 		for (auto& R:Segments)
 		{
 			// Runtime indices can change across bakes. Match the stable GIS
 			// catalogue and reject a candidate layered over two-lane data.
 			const bool Known=R.SourceId==4 || R.SourceId==5 || R.SourceId==6 || R.SourceId==164 ||
-				(Circuit && R.SourceId==75);
+				(Circuit && R.SourceId==75) || (MillRoute && R.SourceId==3);
 			if (Candidate && Known && R.Name!=TEXT("Highway 155")) return false;
-			if (R.SourceId==3 && Circuit && R.Name==TEXT("Highway 155"))
-			{
-				// The Miltown approach is two lanes north of the FC-0075 taper.
-				if (!FMath::IsNearlyEqual(R.HalfWidth,3.55,.001)) return false;
-			}
-			else if (R.Name==TEXT("Highway 155"))
+			if (R.Name==TEXT("Highway 155"))
 			{
 				if (!FMath::IsNearlyEqual(R.HalfWidth,Candidate ? 7.10 : 3.55,.001)) return false;
 				R.bFourLane=Candidate;
@@ -238,7 +234,7 @@ static bool ReadNetwork(const FireTowerData::Mesh& Data)
 		}
 		if (Candidate)
 		{
-			if (Highways!=(Circuit ? 5 : 4) || !Roads01()) return false;
+			if (Highways!=(MillRoute ? 6 : Circuit ? 5 : 4) || !Roads01()) return false;
 			for (auto& Arm:Segments)
 				Arm.bHighwayArm=!Arm.bFourLane && Segments.ContainsByPredicate([&](const auto& Main)
 				{

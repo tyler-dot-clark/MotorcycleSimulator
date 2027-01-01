@@ -257,6 +257,11 @@ namespace Farm3E
 					if (auto* Aggregate=Finish(TEXT("M_LaneAggregate"))) Lane=Aggregate;
 					else UE_LOG(LogTemp,Warning,TEXT("Expansion aggregate unavailable, retaining Materials 01"));
 				}
+				if (Saddle::Expansion02() && FParse::Param(Args,TEXT("Miltown")))
+				{
+					if (auto* Court=Finish(TEXT("M_LaneCourt"))) Lane=Court;
+					else UE_LOG(LogTemp,Warning,TEXT("Miltown court material unavailable"));
+				}
 				auto* Field=Finish(TEXT("M_Field"));
 				auto* Strip=Finish(TEXT("M_Strip"));
 				if (Lane && Field && Strip)

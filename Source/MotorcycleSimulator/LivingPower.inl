@@ -62,9 +62,34 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const
             Run+=FVector::Dist2D(A.P,B.P);
         }
     }
+    int32 Pads=0;
     for (int32 I=0;I<Network.Nodes.Num();++I)
     {
         const auto& Node=Network.Nodes[I];
+        if (Node.Kind==4 && Node.Seed==0x4D4C02u)
+        {
+            // Underground primary and secondary enter through the foundation.
+            // No cutout, suspended can or overhead spur belongs to this node.
+            const FVector Face=Node.Arm,Right=FVector::CrossProduct(Up,Face);
+            const double Angle=Face.Rotation().Yaw;
+            const auto At=[&](double X,double Y,double Z){return Node.P+Face*X+Right*Y+Up*Z;};
+            const FLinearColor CabinetGreen(.056f,.114f,.076f),Rim(.078f,.14f,.096f),Seam(.019f,.032f,.024f);
+            S.Layer=ECountyLayer::Concrete;
+            S.Box(At(0,0,-.07),{1.04,1.32,.4},{.292f,.294f,.26f},Angle);
+            S.Layer=ECountyLayer::Metal;
+            S.Box(At(0,0,.628),{.86,1.15,1.00},CabinetGreen,Angle,true,ECountyLayer::Metal);
+            S.Box(At(0,0,1.147),{.908,1.199,.046},Rim,Angle);
+            S.Box(At(.436,0,.634),{.013,.018,.974},Seam,Angle);
+            for (double Y:{-.548,.548})
+                for (double Z:{.294,.973}) S.Box(At(.44,Y,Z),{.029,.029,.112},Rim,Angle);
+            for (int32 Louver=0;Louver<5;++Louver)
+                S.Box(At(.436,-.299,.818+.033*Louver),{.022,.29,.013},Seam,Angle);
+            S.Box(At(.444,.047,.607),{.031,.032,.112},Zinc,Angle);
+            S.Box(At(.434,.325,.78),{.011,.157,.109},{.72f,.41f,.054f},Angle);
+            S.Box(At(.441,.325,.78),{.006,.079,.024},Seam,Angle);
+            ++Pads;
+            continue;
+        }
         if (Node.IsMast()) continue;
         ++Poles;
         const FVector P=Node.P;
@@ -95,6 +120,7 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const
         S.Rod(Can+Up*7.92,Top+Node.Arm*Side,.026,Wire);
         S.Rod(Can+Up*7.92,P+Up*8.3,.019,Wire);
     }
+    UE_LOG(LogTemp,Display,TEXT("Grounded transformer cabinets=%d"),Pads);
     UE_LOG(LogTemp,Display,TEXT("Living012 built poles=%d transformers=%d primaries=%d drops=%d runM=%.1f wireSegments=%d wood=%s metal=%s"),
         Poles,Transformers,Primary,Drops,Run,24*Primary+8*Drops,
         *GetPathNameSafe(S.Impl.Layers[int32(ECountyLayer::Wood)]),*GetPathNameSafe(S.Impl.Layers[int32(ECountyLayer::Metal)]));

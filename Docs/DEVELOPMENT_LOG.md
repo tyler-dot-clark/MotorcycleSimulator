@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-31 - Miltown 02
+
+Private local ride revision. [Engineering notes](MILTOWN_02.md) cover the 56-file road release, four-lane 155, paired sign supports, utilities, forecourts and powered checks. The complete previous district remains available as rollback. Native frame timing and ride exceptions stay in the private report.
+
 ## 2026-12-22 · Fire Tower M6 review corrections
 
 [Findings, exact commands, frozen hashes, before/after failures, warnings and timing tables](FIRE_TOWER_M6_REVIEW.md). Local checkpoints `7f29973` (restore the good generation without retaining a damaged redo), `6b2cf7a` (audit E against its own profile while preserving D), `f9b1270` (verify trial identities and require both pace runs).

@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Miltown roads · Ground inspection</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{background:#101619;color:#dbe5e9;margin:0 auto;padding:1.8vw 3vw;font:15px/1.45 system-ui,sans-serif;max-width:1770px}
+header,nav,.line{display:flex;gap:15px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{margin:0;font-size:clamp(24px,2.4vw,42px);font-weight:560;letter-spacing:-1px}
+small{font:600 12px ui-monospace,monospace;color:#9cd7bc;letter-spacing:.12em;text-transform:uppercase}select,button{font:inherit;padding:8px 13px;background:#1a262c;border:1px solid #385059;border-radius:6px}button,label,select{cursor:pointer}nav{font-size:13px;margin:15px 0 8px;gap:7px 15px;justify-content:start}label{display:flex;align-items:center;gap:4px}input{accent-color:#86d6b2}i{width:14px;height:14px;border-radius:3px;border:.5px solid #ffffff30}
+section{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:16px 0 8px}canvas{display:block;cursor:crosshair;width:100%;aspect-ratio:1;background:repeating-conic-gradient(#1b2225 0 25%,#172024 0 50%) 0/16px 16px;border-radius:6px}h3{font-size:15px;margin:0 0 7px;font-weight:550}
+output{font:13px ui-monospace,monospace;display:block;min-height:2.4em;color:#d5e4ea;margin-top:7px}.line{font-size:13px;color:#9bafb7}summary{cursor:pointer;color:#b3d6c9}details{font-size:14px;color:#afbdc6;max-width:80ch}p{margin:5px 0 10px}
+@media(max-width:720px){section{grid-template-columns:1fr} input[type=range]{max-width:28vw} }
+</style>
+<header><div><small>Flint County &nbsp; / &nbsp; Miltown 02</small><h1>Ground inspection</h1></div><div><button id="prev" aria-label="Prior location">←</button> <select id="sites" aria-label="Location"></select> <button id="next" aria-label="Next location">→</button></div></header>
+<nav id="inputs"></nav>
+<div class="line"><span id="stats"></span><label>Zoom <input type="range" id="zoom" min="1" step=".05" max="10" value="1"></label><button id="reset">Recenter</button></div>
+<section><div><h3 id="a"></h3><canvas id="before"></canvas><output></output></div><div><h3 id="b"></h3><canvas id="after"></canvas><output></output></div></section>
+<div class="line"><span>North up · Local metres · Hover to read faces · Drag to pan · Scroll to zoom</span><span id="ruler"></span></div>
+<details><summary>How to read this inspection</summary>
+<p>These are plan views reconstructed directly from the two contact files. The gold outline shows the fitted target in both views. Blue lines show the actual triangle edges. White and yellow are serialized paint, including narrow curb ribbons. A few fragments can be less than a display pixel wide. Use zoom to inspect. The grass switch shows the ground mask available to grass, independent of individual runtime blades. Terrain shading uses triangle slope.</p>
+<p>Differences count probes whose material differs from the fitted target on a 125 mm grid outside 15 mm of seams. They include intentional design changes such as four lanes. At bridge ends the probes check only the deck travel paths. At the last three sites V5 is itself the target. The unchanged county has no re-cut outline. The fixture grid complements the continuous, all-material surface audit. No engine screenshots are simulated here.</p></details>
+<script>
+const sitesData=/*FIXTURES*/,el=id=>document.getElementById(id),menu=el("sites"),Z=el("zoom"),canvas=[el("before"),el("after")],colors=["#567155","#435160","#b69c7a","#936d49","#767983","#d2ccc0","#477b9b","#e7b245","#88dcee","#ffffff"],names=["Grass mask","Asphalt","Gravel","Earth","Chip seal","Concrete","Grade relief","Target","Triangles","Paint"];
+let pivot,span,focus,drag,raf;
+sitesData.forEach((s,i)=>menu.add(new Option(s.uid+"   ·   "+s.title,i)));
+const layers=names.map((s,i)=>{let box=document.createElement("label");box.innerHTML='<input type="checkbox" '+([6,8].includes(i)?"":"checked")+'><i style="background:'+colors[i]+'"></i>'+s;el("inputs").appendChild(box);box.onchange=render;return box.firstChild});
+function go(index){menu.selectedIndex=(index+sitesData.length)%sitesData.length;focus=sitesData[menu.selectedIndex];Z.value=1;pivot=focus.center.slice();el("stats").textContent=focus.samples.toLocaleString()+" checks  ·  "+focus.kind+"  ·  E "+focus.E.toFixed(1)+"  N "+focus.N.toFixed(1);render()}
+el("prev").onclick=()=>go(menu.selectedIndex-1);el("next").onclick=()=>go(menu.selectedIndex+1);el("reset").onclick=menu.onchange=()=>go(menu.selectedIndex);Z.oninput=render;
+function render(){cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+function draw(){span=focus.size*2/Z.value;el("ruler").textContent=span.toFixed(2)+" m across";let enabled=layers.map(d=>d.checked);
+canvas.forEach((c,j)=>{const s=focus.scene[j],u=c.getContext("2d"),W=c.width=c.height=Math.min(1800,Math.max(900,Math.round(c.clientWidth*devicePixelRatio*1.4))),k=W/span;
+el(j?"b":"a").textContent=(j?"Miltown 02":"Delivered V5")+"   ·   "+(j?focus.fitted_differences:focus.v5_differences).toLocaleString()+" target differences";
+u.setTransform(k,0,0,k,W*.5-k*pivot[0],W*.5-k*pivot[1]);u.lineJoin="round";u.lineCap="round";
+function face(f){u.beginPath();u.moveTo(f[0],f[1]);u.lineTo(f[3],f[4]);u.lineTo(f[6],f[7]);u.closePath()}
+for(const f of s.f){if(!enabled[f[9]])continue;face(f);u.fillStyle=u.strokeStyle=colors[f[9]];u.lineWidth=.85/k;u.fill();u.stroke();
+if(enabled[6]){let a=f[3]-f[0],b=f[4]-f[1],d=f[6]-f[0],e=f[7]-f[1],h=f[5]-f[2],l=f[8]-f[2],v=(e*h-b*l+a*l-d*h)/(a*e-b*d);u.fillStyle=v>0?"#d4f1ff":"#0c1021";u.globalAlpha=Math.min(.55,Math.abs(v)*1.9);u.fill();u.globalAlpha=1}}
+if(enabled[8]){u.lineWidth=.85/k;u.strokeStyle="#85daf5a5";for(const f of s.f){if(!enabled[f[9]])continue;face(f);u.stroke()}}
+if(enabled[9])for(const p of s.p){u.beginPath();u.moveTo(p[0],p[1]);for(let i=3;i<12;i+=3)u.lineTo(p[i],p[i+1]);u.closePath();u.fillStyle=p[12]<0?"#f1cc4d":"#fffbec";u.fill()}
+if(enabled[7]){u.strokeStyle=colors[7];u.lineWidth=1.8/k;u.setLineDash([5/k,3/k]);for(const line of focus.edges){u.beginPath();line.forEach((p,i)=>i?u.lineTo(...p):u.moveTo(...p));u.stroke()}}
+})}
+function pos(e){let r=e.currentTarget.getBoundingClientRect();return [(e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5]}
+for(const c of canvas){c.onwheel=e=>{e.preventDefault();let p=pos(e);Z.value=Z.value*Math.exp(-e.deltaY*.0015);pivot=pivot.map((v,i)=>v+p[i]*(span-2*focus.size/Z.value));render()};
+c.onpointerdown=e=>{drag=[pos(e),pivot.slice()];c.setPointerCapture(e.pointerId)};c.onpointerup=c.onpointercancel=()=>drag=null;c.onpointermove=e=>{let p=pos(e);if(drag){pivot=drag[1].map((v,i)=>v+span*(drag[0][i]-p[i]));render();return}
+let x=pivot[0]+p[0]*span,y=pivot[1]+p[1]*span;focus.scene.forEach((s,j)=>{let best=-Infinity,text="Outside sampled window";
+for(const f of s.f){let a=f[3]-f[0],b=f[4]-f[1],d=f[6]-f[0],g=f[7]-f[1],det=a*g-b*d,m=((x-f[0])*g-(y-f[1])*d)/det,n=(a*(y-f[1])-b*(x-f[0]))/det;if(m<0||n<0||m+n>1)continue;let z=f[2]+m*(f[5]-f[2])+n*(f[8]-f[2]);if(z>best){best=z;text=names[f[9]]+"  ·  ID "+f[9]+"  ·  face "+f[10]+"  ·  Z "+z.toFixed(3)}}
+canvas[j].nextElementSibling.textContent="E "+x.toFixed(3)+"  N "+(-y).toFixed(3)+"  ·  "+text})}}
+window.onresize=render;go(0)
+</script></html>

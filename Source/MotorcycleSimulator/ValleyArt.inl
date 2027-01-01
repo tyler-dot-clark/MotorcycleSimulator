@@ -147,11 +147,13 @@ namespace ValleyArt
                 }
                 Group->SetVisibleInRayTracing(false);
                 Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                Group->SetCullDistances(0,P.Range*100);
+                // The procedural control plate has no independent distance cutoff.
+                const bool ControlBack=P.Id.StartsWith(TEXT("SIGN-8-"));
+                Group->SetCullDistances(0,ControlBack ? 0 : P.Range*100);
                 // Skip submitting distant districts to the per-instance pass.
                 // Preserve each art range plus a complete 300 m cell diagonal,
                 // including extra room for off-centre mill and rail origins.
-                if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
+                if (!ControlBack && FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
                     Group->SetCullDistance((P.Range+560)*100.f);
                 Group->SetCastShadow(P.Range>=95);
                 Group->ComponentTags.Add(TEXT("ValleyLife"));
