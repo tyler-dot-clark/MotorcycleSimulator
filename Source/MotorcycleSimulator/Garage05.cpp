@@ -17,10 +17,10 @@ namespace Garage05
 using V=FVector2D;
 using C=FLinearColor;
 using Art=CountyCartography::FArt;
-static C RGB(uint32 N){return C::FromSRGBColor(FColor(N>>16,(N>>8)&255,N&255));}
-static C Paper(){return RGB(0xfcf6e4);}
-static C Ink(){return Options().Contrast?C::Black:RGB(0x142426);}
-static C Orange(){return RGB(0xfc632d);}
+static C GarageColor(uint32 N){return C::FromSRGBColor(FColor(N>>16,(N>>8)&255,N&255));}
+static C Paper(){return GarageColor(0xfcf6e4);}
+static C Ink(){return Options().Contrast?C::Black:GarageColor(0x142426);}
+static C Orange(){return GarageColor(0xfc632d);}
 FSettings& Options(){static FSettings S; return S;}
 #if WITH_DEV_AUTOMATION_TESTS
 bool PreviewRecovery=false;
@@ -113,14 +113,14 @@ void FPlayerExperience::DrawGarage(UCanvas& Canvas)
 	const double X=FMath::Min(W*.048,H*.104),Y=.815*H,B=(W-X*2)/4,D=.132*H;
 	if (!bReady)
 	{
-		A.Box({0,0},{W,H},RGB(0x0a171d));
+		A.Box({0,0},{W,H},GarageColor(0x0a171d));
 		Mark(A,{X,H*.05},X);
-		A.Label(Settings.bIceFluo?TEXT("ICE FLUO"):TEXT("GRAPHITE"),{X,H*.49},54,RGB(0xffb47f),0,TEXT("BoldItalic"));
+		A.Label(Settings.bIceFluo?TEXT("ICE FLUO"):TEXT("GRAPHITE"),{X,H*.49},54,GarageColor(0xffb47f),0,TEXT("BoldItalic"));
 		A.Label(TEXT("L O A D I N G"),{X,H*.92},14,Paper());
 		A.Box({X+146*S,H*.92},{W-X*2-146*S,5*S},Orange());
 		return;
 	}
-	C Shade=RGB(0x09161c),Clear=Shade; Clear.A=0;
+	C Shade=GarageColor(0x09161c),Clear=Shade; Clear.A=0;
 	Shade.A=.90f;
 	A.Gradient({0,H*.44},{W,H*.56},Clear,Shade);
 	Shade.A=.63f;
@@ -128,7 +128,7 @@ void FPlayerExperience::DrawGarage(UCanvas& Canvas)
 	A.Tri({0,H},{W*.33,0},{W*.33,H},Shade,Clear,Clear);
 	Mark(A,{X,H*.05},X*.97);
 	A.Label(TEXT("MT-07"),{X,H*.69},75,Paper(),0,TEXT("BoldItalic"));
-	A.Label(Settings.bIceFluo ? TEXT("I C E   F L U O") : TEXT("G R A P H I T E"),{X,H*.761},14,RGB(0xffbd82));
+	A.Label(Settings.bIceFluo ? TEXT("I C E   F L U O") : TEXT("G R A P H I T E"),{X,H*.761},14,GarageColor(0xffbd82));
 	A.Box({X,Y},{4*B,D},Paper());
 	A.Box({X+GarageFocus.Step(GarageRow,.24)*B,Y},{B,D},Orange());
 	for (int i=1;i<4;++i) A.Box({X+i*B,Y},{1.,D},C(.08f,.06f,.04f,.14f));
@@ -374,7 +374,7 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 	P.Size=V(W,H);
 	if(Index){P.Scale=B/26900.;P.Center=V(-L*.5/P.Scale,0.);}
 	double Z=P.Scale/S;
-	const C Dark=Ink(),Page=RGB(0xfffef7),River=RGB(0x3189b9);
+	const C Dark=Ink(),Page=GarageColor(0xfffef7),River=GarageColor(0x3189b9);
 	A.Box({0,0},{W,H},Page);
 	const FBox2D Frame(P.Unproject({L,0}),P.Unproject({W,B}));
 	auto Visible=[&](const FLayer& R){return Frame.Intersect(R.Box);};
@@ -412,14 +412,14 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		if(K>=9 || !Visible(R))continue;
 		if(K<=2)
 		{
-			C Tint=RGB(0xc8b69a); Tint.A=FMath::Clamp(.2+Z*.44+(K==2?.15:0.),.18,.84);
+			C Tint=GarageColor(0xc8b69a); Tint.A=FMath::Clamp(.2+Z*.44+(K==2?.15:0.),.18,.84);
 			Line(R,Tint,K==1?.79:1.18);
 		}
-		else if(K==3 && Z>.14)Line(R,RGB(0xe6dfca),.7);
-		else if(K==5 && Z>.41)Line(R,RGB(0xcac7bd),FMath::Clamp(P.Scale*1.6,.65,3.5));
+		else if(K==3 && Z>.14)Line(R,GarageColor(0xe6dfca),.7);
+		else if(K==5 && Z>.41)Line(R,GarageColor(0xcac7bd),FMath::Clamp(P.Scale*1.6,.65,3.5));
 		else if((K==4 || K==6) && Z>.12)
 		{
-			const C Color=RGB(K==6?0x585a53:0xe6e4db);
+			const C Color=GarageColor(K==6?0x585a53:0xe6e4db);
 			for(int i=0;i<R.Points.Num();i+=3)
 				A.Tri(P.Project(R.Points[i]),P.Project(R.Points[i+1]),P.Project(R.Points[i+2]),Color,Color,Color);
 		}
@@ -427,7 +427,7 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		{
 			bool Chosen=Focus>=0 && Entries[Focus].Name==R.Name;
 			double Width=K==8?FMath::Max(4.*S,26.*P.Scale):FMath::Max(.94*S,3.*P.Scale);
-			Line(R,Chosen ? River:RGB(K==8?0x8bcce4:0x69acd0),Width+(Chosen?2*S:0.));
+			Line(R,Chosen ? River:GarageColor(K==8?0x8bcce4:0x69acd0),Width+(Chosen?2*S:0.));
 		}
 	}
 	for(int pass=0;pass<2;++pass)for(auto& R:Layers)
@@ -437,7 +437,7 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		double Width=FMath::Clamp(FMath::Max((Main?5.:R.Kind==11?2.25:1.22)*S,P.Scale*(Main?8.:5.)),.8,30*S);
 		if(Chosen)Width=FMath::Max(Width,4.*S);
 		if(!pass)Line(R,Page,Width+2.8*S);
-		else Line(R,Chosen?RGB(0x183f68):Main?RGB(0xd9594c):R.Kind==9?RGB(0x847766):RGB(0x676d67),Width,R.Kind==9);
+		else Line(R,Chosen?GarageColor(0x183f68):Main?GarageColor(0xd9594c):R.Kind==9?GarageColor(0x847766):GarageColor(0x676d67),Width,R.Kind==9);
 	}
 	TArray<FBox2D> Taken;
 	Taken.Emplace(V(W-106*S,19*S),V(W-30*S,130*S));
@@ -466,7 +466,7 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 	// Screen-space paper crease. Exclude the footer and leave labels above it.
 	{
 		const C Glint(1,1,1,119.f/255.f);
-		C Shadow=RGB(0x513c19); Shadow.A=25.f/255.f;
+		C Shadow=GarageColor(0x513c19); Shadow.A=25.f/255.f;
 		C LightEdge=Glint,DarkEdge=Shadow; LightEdge.A=DarkEdge.A=0.f;
 		const double Ridge=B*.5, Low=B*.5015;
 		A.Gradient({L,B*.478},{W-L,Ridge-B*.478},LightEdge,Glint);
@@ -564,8 +564,8 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		for(int i=0;i<5;++i)
 		{
 			V Q=O+V(12,20+26*i)*S;
-			if(i==3)for(int j=0;j<3;++j)A.Line(Q+V(18*j,0)*S,Q+V(18*j+12,0)*S,1.5*S,RGB(0x847766));
-			else A.Line(Q,Q+V(49,0)*S,(i==0?5.:i==1?3.:1.5)*S,RGB(i==0?0xe14c40:i==4?0xc8b69a:0x464843));
+			if(i==3)for(int j=0;j<3;++j)A.Line(Q+V(18*j,0)*S,Q+V(18*j+12,0)*S,1.5*S,GarageColor(0x847766));
+			else A.Line(Q,Q+V(49,0)*S,(i==0?5.:i==1?3.:1.5)*S,GarageColor(i==0?0xe14c40:i==4?0xc8b69a:0x464843));
 			A.Label(Labels[i],Q+V(64,0)*S,12*Options().Text*.01,Dark);
 		}
 	}
@@ -687,7 +687,10 @@ void FPlayerExperience::GarageCheck(float Dt)
 	case 1: Axis(EKeys::Gamepad_LeftX,.12f);Expect(GarageRow==0,TEXT("drift"));Tap(EKeys::Gamepad_DPad_Right);Expect(CueSerial==FirstCue+1,TEXT("one cue"));Tap(A);break;
 	case 2: Expect(bTitlePanel && Menu.Active.Page==FRideMenu::EPage::Bike,TEXT("motorcycle")); Shot(TEXT("G02_Motorcycle"));break;
 	case 3: Tap(B);Expect(IsTitle(),TEXT("motorcycle back"));Tap(EKeys::Right);Tap(EKeys::Enter);break;
-	case 4: Expect(Menu.Active.Page==FRideMenu::EPage::Settings,TEXT("settings"));Shot(TEXT("G03_Settings"));break;
+	case 4: Expect(Menu.Active.Page==FRideMenu::EPage::Settings,TEXT("settings"));
+		Expect(Menu.Hit(FVector2D(Menu.Left+800*Menu.Scale,Menu.Top+430*Menu.Scale))==1 &&
+			Menu.Hit(FVector2D(Menu.Left+300*Menu.Scale,Menu.Top+430*Menu.Scale))==INDEX_NONE,TEXT("centered settings pointer"));
+		Shot(TEXT("G03_Settings"));break;
 	case 5: Tap(EKeys::Escape);Tap(EKeys::Left);Tap(EKeys::Left);Tap(EKeys::Enter);Expect(!IsOpen(),TEXT("start"));TestWait=1.2f;break;
 	case 6:Tap(EKeys::Gamepad_Special_Right);Disconnected();Expect(Screen==EScreen::Pause && !bPad,TEXT("disconnect"));break;
 	case 7:Expect(Screen==EScreen::Pause,TEXT("pause"));Shot(TEXT("G04_Pause"));break;
@@ -774,7 +777,10 @@ void FPlayerExperience::GarageCheck(float Dt)
 		Tap(EKeys::M); Garage05::Options().Text=125; Tap(EKeys::Gamepad_Special_Right); Tap(EKeys::Gamepad_DPad_Down); break;
 	case 50:Expect(Screen==EScreen::Pause && Menu.SelectedId()=="Survey",TEXT("wide focus"));Shot(TEXT("G16_PauseWide"));break;
 	case 51:Menu.Focus(*PC,4);Tap(A);Tap(EKeys::Gamepad_DPad_Down);break;
-	case 52:Expect(Menu.Active.Page==FRideMenu::EPage::Settings,TEXT("wide settings"));Shot(TEXT("G17_SettingsWide"));break;
+	case 52:Expect(Menu.Active.Page==FRideMenu::EPage::Settings,TEXT("wide settings"));
+		Expect(Menu.Hit(FVector2D(Menu.Left+800*Menu.Scale,Menu.Top+430*Menu.Scale))==1 &&
+			Menu.Hit(FVector2D(Menu.Left+300*Menu.Scale,Menu.Top+430*Menu.Scale))==INDEX_NONE,TEXT("centered settings pointer"));
+		Shot(TEXT("G17_SettingsWide"));break;
 	case 53:Tap(A);Menu.Focus(*PC,8);Tap(A);Tap(EKeys::Gamepad_DPad_Up);break;
 	case 54:Expect(Menu.Active.Page==FRideMenu::EPage::Layout && Menu.FirstVisible()>0,TEXT("wide scroll"));Shot(TEXT("G18_LayoutWide"));break;
 	case 55:Tap(B);Tap(B);Tap(B);Menu.Focus(*PC,3);Tap(A);break;

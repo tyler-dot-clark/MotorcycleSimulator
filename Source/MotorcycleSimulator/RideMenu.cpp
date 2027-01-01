@@ -136,16 +136,16 @@ void FRideMenu::Enter(ARiderController& PC,EPage Page)
 	switch(Page)
 	{
 	case EPage::Settings:
-		LinkTo("Interface",TEXT("Interface"),EPage::Interface,TEXT("Change menu motion, contrast and map prompts."));
-		LinkTo("Controls",TEXT("Controls"),EPage::Controls,TEXT("Controller response and assignments."));
-		LinkTo("Graphics",TEXT("Display & graphics"),EPage::Graphics,TEXT("Display mode, rendering and frame rate."));
-		LinkTo("Audio",TEXT("Audio"),EPage::Audio,TEXT("Engine, environment, music and interface mix."));
+		LinkTo("Interface",TEXT("Interface"),EPage::Interface,TEXT(""));
+		LinkTo("Controls",TEXT("Controls"),EPage::Controls,TEXT(""));
+		LinkTo("Graphics",TEXT("Display & graphics"),EPage::Graphics,TEXT(""));
+		LinkTo("Audio",TEXT("Audio"),EPage::Audio,TEXT(""));
 		break;
 	case EPage::Interface:
-		Add("Motion",TEXT("Reduced motion"),TEXT("Hold the title camera steady and snap menu focus into place."),UI,0);
-		Add("Contrast",TEXT("High contrast"),TEXT("Increase contrast on the map and menus."),UI,1);
-		Add("Size",TEXT("Text scale"),TEXT("Adjust menu and map lettering."),UI,2);
-		Add("Pad",TEXT("Controller prompts"),TEXT("Choose controller symbols for Survey."),UI,3);
+		Add("Motion",TEXT("Reduced motion"),TEXT(""),UI,0);
+		Add("Contrast",TEXT("High contrast"),TEXT(""),UI,1);
+		Add("Size",TEXT("Text scale"),TEXT(""),UI,2);
+		Add("Pad",TEXT("Map button icons"),TEXT(""),UI,3);
 		break;
 	case EPage::Main:
 		if (Garage05::On())
@@ -513,8 +513,7 @@ ERideChoice FRideMenu::Select(ARiderController& PC)
 	const FName Id=R.Id;
 	if(R.Kind==EKind::Finish)
 	{
-		if(bIceDraft==PC.Experience->Settings.bIceFluo) Notice=TEXT("This is your current finish.");
-		else if(SaveFinish(PC,bIceDraft)) Notice=TEXT("Finish saved for future rides.");
+		if(bIceDraft!=PC.Experience->Settings.bIceFluo && SaveFinish(PC,bIceDraft)) Notice=TEXT("Finish saved.");
 	}
 	else if(R.Kind==EKind::Link)
 	{
@@ -653,9 +652,16 @@ void FRideMenu::Edit(ARiderController& PC,FKey K)
 	bCaps=false;
 }
 
+float FRideMenu::ListOffset() const
+{
+	// Center a single 616-unit card on the 1600-unit canvas. Guides have a second column.
+	return Garage05::On() && Active.Page!=EPage::Main && Active.Page!=EPage::Layout && Active.Page!=EPage::Icons
+		? (1600.f-616.f)*.5f-70.f : 0.f;
+}
+
 int32 FRideMenu::Hit(FVector2D Mouse) const
 {
-	const float X=(Mouse.X-Left)/Scale,Y=(Mouse.Y-Top)/Scale;
+	float X=(Mouse.X-Left)/Scale,Y=(Mouse.Y-Top)/Scale;
 	if(IsEditing())
 	{
 		if(Y>=202 && Y<258 && X>=1030 && X<1200) return BackHit;
@@ -676,6 +682,7 @@ int32 FRideMenu::Hit(FVector2D Mouse) const
 		return GarageBounds.IsInside(Mouse) ? FMath::Clamp(int32((Mouse.Y-GarageBounds.Min.Y)*7/GarageBounds.GetSize().Y),0,6) : INDEX_NONE;
 	if(Garage05::On())
 	{
+		X-=ListOffset();
 		const RideMenuUI::FCard Card(FMath::Min(Visible,Active.Rows.Num()));
 		if(FMath::Abs(Y-Card.Back)<=Card.Step*.5f)
 		{
@@ -714,7 +721,7 @@ ERideChoice FRideMenu::Key(ARiderController& PC,FKey K)
 		{
 			if(I!=GetSelection()) Focus(PC,I);
 			K=EKeys::Enter;
-			const float LocalX=(X-Left)/Scale;
+			const float LocalX=(X-Left)/Scale-ListOffset();
 			const auto Kind=Active.Current().Kind;
 			if(Adjustable(Kind) && !(Kind==EKind::Finish && LocalX>465 && LocalX<615) &&
 				!(Kind==EKind::Environment && LocalX>=344 && LocalX<=430) &&
@@ -874,7 +881,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	const auto SelectedFill=Garage05::On()?FLinearColor::FromSRGBColor(FColor(252,99,45)):Mint;
 	if(Garage05::On()) Navy=Ice;
 	CountyCartography::FArt Art(Canvas,Scale);
-	auto Pos=[&](double A,double B){return FVector2D(Left+A*Scale,Top+B*Scale);};
+	float OffsetX=0.f;
+	auto Pos=[&](double A,double B){return FVector2D(Left+(A+OffsetX)*Scale,Top+B*Scale);};
 	auto Box=[&](float A,float B,float Width,float Height,FLinearColor Ink,float Radius=0)
 	{
 		if(Radius>0) Art.Panel(Pos(A,B),FVector2D(Width,Height)*Scale,Radius*Scale,Ink);
@@ -921,6 +929,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		HUD.DrawRect(FLinearColor(.002f,.006f,.012f,bFinish ? 0.f : Page==EPage::Fields ? .12f : .34f),0,0,W,H);
 		const int32 Count=Active.Rows.Num();
 		const float StartY=Garage?Card.Start+86.f:RowStart, Pitch=Garage?Card.Step:RowHeight;
+		OffsetX=ListOffset();
 		if(Garage)
 		{
 			Box(70,Card.Start,616,Card.Height,Panel,16);
@@ -982,8 +991,13 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			if(Row.Kind==EKind::Finish) Modified=bIceDraft!=P.bIceFluo;
 			if(Modified) Art.Disc(Pos(106,B),3.2f*Scale,Current ? Navy : Amber);
 			Text(Row.Label,118,B,Channel ? 14 : 15,Ink,Current,false,Channel ? 219 : Option.IsEmpty() ? 485 : 309);
+			if(Garage && Row.Kind==EKind::Finish)
+			{
+				Box(364,B-10,38,20,FLinearColor::FromSRGBColor(bIceDraft?FColor(217,222,218):FColor(57,73,89)),4);
+				Box(406,B-10,14,20,FLinearColor::FromSRGBColor(bIceDraft?FColor(252,53,21):FColor(16,19,24)),3);
+			}
 			if(Channel) Chip(PreviewRow()==Row.Item ? TEXT("Stop") : TEXT("Preview"),344,B,86);
-			if(!Option.IsEmpty()) Text(Option,540,B,14,Current ? Navy : Disabled ? Dim : Mint,true,true,152);
+			if(!Option.IsEmpty()) Text(Current && bBinding ? FString(TEXT("Press a button")) : Option,540,B,14,Current ? Navy : Disabled ? Dim : Mint,true,true,152);
 			if(Adjustable(Row.Kind) && !Disabled)
 			{
 				Line(451,B-6,445,B,Ink); Line(445,B,451,B+6,Ink);
@@ -1013,7 +1027,35 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				}
 			}
 		}
-		else { Text(bBinding?TEXT("Cancel"):TEXT("Back"),118,Card.Back,15,Ice,true); if(Page==EPage::Fields) Text(TEXT("Reset"),395,Card.Back,15,Ice,true); }
+		else
+		{
+			Text(bBinding?TEXT("Cancel"):TEXT("Back"),118,Card.Back,15,Ice,true);
+			// Values already live in their rows. Reserve the footer for state that is otherwise hidden.
+			FString Status;
+			if(R.Kind==EKind::Field)
+			{
+				const auto& F=T->Fields()[R.Item];
+				Text(TEXT("Reset"),395,Card.Back,15,Ice,true);
+				Text(TEXT("Factory  ")+Units(F,T->Default(F.Key)),548,Card.Back,13,Dim,false,true,176);
+				if(F.Page==ETuningPage::Clutch)
+				{
+					const float Zone=T->Get(TEXT("BitePullPercent"))-T->Get(TEXT("FullPullPercent"));
+					Text(FString::Printf(TEXT("Bite  %.1f%% / %.2f s"),Zone,Zone*.01f*T->Get(TEXT("ClutchReleaseSeconds"))),277,Card.Back,13,Dim,false,true,176);
+				}
+			}
+			else if(bFinish && bIceDraft!=P.bIceFluo) Status=TEXT("Select to save finish");
+			else if(Page==EPage::Presets) Status=T->Current().Name;
+			else if(Page==EPage::Graphics || Page==EPage::Display)
+			{
+				if(R.Kind==EKind::Graphic) Status=CountyGraphics::DisabledReason(CountyGraphics::Fields()[R.Item],Draft);
+				if(Status.IsEmpty() && Draft!=G) Status=TEXT("Unsaved changes");
+			}
+			else if(R.Kind==EKind::Environment && (P.Master==0 || P.Environment==0))
+				Status=P.Master==0?TEXT("Master volume muted"):TEXT("Environment muted");
+			else if(R.Kind==EKind::Engine && !FAudioV2Settings::Get().bEnabled) Status=TEXT("Custom mix off");
+			if(!Status.IsEmpty()) Text(Status,447,Card.Back,14,Dim,false,true,390);
+		}
+		OffsetX=0.f;
 		if(Page==EPage::Main)
 		{
 			const auto* Bike=Cast<AMotorcyclePawn>(PC.GetPawn());
@@ -1030,52 +1072,53 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				}
 			}
 		}
-		else if(bFinish)
+		else if(!Garage && bFinish)
 		{
 			// Keep the motorcycle visible beneath a compact paint and wheel sample.
-			const float Offset=Garage?Card.Start-156.f:0.f;
-			Box(926,156+Offset,604,121,Panel,16);
+
+			Box(926,156,604,121,Panel,16);
 			const auto Paint=bIceDraft ? FColor(217,222,218) : FColor(57,73,89);
 			const auto Rim=bIceDraft ? FColor(252,53,21) : FColor(16,19,24);
-			Box(960,186+Offset,75,61,FLinearColor::FromSRGBColor(Paint),7);
-			Box(1042,186+Offset,25,61,FLinearColor::FromSRGBColor(Rim),5);
-			Text(Value(PC,R),1090,197+Offset,21,Ice,true);
+			Box(960,186,75,61,FLinearColor::FromSRGBColor(Paint),7);
+			Box(1042,186,25,61,FLinearColor::FromSRGBColor(Rim),5);
+			Text(Value(PC,R),1090,197,21,Ice,true);
 			Text(bIceDraft==P.bIceFluo ? TEXT("Cycle camera before pausing for a full view.") :
-				TEXT("Preview only. Save before leaving this row."),1090,236+Offset,14,Mint,false,false,413);
+				TEXT("Preview only. Save before leaving this row."),1090,236,14,Mint,false,false,413);
 		}
 		else if(Page==EPage::Layout)
 		{
-			Box(728,Garage?Card.Start:155,802,Garage?Card.Height:697,Panel,16);
-			float YPos=Garage?Card.Start+97:254;
+			const bool Fixed=R.Kind==EKind::Bind;
+			const int32 Lines=(Fixed || Id=="MapGuide")?8:Id=="Menus"?9:Id=="Keyboard"?13:12;
+			const float GuideHeight=Garage?(Fixed?96.f:56.f)+Lines*40.f:697.f;
+			const float GuideTop=Garage?(900.f-GuideHeight)*.5f:155.f;
+			Box(728,GuideTop,802,GuideHeight,Panel,16);
+			float YPos=GuideTop+(Garage?85.f:99.f);
 			auto Pair=[&](const TCHAR* Keys,const TCHAR* Description)
 			{
 				Text(Keys,772,YPos,14,Mint,true,false,234);
 				Text(Description,1020,YPos,15,Ice,false,false,460);
 				YPos+=Garage?40:42;
 			};
-			Text(R.Kind==EKind::Bind ? TEXT("RIDING    /    FIXED INPUTS") : *R.Label.ToUpper(),772,Garage?Card.Start+43:203,15,Amber,true);
+			if(Fixed) Text(TEXT("Fixed inputs"),772,GuideTop+42,16,Ice,true);
+			else if(!Garage) Text(R.Label.ToUpper(),772,203,15,Amber,true);
+			else YPos=GuideTop+48.f;
 			if(R.Kind==EKind::Bind)
 			{
 				Pair(TEXT("Left stick"),TEXT("Steer"));
 				Pair(TEXT("Right stick"),TEXT("Look around"));
 				Pair(TEXT("RT   /   LT"),TEXT("Throttle   /   Front brake"));
 				Pair(TEXT("D-pad up   /   down"),TEXT("Shift weight forward   /   back"));
-				Pair(TEXT("D-pad left   /   right"),TEXT("Signal left or right. Tap again to cancel."));
-				Pair(TEXT("Start"),TEXT("Pause the ride"));
-				if(Garage05::On())
-				{
-					Pair(TEXT("Tap Back"),TEXT("Start engine"));
-					Pair(TEXT("Pause   /   Map"),TEXT("Open Survey"));
-				}
+				Pair(TEXT("D-pad left   /   right"),TEXT("Signal left / right. Tap again to cancel."));
+				Pair(TEXT("Start"),TEXT("Pause"));
+				if(Garage) Pair(TEXT("Tap Back"),TEXT("Start engine"));
 				else
 				{
 					if(!FireTower::Enabled()) Pair(TEXT("Tap Back"),TEXT("Open the map on release"));
 					Pair(TEXT("Hold Back, tap X"),TEXT("Start engine or rearm after releasing inputs"));
 				}
 				Pair(TEXT("Hold Back, tap B"),TEXT("Stop engine"));
-				Box(772,Garage?Card.End-148:628,704,1,Rule);
-				Copy(Garage05::On()?TEXT("Start in neutral or hold the clutch in gear. Hold Back and tap B to stop, even after a button swap."):TEXT("Hold Back first. The physical X and B buttons keep these functions even after a swap."),772,Garage?Card.End-116:664,704,2,Dim);
-				Text(bBinding ? TEXT("Press a face button, bumper or stick click") : TEXT("Choose a riding action on the left to reassign it."),772,Garage?Card.End-39:772,16,bBinding ? Amber : Mint,true,false,706);
+				if(!Garage)
+					Copy(TEXT("The physical X and B buttons keep these functions after a swap."),772,664,704,2,Dim);
 			}
 			else if(Id=="MapGuide" && Garage05::On())
 			{
@@ -1103,10 +1146,10 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			}
 			else if(Id=="Menus")
 			{
-				Pair(TEXT("D-pad or left stick"),TEXT("Up and down to move through a list"));
+				Pair(TEXT("D-pad or left stick"),TEXT("Navigate"));
 				Pair(TEXT("Left   /   right"),TEXT("Adjust values. Hold to repeat."));
 				Pair(TEXT("A"),TEXT("Select or toggle an environment preview"));
-				Pair(TEXT("B"),TEXT("Go back one level"));
+				Pair(TEXT("B"),TEXT("Back"));
 				Pair(TEXT("Start"),TEXT("Resume outside prompts and text entry"));
 				Pair(TEXT("Y"),TEXT("Reset a single motorcycle value"));
 				Pair(TEXT("A on a binding"),TEXT("Press the new button and confirm the swap"));
@@ -1119,7 +1162,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				Pair(TEXT("W   /   T"),TEXT("Throttle   /   light throttle"));
 				Pair(TEXT("A   /   D"),TEXT("Steer left   /   right"));
 				Pair(TEXT("Space   /   S"),TEXT("Front   /   rear brake. Hold Shift for light braking."));
-				Pair(TEXT("C"),TEXT("Hold clutch, let go to release"));
+				Pair(TEXT("C"),TEXT("Hold clutch"));
 				Pair(TEXT("X   /   Z"),TEXT("Pause clutch release   /   quick release"));
 				Pair(TEXT("E   /   Q"),TEXT("Shift up   /   down"));
 				Pair(TEXT("U   /   J"),TEXT("Shift weight forward   /   back"));
@@ -1162,10 +1205,10 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 		else if(Page==EPage::Icons)
 		{
-			const float Offset=Garage?Card.Start-180:0;
-			Box(728,180+Offset,802,Garage?483:540,Panel,16);
-			Text(TEXT("ON THE ROAD"),775,230+Offset,14,Amber,true);
-			Text(R.Label,775,291+Offset,26,Ice,true);
+			const float Offset=Garage?(900.f-326.f)*.5f-320.f:0;
+			Box(728,(Garage?320:180)+Offset,802,Garage?326:540,Panel,16);
+			if(!Garage) Text(TEXT("ON THE ROAD"),775,230+Offset,14,Amber,true);
+			if(!Garage) Text(R.Label,775,291+Offset,26,Ice,true);
 			Copy(R.Help,775,350+Offset,700,2,Dim);
 			const auto Event=Id=="Lock" ? WheelIndicators::EEvent::Lock : Id=="Spin" ? WheelIndicators::EEvent::Spin : WheelIndicators::EEvent::Lift;
 			for(int32 I=0;I<2;++I)
@@ -1176,7 +1219,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 				Text(!I ? TEXT("Front") : TEXT("Rear"),A,627+Offset,16,Mint,true,true);
 			}
 		}
-		else
+		else if(!Garage)
 		{
 			const bool Display=Page==EPage::Graphics || Page==EPage::Display;
 			const bool Field=R.Kind==EKind::Field;
@@ -1184,9 +1227,8 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			const auto V=Value(PC,R);
 			const bool Compact=Page==EPage::Controls || Page==EPage::Audio || Page==EPage::EngineMix ||
 				Page==EPage::EnvironmentMix || Page==EPage::Library || Page==EPage::Import;
-			const bool Simple=Page==EPage::Settings || Page==EPage::Interface;
-			const float Height=Garage?(Simple?Card.Height:Compact || Helmet?327.f:421.f):(Helmet || Compact ? 327.f : 437.f);
-			const float Base=Garage?FMath::Min(Card.Start,852.f-Height):(Helmet ? 525.f : 465.f-Height*.5f);
+			const float Height=Helmet || Compact ? 327.f : 437.f;
+			const float Base=Helmet ? 525.f : 465.f-Height*.5f;
 			Box(728,Base,802,Height,Panel,16);
 			Text(V.IsEmpty() ? *Active.Title.ToUpper() : *R.Label.ToUpper(),772,Base+48,14,Amber,true,false,700);
 			Text(V.IsEmpty() ? R.Label : V,772,Base+108,28,Ice,true,false,700);
@@ -1256,11 +1298,11 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Text(Detail,772,Base+281,14,Mint,true,false,700);
 		}
 	}
-	if(bLost || !Error.IsEmpty() || !Notice.IsEmpty())
+	if(!IsEditing() && (bLost || !Error.IsEmpty() || !Notice.IsEmpty()))
 	{
-		Box(728,Garage?16:48,802,Garage?62:86,Panel,12);
+		Box(Garage?399:728,Garage?16:48,802,Garage?62:86,Panel,12);
 		const auto Message=!Error.IsEmpty() ? Error : !Notice.IsEmpty() ? Notice : FString(TEXT("Controller disconnected. Reconnect or use the keyboard."));
-		Text(Message,758,Garage?47:91,15,!Error.IsEmpty() || bLost ? Amber : Mint,true,false,740);
+		Text(Message,Garage?429:758,Garage?47:91,15,!Error.IsEmpty() || bLost ? Amber : Mint,true,false,740);
 	}
 	if(IsEditing())
 	{
@@ -1295,8 +1337,6 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		const int32 N=Prompt==EPrompt::Pending ? 3 : 2;
 		const float Start=800.f-156*N;
 		Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
-		Box(Start-35,305,312*N+70,290,Panel,14);
-		if(!Garage) Box(Start+10,305,128,4,Amber);
 		FString Question,Help,Confirm;
 		switch(Prompt)
 		{
@@ -1305,9 +1345,9 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 			Help=FireTower::Enabled() ? (Garage05::On() ? TEXT("Return to the original highway starting point.") : TEXT("Reset at the start of this mountain ride.")) : TEXT("Leave this location and reset at the trading post.");
 			Confirm=TEXT("Return"); break;
 		case EPrompt::Title:
-			Question=TEXT("End this ride?"); Help=TEXT("Leave the motorcycle and return to the title screen."); Confirm=TEXT("Quit to title"); break;
+			Question=TEXT("End this ride?"); Confirm=TEXT("Main menu"); break;
 		case EPrompt::Exit:
-			Question=TEXT("Exit Flint County?"); Help=TEXT("End this ride and close the simulator."); Confirm=TEXT("Exit game"); break;
+			Question=TEXT("Exit the simulator?"); Confirm=TEXT("Exit"); break;
 		case EPrompt::Restore:
 			Question=TEXT("Restore controls?"); Help=TEXT("Replace all gamepad settings and button assignments."); Confirm=TEXT("Restore"); break;
 		case EPrompt::RestoreMix:
@@ -1323,15 +1363,18 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		case EPrompt::Overwrite:
 			Question=TEXT("Replace this preset?"); Help=Buffer; Confirm=TEXT("Overwrite"); break;
 		case EPrompt::Pending:
-			Question=TEXT("Keep display changes?"); Help=TEXT("Cancel to keep editing, apply your draft or leave it behind."); Confirm=TEXT("Apply & Save"); break;
+			Question=TEXT("Keep display changes?"); Confirm=TEXT("Apply & Save"); break;
 		case EPrompt::VideoMode:
 			Question=TEXT("Keep this display mode?");
-			Help=FString::Printf(TEXT("Reverting in %d seconds. Cancel to restore the previous mode."),CountyGraphics::Video::Seconds());
+			Help=FString::Printf(TEXT("Reverting in %d seconds."),CountyGraphics::Video::Seconds());
 			Confirm=TEXT("Keep & Save"); break;
 		default: break;
 		}
-		Text(Question,Start+10,367,26,Ice,true,false,312*N-20);
-		Text(Help,Start+10,431,15,Dim,false,false,312*N-20);
+		const bool Brief=Help.IsEmpty();
+		Box(Start-35,Brief?367:305,312*N+70,Brief?228:290,Panel,14);
+		if(!Garage) Box(Start+10,Brief?367:305,128,4,Amber);
+		Text(Question,Start+10,Brief?426:367,26,Ice,true,false,312*N-20);
+		if(!Brief) Text(Help,Start+10,431,15,Dim,false,false,312*N-20);
 		for(int32 I=0;I<N;++I)
 		{
 			const float A=Start+I*312+10;

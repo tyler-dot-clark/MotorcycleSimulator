@@ -91,6 +91,7 @@ private:
 	ERideChoice Leave(ARiderController& PC,bool bResume);
 	ERideChoice Select(ARiderController& PC);
 	ERideChoice Confirm(ARiderController& PC);
+	float ListOffset() const;
 	int32 Hit(FVector2D Mouse) const;
 	static bool Adjustable(EKind Kind);
 	FString Letter(int32 Cell) const;
