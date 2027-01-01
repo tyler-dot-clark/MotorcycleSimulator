@@ -4,7 +4,7 @@ Private local title and Survey entry over Hemingway Town 03. Opt in with `-Garag
 
 ## Native flow
 
-The loading screen uses the selected finish name, matching approved photo and FC mask. The model name appears on the title. Pause, Settings and Motorcycle use rounded paper panels, a shared row pitch, focus color and text scaling. Pointer hit areas use the same geometry as the visible controls. Long lists scroll after ten rows. The Unreal movie ends on actual load completion. The viewport cover remains while the pawn starts, the spawn pages settle and the first frames render. The moving strip indicates activity only. The native title uses AMotorcyclePawn::Dolly at 41 degrees. The title and centered pause menu use the existing ride controls, settings, save and confirmation paths. The advanced settings retain the simulator's controls and the engine's bundled typefaces. Recovery stays on its gameplay binding.
+The loading screen uses the matching approved photo and FC mask. Finish names stay on the title and in Motorcycle. Garage menus use the same backdrop for all list depths, Finish, confirmations and text entry. The model name appears on the title. Pause, Settings and Motorcycle use rounded paper panels, a shared row pitch, focus color and text scaling. Pointer hit areas use the same geometry as the visible controls. Long lists scroll after ten rows. The Unreal movie ends on actual load completion. The viewport cover remains while the pawn starts, the spawn pages settle and the first frames render. The moving strip indicates activity only. The native title uses AMotorcyclePawn::Dolly at 41 degrees. The title and centered pause menu use the existing ride controls, settings, save and confirmation paths. The advanced settings retain the simulator's controls and the engine's bundled typefaces. Recovery stays on its gameplay binding.
 
 Settings and Motorcycle use one centered list. Keep values on their rows and reserve the footer for relevant state such as pending edits or muted channels. Button Layout and the wheel indicator guide have separate reference content. During reassignment, only the active button value switches to the capture prompt. Keep Survey shortcuts on the map.
 
@@ -20,6 +20,12 @@ Use the checked Town 03 binary from the Survey-Town03 GIS handoff. Store it in t
 
 Survey.bin is little endian, magic 0x3505abcd followed by 32-bit record and index counts. Each record has a 32-bit kind, 32-bit point count, length-prefixed UTF-8 name and pairs of doubles in metres east and south. Each anchor has four such strings then one pair. The supplied encoder handles the sign change once and triangulates polygons with holes. Reuse FCountyProjection::ToMetres for the live rider. Do not apply old Access 01 site adjustments to a reconciled export. The export groups crossing bars with pavement and omits vegetation.
 
+## Survey and running lights
+
+Survey builds transient 1024 and 2048 pixel contour sheets on a worker from the actual Town 03 paths. Both cover 24,100 m using the existing origin. Roads, symbols, paper folds and text remain live. Contours transition to original vectors from 0.105 to 0.137 pixels per metre. The raw paths also draw if either sheet is unavailable.
+
+Garage uses the guide material on 162 optical ribs in the hash-checked r09 steering insert. Both projector circuits, the covers, reflectors and beam projection remain independent. Check the triangle range again if upgrading the kit.
+
 ## Checks
 
-Use only the guarded test runner with a scratch UserDir and its own copies of profile data for `-GarageCheck -unattended`. This exercises simulated InputKey events, both finishes, menu music initialization, procedural cue rendering and the native Survey. The camera samples near the school, shops, Valley Run and bridges set the map viewport only. Physical input, perceived mix and sustained performance require separate evidence.
+Use only the guarded test runner with a scratch UserDir and its own copies of profile data for `-GarageCheck -unattended`. This exercises simulated InputKey events, both finishes, menu music initialization, procedural cue rendering and the native Survey. The camera samples near the school, shops, Valley Run and bridges set the map viewport only. Add `-GaragePolish` to the unattended check for matched Pause, Motorcycle, Finish and Drive & Brakes views, three title angles, and short comparison pans at two Survey scales. Physical input, perceived mix and sustained performance require separate evidence.

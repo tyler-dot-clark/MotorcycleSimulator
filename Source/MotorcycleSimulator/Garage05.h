@@ -30,6 +30,11 @@ namespace Garage05
 		struct FLayer { int32 Kind; FString Name; FBox2D Box{ForceInit}; TArray<FVector2D> Points; };
 		struct FEntry { FString Name,Label,Group,Info; FVector2D Anchor; };
 		TArray<FLayer> Layers;
+		TSharedPtr<struct FContourCache> Contours;
+#if WITH_DEV_AUTOMATION_TESTS
+		bool ReferenceContours=false;
+		int32 Profile=0;
+#endif
 		TArray<FEntry> Entries;
 		TArray<int32> Filtered;
 		FCountyProjection View;

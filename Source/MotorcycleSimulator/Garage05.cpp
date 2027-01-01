@@ -1,4 +1,7 @@
 #include "Garage05.h"
+#include "Async/Async.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
 #include "PlayerExperience.h"
 #include "AssistedRide.h"
 #include "CountyArt.h"
@@ -115,7 +118,6 @@ void FPlayerExperience::DrawGarage(UCanvas& Canvas)
 	{
 		A.Box({0,0},{W,H},GarageColor(0x0a171d));
 		Mark(A,{X,H*.05},X);
-		A.Label(Settings.bIceFluo?TEXT("ICE FLUO"):TEXT("GRAPHITE"),{X,H*.49},54,GarageColor(0xffb47f),0,TEXT("BoldItalic"));
 		A.Label(TEXT("L O A D I N G"),{X,H*.92},14,Paper());
 		A.Box({X+146*S,H*.92},{W-X*2-146*S,5*S},Orange());
 		return;
@@ -143,6 +145,99 @@ namespace Garage05
 {
 static const TCHAR* Groups[]={TEXT("All"),TEXT("Places"),TEXT("Landmarks"),TEXT("Highways"),TEXT("Roads"),TEXT("Water")};
 static const FString Letters=TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+// Bake only static elevation ink. Position, labels, water, fold and roads stay live.
+struct FContourCache
+{
+	static constexpr double Span=24100.;
+	static constexpr int32 Small=1024;
+	using FBytes=TArray64<uint8>;
+	TFuture<TArray<FBytes>> Work;
+	TStrongObjectPtr<UTexture2D> Tiles[2];
+
+	void Start(const TArray<FSurvey::FLayer>& Layers)
+	{
+		TArray<FSurvey::FLayer> Paths;
+		for(const auto& L:Layers) if(L.Kind<=2) Paths.Add(L);
+		Work=Async(EAsyncExecution::ThreadPool,[Lines=MoveTemp(Paths)]()
+		{
+			TArray<FBytes> Result;
+			for(int32 Size:{Small,Small*2})
+			{
+				auto& Pixels=Result.AddDefaulted_GetRef();
+				Pixels.SetNumUninitialized(Size*Size*4);
+				FColor* Colors=reinterpret_cast<FColor*>(Pixels.GetData());
+				for(int32 i=0;i<Size*Size;++i)Colors[i]=FColor(255,255,255,0);
+				// Match the screen-space line feather at the nominal zoom of each sheet.
+				const double Ratio=Size/Span;
+				const V Mid(Size*.5,Size*.5);
+				for(const auto& L:Lines)
+				{
+					const double Opacity=(.2+Ratio*.44+(L.Kind==2?.15:0.))*255.;
+					V A=Mid+L.Points[0]*Ratio;
+					for(int32 i=1;i<L.Points.Num();++i)
+					{
+						const V B=Mid+L.Points[i]*Ratio,D=B-A;
+						const double Inv=1./FMath::Max(1.e-12,D.SizeSquared());
+						const int32 X0=FMath::Max(0,FMath::FloorToInt(FMath::Min(A.X,B.X)-1.2));
+						const int32 Y0=FMath::Max(0,FMath::FloorToInt(FMath::Min(A.Y,B.Y)-1.2));
+						const int32 X1=FMath::Min(Size-1,FMath::CeilToInt(FMath::Max(A.X,B.X)+1.2));
+						const int32 Y1=FMath::Min(Size-1,FMath::CeilToInt(FMath::Max(A.Y,B.Y)+1.2));
+						for(int32 y=Y0;y<=Y1;++y)for(int32 x=X0;x<=X1;++x)
+						{
+							const V Q=V(x+.5,y+.5)-A;
+							const double Dist=(Q-D*FMath::Clamp(V::DotProduct(Q,D)*Inv,0.,1.)).Size();
+							if(Dist>=1.15)continue;
+							uint8& Alpha=Colors[y*Size+x].A;
+							Alpha=FMath::Max(Alpha,uint8(Opacity*FMath::Min(1.,1.15-Dist)));
+						}
+						A=B;
+					}
+				}
+			}
+			return Result;
+		});
+	}
+
+	void Upload()
+	{
+		if(!Work.IsValid() || !Work.IsReady())return;
+		auto Sheets=Work.Get();
+		Work=TFuture<TArray<FBytes>>();
+		for(int32 i=0;i<2;i++)
+		{
+			const int32 Size=Small<<i;
+			auto& T=Tiles[i];
+			T.Reset(UTexture2D::CreateTransient(Size,Size,PF_B8G8R8A8,NAME_None,Sheets[i]));
+			if(!T.IsValid())continue;
+			T->AddressX=TA_Clamp; T->AddressY=TA_Clamp;
+			T->Filter=TF_Bilinear; T->NeverStream=true;
+			T->UpdateResource();
+		}
+	}
+
+	double Draw(Art& A,const FCountyProjection& P)
+	{
+		const double Fade=FMath::SmoothStep(.105,.137,P.Scale);
+		if(Fade>=1. || !Tiles[0].IsValid() || !Tiles[1].IsValid() ||
+			!Tiles[0]->GetResource() || !Tiles[1]->GetResource())return 1.;
+		A.Flush();
+		const V Start=P.Project(V(-Span*.5,-Span*.5)), X(Span*P.Scale,0), Y(0,Span*P.Scale);
+		const double Blend=FMath::SmoothStep(.043,.079,P.Scale);
+		for(int i=0;i<2;i++)
+		{
+			C Color=GarageColor(0xc8b69a);
+			Color.A=(i?Blend:1.-Blend)*(1.-Fade);
+			if(Color.A<=0.f)continue;
+			auto& First=A.Tri(Start,Start+X,Start+Y,Color,Color,Color);
+			First.V1_UV=V(1,0);First.V2_UV=V(0,1);
+			auto& Second=A.Tri(Start+X,Start+X+Y,Start+Y,Color,Color,Color);
+			Second.V0_UV=V(1,0);Second.V1_UV=V(1,1);Second.V2_UV=V(0,1);
+			A.Flush(Tiles[i]->GetResource());
+		}
+		return Fade;
+	}
+};
+
 bool FSurvey::Load()
 {
 	TArray<uint8> Data;
@@ -175,6 +270,8 @@ bool FSurvey::Load()
 	}
 	if(R.Tell()!=Data.Num()) return false;
 	Layers=MoveTemp(Lines); Entries=MoveTemp(Items);
+	Contours=MakeShared<FContourCache>();
+	Contours->Start(Layers);
 	UE_LOG(LogTemp,Display,TEXT("Survey ready %d features %d entries"),N,M);
 	return true;
 }
@@ -368,6 +465,9 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 {
 	double W=Canvas.SizeX,H=Canvas.SizeY,S=FMath::Min(W/1700.,H/1080.);
 	if(S<=0)return;
+#if WITH_DEV_AUTOMATION_TESTS
+	const double Began=Profile?FPlatformTime::Seconds():0.;
+#endif
 	Art A(Canvas,S);
 	double L=Index ? W*.48 : 0., B=H-74*S;
 	FCountyProjection P=View;
@@ -376,6 +476,15 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 	double Z=P.Scale/S;
 	const C Dark=Ink(),Page=GarageColor(0xfffef7),River=GarageColor(0x3189b9);
 	A.Box({0,0},{W,H},Page);
+	double VectorInk=1.;
+	if(Contours)
+	{
+		Contours->Upload();
+#if WITH_DEV_AUTOMATION_TESTS
+		if(!ReferenceContours)
+#endif
+			VectorInk=Contours->Draw(A,P);
+	}
 	const FBox2D Frame(P.Unproject({L,0}),P.Unproject({W,B}));
 	auto Visible=[&](const FLayer& R){return Frame.Intersect(R.Box);};
 	auto Line=[&](const FLayer& R,C Paint,double Width,bool Dash=false)
@@ -412,7 +521,8 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		if(K>=9 || !Visible(R))continue;
 		if(K<=2)
 		{
-			C Tint=GarageColor(0xc8b69a); Tint.A=FMath::Clamp(.2+Z*.44+(K==2?.15:0.),.18,.84);
+			if(VectorInk<=0.)continue;
+			C Tint=GarageColor(0xc8b69a); Tint.A=VectorInk*FMath::Clamp(.2+Z*.44+(K==2?.15:0.),.18,.84);
 			Line(R,Tint,K==1?.79:1.18);
 		}
 		else if(K==3 && Z>.14)Line(R,GarageColor(0xe6dfca),.7);
@@ -636,6 +746,16 @@ void FSurvey::Draw(UCanvas& Canvas,const AMotorcyclePawn& Bike)
 		if(!Index && i<4)Hit(Q-V(0,27)*S,{Unit,54*S},i);
 		if(Index && !i)Hit(Q-V(0,27)*S,{Unit,54*S},0);
 	}
+#if WITH_DEV_AUTOMATION_TESTS
+	if(Profile)
+	{
+		A.Flush();
+		const double Now=FPlatformTime::Seconds();
+		static double Last=0.;
+		UE_LOG(LogTemp,Display,TEXT("Survey sample mode=%d scale=%.5f vector=%.3f drawMS=%.3f frameMS=%.3f"),Profile,P.Scale,VectorInk,1000.*(Now-Began),1000.*(Now-Last));
+		Last=Now;
+	}
+#endif
 }
 }
 
@@ -669,6 +789,8 @@ void FPlayerExperience::GarageCheck(float Dt)
 	const auto& EngineState=Sim.Shaft();
 	static uint32 Starts=0;
 	using V=FVector2D;
+	static const bool Polish=FParse::Param(FCommandLine::Get(),TEXT("GaragePolish"));
+	static int Sample=0;
 	switch(Step++)
 	{
 	case 0:
@@ -676,7 +798,9 @@ void FPlayerExperience::GarageCheck(float Dt)
 		{
 			Tap(A); Step=61; TestWait=1.4f; break;
 		}
-		Shot(TEXT("G01_Title")); FirstCue=CueSerial;break;
+		Shot(TEXT("G01_Title")); FirstCue=CueSerial;if(Polish)Step=85;break;
+	case 85:Shot(TEXT("G28_Lamp"));break;
+	case 86:Shot(TEXT("G29_Lamp"));Step=1;break;
 	case 61:
 		Expect(!IsOpen(),TEXT("prompt ride"));
 		Garage05::PreviewRecovery=true;UsingPad(true);Shot(TEXT("G13_Recovery"));break;
@@ -693,11 +817,35 @@ void FPlayerExperience::GarageCheck(float Dt)
 		Shot(TEXT("G03_Settings"));break;
 	case 5: Tap(EKeys::Escape);Tap(EKeys::Left);Tap(EKeys::Left);Tap(EKeys::Enter);Expect(!IsOpen(),TEXT("start"));TestWait=1.2f;break;
 	case 6:Tap(EKeys::Gamepad_Special_Right);Disconnected();Expect(Screen==EScreen::Pause && !bPad,TEXT("disconnect"));break;
-	case 7:Expect(Screen==EScreen::Pause,TEXT("pause"));Shot(TEXT("G04_Pause"));break;
+	case 7:Expect(Screen==EScreen::Pause,TEXT("pause"));Shot(TEXT("G04_Pause"));if(Polish)Step=70;break;
+	case 70:Menu.Focus(*PC,3);Tap(A);break;
+	case 71:Shot(TEXT("G20_Bike"));break;
+	case 72:Menu.Focus(*PC,6);Expect(Menu.SelectedId()=="Finish",TEXT("paint row"));break;
+	case 73:Shot(TEXT("G21_Finish"));break;
+	case 74:Menu.Focus(*PC,0);Tap(A);break;
+	case 75:Expect(Menu.Active.Page==FRideMenu::EPage::Fields,TEXT("fields"));Shot(TEXT("G22_Fields"));break;
+	case 76:Tap(B);Tap(B);Menu.Focus(*PC,0);Step=8;break;
 	case 8:Tap(EKeys::Gamepad_DPad_Down);Tap(A);Expect(Screen==EScreen::Map && Survey.Entries.Num()>=97,TEXT("map"));
 		if(Errors && Screen!=EScreen::Map){Step=60;break;}
 		Expect(Survey.View.Project(FCountyProjection::ToMetres(PC->GetPawn()->GetActorLocation())).Equals(Survey.View.Size*.5,.1),TEXT("rider"));break;
-	case 9:Shot(TEXT("G05_Rider"));break;
+	case 9:Shot(TEXT("G05_Rider"));if(Polish)Step=80;break;
+	case 80:
+	{
+		// Repeat the same pan with raw contours and with both overview sheets.
+		const int Mode=Sample/48+1, Frame=Sample%48;
+		Survey.Profile=Frame>=6 && Frame<40 ? Mode : 0;
+		Survey.ReferenceContours=Mode==1 || Mode==3;
+		Survey.Scale=Survey.View.Scale=Mode<=2 ? 1080./29000. : Mode<=4 ? .078 : .64;
+		Survey.Goal=Survey.View.Center=V((Mode==5?3100.:0.)+FMath::Min(Frame,40)*2./Survey.Scale,0.);
+		if(Frame==42)
+		{
+			const TCHAR* Files[]={TEXT("G23_CountyBefore"),TEXT("G24_County"),TEXT("G25_HillsBefore"),TEXT("G26_Hills"),TEXT("G27_Close")};
+			Shot(Files[Mode-1]);
+		}
+		if(++Sample<48*5){Step=80;TestWait=0.f;}
+		else {Survey.Profile=0;Survey.ReferenceContours=false;Tap(EKeys::Home);Step=10;}
+		break;
+	}
 	case 10: Tap(X);Expect(Survey.Index,TEXT("index"));Tap(EKeys::Gamepad_DPad_Right);Expect(Survey.Group==1,TEXT("category"));Tap(EKeys::Gamepad_DPad_Left);
 		Axis(EKeys::Gamepad_LeftY,-.95f);Axis(EKeys::Gamepad_LeftY,0);Expect(Survey.Row==1,TEXT("browse"));break;
 	case 11:Shot(TEXT("G06_Index"));break;

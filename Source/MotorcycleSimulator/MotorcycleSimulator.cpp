@@ -96,13 +96,8 @@ public:
 				if(Color.A>0)Box(3,0,FMath::RoundToFloat(T*H),W,FMath::RoundToFloat((i+1)*H/240)-FMath::RoundToFloat(T*H),White,Color);
 			}
 			if(Logo)Box(4,X,H*.05f,.97f*X,.498f*X,Logo.Get(),Paper);
-			auto Label=[&](FString Value,float Y,int Pt,const TCHAR* Style)
-			{
-				FSlateDrawElement::MakeText(List,Layer+5,G.ToPaintGeometry(FVector2f(W,H),FSlateLayoutTransform(S,FVector2f(X,Y))),
-					Value,FCoreStyle::GetDefaultFontStyle(Style,Pt),ESlateDrawEffect::None,Pt==54 ? FLinearColor::FromSRGBColor(FColor(255,180,127)) : Paper);
-			};
-			Label(Ice?TEXT("ICE FLUO"):TEXT("GRAPHITE"),.448f*H,54,TEXT("BoldItalic"));
-			Label(TEXT("L O A D I N G"),.906f*H,12,TEXT("Bold"));
+			FSlateDrawElement::MakeText(List,Layer+5,G.ToPaintGeometry(FVector2f(W,H),FSlateLayoutTransform(S,FVector2f(X,.906f*H))),
+				FString(TEXT("L O A D I N G")),FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),12),ESlateDrawEffect::None,Paper);
 			float Track=W-X*2-145*S;
 			Box(4,X+145*S,.917f*H,Track,6*S,White,FLinearColor(.08f,.1f,.1f));
 			float Phase=.5f+.5f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),2.5)*2.513274));

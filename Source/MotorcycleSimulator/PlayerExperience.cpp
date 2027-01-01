@@ -83,6 +83,7 @@ void FPlayerExperience::Init(ARiderController& Owner)
 	if (Garage05::On())
 	{
 		Garage05::Options().Load();
+		Survey.Load(); // Prime the contour worker while the world loads.
 		if (WantsTitle() && PC->GetWorld()->GetGameViewport())
 		{
 			GarageCover=MakeGarageLoading();

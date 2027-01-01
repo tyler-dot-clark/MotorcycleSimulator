@@ -857,25 +857,26 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	const auto Selected=GetSelection();
 	FLinearColor Navy(.005f,.022f,.028f),Panel(.006f,.021f,.029f,.956f),Mint(.065f,.91f,.68f),
 		Ice(.94f,.99f,1),Dim(.52f,.67f,.73f),Amber(1,.58f,.14f),Rule(.31f,.51f,.56f,.32f);
-	if(Garage05::On())
+	if(Garage)
 	{
+		// One backdrop for the whole stack, independent of depth and selection.
+		CountyCartography::FArt(Canvas,Scale).Box({0,0},{double(W),double(H)},FLinearColor(.002f,.006f,.008f,.54f));
 		Panel=FLinearColor::FromSRGBColor(FColor(252,246,228));
 		Ice=Garage05::Options().Contrast ? FLinearColor::Black : FLinearColor::FromSRGBColor(FColor(20,36,38));
 		Mint=Amber=FLinearColor::FromSRGBColor(FColor(176,57,21));
 		Dim=FLinearColor(.06f,.09f,.09f); Rule=FLinearColor(.04f,.06f,.05f,.16f);
-		if(Page==EPage::Main)
+		if(Page==EPage::Main && !IsConfirming())
 		{
 			using V=FVector2D;
 			CountyCartography::FArt List(Canvas,Scale);
 			const V Size=GarageBounds.GetSize(), Pad(18*List.S,18*List.S);
 			const double Row=Size.Y/7.;
-			List.Box({0,0},{double(W),double(H)},FLinearColor(.002f,.006f,.008f,.54f));
 			List.Panel(GarageBounds.Min-Pad,Size+2.*Pad,16*Scale,Panel);
 			for(int32 I=1;I<7;++I) List.Box(GarageBounds.Min+V(12*Scale,I*Row),V(Size.X-24*Scale,1.),Rule);
 			List.Panel(GarageBounds.Min+V(0,Motion.Step(Selected,.188)*Row+2*Scale),V(Size.X,Row-4*Scale),8*Scale,FLinearColor::FromSRGBColor(FColor(252,99,45)));
 			for(int32 I=0;I<7;++I)
 				List.Label(Active.Rows[I].Label,GarageBounds.Min+V(Size.X*.5,(I+.5)*Row),.15*Garage05::Options().Text,Ice,.5);
-			if(!IsConfirming())return;
+			return;
 		}
 	}
 	const auto SelectedFill=Garage05::On()?FLinearColor::FromSRGBColor(FColor(252,99,45)):Mint;
@@ -923,10 +924,10 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 		}
 	};
 
-	if(!Garage || Page!=EPage::Main)
+	if(!Garage || (!IsConfirming() && !IsEditing() && Page!=EPage::Main))
 	{
 		const bool bFinish=R.Kind==EKind::Finish;
-		HUD.DrawRect(FLinearColor(.002f,.006f,.012f,bFinish ? 0.f : Page==EPage::Fields ? .12f : .34f),0,0,W,H);
+		if(!Garage) HUD.DrawRect(FLinearColor(.002f,.006f,.012f,bFinish ? 0.f : Page==EPage::Fields ? .12f : .34f),0,0,W,H);
 		const int32 Count=Active.Rows.Num();
 		const float StartY=Garage?Card.Start+86.f:RowStart, Pitch=Garage?Card.Step:RowHeight;
 		OffsetX=ListOffset();
@@ -1306,7 +1307,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	}
 	if(IsEditing())
 	{
-		Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
+		if(!Garage) Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
 		Box(354,164,892,600,Panel,18);
 		Text(Editing=="Save" ? TEXT("Name your preset") : TEXT("Session notes"),404,229,23,Ice,true);
 		Chip(bPad ? TEXT("B   Cancel") : TEXT("Esc   Cancel"),1030,229,170);
@@ -1336,7 +1337,7 @@ void FRideMenu::Draw(ARiderController& PC,AHUD& HUD,UCanvas& Canvas,bool bPad,bo
 	{
 		const int32 N=Prompt==EPrompt::Pending ? 3 : 2;
 		const float Start=800.f-156*N;
-		Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
+		if(!Garage) Box(-Left/Scale,-Top/Scale,W/Scale,H/Scale,FLinearColor(0,0,0,.68f));
 		FString Question,Help,Confirm;
 		switch(Prompt)
 		{

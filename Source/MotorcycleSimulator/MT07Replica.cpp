@@ -1,4 +1,5 @@
 #include "BikeVisuals.h"
+#include "Garage05.h"
 #include "WheelDynamics.h"
 #include "CountyGraphics.h"
 #include "MotorcyclePawn.h"
@@ -49,7 +50,7 @@ namespace Replica09
 
 	// Serialized positions, outward normals and UV0 are already in Unreal basis.
 	bool Section(UProceduralMeshComponent* Mesh, UMaterialInterface* Mat,const TArray<uint8>& Raw,
-		int32 Offset,int32 Count,int32 Faces,UMaterialInterface* Upper,const uint8* Access)
+		int32 Offset,int32 Count,int32 Faces,UMaterialInterface* Upper,const uint8* Access,UMaterialInterface* Diffuser)
 	{
 		if (!Mat || Count<3 || Count>500000 || Faces<1 || Faces>260000 ||
 			Offset<0 || Offset>Raw.Num()-Count*32-Faces*12) return false;
@@ -69,12 +70,27 @@ namespace Replica09
 			Local.Emplace(F[0]+.47*F[1],F[2]-.83*F[1]);
 			C.Emplace(Access[J],Access[J],Access[J],255);
 		}
+		// Only the hash-checked r09 steering insert has these 81 five-sided ribs per wing.
+		// Keep the molded profile, but light subpixel clear ribs with the guide behind
+		// them so that camera motion cannot alternate between steel and the bright LED.
+		constexpr int32 RibFirst=132103, RibCount=2*81*16;
+		TArray<FVector> RibPositions,RibNormals;
+		TArray<int32> RibIndices;
 		I.Reserve(Faces*3);
 		for (int32 J=0;J<Faces;++J)
 		{
 			int32 T[3];
 			FMemory::Memcpy(T,Raw.GetData()+Offset+Count*32+J*12,12);
 			for (int32 A : T) if (!V.IsValidIndex(A)) return false;
+			if(Diffuser && J>=RibFirst && J<RibFirst+RibCount)
+			{
+				for(int32 Index:T)
+				{
+					RibIndices.Add(RibPositions.Add(V[Index]));
+					RibNormals.Add(N[Index]);
+				}
+				continue;
+			}
 			// Two physically separate projector lenses share a single art slot.
 			(Upper && V[T[0]].Z>-15.5 ? Low : I).Append(T,3);
 		}
@@ -85,7 +101,17 @@ namespace Replica09
 			Mesh->SetMaterial(Slot,M);
 			return Mesh->GetMaterial(Slot)==M && Mesh->GetProcMeshSection(Slot)!=nullptr;
 		};
-		return !I.IsEmpty() && Bind(I,Mat) && (!Upper || (!Low.IsEmpty() && Bind(Low,Upper)));
+		if(I.IsEmpty() || !Bind(I,Mat) || (Upper && (Low.IsEmpty() || !Bind(Low,Upper)))) return false;
+		if(Diffuser)
+		{
+			if(RibIndices.Num()!=RibCount*3)return false;
+			const int32 Slot=Mesh->GetNumSections();
+			Mesh->CreateMeshSection(Slot,RibPositions,RibIndices,RibNormals,{},{},{},{},{},{},false);
+			Mesh->SetMaterial(Slot,Diffuser);
+			if(Mesh->GetMaterial(Slot)!=Diffuser || !Mesh->GetProcMeshSection(Slot))return false;
+			UE_LOG(LogTemp,Display,TEXT("Garage lamp diffuser triangles=%d"),RibCount);
+		}
+		return true;
 	}
 #endif
 }
@@ -206,13 +232,15 @@ bool UBikeVisuals::MountReplica(UMaterialInterface* Body,UMaterialInterface* Len
 			const FString Slot=S->GetStringField(TEXT("surface"));
 			const int32 Count=S->GetIntegerField(TEXT("vertices")), Faces=S->GetIntegerField(TEXT("triangles"));
 			// The pinned kit puts the original 312 webbing vertices in a separate section.
+			const bool bRibs=Garage05::On() && Key==TEXT("Steering") && Slot==TEXT("MT_Fixed") &&
+				Count==295813 && Faces==147547 && Cursor==73214152;
 			const bool bTag=Key==TEXT("Steering") && Slot==TEXT("MT_Fixed") && Count==312;
 			auto* Piece=(bTag || (Key==TEXT("Chassis") && Slot==TEXT("MT_Fixed"))) ? NewMesh() : Mesh;
 			if (bTag) KeyTag=Piece;
 			if (Piece!=Mesh) Pending.Add(Piece);
 			if (Count<3 || Count>Access.Num()-First || S->GetIntegerField(TEXT("offset"))!=Cursor ||
 				!Section(Piece,Slots.FindRef(Slot),Raw,Cursor,Count,Faces,
-				Slot==TEXT("MT_Projector") ? Low : nullptr,Access.GetData()+First)) return false;
+				Slot==TEXT("MT_Projector") ? Low : nullptr,Access.GetData()+First,bRibs ? Low : nullptr)) return false;
 			First+=Count;
 			Cursor+=32*Count+12*Faces;
 			if (!bPark) Triangles+=Faces;
