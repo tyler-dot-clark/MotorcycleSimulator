@@ -6,7 +6,7 @@ namespace TerraceArt
     {
         if (!ValleyLand::Enabled() || !FParse::Param(FCommandLine::Get(),TEXT("Miltown"))) return;
         TArray<FString> Lines;
-        if (!FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/TEXT("TMProxy.txt"))))
+        if (!FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? TEXT("Circle02/TMProxy.txt") : TEXT("TMProxy.txt")))))
         {
             UE_LOG(LogTemp,Warning,TEXT("TM01 no site fittings"));
             return;

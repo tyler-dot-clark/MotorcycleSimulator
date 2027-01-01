@@ -1102,7 +1102,7 @@ namespace SaddleWoods
 		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);
 		if (bIsland)
         {
-            if (IslandCount!=6) { UE_LOG(LogTemp,Error,TEXT("Circle planting count %d"),IslandCount); }
+            if (IslandCount!=(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? 18 : 6)) { UE_LOG(LogTemp,Error,TEXT("Circle planting count %d"),IslandCount); }
             else UE_LOG(LogTemp,Display,TEXT("C1 island dogwoods=%d"),IslandCount);
         }
         if (bDogwood)

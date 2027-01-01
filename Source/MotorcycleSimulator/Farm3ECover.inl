@@ -176,7 +176,7 @@ namespace Farm3ECover
 		{
 			// The circle interior is closely mown. Limit this exemption to
             // scatter inside the island. Leave verge plants on the outer bank.
-            if (X < -10037. && FMath::Square(X+10060.)+FMath::Square(Y-3690.)<19.*19. &&
+            if (X < -10037. && FMath::Square(X+10060.)+FMath::Square(Y-3690.)<(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? 22.9*22.9 : 19.*19.) &&
                 FParse::Param(FCommandLine::Get(),TEXT("WestBank01"))) return;
             if (!Guard.Clear(X,Y) || ValleyLand::Use(X,Y)) return;
 			FireTowerData::Hit H;

@@ -593,7 +593,7 @@ namespace SaddleScene
                     if (WestTurns && A.X<-10036. && A.X>-10084. && FMath::Abs(A.Y-3690.)<24.)
                     {
                         const double D=FVector::Dist2D(A,FVector(-10060.,3690.,0.));
-                        const float Cut=float(1.-FMath::SmoothStep(17.,21.,D));
+                        const float Cut=float(1.-(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? FMath::SmoothStep(21.8,23.,D) : FMath::SmoothStep(17.,21.,D)));
                         const float Roll=.88f+.18f*float(Variation)+.034f*float(FMath::Sin(1.80*D));
                         Color=FMath::Lerp(Color,FLinearColor(.078f,.161f,.034f)*Roll,Cut);
                         V.UV1.X=FMath::Lerp(V.UV1.X,.042,double(Cut));

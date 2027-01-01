@@ -47,7 +47,7 @@ namespace ValleyArt
             {
                 if (FCString::Strcmp(File,TEXT("TMArt.txt"))==0 && !FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk"))) continue;
                 TArray<FString> Extra;
-                if (!FFileHelper::LoadFileToStringArray(Extra,*(Saddle::Directory()/File)))
+                if (!FFileHelper::LoadFileToStringArray(Extra,*(Saddle::Directory()/((FCString::Strcmp(File,TEXT("MillArt.txt"))==0 && FParse::Param(FCommandLine::Get(),TEXT("Circle02"))) ? TEXT("Circle02/MillArt.txt") : File))))
                 { UE_LOG(LogTemp,Warning,TEXT("Miltown missing schedule %s"),File); }
                 else
                 {
@@ -105,6 +105,7 @@ namespace ValleyArt
         int32 Blocks=0,Posts=0;
         auto* Stock=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Valley02/Fence/M_Stock.M_Stock"));
         if (!Stock) { UE_LOG(LogTemp,Error,TEXT("Missing grade finish")); return {}; }
+        const bool bC1Check=FParse::Param(FCommandLine::Get(),TEXT("Circle02"));
         const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("GapChecks"));
         TArray<TPair<UInstancedStaticMeshComponent*,int32>> Ids;
         for (const auto& P:Places)
@@ -160,7 +161,7 @@ namespace ValleyArt
                 Group->ComponentTags.Add(TEXT("ValleyLife"));
             }
             const int32 Instance=Group->AddInstance(FTransform(FRotator(0.,P.Frame.Yaw,0.).Quaternion(),At*100.,P.Size()));
-            if (Audit) Ids.Emplace(Group,Instance);
+            if (Audit || bC1Check) Ids.Emplace(Group,Instance);
             ++S.Impl.Instances;
             if (Wire)
             {
@@ -205,6 +206,24 @@ namespace ValleyArt
         {
             Pair.Value->RegisterComponent();
             if (Pair.Value->IsRegistered()) Live+=Pair.Value->GetInstanceCount();
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("Circle02")))
+        {
+            int32 Beds[3]={};
+            for (int32 I=0; I<Ids.Num(); ++I)
+            {
+                const auto& Id=Ids[I];
+                if (!Id.Key->IsRegistered() || Id.Value<0 || Id.Value>=Id.Key->GetInstanceCount()) continue;
+                const FString& Label=Places[I].Id;
+                if (Label.StartsWith(TEXT("C1-L19-"))) ++Beds[0];
+                if (Label.StartsWith(TEXT("C1-L20-"))) ++Beds[1];
+                if (Label.StartsWith(TEXT("C1-L21-"))) ++Beds[2];
+            }
+            UE_LOG(LogTemp,Display,TEXT("C1 registered lilies=%d/%d/%d"),Beds[0],Beds[1],Beds[2]);
+            if (Beds[0]!=270 || Beds[1]!=270 || Beds[2]!=270)
+            {
+                UE_LOG(LogTemp,Error,TEXT("C1 missing island instances"));
+            }
         }
         if (Audit)
         {

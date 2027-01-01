@@ -21,7 +21,7 @@ namespace ValleyWoods
         Changes.Reset();
         if (!FParse::Param(FCommandLine::Get(),TEXT("ValleyLife"))) return true;
         TArray<uint8> Data;
-        if (!FFileHelper::LoadFileToArray(Data,*(Saddle::Directory()/TEXT("ValleyWoods.bin"))) ||
+        if (!FFileHelper::LoadFileToArray(Data,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? TEXT("Circle02/ValleyWoods.bin") : TEXT("ValleyWoods.bin")))) ||
             Data.Num()<24 || FMemory::Memcmp(Data.GetData(),"VLWOODS1",8)!=0) return false;
         uint32 Header[4];
         FMemory::Memcpy(Header,Data.GetData()+8,sizeof(Header));
