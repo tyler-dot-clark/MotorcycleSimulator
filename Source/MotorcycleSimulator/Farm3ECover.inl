@@ -174,7 +174,11 @@ namespace Farm3ECover
 		TSet<FIntPoint> Occupied,Pages;
 		auto Scatter=[&](double X,double Y,uint32 Salt,bool Hay,bool Verge,bool Fringe=false,bool Border=false)
 		{
-			if (!Guard.Clear(X,Y) || ValleyLand::Use(X,Y)) return;
+			// The circle interior is closely mown. Limit this exemption to
+            // scatter inside the island. Leave verge plants on the outer bank.
+            if (X < -10037. && FMath::Square(X+10060.)+FMath::Square(Y-3690.)<19.*19. &&
+                FParse::Param(FCommandLine::Get(),TEXT("WestBank01"))) return;
+            if (!Guard.Clear(X,Y) || ValleyLand::Use(X,Y)) return;
 			FireTowerData::Hit H;
 			if (Saddle::LivingCounty() && Saddle::LivingUse(X,Y)>=7) return;
 			if (!Land.Query(X,Y,H) || H.Kind!=0 || H.NZ<.9) return;

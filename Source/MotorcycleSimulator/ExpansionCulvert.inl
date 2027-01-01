@@ -15,7 +15,7 @@ static bool ReadCulvert(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,const FD
 	FSpan& S=Parsed.AddDefaulted_GetRef();
 	S.Key=Fields[0];
 	S.DrainRoof=Site.Roof;
-	S.bArch=S.Key==TEXT("W19");
+	S.bArch=S.Key==TEXT("W19") || S.Key==TEXT("W06");
 	int32 Count=0,Inlet=0,Outlet=0,First=0,Beds=0;
 	double Station=0.,Wet=0.,Depth=0.,Cover=0.;
 	if (!LexTryParseString(S.Road,*Fields[1]) || S.Road!=R->Road ||
@@ -168,7 +168,9 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 		{TEXT("W15"),72,3855.7055,3845.,3868.,1.}, {TEXT("W20"),79,396.1481,390.,402.,1.},
 		{TEXT("W19"),79,8625.9992,8621.,8631.,1.}, {TEXT("W03"),4,2648.7868,2643.,2654.,.86},
 		{TEXT("W16"),75,1443.5281,1435.,1452.,.92},
-		{TEXT("W17"),76,2302.67,2297.,2308.,.92}};
+		{TEXT("W17"),76,2302.67,2297.,2308.,.92},
+        {TEXT("W06"),12,1180.0436,1174.,1186.,.92},
+        {TEXT("W21"),80,511.4807,506.,517.,.92}};
 	TArray<FString> Rows;
 	const auto* R=Saddle::ByRoad(72);
 	if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("Culverts.txt"))))
@@ -176,7 +178,8 @@ static bool ReadCulverts(FireTowerData::Mesh& Data,TArray<FSpan>& Parsed,bool Ci
 	int32 Cursor=0,Tail=0;
 	for (const auto& Site:Sites)
 	{
-		if (Site.Road==76 && !Saddle::ByRoad(76)) break;
+		if (Site.Road==12 && !FParse::Param(FCommandLine::Get(),TEXT("WestBank01"))) break;
+        if (Site.Road==76 && !Saddle::ByRoad(76)) break;
 		if (Site.Road==75 && !Saddle::ByRoad(7)) break;
 		if (!ReadCulvert(Data,Parsed,Site,Rows,Cursor,Tail))
 		{

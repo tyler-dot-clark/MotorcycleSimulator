@@ -22,7 +22,7 @@ struct FMapCLap
     bool PaceClock=false, Metrics=false;
     bool Hands=false, Switches=false, Soak=false;
     bool MotionStraight=false;
-    bool bMillHighway=false;
+    bool bMillHighway=false, bFieldSample=false;
     double MillWatch=0.,MillLook=0.;
     bool PeripheryCrossing=false, ShiftToSecond=false;
     bool PrivateDrive=false;
@@ -126,7 +126,29 @@ bool MapCPlan()
             FParse::Value(Args,TEXT("MillLast="),MillFinal);
         }
         if (Trip<37 && FParse::Param(Args,TEXT("TerraceSweep"))) L.MillWatch=0.;
-        const int32 LastTrip=FParse::Param(Args,TEXT("TerraceMilk")) ? 48 : 20;
+        // Named West Bank field interiors only. These short rides must keep two
+        // grass contacts. The normal route witnesses still reject grass.
+        if (FParse::Param(Args,TEXT("WestBedTest")) && FParse::Param(Args,TEXT("WestBank01")))
+        {
+            if (Trip<55 || Trip>57 || MillFinal>57 || MillFinal<Trip) return false;
+            static const FVector Beds[]={
+                {-9793.798, -3059.447, -162.35},
+                {-9857.402, -1740.997, 146.14},
+                {-7821.142, -4736.835, -134.66}
+            };
+            const auto& Anchor=Beds[Trip-55];
+            const FVector Heading=FRotator(0.,Anchor.Z,0.).Vector();
+            L.bFieldSample=true;
+            L.Legs.Add(0); // no road identity inside the field
+            for (int32 J=0; J<=160; ++J)
+            {
+                L.Points.Add(FVector(Anchor.X,Anchor.Y,0.)+Heading*(J*.25-20.));
+                L.Meters.Add(J*.25);
+                L.Limit.Add(5.);
+            }
+            return true;
+        }
+        const int32 LastTrip=FParse::Param(Args,TEXT("WestBank01")) ? 54 : FParse::Param(Args,TEXT("TerraceMilk")) ? 48 : 20;
         if (Trip<1 || Trip>LastTrip || MillFinal>LastTrip || MillFinal<Trip ||
             !FFileHelper::LoadFileToStringArray(Data,*(Saddle::Directory()/FString::Printf(TEXT("MillTrip%d.txt"),Trip))) ||
             Data.Num()<100) return false;
@@ -541,8 +563,10 @@ bool MapCPlan()
 #include "ExpansionChecks.inl"
 #include "ExpansionBridgeChecks.inl"
 
+bool bWestViews=false;
 void MapCLap(AMotorcyclePawn& Bike,float Dt)
 {
+    if (bWestViews) { MapCViews(Bike); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("ExpansionBridgeChecks"))) { CheckExpansionBridges(Bike); return; }
     if (ExpansionPhotos(Bike)) return;
     const bool Photos=FParse::Param(FCommandLine::Get(),TEXT("ExpansionViews"));
@@ -705,7 +729,18 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             R.Reset(Pose);
             UE_LOG(LogTemp,Display,TEXT("Verge pass=%d signedRoad=%d startM=%.2f"),VergePassIndex,Pass.SignedRoad,Pass.LocalM);
         }
-        if (L.Route==25)
+        if (L.bFieldSample)
+        {
+            const auto Heading=(L.Points[1]-L.Points[0]).Rotation();
+            auto Point=L.Points[0];
+            Point.Z=210.;
+            const auto Patch=CountySurface::Query(Point,Heading.Vector(),{});
+            if (!Patch.bValid || Patch.Kind!=Kind::Grass)
+            { Check(false,TEXT("Crop ground missing")); Finish(); return; }
+            Point.Z=Patch.Z+.96;
+            R.Reset(FTransform(Heading,Point*100.));
+        }
+        else if (L.Route==25)
         {
             FTransform Pose;
             const auto* StartRoad=Saddle::ByRoad(FMath::Abs(L.Legs[0]));
@@ -757,7 +792,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             // the contact result. The final 18 m approach is chip seal.
             const bool ClayStart=L.Route==25 && FirstId==109 && L.MillStart<715.34 &&
                 FMath::Abs(L.MillStart-520.)>3.;
-            const auto StartKind=((L.Route==11 && GravelRoad) || ClayStart) ? Kind::Gravel : Kind::Asphalt;
+            const bool BottomlandStart=L.Route==25 && (FirstId==125 || FirstId==126) &&
+                FParse::Param(FCommandLine::Get(),TEXT("WestBank01")) && L.MillStart>35. && L.MillStart<Saddle::ByRoad(FirstId)->Length-35.;
+            const auto StartKind=L.bFieldSample ? Kind::Grass : ((L.Route==11 && GravelRoad) || ClayStart || BottomlandStart) ? Kind::Gravel : Kind::Asphalt;
             if (L.Route==25 && FirstId>=76)
             {
                 FTransform RecoveryPose;
@@ -1162,7 +1199,9 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
             (R.RearPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Asphalt) &&
             (R.FrontPatch.Kind==Kind::Gravel || R.RearPatch.Kind==Kind::Gravel) &&
             L.PublicStops.ContainsByPredicate([Progress](const FVector2D& Span){ return Progress>=Span.X && Progress<=Span.Y; });
-        const bool Supported=Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
+        const bool Supported=L.bFieldSample ?
+            R.FrontPatch.bValid && R.RearPatch.bValid && (T<7. || V>.10) :
+            Visit.Active ? VisitorContact(Bike,Progress,T,V,Offset,Delta,C.BarDegrees,PriorSafe) :
             (Site.bValid || Pad || (AtStand && R.FrontPatch.bValid && R.RearPatch.bValid) ||
              (L.PrivateDrive && Saddle::OnPrivateDrive(P.X,P.Y))) &&
             (T<7. || V>.10 || (AtStand && FMath::Abs(Progress-L.StandAt)<5.));
@@ -1172,12 +1211,15 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         if (L.Route==25 && FParse::Param(FCommandLine::Get(),TEXT("TerraceProbe")) && Batch==0)
             UE_LOG(LogTemp,Display,TEXT("Terrace contact trip=%d s=%.3f road=%d x=%.3f y=%.3f z=%.3f v=%.2f brake=%.3f role=%d wheels=%d/%d reset=%d"),
                 MillSerial,Site.D,Site.RoadId,P.X,P.Y,P.Z,V,double(C.FrontBrake),int32(Site.SurfaceRole),int32(R.Wheels().Front.bContact),int32(R.Wheels().Rear.bContact),int32(Site.Recovery));
+        const bool BadSurface=L.bFieldSample ?
+            (R.FrontPatch.Kind!=Kind::Grass || R.RearPatch.Kind!=Kind::Grass) :
+            (R.FrontPatch.Kind==Kind::Grass || R.RearPatch.Kind==Kind::Grass);
         if (L.Route==25 && (!Supported || R.IsFallen() || R.IsBlocked() || Offset>=2.25 ||
-            R.FrontPatch.Kind==Kind::Grass || R.RearPatch.Kind==Kind::Grass || !R.Wheels().Front.bContact || !R.Wheels().Rear.bContact))
+            BadSurface || !R.Wheels().Front.bContact || !R.Wheels().Rear.bContact))
             UE_LOG(LogTemp,Display,TEXT("Miltown witness m=%.2f v=%.2f leg=%d XY=%.2f,%.2f surfaces=%d,%d support=%d blocked=%d"),
                 Progress,V,L.NextLeg,P.X,P.Y,int32(R.FrontPatch.Kind),int32(R.RearPatch.Kind),int32(Supported),int32(R.IsBlocked()));
         Check(Supported && R.Wheels().Front.bContact && R.Wheels().Rear.bContact &&
-            R.FrontPatch.Kind!=Kind::Grass && R.RearPatch.Kind!=Kind::Grass && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
+            !BadSurface && R.Shaft().bRunning && !R.IsFallen() && !R.IsBlocked() && !R.IsStranded() &&
             Offset<2.25 && T-L.CircuitStart<TimeoutS,TEXT("MapCLap powered contact"),Progress,Offset);
         if (EventRow)
         {
@@ -1401,7 +1443,10 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
     if (Saddle::Expansion02()) ReportExpansionTravel();
     if (L.Route==16 && !Failures)
         Check(DistrictRun.Cycles==10 && DistrictRun.Released==10,TEXT("ten powered cycles"),DistrictRun.Cycles,DistrictRun.Released);
-    if (L.PrivateDrive && !Failures)
+    if (L.bFieldSample && !Failures)
+        Check(L.Meters[L.Index]>38. && L.Peak>2. && R.FrontPatch.Kind==Kind::Grass &&
+            R.RearPatch.Kind==Kind::Grass,TEXT("Field interior crossed"),MillSerial,L.Peak);
+    else if (L.PrivateDrive && !Failures)
     {
         const FVector Arrived=Bike.GetActorLocation()*.01;
         Check(L.NextLeg==L.Legs.Num() && Saddle::OnPrivateDrive(Arrived.X,Arrived.Y) &&
@@ -1524,6 +1569,14 @@ void MapCLap(AMotorcyclePawn& Bike,float Dt)
         Frame=0;
         Course=FStudyRoute{};
         Lap=FMapCLap{};
+        return;
+    }
+    if (L.bFieldSample && !Failures && FParse::Param(FCommandLine::Get(),TEXT("StandViews")))
+    {
+        // Share one launch with the small parked survey after the last
+        // powered sample. Keep all image capture outside the timing passes.
+        bWestViews=true;
+        View=Wait=Frame=0;
         return;
     }
     if (L.Route>=12 && L.Route!=25 && !Failures && RepeatExpansion(Bike)) return;

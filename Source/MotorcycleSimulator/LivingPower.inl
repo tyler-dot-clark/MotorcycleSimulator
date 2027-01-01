@@ -90,6 +90,13 @@ static void BuildPower(FFlintScene& S,const Saddle::FPowerNetwork& Network,const
             ++Pads;
             continue;
         }
+        if (Node.Kind==4 && Node.Seed==0x574201u)
+        {
+            const FVector ServiceTop=Node.P+Up*1.23;
+            S.Rod(Node.P-Up*.16,ServiceTop,.044,Zinc);
+            S.Box(ServiceTop,{.21,.27,.38},Slate,Node.Arm.Rotation().Yaw);
+            S.Rod(ServiceTop+Node.Arm*.10,ServiceTop+Node.Arm*.15,.079,Zinc);
+        }
         if (Node.IsMast()) continue;
         ++Poles;
         const FVector P=Node.P;

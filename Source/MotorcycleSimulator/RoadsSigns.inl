@@ -409,7 +409,8 @@ namespace RoadsSigns
                 const double LetterHeight=FMath::Min(Pitch*.79,Font*1.45);
                 S.Text(B.At(-.031,-Side*.259,Z),(-T).Rotation().Yaw,LetterHeight,
                     Parts[I].Mid(1),Ink,W-(Blade ? .16:.8));
-                if (Blade && Parts[I]==TEXT("NTerrace Rd") && FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk")))
+                if (Blade && ((Parts[I]==TEXT("NTerrace Rd") && FParse::Param(FCommandLine::Get(),TEXT("TerraceMilk"))) ||
+                    (FParse::Param(FCommandLine::Get(),TEXT("WestBank01")) && Count==1 && P.X<-7800.)))
                 {
                     // A single road-name blade, readable in both directions.
                     // Rivet a return face to the back of the same steel channel.

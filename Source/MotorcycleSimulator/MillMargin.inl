@@ -11,7 +11,7 @@ namespace MillMargin
         FMemory::Memcpy(Header,Data.GetData()+8,8);
         const uint8* Cursor=Data.GetData()+16;
         const uint8* End=Data.GetData()+Data.Num();
-        if (!Header[0] || Header[0]>120 || Header[1]!=FCrc::MemCrc32(Cursor,int32(End-Cursor))) return false;
+        if (!Header[0] || Header[0]>320 || Header[1]!=FCrc::MemCrc32(Cursor,int32(End-Cursor))) return false;
         auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Miltown/C02/MI_Margin.MI_Margin"));
         if (!Material) return false;
         uint32 Faces=0;

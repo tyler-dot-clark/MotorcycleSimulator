@@ -737,7 +737,27 @@ namespace SaddleWoods
                 ++NurseryCount;
             }
         }
-		for (uint32 I=0;I<NurseryCount;++I)
+		const bool bIsland=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
+        int32 IslandCount=0;
+        FPlant IslandTree(TEXT("ValleyShrubC1Dogwood"),1771);
+        if (bIsland && bDogwood)
+        {
+            // A clean single leader carries the existing dogwood crown above
+            // riders. Keep the measured mature radius within the island plan.
+            IslandTree.Points=Trial[0].Points;
+            IslandTree.Colors=Trial[0].Colors;
+            double Radius=0.,Top=0.;
+            for (const FVector& V:IslandTree.Points)
+            {
+                Radius=FMath::Max(Radius,V.Size2D());
+                Top=FMath::Max(Top,V.Z);
+            }
+            for (FVector& V:IslandTree.Points)
+                V=FVector(V.X/Radius,V.Y/Radius,.305+.695*V.Z/Top);
+            IslandTree.WoodColor=FLinearColor(.074f,.061f,.048f);
+            IslandTree.Wood(-Up*.034,Up*.365,.054,.034,8);
+        }
+        for (uint32 I=0;I<NurseryCount;++I)
 		{
 			FSite Row;
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
@@ -844,6 +864,12 @@ namespace SaddleWoods
 			const FRotator Yaw(0.,Row.Yaw,0.);
 			const double R=Row.Radius,H=Row.Height;
 			const int32 Kind=int32(Row.Code)-32;
+            if (bIsland && bDogwood && Row.Code==58 && Row.Stand==65 && Row.Patch==254)
+            {
+                Queue(S,IslandTree,FTransform(Yaw,P,FVector(R,R,H)),ETier::Crown);
+                ++IslandCount;
+                continue;
+            }
             if (SignedFields && (Kind==11 || Kind==12 || Kind==18 || Kind==24 || Kind==25))
             {
                 const uint8 Parcel=ValleyLand::Use(Row.X,Row.Y);
@@ -1074,7 +1100,12 @@ namespace SaddleWoods
 		}
 		#endif
 		if (bContinuity) UE_LOG(LogTemp,Display,TEXT("Hymnal brush partitions=%d"),Partitioned);
-		if (bDogwood)
+		if (bIsland)
+        {
+            if (IslandCount!=6) { UE_LOG(LogTemp,Error,TEXT("Circle planting count %d"),IslandCount); }
+            else UE_LOG(LogTemp,Display,TEXT("C1 island dogwoods=%d"),IslandCount);
+        }
+        if (bDogwood)
 			UE_LOG(LogTemp,Display,TEXT("Hymnal dogwood fork=%d limb=%d sapling=%d upright=%d triangles=%d"),
 				DogwoodCount[0],DogwoodCount[1],DogwoodCount[2],DogwoodCount[3],Trial[0].Points.Num()/3);
 		// Only change render ordering. All placements and crash registrations

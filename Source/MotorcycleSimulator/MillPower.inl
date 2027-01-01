@@ -5,6 +5,16 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
     TArray<FString> Branch;
     if (!FFileHelper::LoadFileToStringArray(Branch,*(FPaths::GetPath(Path)/TEXT("MillPower.txt"))) ||
         Branch.Num()!=465 || !IDs.Contains(TEXT("VL1841"))) return false;
+    const bool WestBank=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
+    if (WestBank)
+    {
+        // Emit the extension in feed order. Six additional buried loop closures
+        // live in GIS only. There is no overhead span or repeated support there.
+        TArray<FString> WestRows;
+        if (!FFileHelper::LoadFileToStringArray(WestRows,*(FPaths::GetPath(Path)/TEXT("WBPower.txt"))) ||
+            WestRows.Num()!=946 || !WestRows[0].StartsWith(TEXT("ML-P081-13 "))) return false;
+        Branch.Append(MoveTemp(WestRows));
+    }
     TMap<FString,int32> Reached;
     Reached.Add(TEXT("VL1841"),IDs.FindChecked(TEXT("VL1841")));
     int32 Air=0,ServicesBelow=0,BoxesBelow=0,TransformersNew=0,PadMounted=0;
@@ -23,7 +33,14 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
             !FMath::IsNearlyEqual(Node.Arm.SizeSquared(),1.,.001)) return false;
         // The grounded cabinet is an authored instance with its own
         // contact proxy. No aerial conductor may terminate at this role.
-        if (Node.Kind==6)
+        if (WestBank && (Node.Kind==7 || Node.Kind==8))
+        {
+            const bool Terminal=Node.Kind==8;
+            if (W[2]!=(Terminal ? TEXT("service") : TEXT("duct"))) return false;
+            Node.Kind=4;
+            Node.Seed=Terminal ? 0x574201u : 0u;
+        }
+        else if (Node.Kind==6)
         {
             if (W[2]!=TEXT("duct") || Node.H>1.5) return false;
             Node.Kind=4;
@@ -74,5 +91,10 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
             UE_LOG(LogTemp,Display,TEXT("TM01 service %s to %s underground"),*W[0],*W[1]);
         }
     }
-    if (PadMounted!=30 || Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
+    if (WestBank)
+    {
+        if (PadMounted!=252 || Air!=652 || BoxesBelow!=365 || ServicesBelow!=394 || TransformersNew!=327) return false;
+        UE_LOG(LogTemp,Display,TEXT("WestBank01 verified feed ML-P081-13 with 388 poles, 379 spans, 222 cabinets, 287 meters"));
+    }
+    else if (PadMounted!=30 || Air!=273 || BoxesBelow!=85 || ServicesBelow!=107 || TransformersNew!=80) return false;
 }

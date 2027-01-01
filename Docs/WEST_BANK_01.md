@@ -1,0 +1,29 @@
+# West Bank 01
+
+Private local feature over Field Fit 02 (6666484). Tyler Clark reviews the ride. No change to accepted world milestones. The companion local payload and scripts are required. Keep the original checkout and player profile for rollback.
+
+## Intent and boundary
+
+The feed-store approach should invite a choice between the gravel return and the town. Preserve rural working entrances, the fork, the pecan beside the fence, the bowling pin view and the open apron. This is the mapped Phase 1 scope only. Retain holds including 176 and 181. No upper continuation. Treat the six new art packages as provisional until Tyler accepts staged replacements.
+
+## Reuse
+
+The launcher keeps the Field Fit 02 options and adds `-WestBank01`. Spawn on the existing Highway 60 approach at the fitted 120 m sample on 81 in reverse. The new road overlay reuses the TM01 contact and presentation contracts. MapCIndex reads 48 more axes. Join the surveyed FC-0108 and FC-0109 by key from the delta. Local slots 118 and 119 avoid Milk Run. W06 uses an arch and W21 a box. The larger grid only changes the temporary placement search in Saddle.cpp from 8 to 10 metres. All 10,249,017 faces remain present. The 6 m riding contact index is unchanged.
+
+MillPower reads the validated feed tree from WBPower.txt after loading the independent prior schedule. Six buried closing edges are in the GIS return only. LivingPower uses the cabinet and pole rendering paths and renders service pedestals. The extension uses the existing field fit rules for all area beds. The larger MillMargin budget accommodates the new headlands. Load fitted building meshes via ValleyArt and formed geometry via TerraceArt. Do not double-install proxy records and future art.
+
+## Reproduction
+
+Use the isolated private generators with the dispatch and original installed data. Assemble Roads, Woods, Town and Ops in that order. Refit ground and service endpoints after any grade change. Regenerate the sign ground fits after Routes, validate Art/Activate against the guarded approved imports and run Install.py --signs. That substitutes the two approved planted signs plus bed supports for the temporary geometry. Preserve the hash-checked private Kit-Air folder beside Ride. A missing kit causes the original bike to appear instead. Keep -RanchStart for a launch outside the resident contact pages. Install merges from the parent, rebinds the terrain and power checksums and verifies paging. Use the supplied launch verification and the managed recorder. Survey from the fixed cockpit witnesses, then use trips 49–54 for the tie, fork, circle, two gravel transitions and W06. Compare road 76 at 230 m to Field Fit 02 using the same native 1080p Ultra profile. A short sample cannot establish performance on every street.
+
+## Junctions and checks
+
+On a continuous county road with a residential stop, keep the double yellow pair and opposite stripe. The entry-side stripe follows the return at an inset from the actual paved footprint. Keep the final tape on the contact sheet and sample both diagonals and all corners. Junction material coordinates come from the shared paved patch before per-tile reuse. A road offset interpolated into unassigned vertices can produce a triangular shoulder even with valid asphalt contact.
+
+The private -CountyTest -MapCDrive -MapCRoute=25 harness accepts -WestBedTest with -WestBank01 and trips 55 through 57. Check continuous grass contact separately on the three scheduled interior witnesses. Keep the non-grass requirement on all road trips. An optional -FarmViews -StandViews survey can follow the last test to share that load. Keep timing separate. In production the launcher verifies all three r09 files before opening the simulator.
+
+## Hemingway entrances and island
+
+Keep Raines Drive on the Parr corner and Backstop Road at the Swainworth corner. Orient each street blade to the through traffic, using both sides of one post. The director moved the Sweetgum Trace monument up to 8.6 m on Backstop, left 8.55 m, face bearing 264 degrees. Use the revised site transform once. Regenerate Ops and Signs, then Swain.py, Art/Fit.py, Art/Activate.py with the verified sign output and Island.py before the final install. Keep the approved planting clump in the private asset overlay. This changes no shared GIS or Blender source.
+
+The six C1 replacements reuse the exact former nursery slots by resolved site key. Their stand 65, variant 1 and patch 254 distinguish the trained dogwood form. The mown core blends away before the circulatory road. The three mulch beds use clipped triangles on the actual surface with no obstacles. The 330 daylilies are instanced with two authored detail levels.

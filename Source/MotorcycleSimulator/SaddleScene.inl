@@ -416,7 +416,8 @@ namespace SaddleScene
 		// a paved shoulder can also become the middle of a turning path.
 		// Tag the welded sheet once, before the first triangle in each tile
 		// chooses the cached vertex UVs. Only the actual verge gets the lip.
-		constexpr uint8 VergeBit=1, HighwayLipBit=2;
+		constexpr uint8 VergeBit=1, HighwayLipBit=2, TurnBit=4;
+        const bool WestTurns=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
 		TArray<uint8> Pavement;
 		if (bLiving011 && Saddle::IsNetwork())
 		{
@@ -425,7 +426,16 @@ namespace SaddleScene
 			{
 				const auto& Info=Saddle::FaceInfo(I);
 				const auto& F=M.Faces[I];
-				if (Info.Material!=1 && Info.Material!=4 && Info.Material!=5)
+				// The sealed turn and the through road share vertices. A lane UV
+                // interpolated into an unowned apron used to put triangular
+                // patches of shoulder on the road beside the stop line.
+                if (WestTurns && Info.Material==1 && Info.Junction>=400 && Info.Role==5)
+                {
+                    Pavement[F.A]|=TurnBit;
+                    Pavement[F.B]|=TurnBit;
+                    Pavement[F.C]|=TurnBit;
+                }
+                if (Info.Material!=1 && Info.Material!=4 && Info.Material!=5)
 				{
 					Pavement[F.A]|=VergeBit;
 					Pavement[F.B]|=VergeBit;
@@ -580,6 +590,14 @@ namespace SaddleScene
 						V.UV1.X=Use>=6 ? .85:.042;
 					}
 					if (!CropTint) Saddle::ApplyLivingCover(Id,Color,V.UV1);
+                    if (WestTurns && A.X<-10036. && A.X>-10084. && FMath::Abs(A.Y-3690.)<24.)
+                    {
+                        const double D=FVector::Dist2D(A,FVector(-10060.,3690.,0.));
+                        const float Cut=float(1.-FMath::SmoothStep(17.,21.,D));
+                        const float Roll=.88f+.18f*float(Variation)+.034f*float(FMath::Sin(1.80*D));
+                        Color=FMath::Lerp(Color,FLinearColor(.078f,.161f,.034f)*Roll,Cut);
+                        V.UV1.X=FMath::Lerp(V.UV1.X,.042,double(Cut));
+                    }
 				}
 				else if (Apron)
 				{
@@ -669,6 +687,13 @@ namespace SaddleScene
 					const double Limit=V.UV1.Y+((Boundary&VergeBit) ? .16 : -.66);
 					V.UV1.X=FMath::Clamp(V.UV1.X,-Limit,Limit);
 				}
+                if ((Boundary&TurnBit) && !FourLane)
+                {
+                    // Use one continuous sealed mask through the whole radius.
+                    // The separate gravel and curb sheets define the true edges.
+                    V.UV1=FVector2D((Boundary&VergeBit) ? 7.65 : 6.9,8.);
+                    V.UV2=FVector2D(4.,0.);
+                }
                 if (!FourLane && !Forecourts.IsEmpty())
                     if (const auto* Sample=Forecourts.Find(Id))
                         MillFinish::Apply(V,*Sample,MaterialId);

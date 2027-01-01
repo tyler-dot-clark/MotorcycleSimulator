@@ -22,7 +22,12 @@ namespace FireTowerData
             // The complete district plus its terrain horizon exceeds four
             // million 6 m cells. Coarsen only this temporary lookup. Every
             // face is still indexed and all contact leaves use 6 m cells.
-            if (FParse::Param(FCommandLine::Get(),TEXT("Expansion03"))) Data.Cell=8.;
+            if (FParse::Param(FCommandLine::Get(),TEXT("Expansion03")))
+            {
+                // West Bank spans 19.9 x 19.6 km. Its temporary 10 m bins
+                // fit the four-million-cell limit without dropping any faces.
+                Data.Cell=FParse::Param(FCommandLine::Get(),TEXT("WestBank01")) ? 10. : 8.;
+            }
             return Data.Build();
         }
 	};

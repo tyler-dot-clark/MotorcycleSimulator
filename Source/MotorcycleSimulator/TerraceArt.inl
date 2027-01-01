@@ -28,6 +28,15 @@ namespace TerraceArt
                 W[12]==TEXT("concrete")?ECountyLayer::Concrete:ECountyLayer::Metal;
             switch (W[0][0])
             {
+            case 'p':
+                // Non-colliding mulch triangles clipped to the terrain sheet.
+                if (FParse::Param(FCommandLine::Get(),TEXT("WestBank01")))
+                    S.Tri(A,B,FVector(N(7),N(8),N(11)),FLinearColor(float(N(9)),float(N(10)),.013f));
+                break;
+            case 't':
+                if (FParse::Param(FCommandLine::Get(),TEXT("WestBank01")))
+                    S.Text(A,N(7),N(8),W[12].Replace(TEXT("_"),TEXT(" ")),Paint,N(4));
+                break;
             case 'b': S.Box(A,B,Paint,N(7)); break;
             case 'm': S.Beam(A,B,N(7),N(8),Paint); break;
             case 'r': S.Rod(A,B,N(7),Paint); break;
