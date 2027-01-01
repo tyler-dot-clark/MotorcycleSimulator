@@ -267,7 +267,10 @@ namespace SaddleScene
 #if WITH_DEV_AUTOMATION_TESTS
 			if (Saddle::HoldWindow) return;
 #endif
-			if (Saddle::Layer()>=2) SaddleWoods::Advance(P);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            Crops25::Cover.Tick(P);
+#endif
+            if (Saddle::Layer()>=2) SaddleWoods::Advance(P);
 			const int32 Owner=Saddle::Cell(P);
 			const bool Moved=Owner!=Current || FVector::DistSquared2D(P,Previous)>=64.;
 			const auto* Sun=Light.Get();
@@ -409,6 +412,34 @@ namespace SaddleScene
 		const bool bRoadside=Art.Travel && Farm3E::Roadside();
 		const bool bRoads01=Art.Travel && Saddle::Roads01();
 		const bool bLiving011=bRoads01 && FParse::Param(FCommandLine::Get(),TEXT("LivingCounty011"));
+		// A flared lane can extend beyond its nominal width. The outside of
+		// a paved shoulder can also become the middle of a turning path.
+		// Tag the welded sheet once, before the first triangle in each tile
+		// chooses the cached vertex UVs. Only the actual verge gets the lip.
+		constexpr uint8 VergeBit=1, HighwayLipBit=2;
+		TArray<uint8> Pavement;
+		if (bLiving011 && Saddle::IsNetwork())
+		{
+			Pavement.SetNumZeroed(int32(M.Vertices.size()));
+			for (int32 I=0;I<int32(M.Faces.size());++I)
+			{
+				const auto& Info=Saddle::FaceInfo(I);
+				const auto& F=M.Faces[I];
+				if (Info.Material!=1 && Info.Material!=4 && Info.Material!=5)
+				{
+					Pavement[F.A]|=VergeBit;
+					Pavement[F.B]|=VergeBit;
+					Pavement[F.C]|=VergeBit;
+				}
+				else if (Info.Role==2 && Info.Road)
+				{
+					const auto* OwnerRoad=Saddle::ByRoad(Info.Road);
+					if (OwnerRoad && OwnerRoad->bFourLane)
+						for (uint32 Id:{F.A,F.B,F.C})
+							if (FMath::Abs(M.Deck[Id].Offset)>7.85) Pavement[Id]|=HighwayLipBit;
+				}
+			}
+		}
 		constexpr double Side=160.;
 		int32 WeldedSlivers=0;
 		for (int32 I=0;I<int32(M.Faces.size());++I)
@@ -607,7 +638,8 @@ namespace SaddleScene
 				{
 					if (const auto* Opening=Art.PavedOpening.Find(Id)) V.UV1=*Opening;
 				}
-				if (FourLane)
+				const uint8 Boundary=Sealed && !Pavement.IsEmpty() ? Pavement[Id] : 0;
+				if (FourLane || (Boundary&HighwayLipBit))
 				{
 					// M_LaneAggregate expects one wear pair about .52*width.
 					// Fold the coordinate at each divider. Keep the joint shared
@@ -617,7 +649,7 @@ namespace SaddleScene
 					const double Edge=6.96+.10*FMath::Sin(.82*A.X+.54*A.Y)+.04*FMath::Cos(1.35*A.Y-.91*A.X);
 					const double Across=FMath::Abs(M.Deck[Id].Offset);
 					const double Track=Sampled155 ? 1.761+2.*FMath::Abs(FMath::Min(Across,7.1)-1.775-3.55*double(Across>3.55)) : 5.311;
-					V.UV1=FVector2D(Across>7.85 ? Edge : Track,6.8);
+					V.UV1=FVector2D(Across>7.85 && (Boundary&VergeBit) ? Edge : Track,6.8);
 					V.UV2=FVector2D(4.,0.);
 				}
 				else if (Road011 && Road011->bSharedExit && Lane)
@@ -628,6 +660,14 @@ namespace SaddleScene
 					const double Approach=FMath::SmoothStep(7.,10.,Along);
 					const double Width=2.+1.1*(1.-FMath::SmoothStep(10.,34.,Along));
 					V.UV1=FVector2D(M.Deck[Id].Offset*Approach,Width);
+				}
+				else if (Road011 && Lane && MaterialId==1 && V.UV1.Y>.66)
+				{
+					// M_LaneCourt forms the seal from abs(U)-V plus chip noise.
+					// Preserve the normal lane wear and the actual boundary, but
+					// keep wide interior samples clear of the 38 cm dust mask.
+					const double Limit=V.UV1.Y+((Boundary&VergeBit) ? .16 : -.66);
+					V.UV1.X=FMath::Clamp(V.UV1.X,-Limit,Limit);
 				}
                 if (!FourLane && !Forecourts.IsEmpty())
                     if (const auto* Sample=Forecourts.Find(Id))

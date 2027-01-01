@@ -47,6 +47,7 @@ namespace MillMargin
             Piece->SetVisibleInRayTracing(false);
             Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Piece->SetCullDistance(36000.f);
+            if (Crops25::Cover.Beds && !Crops25::Feather(Piece,Section,B,B.Indices,true)) return false;
             Piece->SetProcMeshSection(0,Section);
             Piece->RegisterComponent();
             if (!Piece->IsRegistered() || Piece->GetMaterial(0)!=Material) return false;

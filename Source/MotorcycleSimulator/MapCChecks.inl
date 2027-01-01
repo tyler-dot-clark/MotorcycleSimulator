@@ -695,6 +695,7 @@ void FarmAssets(UWorld* World,int32 LensIndex)
 }
 
 TArray<FString> StandViews06;
+int32 StandPinWait=0;
 bool bStandHighBeam=false;
 double StandHour=0.;
 void MapCViews(AMotorcyclePawn& Bike)
@@ -974,6 +975,19 @@ void MapCViews(AMotorcyclePawn& Bike)
             }
             const FVector P(FCString::Atod(*Values[0]),FCString::Atod(*Values[1]),210.);
             const FRotator Facing(0.,FCString::Atod(*Values[2]),0.);
+            // Arbitrary parked poses can be several contact pages from the launch.
+            // Use the expansion photo driver's cold-cell gate before querying the wheels.
+            if (Saddle::Expansion())
+            {
+                Saddle::EndSurvey();
+                Bike.SetActorTickEnabled(false);
+                if (!Saddle::PinCells(P,P))
+                {
+                    if (++StandPinWait>600) { Check(false,TEXT("Stand page timeout"),View); Finish(); }
+                    return;
+                }
+                StandPinWait=0;
+            }
             const auto Ground=CountySurface::Query(P,Facing.Vector(),{});
             Check(Ground.bValid,TEXT("Stand camera support"),View);
             Pose=FTransform(Facing,FVector(P.X,P.Y,Ground.Z+.96)*100.);

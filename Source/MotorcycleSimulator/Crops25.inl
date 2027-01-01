@@ -1,5 +1,5 @@
 // Private working-land overlay. Fitted to the same contact triangles as Saddle.
-// No generated collision, asynchronous jobs, runtime file writes or tick.
+// No generated collision, asynchronous jobs, runtime file writes or physics changes.
 namespace Crops25
 {
     static bool Active=false;
@@ -22,6 +22,8 @@ namespace Crops25
         float X,Y,Z,Yaw,Scale;
     };
     static_assert(sizeof(FRow)==28);
+    #include "FieldCover.inl"
+    #include "FieldMargin.inl"
     static bool Read(FFlintScene& S)
     {
         if (!ValleyLand::Enabled()) return false;
@@ -34,8 +36,17 @@ namespace Crops25
         const uint32 Groups=Word(),Count=Word(),CRC=Word();
         if (!Groups || Groups>8000 || !Count || Count>500000 ||
             CRC!=FCrc::MemCrc32(Cursor,int32(End-Cursor))) return false;
+        Cover=FWindow{};
+        const bool Full=FParse::Param(FCommandLine::Get(),TEXT("FieldFit"));
+        if (Full && End-Cursor>=int64(Count*sizeof(FRow)))
+            for(uint32 J=1;J<=Count;++J)
+            {
+                FRow Bale;
+                FMemory::Memcpy(&Bale,End-J*sizeof(FRow),sizeof(Bale));
+                if (Bale.Asset==19 || Bale.Asset==20) Cover.Bales.Add(FVector2D(Bale.X,Bale.Y));
+            }
         TMap<uint32,UMaterialInstanceDynamic*> Shades;
-        uint32 Faces=0,Near=0,Skins=0,Stands=0;
+        uint32 Faces=0,Near=0,Skins=0,Stands=0,Replaced=0;
         for (uint32 I=0;I<Groups;++I)
         {
             if (End-Cursor<int64(sizeof(FBatch))) return false;
@@ -81,6 +92,8 @@ namespace Crops25
             Ids.SetNumUninitialized(B.Indices);
             FMemory::Memcpy(Ids.GetData(),Cursor,4*B.Indices); Cursor+=4*B.Indices;
             for (const uint32 J:Ids) if (J>=B.Verts) return false;
+            const int32 BedsBefore=Cover.Beds;
+            if (Full && !B.Type && !Sow(Section,B,I)) return false;
             auto* Part=S.Impl.Part<UProceduralMeshComponent>();
             Part->SetRelativeLocation(FVector(B.X,B.Y,0.)*100.);
             Part->SetMaterial(0,Material);
@@ -89,6 +102,7 @@ namespace Crops25
             Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             if (B.Type) {Part->SetCullDistance(51000.f); ++Stands;}
             else ++Skins;
+            if (Cover.Beds>BedsBefore && !Feather(Part,Section,B,B.Indices,false)) return false;
             Part->SetProcMeshSection(0,Section);
             Part->RegisterComponent();
             if (!Part->IsRegistered() || Part->GetMaterial(0)!=Material) return false;
@@ -113,6 +127,12 @@ namespace Crops25
                 if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetNumLODs()<1 || Mesh->GetNumTriangles(0)<1) return false;
                 for (int32 J=0;J<Mesh->GetStaticMaterials().Num();++J) if (!Mesh->GetMaterial(J)) return false;
                 UE_LOG(LogTemp,Display,TEXT("Crops25 model=%s triangles=%d lods=%d"),*Path,Mesh->GetNumTriangles(0),Mesh->GetNumLODs());
+            }
+            if (Full && R.Asset!=19 && R.Asset!=20 &&
+                !Cover.Plots.ContainsByPredicate([&](const FBox2D& Box){return Box.IsInside(FVector2D(R.X,R.Y));}))
+            {
+                ++Replaced; // Legacy bed sample accounted for by the fitted window.
+                continue;
             }
             const FIntVector Bucket(R.Asset*1000+R.Range,FMath::FloorToInt32(R.X/320.),FMath::FloorToInt32(R.Y/320.));
             Poses.FindOrAdd(Bucket).Emplace(FRotator(0.,R.Yaw,0.).Quaternion(),FVector(R.X,R.Y,R.Z)*100.,FVector(R.Scale));
@@ -139,7 +159,8 @@ namespace Crops25
         }
         UE_LOG(LogTemp,Display,TEXT("Crops25 beds=%u stands=%u faces=%u finishes=%d models=%d live=%u batches=%d crc=%u"),
             Skins,Stands,Faces,Shades.Num(),Assets.Num(),Near,Poses.Num(),CRC);
-        return Near==Count;
+        if (Full) Cover.Load(S,Assets);
+        return Near+Replaced==Count;
     }
     static void Build(FFlintScene& S)
     {
