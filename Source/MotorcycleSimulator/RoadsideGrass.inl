@@ -37,7 +37,7 @@ static void PlantCutGrass(FFlintScene& S,const FGuard& Reservations)
     if (FParse::Param(FCommandLine::Get(),TEXT("Town02")))
     {
         TArray<uint8> Bytes;
-        if (FFileHelper::LoadFileToArray(Bytes,*(Saddle::Directory()/TEXT("Town02/Grass.bin"))) && Bytes.Num()%12==0)
+        if (FFileHelper::LoadFileToArray(Bytes,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town03")) ? TEXT("Town03/Grass.bin") : TEXT("Town02/Grass.bin")))) && Bytes.Num()%12==0)
         {
             for (int32 I=0;I<Bytes.Num();I+=12)
             {

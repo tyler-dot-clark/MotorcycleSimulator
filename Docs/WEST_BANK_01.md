@@ -45,3 +45,11 @@ A retired hard surface needs an explicit turf contact override. A zero return me
 The standing survey uses at most 14 poses. Check the shop walk in motion on a later rider pass if filtering or panel joins distract. Keep the station together and the bus approach clear. No changes to time of day, controller calibration, motorcycle geometry or frame pacing.
 
 For Town 02, exclude sealed West Bank pads from both passes of the gravel boundary calculation. Restore lawn shading only on the ground vertices shared with paved yards. Keep loose surfaces on the gravel path. Check S-277 and C1-Drive-277 separately. At the former S-186 entrance the missing edge is a concrete strip. Use the original Backstop Road curb width. Include both RowEnds before clipping the shop walk and match the outer edge of the retained curb at each end. Close small turf voids inside the bus loop and Lanes lot while preserving the long street lawns. Keep the tank apron square to the loose branch and retain the paved route to the pump.
+
+## Hemingway Town 03
+
+Use `-Town03` with Town 02 for the private walk and crossing correction. Keep the earlier schedules as rollback. The new launcher verifies the updated surface, UVs, grass, reservations, paint, site fittings and unchanged art, trees and power. Daybreak and the garage use the older draped site fitting system, separate from the walk mesh.
+
+Drive crossings use individual triangles clipped to the receiver. Use a nonzero UV frame on a sealed face for each bar. Keep the gaps as ordinary asphalt. Code 12 subdivides the public receiver for rendering while preserving its original contact data. Keep Valley Run's integral ramp and clear the additional sidewalk layer. Keep both shop end returns. Retain the curb under the Café crossing landing exactly once.
+
+When grading subdivided faces, match boundary vertices to retained ground. Split the opposing face at intermediate vertices, including on turf outside a walk. Verify seam heights against unedited parent triangles and check for slivers whose normals could be rejected at runtime. Retest at the school wall and the pole north of its exit. Check old grass origins and new masks together with parking paint, thresholds and vehicle sweeps.

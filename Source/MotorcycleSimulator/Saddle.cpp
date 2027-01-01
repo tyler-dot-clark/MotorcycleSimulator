@@ -111,7 +111,7 @@ namespace Saddle
             if (!FParse::Param(FCommandLine::Get(),TEXT("Access17"))) return true;
             TArray<uint8> B;
             static_assert(sizeof(FAccessFace)==80);
-            if (!FFileHelper::LoadFileToArray(B,*(Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? TEXT("Town02/Mesh.bin") : TEXT("HR/Access.bin")))) ||
+            if (!FFileHelper::LoadFileToArray(B,*(Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town02")) ? (FParse::Param(FCommandLine::Get(),TEXT("Town03")) ? TEXT("Town03/Mesh.bin") : TEXT("Town02/Mesh.bin")) : TEXT("HR/Access.bin")))) ||
                 B.Num()<80 || B.Num()>48000000 || B.Num()%80) return false;
             Faces.SetNumUninitialized(B.Num()/80);
             FMemory::Memcpy(Faces.GetData(),B.GetData(),B.Num());
@@ -150,6 +150,9 @@ namespace Saddle
             for (int32 J=R->X;J<R->Y;++J)
             {
                 const auto& F=Access17::Faces[J];
+                // A subdivided public receiver keeps the exact original road identity,
+                // surface and normal. Its marking is a finish only.
+                if (F.Code==12 && FParse::Param(FCommandLine::Get(),TEXT("Town03"))) continue;
                 const auto& A=F.V[0];
                 const FVector B=F.V[1]-A,C=F.V[2]-A;
                 const double D=B.X*C.Y-B.Y*C.X;

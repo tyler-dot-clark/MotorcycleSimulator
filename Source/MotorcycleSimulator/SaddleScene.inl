@@ -471,7 +471,8 @@ namespace SaddleScene
         auto* WalkMaterial=Town02 ? LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/HemingwayTown02/Art/M_TownWalk.M_TownWalk")) : nullptr;
         // Sparse UV frame table. Angles and origins are shared by every triangle in a run.
         TArray<uint8> WalkData;
-        const bool HasWalk=WalkMaterial && FFileHelper::LoadFileToArray(WalkData,*(Saddle::Directory()/TEXT("Town02/UV.bin"))) &&
+        const bool Town03=Town02 && FParse::Param(FCommandLine::Get(),TEXT("Town03"));
+        const bool HasWalk=WalkMaterial && FFileHelper::LoadFileToArray(WalkData,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Town03")) ? TEXT("Town03/UV.bin") : TEXT("Town02/UV.bin")))) &&
             WalkData.Num()==Saddle::AccessFaces().Num()*16;
         if (Town02 && !HasWalk) UE_LOG(LogTemp,Error,TEXT("Town02 walk material or UV frames missing"));
         TBitArray<> Regraded;
@@ -482,17 +483,20 @@ namespace SaddleScene
             {
                 const bool Graded=(Face.Code&8)!=0;
                 if (Graded) Regraded[Face.Parent]=true;
-                const int32 Code=Face.Code&7;
+                const int32 Code=Town03 && Face.Code==12 ? 1 : Face.Code&7;
                 const auto Finish=Code==5 ? ECountyLayer::Concrete : Code==1 ? ECountyLayer::Asphalt :
                     Code==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
                 FVector2D U(1.,0.),Anchor(0.,0.);
-                const bool Walk=HasWalk && Code==5;
-                if (Walk)
+                // A bar shares its underlying asphalt triangle and grip. Its
+                // nonzero UV axis selects the sidewalk finish without a second sheet.
+                bool Walk=HasWalk && Code==5;
+                if (Walk || (HasWalk && Town03 && Code==1))
                 {
                     float W[4];
                     FMemory::Memcpy(W,WalkData.GetData()+16*(&Face-Saddle::AccessFaces().GetData()),16);
                     U=FVector2D(W[0],W[1]);
                     Anchor=FVector2D(W[2],W[3]);
+                    Walk=Walk || U.SizeSquared()>.0001;
                 }
                 const FVector Mid=(Face.V[0]+Face.V[1]+Face.V[2])/3.;
                 const FIntVector Key(FMath::FloorToInt(Mid.X/Side),FMath::FloorToInt(Mid.Y/Side),
