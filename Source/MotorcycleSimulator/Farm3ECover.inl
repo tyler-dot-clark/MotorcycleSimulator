@@ -77,7 +77,20 @@ namespace Farm3ECover
 			UE_LOG(LogTemp,Warning,TEXT("Farm3E cover fallback: missing reservation data"));
 			return;
 		}
-		for (const auto& Row:Water)
+		if (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")))
+        {
+            TArray<TArray<double>> Paths;
+            if (!Read(TEXT("HR/Reserve.txt"),4,Paths) || Paths.Num()>20000)
+            {
+                UE_LOG(LogTemp,Error,TEXT("Hemingway invalid walk reservations"));
+                return;
+            }
+            // Clip at creation for all detail bands. FGuard already accounts for the scaled tuft radius.
+            for (const auto& Row:Paths)
+                Guard.Add(Row[0],Row[1],Row[2],Row[3]);
+            UE_LOG(LogTemp,Display,TEXT("Hemingway walk reservations=%d"),Paths.Num());
+        }
+        for (const auto& Row:Water)
 			Guard.Add(Row[2],Row[3],Row[5]*.5+1.5,Row[5]*.5+1.5);
 		for (const auto& Row:Buildings)
 		{

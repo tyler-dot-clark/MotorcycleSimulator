@@ -150,7 +150,7 @@ bool MapCPlan()
         }
         const int32 LastTrip=FParse::Param(Args,TEXT("WestBank01")) ? 54 : FParse::Param(Args,TEXT("TerraceMilk")) ? 48 : 20;
         if (Trip<1 || Trip>LastTrip || MillFinal>LastTrip || MillFinal<Trip ||
-            !FFileHelper::LoadFileToStringArray(Data,*(Saddle::Directory()/FString::Printf(TEXT("MillTrip%d.txt"),Trip))) ||
+            !FFileHelper::LoadFileToStringArray(Data,*(Saddle::Directory()/((Trip==54 && FParse::Param(Args,TEXT("HRProbe")) && FParse::Param(Args,TEXT("Hemingway01"))) ? FString(TEXT("HR/N108.txt")) : FString::Printf(TEXT("MillTrip%d.txt"),Trip)))) ||
             Data.Num()<100) return false;
         TArray<FString> Fields;
         Data[0].ParseIntoArrayWS(Fields);

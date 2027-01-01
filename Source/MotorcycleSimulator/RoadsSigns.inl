@@ -347,7 +347,7 @@ namespace RoadsSigns
             }
         }
         TArray<FString> Rows;
-        if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/TEXT("RoadsSigns.txt"))) || !Rows.Num())
+        if (!FFileHelper::LoadFileToStringArray(Rows,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? TEXT("HR/Blades.txt") : TEXT("RoadsSigns.txt")))) || !Rows.Num())
         {
             UE_LOG(LogTemp,Error,TEXT("Roads01 missing signs"));
             return;

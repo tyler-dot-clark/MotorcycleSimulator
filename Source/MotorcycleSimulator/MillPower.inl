@@ -11,7 +11,7 @@ if (FParse::Param(FCommandLine::Get(),TEXT("Miltown")))
         // Emit the extension in feed order. Six additional buried loop closures
         // live in GIS only. There is no overhead span or repeated support there.
         TArray<FString> WestRows;
-        if (!FFileHelper::LoadFileToStringArray(WestRows,*(FPaths::GetPath(Path)/TEXT("WBPower.txt"))) ||
+        if (!FFileHelper::LoadFileToStringArray(WestRows,*(FPaths::GetPath(Path)/(FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? TEXT("HRPower.txt") : TEXT("WBPower.txt")))) ||
             WestRows.Num()!=946 || !WestRows[0].StartsWith(TEXT("ML-P081-13 "))) return false;
         Branch.Append(MoveTemp(WestRows));
     }

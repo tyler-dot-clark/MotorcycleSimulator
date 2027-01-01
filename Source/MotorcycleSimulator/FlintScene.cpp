@@ -465,7 +465,12 @@ void FFlintScene::Plant(FName Model, const FTransform& Transform, const TArray<F
 			else if (bBrush && Key.EndsWith(TEXT("WoodCore"))) CountyGraphics::AddPlants(Group,false,11200,15000);
 			else if (bBrush && Key.EndsWith(TEXT("WoodThorn"))) CountyGraphics::AddPlants(Group,false,9600,14700);
 			else if (bBrush && Key.EndsWith(TEXT("WoodEdge"))) CountyGraphics::AddPlants(Group,false,10100,14300);
-			else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
+			else if (Key==TEXT("ValleyShrubC1Dogwood") && FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")))
+            {
+                CountyGraphics::AddPlants(Group,false,29000,35500);
+                UE_LOG(LogTemp,Display,TEXT("Hemingway crown range %d to %d cm"),Group->InstanceStartCullDistance,Group->InstanceEndCullDistance);
+            }
+            else if (Saddle::Enabled() && bBrush) CountyGraphics::AddPlants(Group,false,7100,11800);
 			// A tall verge tree can intercept low sun well beyond the
 			// visible gravel. Carry only its porous frame that far. Keep
 			// secondary woods on the shorter silhouette band.

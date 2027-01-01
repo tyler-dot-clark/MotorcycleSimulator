@@ -948,7 +948,7 @@ void MapCViews(AMotorcyclePawn& Bike)
     if (Survey06) { Site={0,0.,1}; ReviewYaw=0.; }
     const auto* Road=Saddle::ByRoad(Site.Road);
     FTransform Pose;
-    const bool FieldMotion=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("FieldMotion"));
+    const bool FieldMotion=Survey06 && FParse::Param(FCommandLine::Get(),TEXT("FieldMotion")) && (View<2 || !FParse::Param(FCommandLine::Get(),TEXT("HRMotionPair")));
     if (!Wait || FieldMotion || (CrownViews && View>=5 && Wait<=60))
     {
         // The public turning disk intentionally excludes recovery spawns.
@@ -980,7 +980,7 @@ void MapCViews(AMotorcyclePawn& Bike)
             if (FieldMotion)
             {
                 P+=Facing.Vector()*(FMath::Max(Wait-45,0)*.30);
-                if (View==0) ReviewYaw=61.;
+                if (View==0 && !FParse::Param(FCommandLine::Get(),TEXT("Hemingway01"))) ReviewYaw=61.;
             }
             // Arbitrary parked poses can be several contact pages from the launch.
             // Use the expansion photo driver's cold-cell gate before querying the wheels.

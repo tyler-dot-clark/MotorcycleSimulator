@@ -6,7 +6,7 @@ namespace TerraceArt
     {
         if (!ValleyLand::Enabled() || !FParse::Param(FCommandLine::Get(),TEXT("Miltown"))) return;
         TArray<FString> Lines;
-        if (!FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? TEXT("Circle02/TMProxy.txt") : TEXT("TMProxy.txt")))))
+        if (!FFileHelper::LoadFileToStringArray(Lines,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Circle02")) ? (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")) ? TEXT("HR/Sites.txt") : TEXT("Circle02/TMProxy.txt")) : TEXT("TMProxy.txt")))))
         {
             UE_LOG(LogTemp,Warning,TEXT("TM01 no site fittings"));
             return;
@@ -28,6 +28,14 @@ namespace TerraceArt
                 W[12]==TEXT("concrete")?ECountyLayer::Concrete:ECountyLayer::Metal;
             switch (W[0][0])
             {
+            case 'w':
+                // Flush footways fitted to individual receiver faces. W12 names the finish.
+                if (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")))
+                {
+                    TGuardValue<ECountyLayer> Flat(S.Layer,ECountyLayer::Base);
+                    S.Tri(A,B,FVector(N(7),N(8),N(11)),FLinearColor(float(N(9)),float(N(10)),float(FCString::Atod(*W[12]))));
+                }
+                break;
             case 'p':
                 // Non-colliding mulch triangles clipped to the terrain sheet.
                 if (FParse::Param(FCommandLine::Get(),TEXT("WestBank01")))

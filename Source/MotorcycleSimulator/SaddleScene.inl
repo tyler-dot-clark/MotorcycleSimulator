@@ -418,6 +418,8 @@ namespace SaddleScene
 		// chooses the cached vertex UVs. Only the actual verge gets the lip.
 		constexpr uint8 VergeBit=1, HighwayLipBit=2, TurnBit=4;
         const bool WestTurns=FParse::Param(FCommandLine::Get(),TEXT("WestBank01"));
+        const bool bRepairWB=WestTurns && FParse::Param(FCommandLine::Get(),TEXT("Hemingway01"));
+        constexpr uint8 JoinedBit=8,WestSealBit=16;
 		TArray<uint8> Pavement;
 		if (bLiving011 && Saddle::IsNetwork())
 		{
@@ -429,6 +431,14 @@ namespace SaddleScene
 				// The sealed turn and the through road share vertices. A lane UV
                 // interpolated into an unowned apron used to put triangular
                 // patches of shoulder on the road beside the stop line.
+                if (bRepairWB && Info.Material==1 &&
+                    ((I>=8605477 && I<=10248552) || Info.Junction==278))
+                {
+                    // A shared vertex inherits one result regardless of face order.
+                    // Pads have no valid lane width. Passing (0,0) exposes the dust mask.
+                    const uint8 Bit=(Info.Role==6 || Info.Role==5) ? JoinedBit : WestSealBit;
+                    Pavement[F.A]|=Bit; Pavement[F.B]|=Bit; Pavement[F.C]|=Bit;
+                }
                 if (WestTurns && Info.Material==1 && Info.Junction>=400 && Info.Role==5)
                 {
                     Pavement[F.A]|=TurnBit;
@@ -693,6 +703,21 @@ namespace SaddleScene
                     // The separate gravel and curb sheets define the true edges.
                     V.UV1=FVector2D((Boundary&VergeBit) ? 7.65 : 6.9,8.);
                     V.UV2=FVector2D(4.,0.);
+                }
+                if (bRepairWB && MaterialId==1 && !FourLane && (Boundary&(JoinedBit|WestSealBit)))
+                {
+                    // Same mask across both owners of a flare. Keep the travel
+                    // wear on ordinary lanes, including intentionally paved shoulders.
+                    if ((Boundary&JoinedBit) || V.UV1.Y<.8)
+                    {
+                        V.UV1=FVector2D(6.9,8.);
+                        V.UV2=FVector2D(4.,0.);
+                    }
+                    else
+                    {
+                        const double Interior=V.UV1.Y-.72;
+                        V.UV1.X=FMath::Clamp(V.UV1.X,-Interior,Interior);
+                    }
                 }
                 if (!FourLane && !Forecourts.IsEmpty())
                     if (const auto* Sample=Forecourts.Find(Id))

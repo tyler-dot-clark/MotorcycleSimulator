@@ -48,6 +48,9 @@ struct FPage
     TFuture<TUniquePtr<FMesh>> Task;
 };
 static TArray<FPage> Pages;
+// The disk page belongs to the unchanged parent. Validate its original
+// contact kind, then publish the same verified delta used by the root.
+static TMap<uint32,uint32> OriginalKinds;
 
 static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uint32 Digest,
     const FMesh& Root,const TArray<uint32>& Source,bool Damage)
@@ -95,7 +98,12 @@ static TUniquePtr<FMesh> Decode(const FString& File,int32 Id,int32 SizeBytes,uin
             }
         }
         Read(Kind);
-        if (Kind!=F.Kind) return nullptr;
+        if (const uint32* Original=OriginalKinds.Num() ? OriginalKinds.Find(Parent) : nullptr)
+        {
+            if (Kind!=*Original || F.Kind!=1u-Kind) return nullptr;
+            Kind=F.Kind;
+        }
+        else if (Kind!=F.Kind) return nullptr;
         Leaf->Faces.push_back({V[0],V[1],V[2],Kind});
         Leaf->Parents.push_back(Parent);
         Leaf->Tags.push_back(Root.Tags[Parent]);
