@@ -28,7 +28,7 @@ namespace Crops25
     {
         if (!ValleyLand::Enabled()) return false;
         TArray<uint8> Bytes;
-        if (!FFileHelper::LoadFileToArray(Bytes,*(Saddle::Directory()/TEXT("Crops25.bin"))) ||
+        if (!FFileHelper::LoadFileToArray(Bytes,*(Saddle::Directory()/(FParse::Param(FCommandLine::Get(),TEXT("Access17")) ? TEXT("HR/AccessBeds.bin") : TEXT("Crops25.bin")))) ||
             Bytes.Num()<20 || FMemory::Memcmp(Bytes.GetData(),"CROPS025",8)) return false;
         const uint8* Cursor=Bytes.GetData()+8;
         const uint8* End=Bytes.GetData()+Bytes.Num();

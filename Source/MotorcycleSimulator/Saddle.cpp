@@ -99,6 +99,73 @@ namespace Saddle
 	}
 
 #include "MapCIndex.inl"
+    namespace Access17
+    {
+        static TArray<FAccessFace> Faces;
+        static TMap<uint32,FIntPoint> Ranges;
+        static TMap<FIntPoint,FVector2f> Trees;
+        static FIntPoint Key(float X,float Y){return {FMath::RoundToInt(X*100.f),FMath::RoundToInt(Y*100.f)};}
+        static bool Load()
+        {
+            Faces.Reset();Ranges.Reset();Trees.Reset();
+            if (!FParse::Param(FCommandLine::Get(),TEXT("Access17"))) return true;
+            TArray<uint8> B;
+            static_assert(sizeof(FAccessFace)==80);
+            if (!FFileHelper::LoadFileToArray(B,*(Directory()/TEXT("HR/Access.bin"))) ||
+                B.Num()<80 || B.Num()>48000000 || B.Num()%80) return false;
+            Faces.SetNumUninitialized(B.Num()/80);
+            FMemory::Memcpy(Faces.GetData(),B.GetData(),B.Num());
+            for (int32 J=0;J<Faces.Num();++J)
+            {
+                const auto& F=Faces[J];
+                if (F.Parent>=10249017 || (J && Faces[J-1].Parent>F.Parent) || F.Code>13) return false;
+                if (!J || Faces[J-1].Parent!=F.Parent) Ranges.Add(F.Parent,FIntPoint(J,J+1));
+                else Ranges.FindChecked(F.Parent).Y=J+1;
+            }
+            if (!FFileHelper::LoadFileToArray(B,*(Directory()/TEXT("HR/AccessTrees.bin"))) || B.Num()%16) return false;
+            for(int32 J=0;J<B.Num();J+=16)
+            {
+                float Q[4]; FMemory::Memcpy(Q,B.GetData()+J,16);
+                Trees.Add(Key(Q[0],Q[1]),FVector2f(Q[2],Q[3]));
+            }
+            UE_LOG(LogTemp,Display,TEXT("Access17 faces=%d receivers=%d stems=%d"),Faces.Num(),Ranges.Num(),Trees.Num());
+            return true;
+        }
+    }
+    const TArray<FAccessFace>& AccessFaces(){return Access17::Faces;}
+    bool AdjustAccessTree(float& X,float& Y)
+    {
+        if (Access17::Trees.Num())
+            if (auto* Q=Access17::Trees.Find(Access17::Key(X,Y)))
+            {
+                if (Q->X==0.f && Q->Y==0.f) return false;
+                X=Q->X;Y=Q->Y;
+            }
+        return true;
+    }
+    uint32 AccessAt(uint32 Parent,double X,double Y,double& Z,double& NX,double& NY,double& NZ)
+    {
+        if (Access17::Ranges.Num())
+        if (const auto* R=Access17::Ranges.Find(Parent))
+            for (int32 J=R->X;J<R->Y;++J)
+            {
+                const auto& F=Access17::Faces[J];
+                const auto& A=F.V[0];
+                const FVector B=F.V[1]-A,C=F.V[2]-A;
+                const double D=B.X*C.Y-B.Y*C.X;
+                const double U=(X-A.X)*C.Y-(Y-A.Y)*C.X;
+                const double V=B.X*(Y-A.Y)-B.Y*(X-A.X);
+                if (D<1.e-9 || U<-1.e-10 || V<-1.e-10 || U+V>D+1.e-10) continue;
+                if (F.Code&8)
+                {
+                    const FVector N=FVector::CrossProduct(B,C).GetSafeNormal(1.e-20);
+                    if (N.Z>.5) {Z=A.Z+(U*B.Z+V*C.Z)/D;NX=N.X;NY=N.Y;NZ=N.Z;}
+                }
+                return F.Code&7;
+            }
+        return 0;
+    }
+
 
 	bool Load(FireTowerData::Mesh& Data)
 	{
@@ -152,6 +219,7 @@ namespace Saddle
 		Network=HymnalRegion || Pilot || RoadId==TEXT("MapC01");
 		if (Network && !ReadNetwork(Data)) return false;
         District::OriginalKinds.Reset();
+        if (!Access17::Load()) return false;
         if (Network && FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")))
         {
             // A delta only has meaning against its exact parent topology.

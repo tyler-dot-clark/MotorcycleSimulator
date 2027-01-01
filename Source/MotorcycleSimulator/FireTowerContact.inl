@@ -96,13 +96,26 @@ namespace FireTowerBridge
         return Road;
     }
 
+    inline uint32 Access(FireTowerData::Hit& H,FVector P)
+    {
+        const uint32 Kind=Saddle::AccessAt(H.FaceIndex,P.X,P.Y,H.Z,H.NX,H.NY,H.NZ);
+        if (Kind && !H.Recovery)
+        {
+            H.Kind=Kind==2 ? 2 : 1;
+            H.Role=FireTowerData::Cap;
+        }
+        return Kind;
+    }
     inline FCountyPosition Locate(const FireTowerData::Mesh& Data, int32 EdgeIndex,
         FVector P, FVector Heading, const FCountyPosition& Last, bool bFootprint = false)
     {
         FireTowerData::Hit H{};
         if (P.ContainsNaN() || !Data.Query(P.X, P.Y, H, P.Z) ||
             (!bFootprint && FMath::Abs(P.Z - H.Z) > 1.5)) return {};
-        return Footprint(Data, EdgeIndex, H, Heading, Last, P);
+        const uint32 Surface=Access(H,P);
+        auto Site=Footprint(Data, EdgeIndex, H, Heading, Last, P);
+        if (Surface) Site.MaterialId=uint8(Surface);
+        return Site;
     }
 
     inline CountySurface::FHit Probe(const FireTowerData::Mesh& Data, int32 EdgeIndex,
@@ -115,6 +128,7 @@ namespace FireTowerBridge
         if (EdgeIndex < 0 || P.ContainsNaN() || Heading.ContainsNaN() ||
             !Data.Query(P.X, P.Y, H, P.Z) || !FMath::IsFinite(H.Z) || !(H.NZ > 1.e-8))
             return Out;
+        const uint32 Finish=Access(H,P);
         const FVector N(H.NX, H.NY, H.NZ);
         if (N.ContainsNaN()) return Out;
         // Only a clipped private gravel patch on existing soft ground.
@@ -144,6 +158,7 @@ namespace FireTowerBridge
         Out.Normal = N.GetSafeNormal();
         Out.Road = Footprint(Data, EdgeIndex, H, Heading, Last, P);
         if (Drive || Clay) Out.Road.MaterialId=2;
+        if (Finish) Out.Road.MaterialId=uint8(Finish);
 #if WITH_EDITOR
         Out.WitnessFace = int32(H.FaceIndex);
 #endif

@@ -463,10 +463,54 @@ namespace SaddleScene
 		}
 		constexpr double Side=160.;
 		int32 WeldedSlivers=0;
+        // Private additions use the same material batches as county roads.
+        // Only the local school regrade replaces whole parent faces.
+        TBitArray<> Regraded;
+        if (!Saddle::AccessFaces().IsEmpty())
+        {
+            Regraded.Init(false,int32(M.Faces.size()));
+            for (const auto& Face:Saddle::AccessFaces())
+            {
+                const bool Graded=(Face.Code&8)!=0;
+                if (Graded) Regraded[Face.Parent]=true;
+                const int32 Code=Face.Code&7;
+                const auto Finish=Code==5 ? ECountyLayer::Concrete : Code==1 ? ECountyLayer::Asphalt :
+                    Code==2 ? ECountyLayer::Gravel : ECountyLayer::Ground;
+                const FVector Mid=(Face.V[0]+Face.V[1]+Face.V[2])/3.;
+                const FIntVector Key(FMath::FloorToInt(Mid.X/Side),FMath::FloorToInt(Mid.Y/Side),
+                    2*int32(Finish)+(Code!=0 ? 1:0));
+                auto& Section=Patches.FindOrAdd(Key).Section;
+                const FVector Origin(Key.X*Side,Key.Y*Side,0.);
+                const FVector N=FVector::CrossProduct(Face.V[1]-Face.V[0],Face.V[2]-Face.V[0]).GetSafeNormal(1.e-20);
+                if (N.Z<.5) continue;
+                const FVector2D Phase(3.4*FMath::RoundToDouble((Origin.X+Side*.5)/3.4),3.4*FMath::RoundToDouble((Origin.Y+Side*.5)/3.4));
+                for (int32 J:{0,2,1})
+                {
+                    Section.ProcIndexBuffer.Add(Section.ProcVertexBuffer.Num());
+                    auto& V=Section.ProcVertexBuffer.AddDefaulted_GetRef();
+                    const FVector& Q=Face.V[J];
+                    V.Position=(Q-Origin)*100.;
+                    if (!Graded) V.Position.Z+=.68;
+                    Section.SectionLocalBox+=V.Position;
+                    V.Normal=N;
+                    V.Tangent=FProcMeshTangent(FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal(),false);
+                    V.UV0=FVector2D(Q.X,Q.Y)-Phase;
+                    V.UV1=Code==2 ? FVector2D(1.1,-1.) : Code==0 ? FVector2D(.09,.025) : FVector2D::ZeroVector;
+                    V.UV2=Code==2 ? FVector2D(-4.,0.) : Code==1 ? FVector2D(4.,0.) : FVector2D::ZeroVector;
+                    V.Color=(Code==5 ? FLinearColor(.37f,.342f,.295f) : Code==0 ? FLinearColor(.088f,.151f,.041f)
+                        : Code==2 ? FLinearColor(.27f,.22f,.155f) : FLinearColor(.092f,.086f,.083f)).ToFColor(true);
+                }
+            }
+        }
 		for (int32 I=0;I<int32(M.Faces.size());++I)
 		{
 			const auto& F=M.Faces[I];
-			const uint8 Role=M.Tags[I].Role;
+            if (Regraded.Num() && Regraded[I])
+            {
+                while (Skin.IsValidIndex(Cursor) && Skin[Cursor].Face==uint32(I)) ++Cursor;
+                continue;
+            }
+            const uint8 Role=M.Tags[I].Role;
 			const bool Lane=Role==FireTowerData::Lane, Shoulder=Role==FireTowerData::Shoulder;
 			const bool Apron=Role==FireTowerData::Apron, Rock=Role==FireTowerData::Bank;
 			const bool Network=Saddle::IsNetwork();

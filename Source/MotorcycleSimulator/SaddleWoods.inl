@@ -763,7 +763,7 @@ namespace SaddleWoods
 			FMemory::Memcpy(&Row,Bytes.GetData()+12+I*sizeof(FSite),sizeof(Row));
             // Lookup the physical nursery slot. Windbreaks follow all new rows.
 
-            if (Row.Code==255) continue;
+            if (Row.Code==255 || !Saddle::AdjustAccessTree(Row.X,Row.Y)) continue;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 			if (Ledger06.bRecord) Ledger06.Members.FindOrAdd(FVergeDetail::Cell(FVector(Row.X,Row.Y,0.)));
 #endif

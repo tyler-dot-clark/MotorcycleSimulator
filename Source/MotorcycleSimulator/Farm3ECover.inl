@@ -80,7 +80,7 @@ namespace Farm3ECover
 		if (FParse::Param(FCommandLine::Get(),TEXT("Hemingway01")))
         {
             TArray<TArray<double>> Paths;
-            if (!Read(TEXT("HR/Reserve.txt"),4,Paths) || Paths.Num()>20000)
+            if (!Read(FParse::Param(FCommandLine::Get(),TEXT("Access17")) ? TEXT("HR/AccessReserve.txt") : TEXT("HR/Reserve.txt"),4,Paths) || Paths.Num()>55000)
             {
                 UE_LOG(LogTemp,Error,TEXT("Hemingway invalid walk reservations"));
                 return;

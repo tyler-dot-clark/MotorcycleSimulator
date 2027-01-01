@@ -27,3 +27,11 @@ The private -CountyTest -MapCDrive -MapCRoute=25 harness accepts -WestBedTest wi
 Keep Raines Drive on the Parr corner and Backstop Road at the Swainworth corner. Orient each street blade to the through traffic, using both sides of one post. The director moved the Sweetgum Trace monument up to 8.6 m on Backstop, left 8.55 m, face bearing 264 degrees. Use the revised site transform once. Regenerate Ops and Signs, then Swain.py, Art/Fit.py, Art/Activate.py with the verified sign output and Island.py before the final install. Keep the approved planting clump in the private asset overlay. This changes no shared GIS or Blender source.
 
 The six C1 replacements reuse the exact former nursery slots by resolved site key. Their stand 65, variant 1 and patch 254 distinguish the trained dogwood form. The mown core blends away before the circulatory road. The three mulch beds use clipped triangles on the actual surface with no obstacles. The 330 daylilies are instanced with two authored detail levels.
+
+## Hemingway Access 01
+
+The private launcher adds `-Park01` and `-Access17` over Civic 01. Keep the earlier launches independent of these inputs. Park retains the stand and shelter and adds three field pieces with separate support and collision geometry. Use the two-sided wire mask for the backstop.
+
+Access keys every new surface triangle to its original terrain face. Use the same sorted records for rendering and wheel contact. Bit 3 replaces the complete parent around the school, including the adjoining ground. Other records change only the finish inside the polygon. Preserve all parent roads and existing farm lanes. The Dugout walk ends at the shoulder and introduces no vehicle connection.
+
+For crop cuts retain the original drill UVs, then compact each changed vertex buffer against the surviving indices before calculating the CRC. FieldCover builds a node for each referenced position and expects every vertex to have one. Verify all batches, the 17 new branches including both flanks, the 18 threshold landings and both independent fire exits. Keep the exact GIS inputs, runtime files and evidence in the private engineering workspace.

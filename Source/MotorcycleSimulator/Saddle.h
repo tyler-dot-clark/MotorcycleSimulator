@@ -115,6 +115,14 @@ namespace Saddle
     bool LivingCounty();
     uint8 LivingUse(double X,double Y);
     bool OnPrivateDrive(double X,double Y);
+
+    // Surveyed private access. Indexed once by the original terrain face, which
+    // has the same ID in the root mesh and every resident contact page.
+    struct FAccessFace { uint32 Parent,Code; FVector V[3]; };
+    const TArray<FAccessFace>& AccessFaces();
+    uint32 AccessAt(uint32 Parent,double X,double Y,double& Z,double& NX,double& NY,double& NZ);
+    bool AdjustAccessTree(float& X,float& Y);
+
     const TArray<FLivingPart>& LivingParts();
     const TArray<FVector>& LivingGravel();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
