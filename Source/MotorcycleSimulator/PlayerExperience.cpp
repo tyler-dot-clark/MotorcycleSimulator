@@ -482,7 +482,8 @@ void FPlayerExperience::Title(AMotorcyclePawn& Bike,float Dt)
 	{
 		const FVector Position=Bike.GetActorLocation()*.01;
 		Scene=Saddle::PinCells(Position,Position) && Saddle::ExpansionSettled() && !IsAsyncLoading();
-		if(Garage05::Test() && Frames==2)FScreenshotRequest::RequestScreenshot(TEXT("G00_Loading"),true,false);
+		if (Frames == 2 && Garage05::Test() && !FParse::Param(FCommandLine::Get(), TEXT("GarageNoCaptures")))
+			FScreenshotRequest::RequestScreenshot(TEXT("G00_Loading"), true, false);
 	}
 #endif
 	if (!bReady && ++Frames>=8 && Age>=.4f && Scene)

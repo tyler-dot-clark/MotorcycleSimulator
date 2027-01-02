@@ -94,3 +94,13 @@ Thumbs.db
 /Content/Valley02/
 /Content/MT07/
 /Content/Miltown/
+
+# Private Garage 05 inputs restored locally. Never stage imported packages by accident.
+/Content/ASSET01/
+/Content/Study/
+/Content/HemingwayCivic01/
+/Content/HemingwayPark01/
+/Content/HemingwayRecovery01/
+/Content/HemingwayTown02/
+/Content/TerraceMilk01/
+/Content/WestBank01/

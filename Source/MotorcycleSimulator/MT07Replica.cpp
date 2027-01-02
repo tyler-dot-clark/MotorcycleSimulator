@@ -41,7 +41,9 @@ namespace Replica09
 	// Only this exact kit is supported. Check before parsing fields or allocating meshes.
 	bool LoadChecked(const TCHAR* Name,int32 Bytes,const FString& Expected,TArray<uint8>& Data)
 	{
-		const FString Path=FPaths::ProjectDir()/TEXT("../Kit-Air")/Name;
+		const FString Path = FPaths::ProjectDir() /
+			(FParse::Param(FCommandLine::Get(), TEXT("Garage05")) ?
+				TEXT("Saved/Garage05/Kit-Air") : TEXT("../Kit-Air")) / Name;
 		if (IFileManager::Get().FileSize(*Path)!=Bytes || !FFileHelper::LoadFileToArray(Data,*Path) || Data.Num()!=Bytes) return false;
 		uint8 Sum[32];
 		return BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,Data.GetData(),Data.Num(),Sum,sizeof(Sum))==0 &&

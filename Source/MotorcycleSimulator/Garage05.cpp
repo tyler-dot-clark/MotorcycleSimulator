@@ -778,7 +778,11 @@ void FPlayerExperience::GarageCheck(float Dt)
 	auto Event=[&](FKey K,EInputEvent Type,float V){PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Type,V));};
 	auto Tap=[&](FKey K){Event(K,IE_Pressed,1);Event(K,IE_Released,0);};
 	auto Axis=[&](FKey K,float V){Event(K,IE_Axis,V);};
-	auto Shot=[](const TCHAR* File){FScreenshotRequest::RequestScreenshot(File,true,false);};
+	auto Shot=[](const TCHAR* File)
+	{
+		if (!FParse::Param(FCommandLine::Get(), TEXT("GarageNoCaptures")))
+			FScreenshotRequest::RequestScreenshot(File, true, false);
+	};
 	auto Expect=[&](bool b,const TCHAR* What)
 	{
 		if(!b){++Errors;UE_LOG(LogTemp,Warning,TEXT("Garage mismatch %s step=%d"),What,Step);}
@@ -816,7 +820,17 @@ void FPlayerExperience::GarageCheck(float Dt)
 			Menu.Hit(FVector2D(Menu.Left+300*Menu.Scale,Menu.Top+430*Menu.Scale))==INDEX_NONE,TEXT("centered settings pointer"));
 		Shot(TEXT("G03_Settings"));break;
 	case 5: Tap(EKeys::Escape);Tap(EKeys::Left);Tap(EKeys::Left);Tap(EKeys::Enter);Expect(!IsOpen(),TEXT("start"));TestWait=1.2f;break;
-	case 6:Tap(EKeys::Gamepad_Special_Right);Disconnected();Expect(Screen==EScreen::Pause && !bPad,TEXT("disconnect"));break;
+	case 6:
+		if (FParse::Param(FCommandLine::Get(),TEXT("CheckMotorWorks")))
+		{
+			const auto& Pose=Sim.CountyPose;
+			const auto* Drive=Saddle::ByRoad(19);
+			UE_LOG(LogTemp,Display,TEXT("GarageCheck Motor Works road=%d direction=%d station=%.3f yaw=%.2f"),
+				int(Pose.RoadId),Pose.Direction,Pose.D,PC->GetPawn()->GetActorRotation().Yaw);
+			Expect(Drive && Pose.bValid && Pose.RoadId==19 && Pose.Direction==-1 && Pose.Recovery &&
+				FMath::Abs(Pose.D-(Drive->End-22.))<1.,TEXT("Motor Works departure"));
+		}
+		Tap(EKeys::Gamepad_Special_Right);Disconnected();Expect(Screen==EScreen::Pause && !bPad,TEXT("disconnect"));break;
 	case 7:Expect(Screen==EScreen::Pause,TEXT("pause"));Shot(TEXT("G04_Pause"));if(Polish)Step=70;break;
 	case 70:Menu.Focus(*PC,3);Tap(A);break;
 	case 71:Shot(TEXT("G20_Bike"));break;
