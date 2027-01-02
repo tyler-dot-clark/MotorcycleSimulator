@@ -1,55 +1,22 @@
 # Flint County
 
-Ride a manual Yamaha MT-07 through 24 connected roads in a fictional corner of northern Alabama. Follow the river, climb the switchbacks or practice clutch engagement at Flint River Motor Works. A full day passes in an hour of riding.
+A first-person motorcycle simulator set in a fictional corner of northern Alabama. Work the clutch on a manual Yamaha MT-07, follow the Flint River or head for the switchbacks.
 
-**[Download Playtest 001 for Windows x64 · 917 MB](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/download/v0.4-after-dark-overnight/FlintCounty-Playtest-001-FullAudio.zip)** · [Release notes](https://github.com/tyler-dot-clark/MotorcycleSimulator/releases/tag/v0.4-after-dark-overnight) · [Contribute](CONTRIBUTING.md)
+[Build on Windows](#build-the-editor-target-on-windows-x64) · [Controls](Docs/RIDE_GUIDE.md#xbox-free-ride) · [Contribute](CONTRIBUTING.md) · [Report an issue](https://github.com/tyler-dot-clark/MotorcycleSimulator/issues/new)
 
-<p>
-  <img src="Content/Atlas/v1/lookout-dam.jpg" width="32%" alt="Lookout Dam and the wooded hills along the river">
-  <img src="Content/Atlas/v1/flint-river-motor-works.jpg" width="32%" alt="Workshop bays at Flint River Motor Works">
-  <img src="Content/Atlas/v1/milltown.jpg" width="32%" alt="Brick storefronts on Milltown's main street">
-</p>
+## Choose a ride
 
-## Playtest
-
-You need **64-bit Windows**, a **DirectX 12** graphics card and an **Xbox controller or keyboard**. The ZIP includes the game, recorded engine and impact sounds, wildlife and music. You can play without installing Unreal Engine or Git.
-
-1. **Extract All** into a folder you can write to. Keep the `Windows` and `Rider` folders together.
-2. Double-click **Play Flint County.exe**. At the title screen, release the controls and press **A** or **Enter**.
-3. The bike starts in neutral at the trading post. Follow the first three rows below, keeping the throttle closed until the engine starts.
-
-| Action | Xbox controller | Keyboard |
+| | Public source build | Garage 05 development |
 | --- | --- | --- |
-| Start engine | Hold View, tap X | I |
-| Select first gear | Hold LB, tap B | Hold C, tap Q |
-| Pull away | Squeeze RT gently, release LB | Hold T for light throttle, release C |
-| Steer | Left stick | A / D |
-| Throttle | RT | W |
-| Clutch | LB | C |
-| Shift up / down | RB / B | E / Q |
-| Front / rear brake | LT / A | Space / S |
-| Recover after a fall | Y | R |
-| Map / pause | Tap View / Menu | M / Esc |
-
-**Where to ride first** · For a wide, flat practice area, open the map and press **LB** or **Page Up** once to select **Flint River Motor Works**. Choose **Ride from here**, move right and confirm. For a scenic ride, try [Copper Gap Road or Hurricane Creek](Docs/FLINT_COUNTY.md). The clock starts at noon. Change it under **Pause → Display & Graphics → Light & Air**.
-
-**Stuck?** Pull the clutch as you stop. If the engine cuts out, release all controls and use the start command once to rearm, then again to start. Hold the clutch if you're in gear. See `START HERE.txt` in the ZIP for the included Visual C++ runtime and troubleshooting, or open the [full controls](Docs/RIDE_GUIDE.md#xbox-free-ride) and [map guide](Docs/COUNTY_ATLAS.md).
-
-This is an unsigned simulator prototype. It is not a substitute for real-world motorcycle training.
-
-## Give feedback
-
-[Report an issue](https://github.com/tyler-dot-clark/MotorcycleSimulator/issues/new) with your playtest version, road or landmark, time of day and input device. Include what you did, what you expected and what happened. For performance problems, add your GPU and display resolution.
-
-## Contribute
-
-**[Start with the contributor guide](CONTRIBUTING.md)** to set up your fork, coordinate AI agents and submit or ride a proposed change. See [project status](Docs/PROJECT_STATUS.md) and [known issues](Docs/KNOWN_ISSUES.md) for current work.
-
-The simulator uses **Unreal Engine 5.9 and C++**. The `main` branch also contains a separate [experimental Fire Tower ride](Docs/FIRE_TOWER.md). Playtest 001 uses the [After Dark Overnight source](https://github.com/tyler-dot-clark/MotorcycleSimulator/tree/v0.4-after-dark-overnight).
+| What you need | This repository and Unreal Engine 5.9 | Source plus the private recovery set |
+| Launch | [CountyRide.cmd](CountyRide.cmd) | **LATEST - Garage 05.lnk** |
+| Starting point | Trading post | Flint River Motor Works |
+| Start engine | Hold View and tap X, or press I | Tap View or press I |
+| Audio | Synthesized by default | Restored local sound banks |
 
 ### Build the Editor target on Windows x64
 
-Install Unreal Engine 5.9 and the Visual Studio C++ components listed in [`.vsconfig`](.vsconfig). Open PowerShell in the folder containing `MotorcycleSimulator.uproject`. Adjust the engine path for your installation.
+Install Unreal Engine 5.9 and the Visual Studio C++ components in [.vsconfig](.vsconfig). Close Unreal, open PowerShell beside [MotorcycleSimulator.uproject](MotorcycleSimulator.uproject) and adjust the engine path. The last line launches the public county ride after a successful build.
 
 ```powershell
 $env:UE59_ROOT = 'C:\Program Files\Epic Games\UE_5.9'
@@ -59,6 +26,35 @@ $build = Join-Path $env:UE59_ROOT 'Engine\Build\BatchFiles\Build.bat'
 if ($LASTEXITCODE -eq 0) { .\CountyRide.cmd }
 ```
 
-[CountyRide.cmd](CountyRide.cmd) starts the manual bike in Flint County. A fresh checkout uses synthesized engine audio. The recorded audio ships with the playtest ZIP and stays outside Git. See [audio setup](Docs/FLINT_AUDIO.md) for local development.
+## First ride
 
-[Ride and tuning guide](Docs/RIDE_GUIDE.md) · [Regression tests](Docs/REGRESSION.md) · [Packaging](Docs/WINDOWS_DEMO.md) · [Roadmap](Docs/ROADMAP.md)
+Release the controls and press **A** or **Enter** at the title screen. Start the engine in neutral using the command for your build.
+
+| Action | Xbox controller | Keyboard |
+| --- | --- | --- |
+| Select first gear from neutral | Hold LB and tap B | Hold C and tap Q |
+| Pull away | Ease on RT and release LB gradually | Apply light throttle with T and release C |
+| Steer | Left stick | A / D |
+| Shift up or down | RB / B | E / Q |
+| Front or rear brake | LT / A | Space / S |
+| Recover | Y | R |
+
+Pull the clutch as you come to a stop. For a longer ride, try [Copper Gap Road or Hurricane Creek](Docs/FLINT_COUNTY.md).
+
+## Garage 05 development
+
+The Town 03 world, motorcycle kit and recorded audio require a separate install. If you have the recovery set, follow the [restore and verification guide](Docs/GARAGE05_INTEGRATION.md). Open the generated shortcut in that checkout. Protect `Saved/Garage05/Player` before reinstalling.
+
+[Garage controls and Survey](Docs/GARAGE_05.md) · [Local audio setup](Docs/FLINT_AUDIO.md)
+
+## Give feedback
+
+[Open an issue](https://github.com/tyler-dot-clark/MotorcycleSimulator/issues/new) with the ride, commit, location, time of day and input device. Include steps to reproduce the problem and what you expected. For frame rate issues, add your GPU and resolution.
+
+## Contribute
+
+[Set up a fork and test a change](CONTRIBUTING.md) · [Known issues](Docs/KNOWN_ISSUES.md) · [Regression tests](Docs/REGRESSION.md)
+
+[Tools/Presets](Tools/Presets) contains the comparison rides and controller bench. Each preset calls [Ride.cmd](Ride.cmd). See the [ride guide](Docs/RIDE_GUIDE.md) for the available modes.
+
+This simulator cannot replace real-world motorcycle training.

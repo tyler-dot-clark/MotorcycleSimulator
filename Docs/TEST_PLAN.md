@@ -193,7 +193,7 @@ The isolated fixed-step check compares both directions at 5, 30 and 60 mph, meas
 
 ## Controller bench and input loss
 
-Run serially with the Development Editor target. The rendered run starts in the same bench mode as [Controller.cmd](../Controller.cmd). Scripts use isolated folders under Saved/Automation and bypass OS focus.
+Run serially with the Development Editor target. The rendered run starts in the same bench mode as [Controller.cmd](../Tools/Presets/Controller.cmd). Scripts use isolated folders under Saved/Automation and bypass OS focus.
 
 ```powershell
 .\Tools\VerifyRide.ps1 -Inputs -Rate 30 -Views

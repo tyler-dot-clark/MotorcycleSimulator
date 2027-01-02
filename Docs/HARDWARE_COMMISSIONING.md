@@ -16,7 +16,7 @@ Require a fresh `InputTest PASSED failures=0` in `Saved/Logs/InputTest-60.log`. 
 ## Director with the first board
 
 - [ ] Complete the [first power-up checks](CONTROLLER_BUILD.md#first-power-up). Run `joy.cpl`, select the board and open Properties. Sweep the knob alone and press each switch separately. Record the product name, moving Windows axis and button numbers. Repeat after any harness change.
-- [ ] Close Properties and run `.\Controller.cmd`. The bike stays paused in **F4**. Choose **Scan USB**, then **Next device** if needed. Match the product, displayed ID suffix and independently moving controls. A list position can change. The [adapter](../Source/MotorcycleSimulator/RiderUsb.cpp) selects a DirectInput instance GUID. If identity is unclear, stay in F4.
+- [ ] Close Properties and run `.\Tools\Presets\Controller.cmd`. The bike stays paused in **F4**. Choose **Scan USB**, then **Next device** if needed. Match the product, displayed ID suffix and independently moving controls. A list position can change. The [adapter](../Source/MotorcycleSimulator/RiderUsb.cpp) selects a DirectInput instance GUID. If identity is unclear, stay in F4.
 - [ ] Move the knob and enter its changing A-number on **Clutch**. Press each switch, note **Last button**, then assign **Shift up** and **Shift down**. Enter **0** for unused bindings. F4 numbers axes 1–8 and buttons 1–32. Assign each source once. Reject missing, duplicated or unexpected channels.
 - [ ] Capture the smallest and largest **Raw** values with **Set** under Low and High. Use **Flip** if released gives full pull. Start with **Dead 2%** and **Filter 0 ms**. For steering later, capture Center separately and set the measured bar limit in degrees per side. If the sides differ materially, record both and resolve the mismatch before relying on a single angle scale.
 - [ ] Save a new profile, for example `H01 clutch`. Restart the game, select the board again, choose **Next saved** and **Load**. Repeat the sweep and button checks. Verify identical assignments, direction, calibration and output. Do not edit IDs to bypass a mismatch. Save separate one-knob profiles for throttle and brake tests.
@@ -45,7 +45,7 @@ Require a fresh `InputTest PASSED failures=0` in `Saved/Logs/InputTest-60.log`. 
 
 In the assisted game choose **Ride with USB**, release every control, tap and release **I**, then press **F3**. Compare delivered counts with physical presses. F4 counts are local to the monitor. Assigned USB axes replace matching key and pad axes. Unassigned channels remain available. Verify that **C** cannot override a mapped clutch. The assisted gearbox shifts automatically.
 
-Close the game and run `.\Manual.cmd lot` for the following tests on level pavement. Select the matching profile again in F4. Use **F3** to observe throttle, clutch, both brakes, lock status, delivered events, RPM and gear. Use **I** and **K** when starter and kill buttons are unavailable. Repeat with physical buttons when fitted.
+Close the game and run `.\Tools\Presets\Manual.cmd lot` for the following tests on level pavement. Select the matching profile again in F4. Use **F3** to observe throttle, clutch, both brakes, lock status, delivered events, RPM and gear. Use **I** and **K** when starter and kill buttons are unavailable. Repeat with physical buttons when fitted.
 
 | Check | Action and required result |
 | --- | --- |

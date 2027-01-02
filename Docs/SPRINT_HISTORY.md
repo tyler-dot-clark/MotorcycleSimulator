@@ -67,7 +67,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 **Acceptance.** After parking release, coast in the correct direction on both headings of an 8% grade in neutral or with the clutch open. Hold, release and stop with either brake. Test clutch engagement through zero, spawn, recovery and loss of control. Check chassis force response, transient tire grip, airborne force limits, powered lift, rear lift under braking, landing and rider position. Replay the 30 mph second-gear case across release rates and grip levels. Verify normal and rapid keyboard releases, trail braking, junctions, directed routes and a rendered ride. Record provisional assumptions and unresolved validation needs.
 
-**Delivery.** [CountyRide.cmd](../CountyRide.cmd) selects the new manual ride. [CountyRoad18.cmd](../CountyRoad18.cmd) retains the previous hill hold and handling. Win64 Development Editor built. Slope, pitch, grip and steering checks passed along with scripted controller replays, 120 junction turns, the 48-leg tour and a rendered lift and landing. See the [development log](DEVELOPMENT_LOG.md) for test conditions. H01 hardware and independent physical checks remain open.
+**Delivery.** [CountyRide.cmd](../CountyRide.cmd) selects the new manual ride. [CountyRoad18.cmd](../Tools/Presets/CountyRoad18.cmd) retains the previous hill hold and handling. Win64 Development Editor built. Slope, pitch, grip and steering checks passed along with scripted controller replays, 120 junction turns, the 48-leg tour and a rendered lift and landing. See the [development log](DEVELOPMENT_LOG.md) for test conditions. H01 hardware and independent physical checks remain open.
 
 ## Sprint 18 · Road contact and motorcycle response
 
@@ -75,7 +75,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 **Acceptance.** Test front and rear independently on rough and smooth profiles, grades, a crest and a depression. Require finite bounded travel, zero unsupported tire force, lift at high transfer, unloaded spin and stable recontact. Compare stop distances, cornering force limits, response and release under braking. Check reset, stall, rest and launch on hills. Build Win64 Development Editor, run actual pawn checks through all 24 roads and a rendered climb, inspect telemetry and retain the prior handling checks. Report artificial limits and reference gaps separately.
 
-**Delivery.** [CountyRide.cmd](../CountyRide.cmd) is ready for rider review. The Win64 Development Editor build, 48 directed legs, 120 junction turns, road sweep, steering and brake checks, preset tests and rendered climb passed. See the [development log](DEVELOPMENT_LOG.md) for measurements. Compare with [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) using the same settings. Rider feedback, physical controls and reference validation remain open.
+**Delivery.** [CountyRide.cmd](../CountyRide.cmd) is ready for rider review. The Win64 Development Editor build, 48 directed legs, 120 junction turns, road sweep, steering and brake checks, preset tests and rendered climb passed. See the [development log](DEVELOPMENT_LOG.md) for measurements. Compare with [CountyClassicDynamics.cmd](../Tools/Presets/CountyClassicDynamics.cmd) using the same settings. Rider feedback, physical controls and reference validation remain open.
 
 **Rider review.** The first ride felt similar to Sprint 17. Open follow-ups [D05 and D06](BACKLOG.md) cover free rolling on grades and the balance between wheelspin and front lift. Both have software tests we can design before hardware integration.
 
@@ -101,7 +101,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 **Acceptance.** Compile Development Editor. Check unobstructed cockpit and stable exposure through shade. Inspect both daylight and low sun at matching helmet stations, check live mirrors, verify 24 roads and run 60 Hz junction and parking regressions. Compare 1080p Showcase motion to the Sprint 14 one-minute sample, targeting 60 FPS and p95 under 20 ms. Keep rider comfort and visual sign-off separate.
 
-**Delivery.** [Golden Hour](../CountyGoldenHour.cmd) and [Daylight Showcase](../CountyShowcase.cmd) at cfc9a5f passed the matched image checks. Golden Hour passed the 120-image terrain sweep. One-minute 1080p climb averages were 104.36 FPS and 109.04 FPS respectively. See [results and remaining gaps](DEVELOPMENT_LOG.md). Next compare the bridge and shaded climbs on the rider’s display, paying particular attention to distant haze, foliage transitions and mirror brightness.
+**Delivery.** [Golden Hour](../Tools/Presets/CountyGoldenHour.cmd) and [Daylight Showcase](../Tools/Presets/CountyShowcase.cmd) at cfc9a5f passed the matched image checks. Golden Hour passed the 120-image terrain sweep. One-minute 1080p climb averages were 104.36 FPS and 109.04 FPS respectively. See [results and remaining gaps](DEVELOPMENT_LOG.md). Next compare the bridge and shaded climbs on the rider’s display, paying particular attention to distant haze, foliage transitions and mirror brightness.
 
 ## Sprint 14 · Flint County visual realism
 
@@ -129,7 +129,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 ## Sprints 08–11 · Flint County
 
-**R01 playable preview.** [County.cmd](../County.cmd) selects the 31.11-mile network. The director requested Copper Gap, Fire Tower Ridge, the river roads and Milltown, then Lookout Dam in one delivery. The initial integrated checkpoint is 59bfcc1. See [ride suggestions](FLINT_COUNTY.md#four-rides-through-the-same-county), [test plan](TEST_PLAN.md#flint-county) and [measured results](DEVELOPMENT_LOG.md).
+**R01 playable preview.** [County.cmd](../Tools/Presets/County.cmd) selects the 31.11-mile network. The director requested Copper Gap, Fire Tower Ridge, the river roads and Milltown, then Lookout Dam in one delivery. The initial integrated checkpoint is 59bfcc1. See [ride suggestions](FLINT_COUNTY.md#four-rides-through-the-same-county), [test plan](TEST_PLAN.md#flint-county) and [measured results](DEVELOPMENT_LOG.md).
 
 **Acceptance.** Require meaningful connected choices at all 14 junctions, every movement rideable both ways, supported grades, six accessible lots, direction-aware recovery, no discovery by jumping, local persistence and clean original-course regressions. Check PL-09 and rider comfort separately. Keep signs-only route finding, visibility from the saddle, live rehearsal and real-world validation open until reviewed. H01 remains ready for hardware.
 
@@ -139,7 +139,7 @@ Software delivery complete at 0f29a0a. All 22 Full entries passed, including the
 
 **Demo acceptance.** Preserve Flint Bend and Practice Lot. Give the manual rider a continuous fictional North Alabama loop through open farmland, a river crossing and a wooded grade. Check it from the helmet with the dash and map visible. Exercise ordered station jumps and recovery on a grade. Require one possessed lap without contact, falls, lost support, dropped fixed steps or more than 1.75 m of lane error. Check gravity in both directions against the same level coast. Inspect the rendered ride separately from simulation timing. Keep the larger network and live audience review open.
 
-**Playable checkpoint 27b83a4.** [Valley.cmd](../Valley.cmd) starts the manual MT-07 at the trading post. Use [the short demo route](RIDE_GUIDE.md#flint-river-valley-demo). See [verification](TEST_PLAN.md#flint-river-valley) and [measured results](DEVELOPMENT_LOG.md). Remaining review covers human ride feel, visual comfort in motion and sustained performance on the presentation display. Rehearse before the meeting. Keep H01 ready when the controller arrives.
+**Playable checkpoint 27b83a4.** [Valley.cmd](../Tools/Presets/Valley.cmd) starts the manual MT-07 at the trading post. Use [the short demo route](RIDE_GUIDE.md#flint-river-valley-demo). See [verification](TEST_PLAN.md#flint-river-valley) and [measured results](DEVELOPMENT_LOG.md). Remaining review covers human ride feel, visual comfort in motion and sustained performance on the presentation display. Rehearse before the meeting. Keep H01 ready when the controller arrives.
 
 **Director ride.** The director completed the full loop and preferred the hill climb and mountain roads. This informed the [County expansion](FLINT_COUNTY.md).
 

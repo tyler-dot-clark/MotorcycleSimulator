@@ -1,8 +1,8 @@
 # Ride and tuning guide
 
-[Download the Windows playtest](../README.md#playtest) · [Build from source](../README.md#build-the-editor-target-on-windows-x64)
+[Build from source](../README.md#build-the-editor-target-on-windows-x64) · [Garage 05 setup](GARAGE05_INTEGRATION.md) · [Garage controls](GARAGE_05.md)
 
-The public playtest starts with **Play Flint County.exe**. The scripts and local shortcuts below are for developers. Each ride has its own controls and test conditions.
+Run [CountyRide.cmd](../CountyRide.cmd) for the public county ride. Garage 05 uses a separate launcher and ignition command. Find the comparison rides, controller bench and manual practice modes in [Tools/Presets](../Tools/Presets).
 
 [Flint County](#flint-county-free-ride) · [Xbox and keyboard](#xbox-free-ride) · [Manual MT-07](#manual-mt-07) · [Controller bench](#controller-bench) · [Tuning](#tune-while-riding) · [Development references](#development-guide)
 
@@ -14,13 +14,13 @@ The public playtest starts with **Play Flint County.exe**. The scripts and local
 
 A personal Unreal Engine C++ project for practicing motorcycle controls and recognizing hazards from a first-person helmet view. It is not a substitute for real-world motorcycle training.
 
-**Win64 Development Editor.** [Ride.cmd](../Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](../Neutral.cmd) opens the [2019 US Yamaha MT-07](MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](../LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
+**Win64 Development Editor.** [Ride.cmd](../Ride.cmd) opens the assisted 2019 US Yamaha MT-07 on a closed 394 × 262 ft course (120 × 80 m). [Neutral.cmd](../Tools/Presets/Neutral.cmd) opens the [2019 US Yamaha MT-07](MT07_REFERENCE.md) neutral engine test. [LegacyRide.cmd](../Tools/Presets/LegacyRide.cmd) retains the v0.1 speed model and presets. All models are provisional. The [audit](PROTOTYPE_AUDIT.md) covers the assisted bike. Full acceptance and physical validation remain open.
 
 ## Flint County free ride
 
 For a console-free personal ride with optional local MT-07 recordings, run [local shortcut setup](WINDOWS_DEMO.md#personal-ride-with-recorded-sound) once after packaging. Double-click **Flint County.lnk** in the project root. Development shortcuts stay in `LocalBuilds/Shortcuts`.
 
-A configured personal standalone shortcut loads **Audio V2** by default. Use **Pause → Audio → Engine mix** to adjust Custom or return to Original. The source checkout and standard development package omit recordings. The public FullAudio playtest includes a separate Rider folder. Without a private profile the game uses synthesized sound.
+A configured personal standalone shortcut loads **Audio V2** by default. Use **Pause → Audio → Engine mix** to adjust Custom or return to Original. The source checkout and standard development package omit recordings. Without a private profile the game uses synthesized sound.
 
 In Flint County, **F3** shows or hides the left instrument and clutch panels along with detailed telemetry. The riding map has no footer. **M** or a tap of **Back** opens the atlas directly from riding. Closing returns to the motorcycle. Only the current road is highlighted.
 
@@ -49,7 +49,7 @@ Use the left stick or D-pad to move, left/right to adjust, **A** to select and *
 
 Release ride inputs before resuming. If drive is inhibited in gear, pull the clutch again. After a kill or controller loss, release all controls, use **Back + X** or **I** to rearm and release it. If the engine is stopped use the command again to start, holding the clutch in gear. [Playtest checklist](WINDOWS_DEMO.md#controller-playtest).
 
-**Current manual ride** · Double-click [CountyRide.cmd](../CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](../CountyRoad18.cmd) or [Sprint 17](../CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
+**Current manual ride** · Double-click [CountyRide.cmd](../CountyRide.cmd) to ride the manual MT-07 with coupled suspension and signed hill movement. Compare [Sprint 18](../Tools/Presets/CountyRoad18.cmd) or [Sprint 17](../Tools/Presets/CountyClassicDynamics.cmd) on the same route. All three use your graphics and balance profiles.
 
 - **Hills** — Recovery parks the bike. Squeeze either brake before pulling the clutch on a slope. After taking control you can roll downhill in either direction. Watch for **BACK** above mph. The speedometer shows magnitude.
 - **Clutch** — Release **C** normally for a gradual return. Hold **Z** while releasing **C** for a rapid return, nominally 80 ms. **X** still pauses release. USB clutch position stays direct.
@@ -59,9 +59,9 @@ The golden-hour title restores the saved ride lighting on entry. Daylight is the
 
 **Headlight tuning** — Display & Graphics and F5 have separate low and high beam sections. Adjust output and horizontal half-spread for each. Increase the low cutoff angle to bring the upper edge closer. Raise high pitch toward zero to aim farther ahead. Press **Enter** to save and **F5** to ride. Factory values are **100%, 32°, 1.2° below level** for low and **100%, 9°, −1°** for high. The Defaults button resets the entire graphics draft. Use the six values above to reset just the headlight.
 
-[Daylight Showcase](../CountyShowcase.cmd) and [Golden Hour](../CountyGoldenHour.cmd) still open the same ride with an explicit initial sky. [County.cmd](../County.cmd) starts with lighter scenery and static mirrors. [CountyPerformance.cmd](../CountyPerformance.cmd) retains the legacy renderer without F5. See [rendering profiles](COUNTY_ART.md) and [suggested routes](FLINT_COUNTY.md).
+[Daylight Showcase](../Tools/Presets/CountyShowcase.cmd) and [Golden Hour](../Tools/Presets/CountyGoldenHour.cmd) still open the same ride with an explicit initial sky. [County.cmd](../Tools/Presets/County.cmd) starts with lighter scenery and static mirrors. [CountyPerformance.cmd](../Tools/Presets/CountyPerformance.cmd) retains the legacy renderer without F5. See [rendering profiles](COUNTY_ART.md) and [suggested routes](FLINT_COUNTY.md).
 
-Double-click [County.cmd](../County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
+Double-click [County.cmd](../Tools/Presets/County.cmd) for the **31.1-mile road network** on the manual MT-07. Let the scenery settle, click the game and release all controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q** for first, hold **T** for gentle throttle and release **C**. Use **W** for more throttle and **A/D** to steer. [Full controls](#manual-mt-07).
 
 - **First climb** — go over the red bridge, turn left at East Fork for Copper Gap. At the saddle choose Hickory Rise for a 6-mile return via East Fork or Fire Tower for the long ridge. From the tower take South Mountain to Lookout Dam. [More routes and landmarks](FLINT_COUNTY.md).
 - **Explore** — **H** hides the HUD. **M** or releasing **Back** opens the [aerial map](COUNTY_ATLAS.md) and freezes riding. Pan with the left stick, mouse drag or arrows. Zoom with RT/LT, wheel or +/−. X fits the county and Y centers the motorcycle. D-pad chooses a place by direction. LB/RB or Page Up/Down cycle the seven destinations. Click a pin or press A/Enter to focus the nearest place.
@@ -72,7 +72,7 @@ Double-click [County.cmd](../County.cmd) for the **31.1-mile road network** on t
 
 ## Flint River Valley demo
 
-Double-click [Valley.cmd](../Valley.cmd) for the **5.71-mile North Alabama circuit**. Click the window and release the controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q**, hold **T** and release **C** gradually using the automatic keyboard ramp. Steer with **A/D**. [Full manual controls](#manual-mt-07).
+Double-click [Valley.cmd](../Tools/Presets/Valley.cmd) for the **5.71-mile North Alabama circuit**. Click the window and release the controls. Tap **I** to start. Hold **C**, wait a beat, tap **Q**, hold **T** and release **C** gradually using the automatic keyboard ramp. Steer with **A/D**. [Full manual controls](#manual-mt-07).
 
 - **H** hides the overlays for a clean helmet view. The instrument cluster stays on the bike. Tap H again to restore the panels. **F3** brings back telemetry.
 - **N** advances one stop and resets the bike into neutral. **Home** returns to the country store. **R** recovers in the right lane nearby. Let go of the controls after each jump. Start with **I** if the motor was off.
@@ -81,7 +81,7 @@ Double-click [Valley.cmd](../Valley.cmd) for the **5.71-mile North Alabama circu
 
 ## Manual MT-07
 
-Double-click [Manual.cmd](../Manual.cmd) for the **manual MT-07 with countersteering and balance on Flint Bend**. For the parking lot run `.\Manual.cmd lot` from PowerShell. The bike starts in neutral with the **engine off**. Click the window, release the controls and **tap I once**. Wait for the engine to catch and the HUD to show NEUTRAL. For Sprint 05 steering use `.\Manual.cmd wheels` or `.\Manual.cmd wheelslot`. For Sprint 04 ideal rolling use `.\Manual.cmd classic` or `.\Manual.cmd classiclot`.
+Double-click [Manual.cmd](../Tools/Presets/Manual.cmd) for the **manual MT-07 with countersteering and balance on Flint Bend**. For the parking lot run `.\Tools\Presets\Manual.cmd lot` from PowerShell. The bike starts in neutral with the **engine off**. Click the window, release the controls and **tap I once**. Wait for the engine to catch and the HUD to show NEUTRAL. For Sprint 05 steering use `.\Tools\Presets\Manual.cmd wheels` or `.\Tools\Presets\Manual.cmd wheelslot`. For Sprint 04 ideal rolling use `.\Tools\Presets\Manual.cmd classic` or `.\Tools\Presets\Manual.cmd classiclot`.
 
 1. **Select first.** Hold **C** to pull the clutch. Give it a tenth of a second, then tap **Q**. The pull takes about 75 ms plus frame rounding. Pressing both keys together can miss the shift. Look for **G1**. Keep C held until you are ready.
 2. **Move away.** Hold **T** for light throttle (25%) and release **C**. The keyboard lets the clutch out over 1.2 seconds. The white pointer moves across the green band. While the marker is moving, hold **X** to pause the keyboard release. Watch for **X HELD** and an amber pause marker. Release X to continue. A tap with the lever already released only shows a hint. X has no effect on an assigned USB clutch. Press C to pull the lever again. **W** requests full throttle.
@@ -102,7 +102,7 @@ For an 11-second preview of the local mix, play `Saved/Automation/MT07Ignition.w
 
 ### Try trail braking in the simulator
 
-[Manual.cmd](../Manual.cmd) uses progressive keyboard brakes on both maps. Watch the front and rear percentages in the top left.
+[Manual.cmd](../Tools/Presets/Manual.cmd) uses progressive keyboard brakes on both maps. Watch the front and rear percentages in the top left.
 
 - Hold **Space** for front brake or **S** for rear. Each builds independently from zero to full in 0.45 s. A shorter tap requests less pressure.
 - While holding a brake, press **Shift** to ease toward 25%. You can also start with **Shift + Space** or **Shift + S** to go directly toward light pressure. The modifier applies to both keyboard brakes.
@@ -128,7 +128,7 @@ The [tire model](PHYSICS_SPEC.md#wheel-dynamics) and [balance model](PHYSICS_SPE
 
 ## Flint Bend
 
-Double-click [FlintBend.cmd](../FlintBend.cmd) for a **3.22-mile two-lane loop** inspired by Winchester Road and the Flint River. Click the window, release the controls and use **W** to leave the farm. Steer with **A/D**, brake with **Space** (front) and **S** (rear). Release the controls and tap **I** if the HUD asks you to rearm. This course shares the assisted MT-07 tune and F2 presets with [Ride.cmd](../Ride.cmd), which still opens the parking lot.
+Double-click [FlintBend.cmd](../Tools/Presets/FlintBend.cmd) for a **3.22-mile two-lane loop** inspired by Winchester Road and the Flint River. Click the window, release the controls and use **W** to leave the farm. Steer with **A/D**, brake with **Space** (front) and **S** (rear). Release the controls and tap **I** if the HUD asks you to rearm. This course shares the assisted MT-07 tune and F2 presets with [Ride.cmd](../Ride.cmd), which still opens the parking lot.
 
 - **Home** starts a fresh run on the 880 m (0.55 mi) Winchester straight. Compare acceleration or brake applications at the 60 ft, 330 ft, 1/8 mi, 1,000 ft and 1/4 mi boards.
 - **N** jumps to the next of eight starts. Try two taps from Home for the orchard bends or five for the truss bridge. Look right with the arrow key on the first crossing to see the river landing.
@@ -139,9 +139,9 @@ The fictional route has flat pavement, static scenery and no traffic. The bridge
 
 ## Controller bench
 
-Open [Controller.cmd](../Controller.cmd) or press **F4** during a ride. The bike and scoring pause. The demo works without hardware. Drag A1 through A5 for steering, throttle, clutch, front brake and rear brake. Try several at once and click **Tap** on the shift rows. Counts in this panel are separate from requests delivered during riding.
+Open [Controller.cmd](../Tools/Presets/Controller.cmd) or press **F4** during a ride. The bike and scoring pause. The demo works without hardware. Drag A1 through A5 for steering, throttle, clutch, front brake and rear brake. Try several at once and click **Tap** on the shift rows. Counts in this panel are separate from requests delivered during riding.
 
-**Back to riding.** Choose **Keys / pad** or press F4. Release all controls, tap **I**, then use W. After a kill, focus loss or device change, wait for neutral controls before tapping I. A held starter cannot unlock the bike. **F3** shows clutch pull and delivered switch counts on the assisted ride. Only Manual.cmd connects these inputs to the gearbox and clutch.
+**Back to riding.** Choose **Keys / pad** or press F4. Release all controls, tap **I**, then use W. After a kill, focus loss or device change, wait for neutral controls before tapping I. A held starter cannot unlock the bike. **F3** shows clutch pull and delivered switch counts on the assisted ride. Only [Manual.cmd](../Tools/Presets/Manual.cmd) connects these inputs to the gearbox and clutch.
 
 **With the first order.** Follow the [bench wiring and power-up checks](CONTROLLER_BUILD.md#first-power-up). When Windows sees the controller, open F4 and choose **Scan USB**. Use **Next device** to find the BU0836X if needed. The game never selects hardware for driving on startup.
 
@@ -153,7 +153,7 @@ Open [Controller.cmd](../Controller.cmd) or press **F4** during a ride. The bike
 
 ## Try the engine in neutral
 
-Double-click [Neutral.cmd](../Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
+Double-click [Neutral.cmd](../Tools/Presets/Neutral.cmd) after building the Editor target. Click inside the game and release all controls. The motorcycle stays parked. The top-left panel shows engine RPM, throttle, test load, limiter state and dropped simulation steps.
 
 1. Hold **W** to rev from a varying idle around 1,350 RPM. Try a short tap to judge pickup and coast. Holding W reaches the provisional 10,000 RPM cut and 9,800 RPM recovery cycle. Release W and wait for idle.
 2. Hold **S** at idle to add a 1.48 lb-ft resisting load. Watch RPM dip, then release S to see it recover.
@@ -192,7 +192,7 @@ The updated bike can cross the short lot quickly. For a first straight run, rele
 
 ## Tune while riding
 
-The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coast drag and braking in **ft/s²**, turning radius in **feet**, and helmet height and offset in **inches**. The MT-07 starts with a separate factory tune. Its rider weight includes riding gear and starts at about **181 lb**. The original v1 presets and session remain accessible through LegacyRide.cmd. Each ride restores its own last session.
+The HUD and cockpit show whole mph. F2 takes speed in **mph**, acceleration, coast drag and braking in **ft/s²**, turning radius in **feet**, and helmet height and offset in **inches**. The MT-07 starts with a separate factory tune. Its rider weight includes riding gear and starts at about **181 lb**. The original v1 presets and session remain accessible through [LegacyRide.cmd](../Tools/Presets/LegacyRide.cmd). Each ride restores its own last session.
 
 1. Press **F2** anywhere on the course. Movement and scoring freeze at the current pose. The display holds your last inputs. Drag a slider or click its number, type a value and press Enter. Hover over the number for the range and factory value. Changed rows turn mint.
 2. Use **Drive & brakes** for acceleration and speed limits, throttle response, rider weight, drive torque, extra coast drag and both brakes. The MT-07 uses 100% drive torque by default. Legacy mode includes the old power taper instead of rider weight and torque. Use **Handling** for turn radius, turn rate, steering and lean response, maximum bank and bar travel. Use **Helmet** to preview the camera and adjust head movement.

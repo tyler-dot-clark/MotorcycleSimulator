@@ -7,10 +7,10 @@ All launchers use the same manual bike, Sprint 12 heightfield, collision ribbon,
 | Launcher | Scene | Mirrors |
 | --- | --- | --- |
 | [CountyRide.cmd](../CountyRide.cmd) | Showcase with saved settings. First start uses daylight and Ultra. | Live shared rear camera |
-| [County.cmd](../County.cmd) | High. Scanned surfaces, denser woodland and foliage movement, new lighting, river shading, set dressing and bike finishes. | Tinted static glass |
-| [CountyShowcase.cmd](../CountyShowcase.cmd) | Daylight with folded foliage, pavement repairs, debris, scanned shoulders, wind ripples, storefronts and drifting cloud shadows. | Live shared rear camera |
-| [CountyGoldenHour.cmd](../CountyGoldenHour.cmd) | Showcase in low evening sunlight with longer shadows and warm valley haze. | Live shared rear camera |
-| [CountyPerformance.cmd](../CountyPerformance.cmd) | Sprint 12 rendering for comparison or slower hardware. | Original static glass |
+| [County.cmd](../Tools/Presets/County.cmd) | High. Scanned surfaces, denser woodland and foliage movement, new lighting, river shading, set dressing and bike finishes. | Tinted static glass |
+| [CountyShowcase.cmd](../Tools/Presets/CountyShowcase.cmd) | Daylight with folded foliage, pavement repairs, debris, scanned shoulders, wind ripples, storefronts and drifting cloud shadows. | Live shared rear camera |
+| [CountyGoldenHour.cmd](../Tools/Presets/CountyGoldenHour.cmd) | Showcase in low evening sunlight with longer shadows and warm valley haze. | Live shared rear camera |
+| [CountyPerformance.cmd](../Tools/Presets/CountyPerformance.cmd) | Sprint 12 rendering for comparison or slower hardware. | Original static glass |
 
 Start with `-County -CountyShowcase` to use the saved light, or add `-GoldenHour` or `-CountyDaylight` for an explicit starting value. These flags do not lock the in-game choice. Legacy `-CountyPerformance` wins if both scene flags are present. `-CountyMirrors` enables the shared capture on High and `-NoCountyMirrors` disables it on either enhanced profile.
 

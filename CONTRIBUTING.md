@@ -1,29 +1,34 @@
 # Contributing to Flint County
 
-First, ride the unchanged manual MT-07. Then propose one change that Tyler can ride at the exact commit you tested. [Jump to Tyler's review steps](#review-an-exact-revision).
+Pick one change that another rider can reproduce. Ride the baseline, test your commit and include the full commit ID in your draft pull request.
 
-Read [World direction](Docs/WORLD_DIRECTION.md) before choosing work. For world changes, including tools and engineering that affect the world, complete the [design decision check](Docs/WORLD_DIRECTION.md#design-decision-check) in your brief **before planning or editing**. A short note is enough for maintenance.
-
-Use one concrete decision each from the Design philosophy, Flint County World Bible and shared [Flint County roadmap](Docs/FLINT_COUNTY_ROADMAP.md). The first two are private. Never stage or share them. For each draft you lack, name it, cite the [corresponding shared guidance](Docs/WORLD_DIRECTION.md#three-references) and continue compatible work. Pass the same context and checks to every delegated agent.
-
-Carry the decisions and results into your local handoff or PR. Keep new ideas as [proposed follow-ups](Docs/WORLD_DIRECTION.md#keeping-priorities-stable). Only Tyler can approve roadmap changes or advance a phase.
-
-**[Prior work and reuse](Docs/ARCHITECTURE.md#prior-work-and-reuse)** belongs in every brief before design, then in the local handoff or PR. Identify the target revision and ride, cite the nearest implementation and test or name the search scope, and state reuse, gaps and reasons for replacement. Share this with delegates. At handoff update only index entries whose behavior, evidence or decision changed. Keep the rationale, rejected alternatives and conditions for revisiting them in the linked feature docs.
-
-On interruption keep the same [assignment ID](Docs/DEVELOPMENT_WORKFLOW.md#test-storage). Record the working revision, changes, last verified result, unverified work and next step in the existing brief. Keep private paths and drafts local and follow [recording retention](Docs/RECORDING_LIFECYCLE.md).
+[Agree on the work](#agree-on-the-work) · [Set up Windows](#get-riding-on-windows) · [Make a change](#propose-a-change) · [Test](#test-the-commit) · [Send for review](#send-a-draft-for-review) · [Review a PR](#review-an-exact-revision)
 
 ## Agree on the work
 
-- Tyler leads Ultimate Flint County, hardware, integration and releases. The second developer leads additional motorcycles and bike creation tools. Tyler decides what merges and ships.
-- Use one issue or short written brief per change. Name the goal, files, pass condition and **one human responsible for reviewing every AI diff**. Give each agent [AGENTS.md](AGENTS.md), its own files or worktree and a local stopping point.
-- Agree together before touching shared physics, pawn, controls, camera, audio, UI or save contracts. See [architecture](Docs/ARCHITECTURE.md) and the [physics model](Docs/PHYSICS_SPEC.md). Reserve each binary Unreal asset (`.uasset`, `.umap`) for one editor at a time, even across branches.
-- Only one Unreal build, test or ride at a time per PC. Wait for other sessions to finish. Never stash, reset or clean another person's work.
+Tyler leads Ultimate Flint County, hardware, integration and releases. The second developer leads new motorcycles and bike creation tools. Tyler decides what merges, what ships and when the roadmap advances.
+
+Start with [world direction](Docs/WORLD_DIRECTION.md). Use one issue or short brief per change.
+
+| Include | What to record |
+| --- | --- |
+| Goal | Target ride and revision, current behavior, proposed change and a concrete pass condition |
+| Scope | Files, asset ownership and one human responsible for reviewing every AI diff |
+| [Prior work](Docs/ARCHITECTURE.md#prior-work-and-reuse) | Before design, cite the closest implementation and test or the search scope. Explain reuse, gaps and any replacement. |
+| Evidence | Checks to run, rider steps and anything you cannot verify |
+
+**World changes** include tools and engineering that affect the world. Before planning or editing, complete the [design decision check](Docs/WORLD_DIRECTION.md#design-decision-check). A short note is enough for maintenance. Record one concrete decision each from the Design philosophy, Flint County World Bible and [Flint County roadmap](Docs/FLINT_COUNTY_ROADMAP.md). Keep the first two private. If unavailable, name each missing draft, cite the [shared guidance](Docs/WORLD_DIRECTION.md#three-references) and continue compatible work. Keep new ideas as [proposed follow-ups](Docs/WORLD_DIRECTION.md#keeping-priorities-stable).
+
+- Agree on shared physics, pawn, controls, camera, audio, UI and save contracts before editing. Check the [architecture](Docs/ARCHITECTURE.md) and [physics model](Docs/PHYSICS_SPEC.md).
+- Reserve each `.uasset` or `.umap` for one editor across branches. Run one Unreal build, test or ride at a time per PC. Wait for other sessions. Never stash, reset or clean someone else's work.
+- Give each agent [AGENTS.md](AGENTS.md), the same brief, decisions, reuse findings and checks, separate files or a worktree and a local stopping point.
+- Follow [test storage](Docs/DEVELOPMENT_WORKFLOW.md#test-storage) and [recording retention](Docs/RECORDING_LIFECYCLE.md). On interruption keep the assignment ID and update the brief with the revision, changes, last verified result, remaining checks and next step.
 
 ## Get riding on Windows
 
-A **fork** is your GitHub copy. A **clone** is its folder on your PC. With Git for Windows installed, fork [Tyler's project](https://github.com/tyler-dot-clark/MotorcycleSimulator) under your username. On your fork's `main` use **Sync fork → Update branch** if behind. Stop on conflicts or unexpected changes.
+Fork [MotorcycleSimulator](https://github.com/tyler-dot-clark/MotorcycleSimulator) to your own account. On your fork's `main` choose **Sync fork → Update branch** if behind. Stop on conflicts or unexpected changes.
 
-Open PowerShell in a short, writable parent folder without an existing `MotorcycleSimulator` directory. Keep the same window and run one block at a time. **Stop on any error or mismatch.**
+Install Git for Windows. Open PowerShell in a short writable path without an existing `MotorcycleSimulator` directory. Use the same window for each contributor step. Stop on any error or mismatch.
 
 ```powershell
 $me = Read-Host 'Your GitHub username'
@@ -41,11 +46,13 @@ if ($LASTEXITCODE -or (git rev-parse HEAD) -ne (git rev-parse upstream/main)) {
 }
 ```
 
-Confirm `origin` (your fork) and `upstream` (Tyler's project) for both fetch and push. Follow the [UE 5.9 Windows setup and build](README.md#build-the-editor-target-on-windows-x64). Its last command launches `CountyRide.cmd`. Use the [start and shift controls](README.md#playtest) and take a short ride. Synthesized engine sound is expected on a clean clone. No personal files are needed.
+Confirm that `origin` points to your fork and `upstream` to Tyler's project for both fetch and push. [Build the Editor and launch CountyRide.cmd](README.md#build-the-editor-target-on-windows-x64). Take a short [baseline ride](Docs/RIDE_GUIDE.md#xbox-free-ride), then close Unreal. Synthesized engine audio is expected.
+
+**Working on Garage 05?** Follow the [private setup](Docs/GARAGE05_INTEGRATION.md) only if you have the private inputs. Use the dedicated launcher for that ride. If you can only test the public build, state that in your PR.
 
 ## Propose a change
 
-A **branch** keeps your work separate from `main`. Close Unreal. Start each change from current upstream in a clean checkout. Here is an example for a small [bike reference](Docs/MT07_REFERENCE.md) edit. Substitute the agreed branch name, files and commit message.
+Start from current upstream in a clean checkout. These examples update the [bike reference](Docs/MT07_REFERENCE.md). Substitute your branch, files and message.
 
 ```powershell
 git status --short
@@ -55,7 +62,9 @@ $branch = 'codex/bike-reference'
 git switch --no-track -c $branch upstream/main
 ```
 
-Make the change and update its feature docs. Leave shared status, sprint and release records to Tyler. Review every changed file, including new ones. A fork is public. Keep recordings, profiles, credentials, generated files, logs, builds and unapproved assets out of every commit. If any slipped into history, stop before sharing and tell Tyler privately.
+Update the affected feature docs with the rationale, alternatives and when to revisit them. Only update index entries where behavior, evidence or a decision changed. Leave shared status, sprint and release records to Tyler.
+
+Review all files, including untracked ones. Keep profiles, recordings, credentials, private paths and drafts, generated files, logs, builds and unapproved assets out of Git. If any entered history, stop before sharing and tell Tyler privately.
 
 ```powershell
 git status --short
@@ -64,7 +73,7 @@ git add -- Docs/MT07_REFERENCE.md
 git diff --cached
 ```
 
-Check your Git author name and email before your first commit. Use your GitHub no-reply address for privacy. Once the staged diff is right, commit and review the entire branch.
+Check your author name and email. Use your GitHub no-reply address for privacy. After reviewing the staged diff, commit and inspect the outgoing history.
 
 ```powershell
 git commit -m "Clarify the MT-07 reference notes"
@@ -76,18 +85,24 @@ git log -p upstream/main..HEAD
 
 ### Test the commit
 
-For docs alone, check links and commands and skip Unreal. For code, close Unreal first. Smoke builds the Editor target and checks input with `-Build`. Also run [cases relevant to your change](Docs/REGRESSION.md#selection).
+| Change | Evidence to collect |
+| --- | --- |
+| Documentation only | Verify links and commands. Skip Unreal. |
+| Code | Run Smoke with a build and [relevant regression cases](Docs/REGRESSION.md#selection). Repeat your baseline ride. |
+| Private Garage 05 integration | In an authorized checkout, follow the [managed Menu and Road checks](Docs/GARAGE05_INTEGRATION.md) relevant to the change. Record any skipped checks. |
+
+Close Unreal before testing code. Run this from the project root.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\VerifyRegression.ps1 -Tier Smoke -Build
 if ($LASTEXITCODE) { throw 'Inspect the regression report' } else { .\CountyRide.cmd }
 ```
 
-Check [the report](Docs/REGRESSION.md#reading-the-result), ride the change and close the game. After any edits, commit, review the outgoing history and retest.
+Inspect [the report](Docs/REGRESSION.md#reading-the-result), ride the change and close the game. If you make edits, commit again, review the outgoing history and retest.
 
 ### Send a draft for review
 
-**Push** (upload) only the tested branch to your fork. The guard checks both destinations and the tested commit.
+Verify both remote destinations and the tested commit before pushing only your branch to your fork.
 
 ```powershell
 git remote -v
@@ -104,11 +119,16 @@ if (!$me -or !$tested -or $fork -eq $projectUrl -or (git rev-parse HEAD) -ne $te
 }
 ```
 
-A **pull request (PR)** asks Tyler to review your branch. On GitHub choose **Compare & pull request**, set base to `tyler-dot-clark/MotorcycleSimulator:main` and compare to your fork's named branch. Check **Files changed**, choose **Create draft pull request** and fill in the [template](.github/pull_request_template.md). Include the full tested commit ID (SHA), results and gaps. Update these after each revision. Ask Tyler for review when ready.
+On GitHub, compare your branch against `tyler-dot-clark/MotorcycleSimulator:main`. Check **Files changed** and choose **Create draft pull request**. Use the [PR template](.github/pull_request_template.md).
+
+Include the full tested SHA, rider steps, results, gaps, reuse findings and any world decisions in the PR or local handoff. Update the evidence after each revision. Ask Tyler to review when ready.
 
 ## Review an exact revision
 
-**Tyler only.** Copy the PR number and full latest commit SHA from GitHub's **Commits** tab. Require the contributor's tested SHA to match. Use a new PowerShell window and fresh review clone. Leave Fire Tower, local shortcuts and personal data in place. Never copy Saved or credentials into the review.
+**Tyler only** · Match the contributor's tested SHA to the latest full SHA on the PR's **Commits** tab. Open a fresh PowerShell window. Keep Fire Tower, personal files and shortcuts in place. Keep `Saved` and credentials out of the review clone.
+
+<details>
+<summary>1. Fetch the exact PR and inspect the diff</summary>
 
 ```powershell
 $number = Read-Host 'PR number'
@@ -127,7 +147,12 @@ git diff --stat "origin/main...$expected"
 git diff "origin/main...$expected"
 ```
 
-Before checking out or executing anything from the PR, inspect all changes, especially build and target rules, plugins, project settings, launchers, scripts and binary asset origins. Stop if unsure. A clone separates files but still runs code with your account's permissions.
+Inspect every change before checkout or execution, especially build and target rules, plugins, project settings, scripts, launchers and binary asset origins. Stop if unsure. A fresh clone still runs code with your account's permissions.
+
+</details>
+
+<details>
+<summary>2. Check out and reproduce the contributor's results</summary>
 
 ```powershell
 git switch --detach $expected
@@ -137,11 +162,16 @@ if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $expected -or (git status --porce
 $env:UE59_ROOT = 'C:\Program Files\Epic Games\UE_5.9'
 ```
 
-Adjust the engine path. Wait until the PC is free, then run the [build, smoke test and ride block](#test-the-commit) in the review folder. Check the report SHA and results, ride the unchanged MT-07 controls and repeat the contributor's exact steps. Record findings against that SHA.
+Adjust the engine path. When the PC is free, follow [the checks for this change](#test-the-commit) in the review clone. For code, verify the report SHA and results, ride with the baseline MT-07 controls and repeat the contributor's steps. Record findings against that SHA.
 
-For world changes, check the three decisions against the tested revision, including any substitutions, exclusions and untested conditions. Preserve the accepted ride while Tyler resolves any specific conflict.
+Check all three world decisions where applicable, including substitutions, exclusions and untested conditions. Preserve the accepted ride while Tyler resolves conflicts.
 
-Immediately before merging, check again in that same review window.
+</details>
+
+<details>
+<summary>3. Recheck the PR head immediately before merging</summary>
+
+Use the same review window.
 
 ```powershell
 $live = git ls-remote --exit-code origin $ref
@@ -151,4 +181,6 @@ if ($LASTEXITCODE -or ($live -split '\s+')[0] -ne $expected -or
 }
 ```
 
-If anything changed or the head is unavailable, do not merge. Get fresh evidence and repeat in a new clone. Confirm GitHub still shows the reviewed SHA before Tyler chooses to merge. Release approval is separate.
+If the head changed or is unavailable, stop and repeat the review with fresh evidence in a new clone. Confirm GitHub still shows the reviewed SHA before deciding to merge. Release approval is separate.
+
+</details>

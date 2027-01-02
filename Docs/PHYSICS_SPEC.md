@@ -20,7 +20,7 @@ This section supersedes the road boundary, unsupported timeout and fall-stop des
 - **Body.** [The contact model](CRASH_BODY.md) uses combined mass at 0.57 m, moments per mass 0.19/0.25/0.50 m², 38 probes, rotor momentum, part and material friction, load-dependent rolling loss and bounded swept contacts. The bank and river use the existing terrain triangles. Gravity, immersion, corrections, contact and damping are accounted separately. The sprung pose is held during rigid motion.
 - **Landing and rest.** Tire-only recontact under 4.5 m/s closing speed and 4 rad/s angular speed, sufficiently aligned with the local surface, can restore riding. [Crash ignition](CRASH_ENGINE.md) disconnects drive immediately and advances the crank independently through rest. Recoverable flight retains the previous shaft hold. Sleep requires continuous support for 0.45 s, slope held by friction, speed under 0.07 m/s and rotation under 0.15 rad/s. No slide timer, automatic recovery or simulation during menus. Deep water requires submerged rest on real support. The last valid underwater pose remains published. Invalid state and boundary exits quarantine motion. The model cannot estimate injury or safe real-world limits.
 
-**Status — provisional.** The default assisted ride previews the 2019 MT-07. LegacyRide.cmd selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
+**Status — provisional.** The default assisted ride previews the 2019 MT-07. [LegacyRide.cmd](../Tools/Presets/LegacyRide.cmd) selects the original scalar approximation. The neutral engine uses [2019 MT-07 reference data](MT07_REFERENCE.md). No model has independent physical validation.
 
 ## Time and practice scoring
 
@@ -34,7 +34,7 @@ Practice uses ground-plane centimetres. Cross the right then left gate in the ma
 
 ### Sprint 19 · Signed motion and coupled chassis
 
-Default Flint County manual rides use the following changes to the earlier road model. [CountyRoad18.cmd](../CountyRoad18.cmd) selects the two independent sprung points and assisted hill hold from Sprint 18. [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) selects Sprint 17. All three share the same roads and setup file.
+Default Flint County manual rides use the following changes to the earlier road model. [CountyRoad18.cmd](../Tools/Presets/CountyRoad18.cmd) selects the two independent sprung points and assisted hill hold from Sprint 18. [CountyClassicDynamics.cmd](../Tools/Presets/CountyClassicDynamics.cmd) selects Sprint 17. All three share the same roads and setup file.
 
 **Gravity and parking.** The body and both wheels use signed forward velocity. Positive grade means facing uphill. The chassis momentum step includes −mg sin θ even from rest. Rolling, coast and aerodynamic losses shrink speed toward zero in the direction of motion. They cannot reverse it. Rolling resistance can hold a very shallow slope. The bike starts parked after spawn or recovery. Clutch or brake use releases parking. With an open clutch or neutral, a slope can then move the bike in either direction. A stall still disconnects the motor. There is no compression parking lock. Lost control disconnects drive and resets rider intent. At rest it parks the bike. While moving, coasting and fresh braking remain possible. The drive rearm and clutch interlocks still apply.
 
@@ -52,7 +52,7 @@ Filter longitudinal slip for the friction envelope with gain 1 − exp(−Δt ma
 
 ### Sprint 18 comparison
 
-Sprint 18 applies to County balance rides. [CountyClassicDynamics.cmd](../CountyClassicDynamics.cmd) retains the earlier [Valley grade model](#valley-grades) on the same roads. Both keep the 120 Hz step, stationary hold and route constraints. The 199 m high point and peak 10.9% absolute grade are fictional. Distance labels measure plan length. The movement origin follows the deck and pitch uses the heading component along the local rise. Road ends flatten before the last 18 m. Junctions and parking aprons are level.
+Sprint 18 applies to County balance rides. [CountyClassicDynamics.cmd](../Tools/Presets/CountyClassicDynamics.cmd) retains the earlier [Valley grade model](#valley-grades) on the same roads. Both keep the 120 Hz step, stationary hold and route constraints. The 199 m high point and peak 10.9% absolute grade are fictional. Distance labels measure plan length. The movement origin follows the deck and pitch uses the heading component along the local rise. Road ends flatten before the last 18 m. Junctions and parking aprons are level.
 
 A proposed move must remain on the active pavement or connect through a junction. Road travel is limited to 5.38 m from the centerline inside a 5.5 m support ribbon. Each signed apron extends to 32.75 m of permitted offset. Rail sweeps can stop the body sooner. Height continuity rejects candidates over 1.5 m away vertically. Recovery recenters to a 1.95 m offset in the last valid direction, at least 23 m from a node. Leaving the modeled area triggers an artificial stop. These boundaries are gameplay decisions without real-world validation.
 
